@@ -1,5 +1,6 @@
 #include "AppSettings.h"
 #include "AppearanceSettingsPage.h"
+#include "DefinitionEditorDialogs.h"
 #include "DiagramItems.h"
 #include "DiagramPalette.h"
 #include "DiagramScene.h"
@@ -251,6 +252,7 @@ private slots:
     void namesAllowSpaces();
     void commentContentEditing();
     void formulaEditorDialog();
+    void definitionEditorDialogs();
     void elementPropertyDialogActions();
     void modelPanelDestruction();
     void controllerBeforeSceneDestruction();
@@ -785,6 +787,161 @@ void TestEditor::formulaEditorDialog()
     resized.close();
 }
 
+void TestEditor::definitionEditorDialogs()
+{
+    DocumentController controller;
+    const EntityId lookup = controller.createLookup(QPointF());
+    controller.renameElement(lookup, "Demand");
+    const int lookupCommands = controller.undoStack().count();
+    LookupEditorDialog lookupDialog(&controller, lookup);
+    lookupDialog.findChild<QLineEdit *>(QStringLiteral("nameEdit"))->setText(QStringLiteral("Demand Curve"));
+    lookupDialog.findChild<QComboBox *>(QStringLiteral("lookupKind"))->setCurrentIndex(2);
+    auto *lookupPoints = lookupDialog.findChild<QTableWidget *>(QStringLiteral("lookupPoints"));
+    lookupPoints->item(1, 1)->setText(QStringLiteral("2"));
+    lookupPoints->setRowCount(3);
+    lookupPoints->setItem(2, 0, new QTableWidgetItem(QStringLiteral("2")));
+    lookupPoints->setItem(2, 1, new QTableWidgetItem(QStringLiteral("2")));
+    lookupDialog.accept();
+    QCOMPARE(lookupDialog.result(), QDialog::Accepted);
+    const auto *lookupModel = static_cast<const ModelElement *>(controller.document().find(lookup));
+    QCOMPARE(lookupModel->displayName(), QStringLiteral("Demand Curve"));
+    QCOMPARE(lookupModel->lookup()->kind(), LookupKind::Discrete);
+    QCOMPARE(lookupModel->lookup()->y(), (QVector<double> {0.0, 2.0, 2.0}));
+    QCOMPARE(controller.undoStack().count(), lookupCommands + 1);
+    controller.undoStack().undo();
+    QCOMPARE(static_cast<const ModelElement *>(controller.document().find(lookup))->displayName(), QStringLiteral("Demand"));
+    LookupEditorDialog invalidLookup(&controller, lookup);
+    invalidLookup.findChild<QComboBox *>(QStringLiteral("lookupKind"))->setCurrentIndex(2);
+    QTimer::singleShot(0, &invalidLookup, []() {
+        if (auto *warning = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+            warning->accept();
+    });
+    invalidLookup.accept();
+    QVERIFY(invalidLookup.result() != QDialog::Accepted);
+    QCOMPARE(static_cast<const ModelElement *>(controller.document().find(lookup))->displayName(), QStringLiteral("Demand"));
+
+    const EntityId data = controller.createVariable(ElementKind::Data, QPointF());
+    controller.renameElement(data, "Observed");
+    controller.setEquation(data, "1");
+    DataEditorDialog dataDialog(&controller, data);
+    auto *dataTabs = dataDialog.findChild<QTabWidget *>(QStringLiteral("dataTabs"));
+    dataTabs->setCurrentIndex(1);
+    dataDialog.findChild<QComboBox *>(QStringLiteral("dataMode"))->setCurrentIndex(1);
+    auto *dataPoints = dataDialog.findChild<QTableWidget *>(QStringLiteral("dataPoints"));
+    dataPoints->setRowCount(2);
+    for (int row = 0; row < 2; ++row) {
+        dataPoints->setItem(row, 0, new QTableWidgetItem(QString::number(row)));
+        dataPoints->setItem(row, 1, new QTableWidgetItem(row == 0 ? QStringLiteral("10") : QStringLiteral(":NA:")));
+    }
+    dataDialog.accept();
+    QCOMPARE(dataDialog.result(), QDialog::Accepted);
+    const auto *dataModel = dynamic_cast<const DataVariable *>(controller.document().find(data));
+    QVERIFY(dataModel);
+    QVERIFY(dataModel->equation().isEmpty());
+    QCOMPARE(dataModel->interpolationMode(), DataInterpolationMode::HoldBackward);
+    QCOMPARE(dataModel->rawSeries().size(), 2);
+    QVERIFY(isMissingValue(std::get<double>(dataModel->rawSeries().values()[1])));
+    controller.undoStack().undo();
+    QCOMPARE(dataModel->equation(), QStringLiteral("1"));
+    QVERIFY(dataModel->rawSeries().isEmpty());
+    controller.undoStack().redo();
+    QCOMPARE(dataModel->rawSeries().size(), 2);
+
+    DataEditorDialog invalidData(&controller, data);
+    invalidData.findChild<QTabWidget *>(QStringLiteral("dataTabs"))->setCurrentIndex(1);
+    auto *invalidPoints = invalidData.findChild<QTableWidget *>(QStringLiteral("dataPoints"));
+    invalidPoints->setRowCount(1);
+    invalidPoints->setItem(0, 0, new QTableWidgetItem(QStringLiteral("bad")));
+    invalidPoints->setItem(0, 1, new QTableWidgetItem(QStringLiteral("1")));
+    QTimer::singleShot(0, &invalidData, []() {
+        if (auto *warning = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+            warning->accept();
+    });
+    invalidData.accept();
+    QVERIFY(invalidData.result() != QDialog::Accepted);
+    QCOMPARE(dataModel->rawSeries().size(), 2);
+
+    MacroEditorDialog macroDialog(&controller, MacroSignature {});
+    auto *macroName = macroDialog.findChild<QLineEdit *>(QStringLiteral("nameEdit"));
+    macroName->setText(QStringLiteral("Scale"));
+    auto *parameters = macroDialog.findChild<QTableWidget *>(QStringLiteral("macroParameters"));
+    parameters->setRowCount(1);
+    parameters->setItem(0, 0, new QTableWidgetItem(QStringLiteral("x")));
+    parameters->setItem(0, 1, new QTableWidgetItem(QStringLiteral("2")));
+    auto *equations = macroDialog.findChild<QTableWidget *>(QStringLiteral("macroEquations"));
+    equations->item(0, 1)->setText(QStringLiteral("x * 2"));
+    macroDialog.accept();
+    QCOMPARE(macroDialog.result(), QDialog::Accepted);
+    QVERIFY(controller.document().findMacro("Scale", 1));
+    controller.undoStack().undo();
+    QVERIFY(!controller.document().findMacro("Scale", 1));
+    controller.undoStack().redo();
+    const MacroSignature scaleSignature {"scale", 1, 1};
+
+    MacroEditorDialog renameMacro(&controller, scaleSignature);
+    renameMacro.findChild<QLineEdit *>(QStringLiteral("nameEdit"))->setText(QStringLiteral("Scaled"));
+    renameMacro.accept();
+
+    QVERIFY(!controller.document().findMacro("Scale", 1));
+    QVERIFY(controller.document().findMacro("Scaled", 1));
+    controller.undoStack().undo();
+    QVERIFY(controller.document().findMacro("Scale", 1));
+    controller.undoStack().redo();
+    QVERIFY(controller.document().findMacro("Scaled", 1));
+    MacroDefinitionData invalidUpdate = controller.document().findMacro("Scaled", 1)->data();
+    invalidUpdate.equations.front().displayName = "Wrong";
+    QVERIFY(!controller.setMacro(MacroSignature {"scaled", 1, 1}, invalidUpdate));
+    QCOMPARE(controller.document().findMacro("Scaled", 1)->equations().front().displayName(), QStringLiteral("Scaled"));
+
+    MacroEditorDialog invalidMacro(&controller, MacroSignature {});
+    invalidMacro.findChild<QLineEdit *>(QStringLiteral("nameEdit"))->setText(QStringLiteral("Bad"));
+    invalidMacro.findChild<QTableWidget *>(QStringLiteral("macroEquations"))->item(0, 0)->setText(QStringLiteral("Other"));
+    QTimer::singleShot(0, &invalidMacro, []() {
+        if (auto *warning = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+            warning->accept();
+    });
+    invalidMacro.accept();
+
+    QVERIFY(invalidMacro.result() != QDialog::Accepted);
+    QVERIFY(!controller.document().findMacro("Bad", 0));
+
+    MacroEditorDialog cancelledMacro(&controller, MacroSignature {});
+    cancelledMacro.findChild<QLineEdit *>(QStringLiteral("nameEdit"))->setText(QStringLiteral("Cancelled"));
+    cancelledMacro.reject();
+    QVERIFY(!controller.document().findMacro("Cancelled", 0));
+
+    MainWindow window;
+    auto *windowController = window.findChild<DocumentController *>();
+    auto *panel = window.findChild<ModelPanel *>();
+    QVERIFY(windowController && panel);
+    QTimer::singleShot(0, &window, []() {
+        if (auto *dialog = qobject_cast<LookupEditorDialog *>(QApplication::activeModalWidget())) {
+            dialog->findChild<QLineEdit *>(QStringLiteral("nameEdit"))->setText(QStringLiteral("Created Lookup"));
+            dialog->accept();
+        }
+    });
+    emit panel->lookupActivated(0);
+    QVERIFY(windowController->document().model().findByName("Created Lookup"));
+    const int createdLookupIndex = windowController->undoStack().index();
+    windowController->undoStack().undo();
+    QVERIFY(!windowController->document().model().findByName("Created Lookup"));
+    QCOMPARE(windowController->undoStack().index(), createdLookupIndex - 1);
+
+    QTimer::singleShot(0, &window, []() {
+        if (auto *dialog = qobject_cast<DataEditorDialog *>(QApplication::activeModalWidget()))
+            dialog->reject();
+    });
+    emit panel->dataActivated(0);
+    QVERIFY(!windowController->document().model().findByName("Data1"));
+
+    QTimer::singleShot(0, &window, []() {
+        if (auto *dialog = qobject_cast<MacroEditorDialog *>(QApplication::activeModalWidget()))
+            dialog->accept();
+    });
+    emit panel->macroActivated(MacroSignature {});
+    QVERIFY(windowController->document().findMacro("Macro1", 0));
+}
+
 void TestEditor::elementPropertyDialogActions()
 {
     MainWindow window;
@@ -1249,7 +1406,7 @@ void TestEditor::replaceDocumentResetsScene()
     int visibleCategories = 0;
     for (int index = 0; index < modelTree->topLevelItemCount(); ++index)
         visibleCategories += modelTree->topLevelItem(index)->isHidden() ? 0 : 1;
-    QCOMPARE(visibleCategories, 1);
+    QCOMPARE(visibleCategories, 6);
     QCOMPARE(controller.undoStack().count(), 0);
     QVERIFY(controller.undoStack().isClean());
 
@@ -2874,6 +3031,10 @@ void TestEditor::modelPanelSearchAndSorting()
     const EntityId arrow = controller.createConnector(variable, alpha);
     const EntityId comment = controller.createComment(QStringLiteral("Note"), QPointF(600.0, 0.0));
     QVERIFY(lookup && data && flow && arrow && comment);
+    MacroDefinitionData unusedMacro;
+    unusedMacro.displayName = "Unused Macro";
+    unusedMacro.equations = {{"Unused Macro", "1"}};
+    QVERIFY(controller.defineMacro(unusedMacro));
 
     ModelPanel panel(&controller);
     panel.resize(400, 600);
@@ -2882,7 +3043,7 @@ void TestEditor::modelPanelSearchAndSorting()
     QTreeWidget *tree = panel.findChild<QTreeWidget *>(QStringLiteral("modelTree"));
     QLineEdit *filter = panel.findChild<QLineEdit *>(QStringLiteral("modelFilter"));
     QVERIFY(tree && filter);
-    QCOMPARE(tree->topLevelItemCount(), 8);
+    QCOMPARE(tree->topLevelItemCount(), 6);
     QTreeWidgetItem *stocks = nullptr;
     int stocksRow = -1;
     for (int index = 0; index < tree->topLevelItemCount(); ++index) {
@@ -2906,6 +3067,13 @@ void TestEditor::modelPanelSearchAndSorting()
     controller.undoStack().undo();
     QCOMPARE(stocks->childCount(), 2);
     QCOMPARE(stocks->child(1)->text(0), QString("Zeta"));
+    const QList<QTreeWidgetItem *> macros = tree->findItems(QStringLiteral("Unused Macro (0/1)"), Qt::MatchExactly | Qt::MatchRecursive, 0);
+    QCOMPARE(macros.size(), 1);
+    for (int index = 0; index < tree->topLevelItemCount(); ++index) {
+        const QString title = tree->topLevelItem(index)->text(0);
+        QVERIFY(!title.startsWith(QStringLiteral("Comments")) && !title.startsWith(QStringLiteral("Arrows"))
+            && !title.startsWith(QStringLiteral("Clouds")));
+    }
 
     QVector<EntityId> activated;
     connect(&panel, &ModelPanel::elementActivated, &panel, [&activated](EntityId id) {
@@ -2934,11 +3102,17 @@ void TestEditor::modelPanelSearchAndSorting()
     QVERIFY(visibleCategories().front()->child(1)->isHidden());
     QCOMPARE(visibleCategories().front()->child(0)->text(0), QString("Alpha"));
     filter->setText(QStringLiteral("note"));
-    QCOMPARE(visibleCategories().size(), 1);
-    QVERIFY(visibleCategories().front()->text(0).startsWith(QStringLiteral("Comments")));
+    QCOMPARE(visibleCategories().size(), 0);
     filter->clear();
-    QCOMPARE(visibleCategories().size(), 8);
+    QCOMPARE(visibleCategories().size(), 6);
     QCOMPARE(scene.findElements(QStringLiteral("alp")).front(), alpha);
+
+    DocumentController emptyController;
+    ModelPanel emptyPanel(&emptyController);
+    auto *emptyTree = emptyPanel.findChild<QTreeWidget *>(QStringLiteral("modelTree"));
+    QCOMPARE(emptyTree->topLevelItemCount(), 6);
+    for (int index = 0; index < emptyTree->topLevelItemCount(); ++index)
+        QVERIFY(!emptyTree->topLevelItem(index)->isHidden());
 }
 
 void TestEditor::modelPanelVariableSelection()

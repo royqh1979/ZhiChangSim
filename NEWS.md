@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Model 面板按模拟定义分类显示 Stock、Variable、Flow、Lookup、Data、Macro，空分类保留且未使用定义仍列出，Cloud/Comment/Connector 不再显示；新增独立 Lookup、Data、Macro 编辑器，支持新建、校验、撤销和持久化。
 - Flow/Arrow 改为点击源、移动预览、点击目标的创建方式，不再要求按住拖动；Variable/Stock 放置后保持创建工具，可连续创建多个元素。
 - Variable/Stock 创建预览显示类型占位名称，避免空名称导致预览不可见；Variable 文本宽度向上取整，避免预览和创建后名称被省略为 `...`；公式补全覆盖全部内置函数、当前模型 Variable/Flow/Data/Lookup 和自定义宏，支持 Tab/Enter 直接插入匹配项，Escape 仅关闭弹窗。
 - Simulation Settings 迁移到通用图标目录对话框，Time Bounds 页包含时间单位、开始/结束时间、TIME STEP 和 SAVEPER，Integration Method 独立选择 Euler/RK4；新增 Save results every time step，启用时 SAVEPER 禁用并始终等于 TIME STEP；未应用修改在切换页面时可选择 Apply、Discard 或 Cancel。

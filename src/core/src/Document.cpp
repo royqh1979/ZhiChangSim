@@ -424,6 +424,38 @@ bool Document::setMacro(MacroDefinitionData macro)
     return true;
 }
 
+bool Document::removeMacro(const MacroSignature &signature)
+{
+    const auto found = m_macros.find(signature);
+    if (found == m_macros.end())
+        return false;
+    m_macros.erase(found);
+    bool hasOverloads = false;
+    for (const auto &entry : m_macros) {
+        if (entry.first.nameKey == signature.nameKey) {
+            hasOverloads = true;
+            break;
+        }
+    }
+    if (!hasOverloads)
+        m_invokableIndex.remove(signature.nameKey);
+    return true;
+}
+
+bool Document::updateMacro(const MacroSignature &signature, MacroDefinitionData macro)
+{
+    const MacroDefinition *existing = findMacro(signature.nameKey, signature.parameterCount, signature.outputCount);
+    if (!existing)
+        return false;
+    const MacroDefinitionData previous = existing->data();
+    if (!removeMacro(signature))
+        return false;
+    if (defineMacro(macro))
+        return true;
+    defineMacro(previous);
+    return false;
+}
+
 const MacroDefinition *Document::findMacro(const QString &name, int argumentCount, int outputCount) const
 {
     const QString key = normalizeIdentifier(name);
@@ -886,6 +918,17 @@ bool Document::setRawSeries(EntityId id, const DataSeries &series)
     auto *data = dynamic_cast<DataVariable *>(findMutable(id));
     if (!data || !validDataDefinition(*this, ElementKind::Data, data->equation(), data->dimensions(), series))
         return false;
+    data->setRawSeries(series);
+    return true;
+}
+
+bool Document::setDataDefinition(EntityId id, const QString &equation, DataInterpolationMode mode, const DataSeries &series)
+{
+    auto *data = dynamic_cast<DataVariable *>(findMutable(id));
+    if (!data || !validDataDefinition(*this, ElementKind::Data, equation, data->dimensions(), series))
+        return false;
+    data->setEquation(equation);
+    data->setInterpolationMode(mode);
     data->setRawSeries(series);
     return true;
 }

@@ -50,6 +50,10 @@ public:
     void setComment(qds::core::EntityId id, const QString &comment);
     void setCommentContent(qds::core::EntityId id, const QString &content);
     bool setLookup(qds::core::EntityId id, const std::optional<qds::core::LookupDefinition> &lookup);
+    bool setDataDefinition(qds::core::EntityId id, const QString &equation,
+        qds::core::DataInterpolationMode mode, const qds::core::DataSeries &series);
+    bool defineMacro(const qds::core::MacroDefinitionData &macro);
+    bool setMacro(const qds::core::MacroSignature &signature, const qds::core::MacroDefinitionData &macro);
     bool setSimulationRange(qds::core::EntityId id, const std::optional<qds::core::SimulationRange> &range);
     bool setSimulationSettings(const qds::core::SimulationSettings &settings);
     void setFontStyle(qds::core::EntityId id, const QFont &font);
@@ -70,6 +74,7 @@ private:
     void applyChanges(const qds::core::ChangeSet &changes, bool after);
     void applyRecord(const qds::core::ChangeRecord &record, bool after, qds::core::ChangeNotification &notification);
     void updateSimulationRevisions(const qds::core::ChangeSet &changes);
+    void notifyMacroChange();
     void notify(const qds::core::ChangeNotification &notification);
 
     qds::core::Document m_document;

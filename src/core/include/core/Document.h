@@ -73,6 +73,8 @@ public:
     bool defineDimension(const QString &displayName, const QVector<QString> &elements);
     bool defineMacro(MacroDefinitionData macro);
     bool setMacro(MacroDefinitionData macro);
+    bool removeMacro(const MacroSignature &signature);
+    bool updateMacro(const MacroSignature &signature, MacroDefinitionData macro);
     const MacroDefinition *findMacro(const QString &name, int argumentCount, int outputCount = 1) const;
     MacroRange macros() const { return MacroRange(m_macros); }
 
@@ -105,6 +107,7 @@ public:
     bool setComment(EntityId id, const QString &comment);
     bool setDataInterpolationMode(EntityId id, DataInterpolationMode mode);
     bool setRawSeries(EntityId id, const DataSeries &series);
+    bool setDataDefinition(EntityId id, const QString &equation, DataInterpolationMode mode, const DataSeries &series);
     bool setCommentContent(EntityId id, const QString &content);
     bool setLookup(EntityId id, const std::optional<LookupDefinition> &lookup);
     bool setSimulationRange(EntityId id, const std::optional<SimulationRange> &range);
