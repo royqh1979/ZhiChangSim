@@ -14,6 +14,8 @@ add_library(qds-editor STATIC
     CausesStripWidget.h
     ConstantsTable.cpp
     ConstantsTable.h
+    DefinitionEditorDialogs.cpp
+    DefinitionEditorDialogs.h
     DocumentController.cpp
     DocumentController.h
     ElementPropertyDialogs.cpp

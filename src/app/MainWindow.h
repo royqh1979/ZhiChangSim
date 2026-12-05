@@ -56,6 +56,9 @@ private:
     void addRouteMode(QMenu *routeMenu, const QString &text, qds::core::RouteMode mode, const char *iconName);
     void createDockWidgets();
     void editFormula(qds::core::EntityId id);
+    void editLookup(qds::core::EntityId id);
+    void editData(qds::core::EntityId id);
+    void editMacro(const qds::core::MacroSignature &signature);
     void editDisplayProperties(qds::core::EntityId id);
     void restoreWindowLayout();
     void saveWindowLayout();

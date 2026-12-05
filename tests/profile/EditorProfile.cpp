@@ -1,4 +1,5 @@
 #include "AppearanceSettingsPage.h"
+#include "DefinitionEditorDialogs.h"
 #include "CausesStripWidget.h"
 #include "RunsCompareModel.h"
 #include "NumericSpinBox.h"
@@ -1196,6 +1197,30 @@ int main(int argc, char **argv)
     }
     const qint64 appSettingsDialogNs = timer.nsecsElapsed();
 
+    DocumentController definitionController;
+    const EntityId definitionLookup = definitionController.createLookup(QPointF());
+    const EntityId definitionData = definitionController.createVariable(ElementKind::Data, QPointF());
+    MacroDefinitionData definitionMacro;
+    definitionMacro.displayName = "Macro1";
+    definitionMacro.equations = {{"Macro1", "0"}};
+    if (!definitionController.defineMacro(definitionMacro))
+        return 82;
+    timer.restart();
+    int definitionDialogCount = 0;
+    for (int index = 0; index < count; ++index) {
+        LookupEditorDialog lookupDialog(&definitionController, definitionLookup);
+        lookupDialog.accept();
+        DataEditorDialog dataDialog(&definitionController, definitionData);
+        dataDialog.accept();
+        MacroEditorDialog macroDialog(&definitionController, MacroSignature {"macro1", 0, 1});
+        macroDialog.accept();
+        if (lookupDialog.result() != QDialog::Accepted || dataDialog.result() != QDialog::Accepted
+            || macroDialog.result() != QDialog::Accepted)
+            return 83;
+        ++definitionDialogCount;
+    }
+    const qint64 definitionDialogNs = timer.nsecsElapsed();
+
     Document chartDocument;
     for (int index = 0; index < 10; ++index) {
         const EntityId id = chartDocument.createVariable(ElementKind::Variable);
@@ -1498,6 +1523,8 @@ int main(int argc, char **argv)
                         << settingsDialogNs / 1000.0 / settingsDialogCount << "\n"
                         << "app_settings_dialog," << appSettingsDialogCount << "," << appSettingsDialogNs / 1e6 << ","
                         << appSettingsDialogNs / 1000.0 / appSettingsDialogCount << "\n"
+                        << "definition_editor_dialogs," << definitionDialogCount << "," << definitionDialogNs / 1e6 << ","
+                        << definitionDialogNs / 1000.0 / definitionDialogCount << "\n"
                         << "scalar_literal_slider_updates," << literalUpdateCount << "," << literalUpdateNs / 1e6 << ","
                         << literalUpdateNs / 1000.0 / literalUpdateCount << "\n"
                         << "scalar_literal_range_edits," << literalRangeCount << "," << literalRangeNs / 1e6 << ","
@@ -1542,7 +1569,7 @@ int main(int argc, char **argv)
         && !dependentArrows.empty() && dependentEndpointChecksum != 0.0
         && sessionCount == count && sessionSamples == count * 2 && tableRowCount == count * 2
         && resultsRefreshCount == count && showCurrentCount == count && settingsDialogCount == count
-        && appSettingsDialogCount == count
+        && appSettingsDialogCount == count && definitionDialogCount == count
         && literalUpdateCount == 1000 && literalRangeCount == 1000 && literalDiagramUpdateCount == 0
         && sliderScene && sliderScene->editingLocked()
         && diagnosticCount == 1000 && modelSelectionCount == 1000

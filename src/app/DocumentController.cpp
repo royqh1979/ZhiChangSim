@@ -57,6 +57,34 @@ private:
     SimulationSettings m_after;
 };
 
+class MacroCommand : public QUndoCommand
+{
+public:
+    using Apply = std::function<void(bool)>;
+
+    MacroCommand(const Apply &apply, bool alreadyApplied)
+        : m_apply(apply)
+        , m_alreadyApplied(alreadyApplied)
+    {
+    }
+
+    void undo() override { m_apply(false); }
+    void redo() override
+    {
+        if (m_alreadyApplied && m_firstRedo) {
+            m_firstRedo = false;
+            return;
+        }
+        m_firstRedo = false;
+        m_apply(true);
+    }
+
+private:
+    Apply m_apply;
+    bool m_alreadyApplied;
+    bool m_firstRedo = true;
+};
+
 ChangeRecord addedRecord(const Document &document, EntityId id)
 {
     ChangeRecord record;
@@ -421,6 +449,71 @@ bool DocumentController::setLookup(EntityId id, const std::optional<LookupDefini
     record.after = m_document.capture(id);
     pushChanges(ChangeSet {{std::move(record)}}, true);
     return true;
+}
+
+bool DocumentController::setDataDefinition(EntityId id, const QString &equation, DataInterpolationMode mode,
+    const DataSeries &series)
+{
+    if (!m_document.find(id))
+        return false;
+    ChangeRecord record;
+    record.id = id;
+    record.kind = m_document.find(id)->kind();
+    record.before = m_document.capture(id);
+    if (!m_document.setDataDefinition(id, equation, mode, series))
+        return false;
+    record.after = m_document.capture(id);
+    pushChanges(ChangeSet {{std::move(record)}}, true);
+    return true;
+}
+
+bool DocumentController::defineMacro(const MacroDefinitionData &macro)
+{
+    if (!m_document.defineMacro(macro))
+        return false;
+    const MacroSignature signature {normalizeIdentifier(macro.displayName), int(macro.parameters.size()),
+        int(macro.outputs.size()) + 1};
+    auto *command = new MacroCommand([this, signature, macro](bool after) {
+        if (after)
+            m_document.defineMacro(macro);
+        else
+            m_document.removeMacro(signature);
+        notifyMacroChange();
+    }, true);
+    command->setText(tr("Define macro"));
+    m_undoStack.push(command);
+    notifyMacroChange();
+    return true;
+}
+
+bool DocumentController::setMacro(const MacroSignature &signature, const MacroDefinitionData &macro)
+{
+    const MacroDefinition *existing = m_document.findMacro(signature.nameKey, signature.parameterCount, signature.outputCount);
+    if (!existing)
+        return false;
+    const MacroDefinitionData previous = existing->data();
+    if (!m_document.updateMacro(signature, macro))
+        return false;
+    const MacroSignature updated {normalizeIdentifier(macro.displayName), int(macro.parameters.size()),
+        int(macro.outputs.size()) + 1};
+    auto *command = new MacroCommand([this, signature, updated, macro, previous](bool after) {
+        if (after)
+            m_document.updateMacro(signature, macro);
+        else
+            m_document.updateMacro(updated, previous);
+        notifyMacroChange();
+    }, true);
+    command->setText(tr("Edit macro"));
+    m_undoStack.push(command);
+    notifyMacroChange();
+    return true;
+}
+
+void DocumentController::notifyMacroChange()
+{
+    ++m_simulationRevision;
+    ++m_compilationRevision;
+    notify(ChangeNotification {});
 }
 
 bool DocumentController::setSimulationRange(EntityId id, const std::optional<SimulationRange> &range)

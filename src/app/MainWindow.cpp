@@ -3,6 +3,7 @@
 #include "AppSettings.h"
 #include "AppearanceSettingsPage.h"
 #include "DiagramItems.h"
+#include "DefinitionEditorDialogs.h"
 #include "DiagramView.h"
 #include "DocumentController.h"
 #include "ElementPropertyDialogs.h"
@@ -607,6 +608,9 @@ void MainWindow::createDockWidgets()
         if (m_constantsTable)
             m_constantsTable->selectVariable(id);
     });
+    connect(modelPanel, &ModelPanel::lookupActivated, this, &MainWindow::editLookup);
+    connect(modelPanel, &ModelPanel::dataActivated, this, &MainWindow::editData);
+    connect(modelPanel, &ModelPanel::macroActivated, this, &MainWindow::editMacro);
 
     QDockWidget *constantsDock = new QDockWidget(tr("Constants"), this);
     constantsDock->setObjectName(QStringLiteral("constantsDock"));
@@ -669,6 +673,58 @@ void MainWindow::editFormula(qds::core::EntityId id)
         return;
     FormulaEditorDialog dialog(m_controller, id, this);
     dialog.setReadOnly(m_editingLocked);
+    dialog.exec();
+}
+
+void MainWindow::editLookup(qds::core::EntityId id)
+{
+    if (m_editingLocked)
+        return;
+    const bool create = id == 0;
+    if (create)
+        m_controller->undoStack().beginMacro(tr("Create lookup"));
+    const qds::core::EntityId target = create ? m_controller->createLookup(QPointF()) : id;
+    if (target == 0) {
+        if (create)
+            m_controller->undoStack().endMacro();
+        return;
+    }
+    LookupEditorDialog dialog(m_controller, target, this);
+    const int result = dialog.exec();
+    if (create) {
+        m_controller->undoStack().endMacro();
+        if (result != QDialog::Accepted)
+            m_controller->undoStack().undo();
+    }
+}
+
+void MainWindow::editData(qds::core::EntityId id)
+{
+    if (m_editingLocked)
+        return;
+    const bool create = id == 0;
+    if (create)
+        m_controller->undoStack().beginMacro(tr("Create data"));
+    const qds::core::EntityId target = create ? m_controller->createVariable(qds::core::ElementKind::Data, QPointF()) : id;
+    if (target == 0) {
+        if (create)
+            m_controller->undoStack().endMacro();
+        return;
+    }
+    DataEditorDialog dialog(m_controller, target, this);
+    const int result = dialog.exec();
+    if (create) {
+        m_controller->undoStack().endMacro();
+        if (result != QDialog::Accepted)
+            m_controller->undoStack().undo();
+    }
+}
+
+void MainWindow::editMacro(const qds::core::MacroSignature &signature)
+{
+    if (m_editingLocked)
+        return;
+    MacroEditorDialog dialog(m_controller, signature, this);
     dialog.exec();
 }
 
