@@ -16,7 +16,7 @@ struct ExternalDataLoadContext {
 };
 
 struct ExternalDataLoadResult {
-    QHash<qds::core::EntityId, qds::core::DataSeries> series;
+    QHash<QString, qds::core::DataSeries> series;
     QVector<qds::core::ModelIssue> issues;
     bool cancelled = false;
     int fileReads = 0;

@@ -69,7 +69,7 @@ void compareReference(const Document &document, const SimulationRun &run, const 
 {
     if (run.status() != SimulationRunStatus::Completed) {
         for (const ModelIssue &issue : run.issues())
-            qWarning() << issue.entityId << issue.code << issue.message << issue.span.begin << issue.span.end;
+            qWarning() << issue.elementNameKey << issue.code << issue.message << issue.span.begin << issue.span.end;
     }
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     QCOMPARE(run.times().size(), reference.times.size());

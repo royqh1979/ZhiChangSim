@@ -1,4 +1,4 @@
-#include <core/MacroExpansion.h>
+#include "MacroExpansion.h"
 
 #include <core/Identifier.h>
 #include <core/formula/Function.h>
@@ -47,10 +47,11 @@ void ExpandedModel::reindex()
     }
 }
 
-void addIssue(MacroExpansionResult &result, EntityId owner, const QString &message, const QString &code,
-    SourceSpan span = {})
+void addIssue(MacroExpansionResult &result, const ExpandedModel &model, EntityId owner, const QString &message,
+    const QString &code, SourceSpan span = {})
 {
-    result.issues.push_back({owner, IssueSeverity::Error, message, code, span});
+    const ExpandedVariable *element = model.find(owner);
+    result.issues.push_back({element ? element->nameKey() : QString(), IssueSeverity::Error, message, code, span});
 }
 
 QString signatureKey(const MacroSignature &signature)
@@ -125,7 +126,7 @@ private:
         const EntityId id = variable.id();
         const bool outputTarget = m_outputTargets.contains(id);
         if (outputTarget && (element.formula().root() || !element.elementEquations().empty())) {
-            addIssue(m_result, id, "Output variable has multiple producers", "duplicate-output-producer",
+            addIssue(m_result, m_model, id, "Output variable has multiple producers", "duplicate-output-producer",
                 element.formula().root() ? element.formula().root()->span() : SourceSpan {});
             m_failed = true;
             return;
@@ -287,7 +288,7 @@ private:
         }
         const QString key = signatureKey(macro->signature());
         if (m_expanding.contains(key)) {
-            addIssue(m_result, 0, "Recursive macro is not supported: " + macro->displayName(), "recursive-macro",
+            addIssue(m_result, m_model, 0, "Recursive macro is not supported: " + macro->displayName(), "recursive-macro",
                 node.span());
             m_failed = true;
             return nullptr;
@@ -321,7 +322,7 @@ private:
         for (const MacroEquation &equation : macro->equations()) {
             const EntityId id = instance.locals.value(equation.nameKey());
             if (m_outputTargets.contains(id)) {
-                addIssue(m_result, id, "Macro output is written more than once: " + equation.displayName(),
+                addIssue(m_result, m_model, id, "Macro output is written more than once: " + equation.displayName(),
                     "duplicate-output-write", equation.formula().root() ? equation.formula().root()->span() : SourceSpan {});
                 m_failed = true;
                 return nullptr;
@@ -332,14 +333,14 @@ private:
         for (std::size_t position = 0; position < node.outputCount(); ++position) {
             const FormulaNode *output = node.output(position);
             if (output->kind() != FormulaNodeKind::Reference) {
-                addIssue(m_result, 0, "Output argument must be an assignable reference", "invalid-output-target",
+                addIssue(m_result, m_model, 0, "Output argument must be an assignable reference", "invalid-output-target",
                     output->span());
                 m_failed = true;
                 return nullptr;
             }
             const auto *target = static_cast<const ReferenceNode *>(output);
             if (target->nameKey() == macro->nameKey()) {
-                addIssue(m_result, 0, "Output argument must be a writable macro local", "invalid-output-target",
+                addIssue(m_result, m_model, 0, "Output argument must be a writable macro local", "invalid-output-target",
                     target->span());
                 m_failed = true;
                 return nullptr;
@@ -347,7 +348,7 @@ private:
             const MacroOutput &outputDefinition = macro->outputs()[position];
             const EntityId produced = instance.locals.value(outputDefinition.nameKey());
             if (m_outputTargets.contains(produced)) {
-                addIssue(m_result, produced, "Macro output is written more than once: "
+                addIssue(m_result, m_model, produced, "Macro output is written more than once: "
                     + outputDefinition.displayName(), "duplicate-output-write", output->span());
                 m_failed = true;
                 return nullptr;
@@ -358,13 +359,13 @@ private:
                     targetId = model->id();
             }
             if (!targetId) {
-                addIssue(m_result, 0, "Unknown output argument: " + target->nameKey(), "invalid-output-target",
+                addIssue(m_result, m_model, 0, "Unknown output argument: " + target->nameKey(), "invalid-output-target",
                     target->span());
                 m_failed = true;
                 return nullptr;
             }
             if (m_outputTargets.contains(targetId)) {
-                addIssue(m_result, targetId, "Output variable has multiple producers", "duplicate-output-producer",
+                addIssue(m_result, m_model, targetId, "Output variable has multiple producers", "duplicate-output-producer",
                     target->span());
                 m_failed = true;
                 return nullptr;

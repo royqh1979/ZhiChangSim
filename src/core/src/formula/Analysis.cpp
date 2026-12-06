@@ -57,6 +57,11 @@ bool isDimensionElement(const Document &document, const QString &nameKey)
 class AnalysisBuilder
 {
 public:
+    explicit AnalysisBuilder(const Document &document)
+        : m_document(document)
+    {
+    }
+
     void addIssue(EntityId id, IssueSeverity severity, QString message, QString code, SourceSpan span,
         QString symbolName = {}, const Formula *formula = nullptr)
     {
@@ -64,7 +69,9 @@ public:
             const auto mapped = formula->userSpan(span);
             span = mapped.value_or(SourceSpan {});
         }
-        m_issues.push_back({id, severity, std::move(message), std::move(code), span, std::move(symbolName)});
+        const auto *element = dynamic_cast<const ModelElement *>(m_document.find(id));
+        m_issues.push_back({element ? element->nameKey() : QString(), severity, std::move(message),
+            std::move(code), span, std::move(symbolName)});
     }
 
     void addStructuralUse(EntityId id)
@@ -99,6 +106,7 @@ public:
 private:
     void collectMacroDependencies(const MacroCall &call, QSet<MacroCall> &visited, QSet<EntityId> &references) const;
 
+    const Document &m_document;
     DependencyGraph m_dependencies;
     QSet<EntityId> m_structurallyUsed;
     QVector<ModelIssue> m_issues;
@@ -334,8 +342,8 @@ AnalysisReport AnalysisBuilder::finish()
 {
     resolveMacroDependencies();
     std::sort(m_issues.begin(), m_issues.end(), [](const ModelIssue &left, const ModelIssue &right) {
-        if (left.entityId != right.entityId)
-            return left.entityId < right.entityId;
+        if (left.elementNameKey != right.elementNameKey)
+            return left.elementNameKey < right.elementNameKey;
         if (left.code != right.code)
             return left.code < right.code;
         if (left.span.begin != right.span.begin)
@@ -360,7 +368,7 @@ QSet<EntityId> AnalysisReport::references(EntityId dependent) const
 
 AnalysisReport analyzeDocument(const Document &document)
 {
-    AnalysisBuilder result;
+    AnalysisBuilder result(document);
     for (const MacroDefinition &definition : document.macros()) {
         QSet<QString> locals;
         for (const MacroParameter &parameter : definition.parameters())

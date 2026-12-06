@@ -64,7 +64,7 @@ private:
 
     bool fail(const QString &message, const QString &code, SourceSpan span)
     {
-        m_result.issues.push_back({0, IssueSeverity::Error, message, code, span});
+        m_result.issues.push_back({QString(), IssueSeverity::Error, message, code, span});
         m_failed = true;
         return false;
     }
@@ -182,13 +182,13 @@ DatImportResult importDatFile(const QString &path, const ExternalDataLoadContext
     QFile file(path);
     result.fileReads = 1;
     if (!file.open(QIODevice::ReadOnly)) {
-        result.issues.push_back({0, IssueSeverity::Error,
+        result.issues.push_back({QString(), IssueSeverity::Error,
             QStringLiteral("Cannot open DAT file '%1': %2").arg(path, file.errorString()), "dat-open", {}});
         return result;
     }
     const QByteArray bytes = file.readAll();
     if (file.error() != QFileDevice::NoError) {
-        result.issues.push_back({0, IssueSeverity::Error,
+        result.issues.push_back({QString(), IssueSeverity::Error,
             QStringLiteral("Cannot read DAT file '%1': %2").arg(path, file.errorString()), "dat-read", {}});
         return result;
     }
@@ -198,7 +198,7 @@ DatImportResult importDatFile(const QString &path, const ExternalDataLoadContext
     }
     const auto text = detail::decodeUtf8(bytes);
     if (!text) {
-        result.issues.push_back({0, IssueSeverity::Error,
+        result.issues.push_back({QString(), IssueSeverity::Error,
             QStringLiteral("DAT file is not valid UTF-8: %1").arg(path), "dat-encoding", {}});
         return result;
     }

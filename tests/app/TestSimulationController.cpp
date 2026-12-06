@@ -79,6 +79,7 @@ private slots:
     void stockDiagnosticSourceMapping();
     void externalData();
     void cancellation();
+    void sensitivityWorkerLifecycle();
     void missingValuePresentation();
     void resetDuringRun();
     void destructionDuringRun();
@@ -547,7 +548,7 @@ void TestSimulationController::stockDiagnosticSourceMapping()
     QCOMPARE(failures.count(), 1);
     const QVector<ModelIssue> issues = qvariant_cast<QVector<ModelIssue>>(failures.first().first());
     QCOMPARE(issues.size(), 1);
-    QCOMPARE(issues.front().entityId, stock);
+    QCOMPARE(issues.front().elementNameKey, QStringLiteral("stock1"));
     QCOMPARE(issues.front().code, QStringLiteral("missing-stock-initial-formula"));
     QCOMPARE(issues.front().message, QStringLiteral("Stock has no initial value formula."));
 }
@@ -589,6 +590,62 @@ void TestSimulationController::cancellation()
     QCOMPARE(controller.lastRun()->status(), SimulationRunStatus::Cancelled);
     QVERIFY(controller.lastRun()->times().size() < 100001);
     QVERIFY(controller.runs().isEmpty());
+}
+
+void TestSimulationController::sensitivityWorkerLifecycle()
+{
+    DocumentController document;
+    const EntityId stock = document.createVariable(ElementKind::Stock, QPointF());
+    const EntityId cloud = document.createCloud(QPointF(200.0, 0.0));
+    const EntityId flow = document.createFlow(cloud, stock);
+    const EntityId rate = document.createVariable(ElementKind::Variable, QPointF(0.0, 200.0));
+    const EntityId output = document.createVariable(ElementKind::Variable, QPointF(200.0, 200.0));
+    document.renameElement(stock, "Stock");
+    document.renameElement(rate, "Rate");
+    document.renameElement(output, "Output");
+    document.setInitialEquation(stock, "10");
+    document.setEquation(flow, "Rate");
+    document.setEquation(rate, "2");
+    document.setEquation(output, "Stock * Rate");
+    document.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
+    SimulationController simulation(&document);
+    QSignalSpy finished(&simulation, &SimulationController::sensitivityTerminated);
+    QVERIFY(simulation.startSensitivity({output, stock}));
+    QTRY_COMPARE(simulation.status(), SimulationSessionStatus::Completed);
+    QTRY_VERIFY(!simulation.isBusy());
+    QCOMPARE(finished.count(), 1);
+    const auto result = finished.front().front().value<std::shared_ptr<const SensitivityResult>>();
+    QCOMPARE(result->status, SimulationRunStatus::Completed);
+    QCOMPARE(result->runCount, 3);
+    QCOMPARE(result->targets.size(), 2);
+    QCOMPARE(result->targets.front().bars.size(), 1);
+    QCOMPARE(result->targets.back().bars.size(), 1);
+    QVERIFY(simulation.runs().isEmpty());
+    QCOMPARE(simulation.compilationCount(), quint64(1));
+
+    QVERIFY(simulation.start("ordinary"));
+    waitCompleted(simulation);
+    QCOMPARE(simulation.runs().size(), 1);
+    QVERIFY(simulation.startSensitivity({output}));
+    QTRY_COMPARE(finished.count(), 2);
+    QTRY_VERIFY(!simulation.isBusy());
+    QCOMPARE(simulation.runs().size(), 1);
+    QCOMPARE(simulation.lastRunName(), QStringLiteral("ordinary"));
+    QCOMPARE(simulation.compilationCount(), quint64(1));
+
+    document.setSimulationSettings({0.0, 10000000.0, 1.0, 1.0});
+    QVERIFY(simulation.startSensitivity({output}));
+    simulation.cancel();
+    QTRY_COMPARE(simulation.status(), SimulationSessionStatus::Cancelled);
+    QTRY_VERIFY(!simulation.isBusy());
+    const auto cancelled = finished.last().front().value<std::shared_ptr<const SensitivityResult>>();
+    QCOMPARE(cancelled->status, SimulationRunStatus::Cancelled);
+    QVERIFY(cancelled->targets.isEmpty());
+
+    QVERIFY(simulation.startSensitivity({output}));
+    simulation.reset();
+    QTRY_VERIFY(!simulation.isBusy());
+    QCOMPARE(finished.count(), 3);
 }
 
 void TestSimulationController::missingValuePresentation()

@@ -9,6 +9,8 @@ cmake --build <RELEASE_BUILD_DIR> --target all-profile-targets --parallel
 <RELEASE_BUILD_DIR>/tests/profile/profile-icons.exe
 <RELEASE_BUILD_DIR>/tests/profile/profile-formula.exe 1000
 <RELEASE_BUILD_DIR>/tests/profile/profile-simulation.exe 1000
+<RELEASE_BUILD_DIR>/tests/profile/profile-sensitivity.exe 10 1000 8 1
+<RELEASE_BUILD_DIR>/tests/profile/profile-sensitivity.exe 10 1000 8 4
 <RELEASE_BUILD_DIR>/tests/profile/profile-delay.exe 100 1000 16
 <RELEASE_BUILD_DIR>/tests/profile/profile-array.exe 100000 16
 <RELEASE_BUILD_DIR>/tests/profile/profile-array.exe 100000 4
@@ -37,6 +39,7 @@ python tests/profile/check_random_samples.py random-samples.csv
 - [核心与编辑器架构基线](sfd-item-architecture.md)。
 - [公式分析性能基线](formula-analysis.md)。
 - [仿真设置与引擎性能](simulation.md)。
+- [多目标敏感度分析共享 Run](sensitivity.md)。
 - [标量 Literal 输入、Plan 复用与 Lock/Slider](literal-plan-reuse.md)。
 - [应用设置对话框](app-settings.md)。
 - [Model 定义编辑器](model-definition-editors.md)。

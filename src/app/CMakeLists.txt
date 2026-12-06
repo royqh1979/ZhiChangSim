@@ -23,8 +23,6 @@ add_library(qds-editor STATIC
     ModelPanel.cpp
     ModelPanel.h
     NumericSpinBox.h
-    SimulationCauses.cpp
-    SimulationCauses.h
     EquationEditor.cpp
     EquationEditor.h
     MainWindow.cpp
@@ -39,6 +37,8 @@ add_library(qds-editor STATIC
     ScalarLiteralSlider.h
     SeriesTable.cpp
     SeriesTable.h
+    SensitivityDialog.cpp
+    SensitivityDialog.h
     SettingsDialog.cpp
     SettingsDialog.h
     SimulationController.cpp

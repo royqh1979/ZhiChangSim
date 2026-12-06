@@ -115,6 +115,28 @@ public:
     using SeriesTable::contextMenuEvent;
 };
 
+class DeleteMenuOnShow : public QObject
+{
+public:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        auto *menu = qobject_cast<QMenu *>(watched);
+        if (!menu || event->type() != QEvent::Show)
+            return false;
+        QAction *insert = menu->findChild<QAction *>(QStringLiteral("insertRowAction"));
+        QAction *copy = menu->findChild<QAction *>(QStringLiteral("copyRangeAction"));
+        QAction *paste = menu->findChild<QAction *>(QStringLiteral("pasteRangeAction"));
+        QAction *remove = menu->findChild<QAction *>(QStringLiteral("deleteRowsAction"));
+        if (!insert || !copy || !paste || !remove)
+            return false;
+        seen = true;
+        remove->trigger();
+        return false;
+    }
+
+    bool seen = false;
+};
+
 class TestSettingsScope
 {
 public:
@@ -1099,7 +1121,7 @@ void TestEditor::definitionTypeSwitching()
 void TestEditor::seriesTableContextAndDeletion()
 {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("Native context menus require a real windowing environment");
+        QSKIP("Context menus require a real windowing environment");
     SeriesTableTestHarness table;
     table.setColumnCount(2);
     table.resize(500, 300);
@@ -1109,40 +1131,21 @@ void TestEditor::seriesTableContextAndDeletion()
     reset();
     table.show();
     QVERIFY(QTest::qWaitForWindowExposed(&table));
-    const auto deleteFromMenu = [&table](const QPoint &position) {
-        bool menuSeen = false;
-        QTimer::singleShot(0, &table, [&table, &menuSeen]() {
-            auto *menu = table.findChild<QMenu *>();
-            if (!menu)
-                return;
-            menuSeen = true;
-            QVERIFY(menu->findChild<QAction *>(QStringLiteral("insertRowAction")));
-            QVERIFY(menu->findChild<QAction *>(QStringLiteral("copyRangeAction")));
-            QVERIFY(menu->findChild<QAction *>(QStringLiteral("pasteRangeAction")));
-            QAction *remove = menu->findChild<QAction *>(QStringLiteral("deleteRowsAction"));
-            QVERIFY(remove);
-            remove->trigger();
-        });
+    DeleteMenuOnShow menuTrigger;
+    QApplication::instance()->installEventFilter(&menuTrigger);
+    const auto deleteFromMenu = [&table, &menuTrigger](const QPoint &position) {
+        menuTrigger.seen = false;
         QContextMenuEvent context(QContextMenuEvent::Mouse, position, table.mapToGlobal(position));
         table.contextMenuEvent(&context);
-        QVERIFY(menuSeen);
+        QTRY_VERIFY(menuTrigger.seen);
     };
 
     QHeaderView *header = table.verticalHeader();
     const int headerY = header->sectionViewportPosition(1) + header->sectionSize(1) / 2;
     const QPoint headerPosition(header->viewport()->width() / 2, headerY);
-    QTimer::singleShot(0, &table, [&table]() {
-        auto *menu = table.findChild<QMenu *>();
-        if (!menu)
-            return;
-        QVERIFY(menu->findChild<QAction *>(QStringLiteral("insertRowAction")));
-        QVERIFY(menu->findChild<QAction *>(QStringLiteral("copyRangeAction")));
-        QVERIFY(menu->findChild<QAction *>(QStringLiteral("pasteRangeAction")));
-        QAction *remove = menu->findChild<QAction *>(QStringLiteral("deleteRowsAction"));
-        QVERIFY(remove);
-        remove->trigger();
-    });
+    menuTrigger.seen = false;
     emit header->customContextMenuRequested(headerPosition);
+    QTRY_VERIFY(menuTrigger.seen);
     QCOMPARE(table.rows(), (QVector<QStringList> {{"0a", "0b"}, {"2a", "2b"}, {"3a", "3b"}}));
     QCOMPARE(table.currentRow(), 1);
     QCOMPARE(table.currentColumn(), 0);

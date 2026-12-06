@@ -517,12 +517,13 @@ void SeriesTable::contextMenuEvent(QContextMenuEvent *event)
 
 void SeriesTable::showContextMenu(const QPoint &globalPosition)
 {
-    QMenu menu(this);
-    QAction *insert = menu.addAction(tr("Insert row"));
-    QAction *remove = menu.addAction(tr("Delete rows"));
-    menu.addSeparator();
-    QAction *copy = menu.addAction(tr("Copy"));
-    QAction *paste = menu.addAction(tr("Paste"));
+    auto *menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    QAction *insert = menu->addAction(tr("Insert row"));
+    QAction *remove = menu->addAction(tr("Delete rows"));
+    menu->addSeparator();
+    QAction *copy = menu->addAction(tr("Copy"));
+    QAction *paste = menu->addAction(tr("Paste"));
     insert->setObjectName(QStringLiteral("insertRowAction"));
     remove->setObjectName(QStringLiteral("deleteRowsAction"));
     copy->setObjectName(QStringLiteral("copyRangeAction"));
@@ -535,5 +536,5 @@ void SeriesTable::showContextMenu(const QPoint &globalPosition)
     connect(remove, &QAction::triggered, this, &SeriesTable::deleteSelectedRows);
     connect(copy, &QAction::triggered, this, &SeriesTable::copySelection);
     connect(paste, &QAction::triggered, this, &SeriesTable::pasteSelection);
-    menu.exec(globalPosition);
+    menu->popup(globalPosition);
 }

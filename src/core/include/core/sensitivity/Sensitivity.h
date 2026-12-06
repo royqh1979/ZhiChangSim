@@ -1,0 +1,63 @@
+#pragma once
+
+#include <core/simulation/Simulation.h>
+
+#include <QHash>
+#include <QStringList>
+#include <QVector>
+
+namespace qds::core {
+
+using SensitivityRanges = QHash<QString, SimulationRange>;
+
+enum class SensitivityMetric {
+    MeanAbsoluteDifference,
+    SumSquaresError,
+    VarianceDifference,
+    AverageValue,
+    FinalValue,
+    Count
+};
+
+struct SensitivityBar {
+    QString displayName;
+    QString nameKey;
+    QString unit;
+    double baseInput = 0.0;
+    double lowerInput = 0.0;
+    double upperInput = 0.0;
+    QVector<double> lowerValues;
+    QVector<double> upperValues;
+    double score = 0.0;
+
+    double lowerValue(SensitivityMetric metric) const { return lowerValues[static_cast<int>(metric)]; }
+    double upperValue(SensitivityMetric metric) const { return upperValues[static_cast<int>(metric)]; }
+    double scoreFor(SensitivityMetric metric) const;
+};
+
+struct SensitivityTargetResult {
+    QString targetName;
+    QString targetNameKey;
+    SimulationRunStatus status = SimulationRunStatus::Failed;
+    QVector<SensitivityBar> bars;
+    QVector<ModelIssue> issues;
+};
+
+struct SensitivityResult {
+    SimulationRunStatus status = SimulationRunStatus::Failed;
+    QVector<SensitivityTargetResult> targets;
+    QVector<ModelIssue> issues;
+    int runCount = 0;
+
+    const QVector<SensitivityBar> &bars() const
+    {
+        static const QVector<SensitivityBar> empty;
+        return targets.isEmpty() ? empty : targets.front().bars;
+    }
+};
+
+SensitivityResult evaluateSensitivity(const SimulationPlan &plan, const QStringList &targets,
+    const SimulationLiteralValues &baseValues, const SensitivityRanges &ranges,
+    const SimulationRunner::Cancellation &cancelled = {});
+
+} // namespace qds::core

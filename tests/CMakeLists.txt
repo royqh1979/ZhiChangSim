@@ -10,6 +10,7 @@ function(qds_add_suite_test name target suite)
 endfunction()
 
 add_subdirectory(core)
+add_subdirectory(sensitivity)
 add_subdirectory(io)
 add_subdirectory(app)
 add_subdirectory(profile)

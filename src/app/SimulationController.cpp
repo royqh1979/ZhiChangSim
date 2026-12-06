@@ -1,7 +1,6 @@
 #include "SimulationController.h"
 
 #include "DocumentController.h"
-#include "SimulationCauses.h"
 #include <core/formula/Formula.h>
 #include <io/DocumentFile.h>
 #include <io/ExternalData.h>
@@ -19,13 +18,16 @@ class SimulationRunRequest
 public:
     SimulationRunRequest(std::shared_ptr<const SimulationPlan> plan, SimulationLiteralValues literalValues,
         QString runName, quint64 modelRevision, QVector<RunVariableInfo> variables,
-        QHash<EntityId, QVector<EntityId>> causes)
+        QHash<QString, QVector<QString>> causes, QStringList sensitivityTargets = {},
+        SensitivityRanges sensitivityRanges = {})
         : plan(std::move(plan))
         , literalValues(std::move(literalValues))
         , runName(std::move(runName))
         , modelRevision(modelRevision)
         , variables(std::move(variables))
         , causes(std::move(causes))
+        , sensitivityTargets(std::move(sensitivityTargets))
+        , sensitivityRanges(std::move(sensitivityRanges))
     {
     }
 
@@ -34,60 +36,61 @@ public:
     QString runName;
     quint64 modelRevision = 0;
     QVector<RunVariableInfo> variables;
-    QHash<EntityId, QVector<EntityId>> causes;
+    QHash<QString, QVector<QString>> causes;
+    QStringList sensitivityTargets;
+    SensitivityRanges sensitivityRanges;
 };
 
 namespace {
 
-QVector<ModelIssue> sourceCompilationIssues(const Document &source, const Document &copied,
-    const QVector<ModelIssue> &issues)
-{
-    QVector<ModelIssue> mapped = issues;
-    for (ModelIssue &issue : mapped) {
-        if (issue.entityId == 0)
-            continue;
-        const auto *copiedElement = dynamic_cast<const ModelElement *>(copied.find(issue.entityId));
-        const ModelElement *sourceElement = copiedElement ? source.findByNameKey(copiedElement->nameKey()) : nullptr;
-        issue.entityId = sourceElement ? sourceElement->id() : 0;
-    }
-    return mapped;
-}
-
-SimulationLiteralValues currentScalarLiteralValues(const Document &document, const SimulationPlan &plan)
+SimulationLiteralValues currentScalarLiteralValues(const Document &document)
 {
     SimulationLiteralValues values;
-    for (const EntityId planId : plan.outputOrder()) {
-        if (!plan.isScalarLiteralVariable(planId))
+    for (const ModelElement &element : document.model().elements()) {
+        if (!document.isScalarLiteralVariable(element.id()))
             continue;
-        const ExpandedVariable *expanded = plan.model().find(planId);
-        const ModelElement *source = expanded ? document.findByNameKey(expanded->nameKey()) : nullptr;
-        if (!source || !document.isScalarLiteralVariable(source->id()))
-            continue;
-        const std::optional<double> value = numericLiteralValue(source->formula());
+        const std::optional<double> value = numericLiteralValue(element.formula());
         if (value)
-            values.insert(planId, *value);
+            values.insert(element.nameKey(), *value);
     }
     return values;
 }
 
-QVector<RunVariableInfo> planVariables(const SimulationPlan &plan)
+bool sensitivityTargetNames(const Document &document, const QVector<EntityId> &targets,
+    QStringList &mapped, QString &missingName)
 {
-    QVector<RunVariableInfo> variables;
-    for (const EntityId id : plan.outputOrder()) {
-        const ExpandedVariable *element = plan.model().find(id);
-        if (element) {
-            variables.push_back(RunVariableInfo(id, element->displayName(), element->nameKey(), element->unit(),
-                element->kind(), plan.isLiteralVariable(id)));
+    mapped.clear();
+    for (const EntityId id : targets) {
+        const auto *element = dynamic_cast<const ModelElement *>(document.find(id));
+        if (!element) {
+            missingName = QString::number(id);
+            return false;
         }
+        mapped.push_back(element->nameKey());
     }
-    return variables;
+    return true;
 }
 
-QHash<EntityId, QVector<EntityId>> planCauses(const SimulationPlan &plan)
+SensitivityRanges currentSensitivityRanges(const Document &document)
 {
-    QHash<EntityId, QVector<EntityId>> causes;
-    for (const EntityId id : plan.outputOrder())
-        causes.insert(id, directSimulationCauses(plan.model(), plan, id));
+    SensitivityRanges ranges;
+    for (const ModelElement &element : document.model().elements()) {
+        if (document.isScalarLiteralVariable(element.id()) && element.simulationRange())
+            ranges.insert(element.nameKey(), *element.simulationRange());
+    }
+    return ranges;
+}
+
+QVector<RunVariableInfo> planVariables(const SimulationPlan &plan)
+{
+    return plan.outputVariables();
+}
+
+QHash<QString, QVector<QString>> planCauses(const SimulationPlan &plan)
+{
+    QHash<QString, QVector<QString>> causes;
+    for (const QString &nameKey : plan.outputNameKeys())
+        causes.insert(nameKey, plan.directCauses(nameKey));
     return causes;
 }
 
@@ -106,6 +109,12 @@ public:
 
     void execute()
     {
+        if (!m_request->sensitivityTargets.isEmpty()) {
+            const SensitivityResult result = evaluateSensitivity(*m_request->plan, m_request->sensitivityTargets,
+                m_request->literalValues, m_request->sensitivityRanges, [this]() { return m_cancelRequested->load(); });
+            emit sensitivityFinished(std::make_shared<const SensitivityResult>(result), m_generation);
+            return;
+        }
         const SimulationRun result = SimulationRunner(*m_request->plan, m_request->literalValues).run([this]() {
             return m_cancelRequested->load();
         });
@@ -114,6 +123,7 @@ public:
 
 signals:
     void finished(std::shared_ptr<const SimulationRun> run, quint64 generation);
+    void sensitivityFinished(std::shared_ptr<const SensitivityResult> result, quint64 generation);
 
 private:
     std::shared_ptr<const SimulationRunRequest> m_request;
@@ -130,6 +140,8 @@ SimulationController::SimulationController(DocumentController *documentControlle
     qRegisterMetaType<std::shared_ptr<const SimulationRun>>("std::shared_ptr<const SimulationRun>");
     qRegisterMetaType<std::shared_ptr<const SimulationRun>>("std::shared_ptr<const qds::core::SimulationRun>");
     qRegisterMetaType<QVector<ModelIssue>>();
+    qRegisterMetaType<std::shared_ptr<const SensitivityResult>>("std::shared_ptr<const SensitivityResult>");
+    qRegisterMetaType<std::shared_ptr<const SensitivityResult>>("std::shared_ptr<const qds::core::SensitivityResult>");
     connect(m_documentController, &DocumentController::documentChanged, this,
         [this](const ChangeNotification &notification) {
             if (!m_documentController) {
@@ -165,6 +177,32 @@ SimulationController::~SimulationController()
 
 bool SimulationController::start(const QString &runName, bool overwrite, const QString &externalDataBaseDirectory)
 {
+    return startInternal(runName, overwrite, externalDataBaseDirectory, {});
+}
+
+bool SimulationController::startSensitivity(const QVector<EntityId> &targets,
+    const QString &externalDataBaseDirectory)
+{
+    if (targets.isEmpty()) {
+        emit errorOccurred(tr("Select model variables for sensitivity analysis."));
+        return false;
+    }
+    if (!m_documentController) {
+        emit errorOccurred(tr("The document is no longer available."));
+        return false;
+    }
+    QStringList names;
+    QString missingName;
+    if (!sensitivityTargetNames(m_documentController->document(), targets, names, missingName)) {
+        emit errorOccurred(tr("Sensitivity target is not present in the model: %1").arg(missingName));
+        return false;
+    }
+    return startInternal(QStringLiteral("Sensitivity"), true, externalDataBaseDirectory, names);
+}
+
+bool SimulationController::startInternal(const QString &runName, bool overwrite,
+    const QString &externalDataBaseDirectory, const QStringList &sensitivityTargets)
+{
     if (isBusy()) {
         emit errorOccurred(tr("A simulation is already running."));
         return false;
@@ -185,7 +223,8 @@ bool SimulationController::start(const QString &runName, bool overwrite, const Q
     }
 
     setStatus(SimulationSessionStatus::Compiling);
-    m_lastRunName = name;
+    if (sensitivityTargets.isEmpty())
+        m_lastRunName = name;
     const quint64 compilationRevision = m_documentController->compilationRevision();
     if (!m_cachedPlan || m_cachedCompilationRevision != compilationRevision) {
         m_cachedPlan.reset();
@@ -213,7 +252,7 @@ bool SimulationController::start(const QString &runName, bool overwrite, const Q
         }
         if (!compiled.plan) {
             setStatus(SimulationSessionStatus::Failed);
-            emit compilationFailed(sourceCompilationIssues(m_documentController->document(), *model, compiled.issues));
+            emit compilationFailed(compiled.issues);
             return false;
         }
         m_cachedVariables = planVariables(*compiled.plan);
@@ -223,8 +262,10 @@ bool SimulationController::start(const QString &runName, bool overwrite, const Q
     }
 
     m_activeRequest = std::make_shared<SimulationRunRequest>(m_cachedPlan,
-        currentScalarLiteralValues(m_documentController->document(), *m_cachedPlan), name,
-        m_documentController->simulationRevision(), m_cachedVariables, m_cachedCauses);
+        currentScalarLiteralValues(m_documentController->document()), name,
+        m_documentController->simulationRevision(), m_cachedVariables, m_cachedCauses, sensitivityTargets,
+        !sensitivityTargets.isEmpty() ? currentSensitivityRanges(m_documentController->document())
+                          : SensitivityRanges {});
     m_cancelRequested = std::make_shared<std::atomic_bool>(false);
     const quint64 generation = ++m_generation;
 
@@ -236,7 +277,12 @@ bool SimulationController::start(const QString &runName, bool overwrite, const Q
         [this, generation](std::shared_ptr<const SimulationRun> run) {
             workerFinished(std::move(run), generation);
         });
+    connect(worker, &SimulationWorker::sensitivityFinished, this,
+        [this, generation](std::shared_ptr<const SensitivityResult> result) {
+            sensitivityWorkerFinished(std::move(result), generation);
+        });
     connect(worker, &SimulationWorker::finished, thread, &QThread::quit, Qt::DirectConnection);
+    connect(worker, &SimulationWorker::sensitivityFinished, thread, &QThread::quit, Qt::DirectConnection);
     connect(thread, &QThread::finished, this, [this, generation]() {
         workerThreadFinished(generation);
     });
@@ -397,6 +443,25 @@ void SimulationController::workerFinished(std::shared_ptr<const SimulationRun> r
         break;
     }
     emit runTerminated(m_lastRun);
+}
+
+void SimulationController::sensitivityWorkerFinished(std::shared_ptr<const SensitivityResult> result,
+    quint64 generation)
+{
+    if (generation != m_generation)
+        return;
+    switch (result->status) {
+    case SimulationRunStatus::Completed:
+        setStatus(SimulationSessionStatus::Completed);
+        break;
+    case SimulationRunStatus::Cancelled:
+        setStatus(SimulationSessionStatus::Cancelled);
+        break;
+    case SimulationRunStatus::Failed:
+        setStatus(SimulationSessionStatus::Failed);
+        break;
+    }
+    emit sensitivityTerminated(std::move(result));
 }
 
 void SimulationController::workerThreadFinished(quint64 generation)

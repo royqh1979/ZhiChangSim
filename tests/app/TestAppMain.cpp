@@ -4,6 +4,7 @@
 
 QObject *createTestEditor();
 QObject *createTestSimulationController();
+QObject *createTestSensitivityDialog();
 QObject *createTestIcons();
 
 int main(int argc, char **argv)
@@ -12,6 +13,7 @@ int main(int argc, char **argv)
     qds::testing::TestSuiteRunner runner(argc, argv);
     runner.run(createTestEditor);
     runner.run(createTestSimulationController);
+    runner.run(createTestSensitivityDialog);
     runner.run(createTestIcons);
     return runner.finish();
 }

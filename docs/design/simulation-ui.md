@@ -14,7 +14,7 @@
 创建模型 → 编辑结构/方程 → 模型与单位检查 → 命名并运行 → 选择 Workbench Variable → 折线/表格/多 Run 分析
 ```
 
-界面只调用 Core 公开接口，不在 Widget、Action 或图表中实现公式解析、拓扑排序或积分算法。结果查询统一使用 nameKey，视图不得读取 RunVariableInfo.id；运行副本 EntityId 仅由 SimulationRun 内部用于 nameKey 映射。
+界面只调用 Core 公开接口，不在 Widget、Action 或图表中实现公式解析、拓扑排序或积分算法。结果查询和 Run 元数据统一使用 nameKey；RunVariableInfo 不含 EntityId，Run 内部直接以 nameKey 定位 StateSlot，不需要运行副本 EntityId 映射。
 
 ## 2. 主窗口组织
 
@@ -123,8 +123,8 @@ SimulationRunRequest（不可变、共享所有权）
 ├─ SimulationLiteralValues                 本次 Run 的独立标量 Literal 值表
 ├─ modelRevision                           源 Document 的 simulationRevision
 ├─ runName：QString                        本次运行的不可变名称
-├─ QVector<RunVariableInfo>                EntityId、当时 displayName、unit
-└─ causes                                  源级直接原因映射
+├─ QVector<RunVariableInfo>                nameKey、当时 displayName、unit
+└─ causes                                  nameKey → 源级直接原因 nameKey 列表
 ```
 
 - 需要完整编译时仍通过 QDS `document.xml` 的内存 XML 读写通道创建独立 Document：DocumentFile 直接序列化为 UTF-8 XML 再在内存解析，不写文件、不经过 ZIP，也不依赖 Scene。命中 compilationRevision 缓存时不再复制或编译，只建立新 Request 和值表。

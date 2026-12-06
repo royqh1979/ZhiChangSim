@@ -107,10 +107,10 @@ MainWindow 关闭时可以显式 reset 以完成正常会话收尾，但内存�
 
 ### 5.1 容器指针：改为值返回
 
-审计发现返回容器 raw pointer 的接口只有 `SimulationRun` 的四个公开/私有重载：
+审计发现返回容器 raw pointer 的接口位于 `SimulationRun`。当前只保留名称接口，不再保留 EntityId 重载：
 
 - `series(const QString &nameKey)`、`arraySeries(const QString &nameKey)`；
-- 私有的 `series(EntityId)`、`arraySeries(EntityId)`。
+- 内部直接使用 nameKey→StateSlot 映射，不需要私有 EntityId 查询。
 
 当前接口直接返回 `QVector<double>` / `QVector<ArrayValue>` 值，不增加 found 或 optional。依据如下：
 

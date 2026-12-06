@@ -56,9 +56,9 @@ bool compileScenario(const QString &name, const Document &document, int count)
             return false;
         }
         split = compiled.plan->requiresSplitScheduling();
-        checksum += compiled.plan->outputOrder().size();
-        for (EntityId id : compiled.plan->outputOrder())
-            checksum += compiled.plan->references(id).size();
+        checksum += compiled.plan->outputNameKeys().size();
+        for (const QString &nameKey : compiled.plan->outputNameKeys())
+            checksum += compiled.plan->references(nameKey).size();
     }
     const qint64 elapsed = timer.nsecsElapsed();
     QTextStream(stdout) << "compile " << name << " count=" << count << " total_ms=" << elapsed / 1e6

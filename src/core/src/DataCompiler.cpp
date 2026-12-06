@@ -73,7 +73,7 @@ bool addDataValues(const Value &left, const Value &right, Value &output)
 class DataCompiler
 {
 public:
-    DataCompiler(const Document &document, const QHash<EntityId, DataSeries> *externalSeries)
+    DataCompiler(const Document &document, const QHash<QString, DataSeries> *externalSeries)
         : m_document(document)
         , m_externalSeries(externalSeries)
     {
@@ -108,7 +108,8 @@ public:
 private:
     void addIssue(EntityId owner, const QString &message, const QString &code, SourceSpan span = {})
     {
-        m_result.issues.push_back({owner, IssueSeverity::Error, message, code, span});
+        const auto *element = dynamic_cast<const ModelElement *>(m_document.find(owner));
+        m_result.issues.push_back({element ? element->nameKey() : QString(), IssueSeverity::Error, message, code, span});
         m_failed = true;
     }
 
@@ -278,11 +279,11 @@ private:
                 return false;
         }
         if (isExternalDataFormula(data->formula())) {
-            if (!m_externalSeries || !m_externalSeries->contains(id)) {
+            if (!m_externalSeries || !m_externalSeries->contains(data->nameKey())) {
                 addIssue(id, "External Data was not loaded", "missing-external-data", data->formula().root()->span());
                 return false;
             }
-            const DataSeries series = m_externalSeries->value(id);
+            const DataSeries series = m_externalSeries->value(data->nameKey());
             if (!validExternalSeries(*data, series)) {
                 addIssue(id, "External Data layout does not match the Data variable", "invalid-external-data-layout",
                     data->formula().root()->span());
@@ -593,7 +594,7 @@ private:
     }
 
     const Document &m_document;
-    const QHash<EntityId, DataSeries> *m_externalSeries = nullptr;
+    const QHash<QString, DataSeries> *m_externalSeries = nullptr;
     DataCompilationResult m_result;
     QHash<EntityId, QSet<EntityId>> m_dependencies;
     QHash<EntityId, int> m_marks;
@@ -609,7 +610,7 @@ private:
 } // namespace
 
 DataCompilationResult compileDataSeries(const Document &document,
-    const QHash<EntityId, DataSeries> *externalSeries)
+    const QHash<QString, DataSeries> *externalSeries)
 {
     return DataCompiler(document, externalSeries).run();
 }

@@ -39,7 +39,7 @@ SimulationCompileResult compile(Document &document)
     SimulationCompileResult result = compileSimulation(document);
     if (!result.plan) {
         for (const ModelIssue &issue : result.issues)
-            qWarning() << issue.entityId << issue.code << issue.message;
+            qWarning() << issue.elementNameKey << issue.code << issue.message;
     }
     return result;
 }
@@ -112,7 +112,7 @@ void TestDataQueries::atTimeAndBetweenTimes()
     const EntityId at = document.findByName("at_exact")->id();
     const SimulationCompileResult compiled = compile(document);
     QVERIFY(compiled.plan);
-    QCOMPARE(compiled.plan->references(at), QVector<EntityId> {samples});
+    QCOMPARE(compiled.plan->references(QStringLiteral("at_exact")), QVector<QString> {QStringLiteral("samples")});
     SimulationRunner runner(*compiled.plan);
     const SimulationRun run = runner.run();
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
@@ -243,7 +243,7 @@ void TestDataQueries::derivedInitialAndDynamic()
         const SimulationCompileResult compiled = compileSimulation(document);
         if (!compiled.plan) {
             for (const ModelIssue &issue : compiled.issues)
-                qWarning() << issue.entityId << issue.code << issue.message;
+                qWarning() << issue.elementNameKey << issue.code << issue.message;
         }
         QVERIFY(compiled.plan);
         const SimulationRun run = SimulationRunner(*compiled.plan).run();

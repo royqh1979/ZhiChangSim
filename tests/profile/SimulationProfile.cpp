@@ -1,5 +1,8 @@
 #include <core/Document.h>
 #include <core/simulation/Simulation.h>
+#include <core/formula/Evaluation.h>
+#include <core/formula/Function.h>
+#include "formula/Binding.h"
 #include <io/DocumentFile.h>
 #include <io/XmileFile.h>
 
@@ -578,7 +581,7 @@ int main(int argc, char **argv)
     int literalReuseCount = 0;
     double literalReuseChecksum = 0.0;
     for (int index = 0; index < count; ++index) {
-        const SimulationLiteralValues values {{literalInitial, 2.0}, {literalRate, 3.0 + index % 2}};
+        const SimulationLiteralValues values {{QStringLiteral("start_value"), 2.0}, {QStringLiteral("rate"), 3.0 + index % 2}};
         const SimulationRun run = SimulationRunner(*literalReusedPlan.plan, values).run();
         if (run.status() != SimulationRunStatus::Completed)
             return 41;

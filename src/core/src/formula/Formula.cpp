@@ -1,6 +1,6 @@
 #include <core/formula/Formula.h>
 
-#include <core/formula/Binding.h>
+#include "Binding.h"
 #include <core/formula/FormulaConversion.h>
 #include <core/Identifier.h>
 #include <core/MissingValue.h>

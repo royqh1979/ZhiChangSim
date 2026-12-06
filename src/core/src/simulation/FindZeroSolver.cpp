@@ -35,7 +35,7 @@ bool finiteResidual(const QVector<double> &values)
     return true;
 }
 
-std::optional<ModelIssue> evaluateResidual(void *context, FindZeroResidualCallback evaluate,
+std::optional<SimulationIssue> evaluateResidual(void *context, FindZeroResidualCallback evaluate,
     const QVector<double> &x, QVector<double> &residual)
 {
     ++qds_find_zero_profile::residualEvaluations;
@@ -43,7 +43,7 @@ std::optional<ModelIssue> evaluateResidual(void *context, FindZeroResidualCallba
     if (issue)
         return issue;
     if (!finiteResidual(residual))
-        return ModelIssue {0, IssueSeverity::Error, "FIND ZERO residual is not finite",
+        return SimulationIssue {0, IssueSeverity::Error, "FIND ZERO residual is not finite",
             "find-zero-non-finite", {}};
     return std::nullopt;
 }

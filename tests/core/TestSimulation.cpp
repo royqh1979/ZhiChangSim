@@ -38,12 +38,12 @@ void expectMatchingAnalysisReferences(const Document &document, const Simulation
 {
     const AnalysisReport analysis = analyzeDocument(document);
     for (const ModelElement &element : document.model().elements()) {
-        QVector<EntityId> expected;
+        QVector<QString> expected;
         const QSet<EntityId> references = analysis.references(element.id());
         for (const EntityId id : references)
-            expected.push_back(id);
+            expected.push_back(static_cast<const ModelElement *>(document.find(id))->nameKey());
         std::sort(expected.begin(), expected.end());
-        QCOMPARE(plan.references(element.id()), expected);
+        QCOMPARE(plan.references(element.nameKey()), expected);
     }
 }
 
@@ -1262,15 +1262,13 @@ void TestSimulation::unifiedRunMetadata()
 {
     const Document document = exponentialDocument(1.0);
     const SimulationRun numerical = runModel(document);
-    const EntityId stock = document.findByName("stock")->id();
-    const EntityId flow = document.findByName("flow1")->id();
     SimulationRunMetadata metadata;
     metadata.id = 42;
     metadata.name = "experiment";
     metadata.modelRevision = 7;
-    metadata.variables = {RunVariableInfo(stock, "stock", "stock", "unit", ElementKind::Stock, false),
-        RunVariableInfo(flow, "Flow1", "flow1", "unit", ElementKind::Flow, false)};
-    metadata.causes.insert(stock, {flow});
+    metadata.variables = {RunVariableInfo("stock", "stock", "unit", ElementKind::Stock, false),
+        RunVariableInfo("Flow1", "flow1", "unit", ElementKind::Flow, false)};
+    metadata.causes.insert(QStringLiteral("stock"), {QStringLiteral("flow1")});
     const SimulationRun identified = numerical.withMetadata(std::move(metadata));
 
     QCOMPARE(identified.id(), RunId(42));
@@ -1309,10 +1307,10 @@ void TestSimulation::scalarLiteralRunInputs()
     document.setEquation(flow, "rate");
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    QVERIFY(compiled.plan->isLiteralVariable(initial));
-    QVERIFY(compiled.plan->isScalarLiteralVariable(initial));
-    QVERIFY(!compiled.plan->isScalarLiteralVariable(cached));
-    const int rateSlot = compiled.plan->outputOrder().indexOf(rate);
+    QVERIFY(compiled.plan->isLiteralVariable(QStringLiteral("start_value")));
+    QVERIFY(compiled.plan->isScalarLiteralVariable(QStringLiteral("start_value")));
+    QVERIFY(!compiled.plan->isScalarLiteralVariable(QStringLiteral("initial_rate")));
+    const int rateSlot = compiled.plan->outputNameKeys().indexOf(QStringLiteral("rate"));
     QVERIFY(rateSlot >= 0);
     for (const SimulationTask &task : compiled.plan->evaluationTasks())
         QVERIFY(task.kind != SimulationTaskKind::EvaluateVariable || task.variable != static_cast<StateSlot>(rateSlot));
@@ -1327,7 +1325,7 @@ void TestSimulation::scalarLiteralRunInputs()
         QCOMPARE(original.series("initial_rate"), (QVector<double> {3.0, 3.0, 3.0}));
         QCOMPARE(original.scalarLiteralValue("rate").value_or(0.0), 3.0);
 
-        const SimulationLiteralValues updated {{initial, -1.0}, {rate, 0.5}};
+        const SimulationLiteralValues updated {{QStringLiteral("start_value"), -1.0}, {QStringLiteral("rate"), 0.5}};
         const SimulationRun changed = SimulationRunner(*methodCompiled.plan, updated).run();
         QCOMPARE(changed.status(), SimulationRunStatus::Completed);
         QCOMPARE(changed.series("stock"), (QVector<double> {-1.0, -0.5, 0.0}));
@@ -1338,12 +1336,12 @@ void TestSimulation::scalarLiteralRunInputs()
         QCOMPARE(original.series("stock"), (QVector<double> {2.0, 5.0, 8.0}));
         QCOMPARE(original.scalarLiteralValue("rate").value_or(0.0), 3.0);
 
-        const SimulationRun missing = SimulationRunner(*methodCompiled.plan, {{rate, 1.0}}).run();
+        const SimulationRun missing = SimulationRunner(*methodCompiled.plan, {{QStringLiteral("rate"), 1.0}}).run();
         QCOMPARE(missing.status(), SimulationRunStatus::Failed);
         QVERIFY(!missing.issues().isEmpty());
         QCOMPARE(missing.issues().front().code, QStringLiteral("invalid-scalar-literal"));
         SimulationLiteralValues nonFinite = updated;
-        nonFinite[rate] = std::numeric_limits<double>::infinity();
+        nonFinite[QStringLiteral("rate")] = std::numeric_limits<double>::infinity();
         const SimulationRun invalid = SimulationRunner(*methodCompiled.plan, nonFinite).run();
         QCOMPARE(invalid.status(), SimulationRunStatus::Failed);
         QCOMPARE(invalid.issues().front().code, QStringLiteral("invalid-scalar-literal"));
@@ -2716,8 +2714,8 @@ void TestSimulation::integralFunction()
     dependencies.setEquation(integrated, "INTEG(rate, initial_value)");
     const SimulationCompileResult dependencyPlan = compileSimulation(dependencies);
     QVERIFY(dependencyPlan.plan);
-    QVERIFY(dependencyPlan.plan->references(integrated).contains(rate));
-    QVERIFY(!dependencyPlan.plan->references(integrated).contains(initial));
+    QVERIFY(dependencyPlan.plan->references(QStringLiteral("integrated")).contains(QStringLiteral("rate")));
+    QVERIFY(!dependencyPlan.plan->references(QStringLiteral("integrated")).contains(QStringLiteral("initial_value")));
 
     document.setEquation(output, "1 + INTEG(2, 10)");
     QVERIFY(hasIssue(compileSimulation(document), "invalid-integ-placement"));
@@ -2863,7 +2861,7 @@ void TestSimulation::dataVariables()
             QVERIFY(document.setDataInterpolationMode(input, modes[index]));
             const SimulationCompileResult compiled = compileSimulation(document);
             QVERIFY(compiled.plan);
-            QCOMPARE(compiled.plan->references(output), QVector<EntityId> {input});
+            QCOMPARE(compiled.plan->references(QStringLiteral("output")), QVector<QString> {QStringLiteral("input")});
             const SimulationRun run = SimulationRunner(*compiled.plan).run();
             if (run.status() != SimulationRunStatus::Completed) {
                 for (const ModelIssue &issue : run.issues())
@@ -3000,7 +2998,7 @@ void TestSimulation::forecastAndTrendFunctions()
         const SimulationRun run = runModel(document);
         if (run.status() != SimulationRunStatus::Completed) {
             for (const ModelIssue &issue : run.issues())
-                qInfo() << issue.code << issue.message << issue.entityId;
+                qInfo() << issue.code << issue.message << issue.elementNameKey;
         }
         QCOMPARE(run.status(), SimulationRunStatus::Completed);
         QCOMPARE(run.series("forecast_output"), (QVector<double> {10.0, 10.0, 10.0}));
@@ -3298,14 +3296,14 @@ void TestSimulation::compilationDiagnostics()
     const EntityId missingStock = missing.createVariable(ElementKind::Stock);
     const SimulationCompileResult missingResult = compileSimulation(missing);
     QVERIFY(hasIssue(missingResult, "missing-stock-initial-formula"));
-    QCOMPARE(missingResult.issues.front().entityId, missingStock);
+    QCOMPARE(missingResult.issues.front().elementNameKey, QStringLiteral("stock1"));
     QCOMPARE(missingResult.issues.front().message, QStringLiteral("Stock has no initial value formula."));
 
     Document missingVariable;
     const EntityId variable = missingVariable.createVariable(ElementKind::Variable);
     const SimulationCompileResult variableResult = compileSimulation(missingVariable);
     QVERIFY(hasIssue(variableResult, "missing-simulation-equation"));
-    QCOMPARE(variableResult.issues.front().entityId, variable);
+    QCOMPARE(variableResult.issues.front().elementNameKey, QStringLiteral("variable1"));
     QCOMPARE(variableResult.issues.front().message, QStringLiteral("Variable has no simulation equation."));
 
     Document unsupported;

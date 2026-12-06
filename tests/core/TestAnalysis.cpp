@@ -18,10 +18,12 @@ bool hasIssue(const AnalysisReport &analysis, const QString &code)
     });
 }
 
-bool hasWarning(const AnalysisReport &analysis, EntityId id)
+bool hasWarning(const Document &document, const AnalysisReport &analysis, EntityId id)
 {
-    return std::any_of(analysis.issues().begin(), analysis.issues().end(), [id](const ModelIssue &issue) {
-        return issue.entityId == id && issue.severity == IssueSeverity::Warning;
+    const ModelElement *element = dynamic_cast<const ModelElement *>(document.find(id));
+    const QString nameKey = element ? element->nameKey() : QString();
+    return std::any_of(analysis.issues().begin(), analysis.issues().end(), [&nameKey](const ModelIssue &issue) {
+        return issue.elementNameKey == nameKey && issue.severity == IssueSeverity::Warning;
     });
 }
 
@@ -163,11 +165,11 @@ void TestAnalysis::structuralUse()
     const EntityId cloud = document.createCloud();
     const EntityId flow = document.createFlow(flowedStock, cloud);
     const AnalysisReport analysis = analyzeDocument(document);
-    QVERIFY(!hasWarning(analysis, stock));
-    QVERIFY(!hasWarning(analysis, first));
-    QVERIFY(hasWarning(analysis, second));
-    QVERIFY(!hasWarning(analysis, flowedStock));
-    QVERIFY(!hasWarning(analysis, flow));
+    QVERIFY(!hasWarning(document, analysis, stock));
+    QVERIFY(!hasWarning(document, analysis, first));
+    QVERIFY(hasWarning(document, analysis, second));
+    QVERIFY(!hasWarning(document, analysis, flowedStock));
+    QVERIFY(!hasWarning(document, analysis, flow));
 }
 
 } // namespace

@@ -1,0 +1,438 @@
+#include <core/sensitivity/Sensitivity.h>
+#include <io/MdlFile.h>
+
+#include <QtTest>
+
+#include <cmath>
+#include <numeric>
+#include <optional>
+
+using namespace qds::core;
+
+namespace {
+
+class TestSensitivity : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void perturbationAndRanking();
+    void negativeAndZeroLiterals();
+    void emptyCancellationAndFailures();
+    void rejectsArrayAndMissingTargets();
+    void targetFailureIsolation();
+    void commonRandomBatchSeed();
+    void analyticDynamicMetrics();
+    void teacupReferenceMetrics();
+    void vensimReferenceMetrics();
+};
+
+struct Fixture {
+    Document document;
+    EntityId stock = 0;
+    EntityId flow = 0;
+    EntityId output = 0;
+    EntityId rate = 0;
+    EntityId unused = 0;
+    EntityId zero = 0;
+    SimulationCompileResult compiled;
+    SimulationLiteralValues values;
+    SensitivityRanges ranges;
+};
+
+Fixture createFixture()
+{
+    Fixture fixture;
+    fixture.stock = fixture.document.createVariable(ElementKind::Stock);
+    fixture.document.rename(fixture.stock, "Stock");
+    fixture.document.setInitialEquation(fixture.stock, "10");
+    const EntityId cloud = fixture.document.createCloud();
+    fixture.flow = fixture.document.createFlow(cloud, fixture.stock);
+    fixture.output = fixture.document.createVariable(ElementKind::Variable);
+    fixture.document.rename(fixture.output, "Output");
+    fixture.rate = fixture.document.createVariable(ElementKind::Variable);
+    fixture.document.rename(fixture.rate, "Rate");
+    fixture.unused = fixture.document.createVariable(ElementKind::Variable);
+    fixture.document.rename(fixture.unused, "Unused");
+    fixture.zero = fixture.document.createVariable(ElementKind::Variable);
+    fixture.document.rename(fixture.zero, "Zero");
+    fixture.document.setEquation(fixture.flow, "Rate");
+    fixture.document.setEquation(fixture.output, "Stock * Rate + Zero * 0");
+    fixture.document.setEquation(fixture.rate, "2");
+    fixture.document.setEquation(fixture.unused, "3");
+    fixture.document.setEquation(fixture.zero, "0");
+    fixture.document.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
+    fixture.values = {{QStringLiteral("rate"), 2.0}, {QStringLiteral("unused"), 3.0}, {QStringLiteral("zero"), 0.0}};
+    fixture.ranges.insert(QStringLiteral("rate"), SimulationRange {0.0, 2.1, 0.1});
+    fixture.compiled = compileSimulation(fixture.document);
+    return fixture;
+}
+
+double deviation(const SimulationRun &run, const SimulationRun &base, const QString &target)
+{
+    const QVector<double> values = run.series(target);
+    const QVector<double> reference = base.series(target);
+    double total = 0.0;
+    for (int index = 0; index < values.size(); ++index)
+        total += std::abs(values[index] - reference[index]);
+    return total / values.size();
+}
+
+const SensitivityBar &barFor(const SensitivityResult &result, const QString &nameKey)
+{
+    const auto found = std::find_if(result.bars().begin(), result.bars().end(), [&nameKey](const SensitivityBar &bar) {
+        return bar.nameKey == nameKey;
+    });
+    return *found;
+}
+
+void compareMetric(const SensitivityBar &bar, SensitivityMetric metric, double lower, double upper)
+{
+    const auto check = [metric](double actual, double expected, bool lowerInput) {
+        const double tolerance = expected == 0.0 ? 1.0e-9 : qMax(1.0e-12, std::abs(expected) * 1.0e-4);
+        QVERIFY2(std::abs(actual - expected) <= tolerance,
+            qPrintable(QStringLiteral("metric=%1 lower=%2 actual=%3 expected=%4 tolerance=%5")
+                .arg(static_cast<int>(metric)).arg(lowerInput).arg(actual, 0, 'g', 17)
+                .arg(expected, 0, 'g', 17).arg(tolerance, 0, 'g', 17)));
+    };
+    check(bar.lowerValue(metric), lower, true);
+    check(bar.upperValue(metric), upper, false);
+}
+
+QVector<double> metricReference(const QVector<double> &values, const QVector<double> &base)
+{
+    const double baseMean = std::accumulate(base.begin(), base.end(), 0.0) / base.size();
+    const double valueMean = std::accumulate(values.begin(), values.end(), 0.0) / values.size();
+    double baseVariance = 0.0;
+    double valueVariance = 0.0;
+    double absolute = 0.0;
+    double squares = 0.0;
+    for (int index = 0; index < values.size(); ++index) {
+        baseVariance += (base[index] - baseMean) * (base[index] - baseMean);
+        valueVariance += (values[index] - valueMean) * (values[index] - valueMean);
+        absolute += std::abs(values[index] - base[index]);
+        squares += (values[index] - base[index]) * (values[index] - base[index]);
+    }
+    return {absolute / values.size(), squares, valueVariance / values.size() - baseVariance / base.size(),
+        (valueMean - baseMean) / std::abs(baseMean) * 100.0,
+        (values.back() - base.back()) / std::abs(base.back()) * 100.0};
+}
+
+QVector<double> coolingSeries(double characteristicTime, int kind)
+{
+    QVector<double> result;
+    for (int index = 0; index <= 240; ++index) {
+        const double time = index * 0.125;
+        const double temperature = 70.0 + 110.0 * std::exp(-time / characteristicTime);
+        if (kind == 1)
+            result.push_back(110.0 / characteristicTime * std::exp(-time / characteristicTime));
+        else if (kind == 2)
+            result.push_back(temperature * 2.0);
+        else
+            result.push_back(temperature);
+    }
+    return result;
+}
+
+} // namespace
+
+void TestSensitivity::perturbationAndRanking()
+{
+    Fixture fixture = createFixture();
+    QVERIFY(fixture.compiled.plan);
+    const SimulationRun base = SimulationRunner(*fixture.compiled.plan, fixture.values).run();
+    const SensitivityResult result = evaluateSensitivity(*fixture.compiled.plan, {QStringLiteral("output")},
+        fixture.values, fixture.ranges);
+    QCOMPARE(result.status, SimulationRunStatus::Completed);
+    QCOMPARE(result.runCount, 7);
+    QCOMPARE(result.bars().size(), 3);
+    QCOMPARE(result.bars().front().nameKey, QStringLiteral("rate"));
+    QCOMPARE(result.bars().back().nameKey, QStringLiteral("zero"));
+
+    const SensitivityBar &rate = barFor(result, QStringLiteral("rate"));
+    QCOMPARE(rate.lowerInput, 1.8);
+    QCOMPARE(rate.upperInput, 2.1);
+    SimulationLiteralValues lowerValues = fixture.values;
+    lowerValues[QStringLiteral("rate")] = rate.lowerInput;
+    SimulationLiteralValues upperValues = fixture.values;
+    upperValues[QStringLiteral("rate")] = rate.upperInput;
+    const SimulationRun lower = SimulationRunner(*fixture.compiled.plan, lowerValues).run();
+    const SimulationRun upper = SimulationRunner(*fixture.compiled.plan, upperValues).run();
+    QCOMPARE(rate.lowerValue(SensitivityMetric::MeanAbsoluteDifference), deviation(lower, base, "output"));
+    QCOMPARE(rate.upperValue(SensitivityMetric::MeanAbsoluteDifference), deviation(upper, base, "output"));
+    QCOMPARE(rate.score, (rate.lowerValue(SensitivityMetric::MeanAbsoluteDifference) + rate.upperValue(SensitivityMetric::MeanAbsoluteDifference)) / 2.0);
+    QVERIFY(rate.score > 0.0);
+    QCOMPARE(barFor(result, QStringLiteral("unused")).score, 0.0);
+    QCOMPARE(barFor(result, QStringLiteral("zero")).score, 0.0);
+
+    const SensitivityResult multiple = evaluateSensitivity(*fixture.compiled.plan,
+        {QStringLiteral("output"), QStringLiteral("stock"), QStringLiteral("flow1"), QStringLiteral("output")}, fixture.values, fixture.ranges);
+    QCOMPARE(multiple.status, SimulationRunStatus::Completed);
+    QCOMPARE(multiple.runCount, 7);
+    QCOMPARE(multiple.targets.size(), 3);
+    for (const SensitivityTargetResult &target : multiple.targets)
+        QCOMPARE(target.status, SimulationRunStatus::Completed);
+}
+
+void TestSensitivity::negativeAndZeroLiterals()
+{
+    Document document;
+    const EntityId negative = document.createVariable(ElementKind::Variable);
+    document.rename(negative, "Negative");
+    document.setEquation(negative, "-2");
+    document.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
+    SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY(compiled.plan);
+    const SensitivityResult result = evaluateSensitivity(*compiled.plan, {QStringLiteral("negative")}, {{QStringLiteral("negative"), -2.0}}, {});
+    QCOMPARE(result.status, SimulationRunStatus::Completed);
+    QCOMPARE(result.bars().size(), 1);
+    QCOMPARE(result.bars().front().lowerInput, -1.8);
+    QCOMPARE(result.bars().front().upperInput, -2.2);
+    QCOMPARE(result.bars().front().lowerValue(SensitivityMetric::MeanAbsoluteDifference), 0.2);
+    QCOMPARE(result.bars().front().upperValue(SensitivityMetric::MeanAbsoluteDifference), 0.2);
+    QCOMPARE(result.bars().front().score, 0.2);
+
+    document.setEquation(negative, "0");
+    const EntityId output = document.createVariable(ElementKind::Variable);
+    document.rename(output, "Output");
+    document.setEquation(output, "Negative + 1");
+    compiled = compileSimulation(document);
+    QVERIFY(compiled.plan);
+    const SensitivityResult zero = evaluateSensitivity(*compiled.plan, {QStringLiteral("output")}, {{QStringLiteral("negative"), 0.0}}, {});
+    QCOMPARE(zero.bars().front().lowerInput, -0.1);
+    QCOMPARE(zero.bars().front().upperInput, 0.1);
+    QCOMPARE(zero.bars().front().score, 0.1);
+}
+
+void TestSensitivity::emptyCancellationAndFailures()
+{
+    Document document;
+    const EntityId stock = document.createVariable(ElementKind::Stock);
+    document.setInitialEquation(stock, "1");
+    document.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
+    SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY(compiled.plan);
+    const SensitivityResult empty = evaluateSensitivity(*compiled.plan, {QStringLiteral("stock1")}, {}, {});
+    QCOMPARE(empty.status, SimulationRunStatus::Completed);
+    QCOMPARE(empty.runCount, 1);
+    QVERIFY(empty.bars().isEmpty());
+
+    const SensitivityResult cancelled = evaluateSensitivity(*compiled.plan, {QStringLiteral("stock1")}, {}, {}, []() { return true; });
+    QCOMPARE(cancelled.status, SimulationRunStatus::Cancelled);
+    QCOMPARE(cancelled.runCount, 0);
+    QVERIFY(cancelled.bars().isEmpty());
+
+    Fixture fixture = createFixture();
+    const SensitivityResult missing = evaluateSensitivity(*fixture.compiled.plan, {QStringLiteral("output")}, {}, fixture.ranges);
+    QCOMPARE(missing.status, SimulationRunStatus::Failed);
+    QVERIFY(missing.bars().isEmpty());
+    QVERIFY(!missing.issues.isEmpty());
+}
+
+void TestSensitivity::rejectsArrayAndMissingTargets()
+{
+    Document document;
+    document.defineDimension("N", 2);
+    const EntityId array = document.createVariable(ElementKind::Variable);
+    document.setDimensions(array, {"N"});
+    document.setEquation(array, "1");
+    document.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
+    SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY(compiled.plan);
+    const SensitivityResult arrayResult = evaluateSensitivity(*compiled.plan, {QStringLiteral("variable1")}, {}, {});
+    QCOMPARE(arrayResult.status, SimulationRunStatus::Failed);
+    QVERIFY(arrayResult.bars().isEmpty());
+    QCOMPARE(arrayResult.issues.front().code, QStringLiteral("unsupported-sensitivity-target"));
+
+    const EntityId missing = document.createVariable(ElementKind::Variable);
+    document.setEquation(missing, "INITIAL(:NA:)");
+    compiled = compileSimulation(document);
+    QVERIFY(compiled.plan);
+    const SensitivityResult missingResult = evaluateSensitivity(*compiled.plan, {QStringLiteral("variable2")}, {}, {});
+    QCOMPARE(missingResult.status, SimulationRunStatus::Failed);
+    QCOMPARE(missingResult.issues.front().code, QStringLiteral("non-finite-sensitivity-value"));
+    QVERIFY(missingResult.bars().isEmpty());
+}
+
+void TestSensitivity::targetFailureIsolation()
+{
+    Document document;
+    const EntityId literal = document.createVariable(ElementKind::Variable);
+    const EntityId good = document.createVariable(ElementKind::Variable);
+    const EntityId bad = document.createVariable(ElementKind::Variable);
+    document.rename(literal, "Rate");
+    document.rename(good, "Good");
+    document.rename(bad, "Bad");
+    document.setEquation(literal, "2");
+    document.setEquation(good, "Rate");
+    document.setEquation(bad, "INITIAL(:NA:)");
+    document.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
+    const SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY(compiled.plan);
+    const SensitivityResult result = evaluateSensitivity(*compiled.plan, {QStringLiteral("bad"), QStringLiteral("good")}, {{QStringLiteral("rate"), 2.0}}, {});
+    QCOMPARE(result.status, SimulationRunStatus::Completed);
+    QCOMPARE(result.runCount, 3);
+    QCOMPARE(result.targets.size(), 2);
+    QCOMPARE(result.targets[0].targetNameKey, QStringLiteral("bad"));
+    QCOMPARE(result.targets[0].status, SimulationRunStatus::Failed);
+    QCOMPARE(result.targets[0].issues.front().code, QStringLiteral("non-finite-sensitivity-value"));
+    QVERIFY(result.targets[0].bars.isEmpty());
+    QCOMPARE(result.targets[1].targetNameKey, QStringLiteral("good"));
+    QCOMPARE(result.targets[1].status, SimulationRunStatus::Completed);
+    QCOMPARE(result.targets[1].bars.size(), 1);
+    QCOMPARE(result.issues.size(), 1);
+}
+
+void TestSensitivity::commonRandomBatchSeed()
+{
+    Document document;
+    const EntityId literal = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(ElementKind::Variable);
+    document.rename(literal, "Rate");
+    document.rename(output, "Output");
+    document.setEquation(literal, "2");
+    document.setEquation(output, "RANDOM UNIFORM(0, 10, 0) * Rate");
+    document.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
+    QVERIFY(document.setNoiseSeed(123456));
+    const SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY(compiled.plan);
+    const SimulationLiteralValues values {{QStringLiteral("rate"), 2.0}};
+    const SensitivityResult result = evaluateSensitivity(*compiled.plan, {QStringLiteral("output")}, values, {});
+    QCOMPARE(result.status, SimulationRunStatus::Completed);
+    QCOMPARE(result.runCount, 3);
+    const SimulationRun base = SimulationRunner(*compiled.plan, values, 123456).run();
+    SimulationLiteralValues lowerValues = values;
+    lowerValues[QStringLiteral("rate")] = 1.8;
+    SimulationLiteralValues upperValues = values;
+    upperValues[QStringLiteral("rate")] = 2.2;
+    const SimulationRun lower = SimulationRunner(*compiled.plan, lowerValues, 123456).run();
+    const SimulationRun upper = SimulationRunner(*compiled.plan, upperValues, 123456).run();
+    const QVector<double> lowerExpected = metricReference(lower.series("output"), base.series("output"));
+    const QVector<double> upperExpected = metricReference(upper.series("output"), base.series("output"));
+    for (int metric = 0; metric < static_cast<int>(SensitivityMetric::Count); ++metric)
+        compareMetric(result.bars().front(), static_cast<SensitivityMetric>(metric), lowerExpected[metric], upperExpected[metric]);
+    QCOMPARE(document.noiseSeed(), std::optional<quint32>(123456));
+}
+
+void TestSensitivity::analyticDynamicMetrics()
+{
+    Document document;
+    QString error;
+    QVector<ModelIssue> warnings;
+    QVERIFY(qds::io::MdlFile::importFile(QStringLiteral(QDS_TEACUP_MDL_PATH), document, &error, &warnings));
+    const EntityId output = document.createVariable(ElementKind::Variable);
+    document.rename(output, "Output");
+    document.setEquation(output, "Teacup Temperature * 2");
+    document.setSimulationSettings({0.0, 30.0, 0.125, 0.125, IntegrationMethod::RungeKutta4});
+    const ModelElement *characteristic = document.findByName("Characteristic Time");
+    const EntityId stock = document.findByName("Teacup Temperature")->id();
+    const EntityId flow = document.findByName("Heat Loss to Room")->id();
+    const SimulationLiteralValues values {{characteristic->nameKey(), 10.0},
+        {document.findByName("Room Temperature")->nameKey(), 70.0}};
+    SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY(compiled.plan);
+
+    for (const auto &entry : QVector<std::pair<EntityId, int>> {{stock, 0}, {flow, 1}, {output, 2}}) {
+        const SensitivityResult result = evaluateSensitivity(*compiled.plan, {static_cast<const ModelElement *>(document.find(entry.first))->nameKey()}, values, {});
+        QVERIFY2(result.status == SimulationRunStatus::Completed,
+            qPrintable(result.issues.isEmpty() ? QStringLiteral("No issue") : result.issues.front().message));
+        const SensitivityBar &bar = barFor(result, characteristic->nameKey());
+        const QVector<double> base = coolingSeries(10.0, entry.second);
+        const QVector<double> lower = coolingSeries(9.0, entry.second);
+        const QVector<double> upper = coolingSeries(11.0, entry.second);
+        QVERIFY(std::abs(base.front() - base.back()) > 1.0);
+        const QVector<double> lowerExpected = metricReference(lower, base);
+        const QVector<double> upperExpected = metricReference(upper, base);
+        for (int metric = 0; metric < static_cast<int>(SensitivityMetric::Count); ++metric)
+            compareMetric(bar, static_cast<SensitivityMetric>(metric), lowerExpected[metric], upperExpected[metric]);
+    }
+}
+
+void TestSensitivity::teacupReferenceMetrics()
+{
+    Document document;
+    QString error;
+    QVector<ModelIssue> warnings;
+    QVERIFY(qds::io::MdlFile::importFile(QStringLiteral(QDS_TEACUP_MDL_PATH), document, &error, &warnings));
+    document.setSimulationSettings({0.0, 30.0, 0.125, 0.125, IntegrationMethod::Euler});
+    const ModelElement *room = document.findByName("Room Temperature");
+    const EntityId stock = document.findByName("Teacup Temperature")->id();
+    const SimulationLiteralValues values {{document.findByName("Characteristic Time")->nameKey(), 10.0},
+        {room->nameKey(), 70.0}};
+    SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY(compiled.plan);
+    const SensitivityResult result = evaluateSensitivity(*compiled.plan, {QStringLiteral("teacup_temperature")}, values, {});
+    QVERIFY(result.status == SimulationRunStatus::Completed);
+    const SensitivityBar &bar = barFor(result, room->nameKey());
+    const double expected[5][2] {
+        {4.78845, 4.78845}, {6314.97, 6314.97}, {106.169, -99.621},
+        {-4.57119, 4.57119}, {-8.83331, 8.83331}
+    };
+    for (int metric = 0; metric < static_cast<int>(SensitivityMetric::Count); ++metric)
+        compareMetric(bar, static_cast<SensitivityMetric>(metric), expected[metric][0], expected[metric][1]);
+
+    const ModelElement *characteristic = document.findByName("Characteristic Time");
+    const SensitivityResult characteristicResult = evaluateSensitivity(*compiled.plan, {QStringLiteral("teacup_temperature")}, values, {});
+    QVERIFY(characteristicResult.status == SimulationRunStatus::Completed);
+    const SensitivityBar &characteristicBar = barFor(characteristicResult, characteristic->nameKey());
+    const double characteristicExpected[5][2] {
+        {3.01923, 2.85639}, {2443.22, 2148.42}, {2.47115, -10.17},
+        {-2.88224, 2.72678}, {-2.04379, 2.26638}
+    };
+    for (int metric = 0; metric < static_cast<int>(SensitivityMetric::Count); ++metric)
+        compareMetric(characteristicBar, static_cast<SensitivityMetric>(metric),
+            characteristicExpected[metric][0], characteristicExpected[metric][1]);
+}
+
+void TestSensitivity::vensimReferenceMetrics()
+{
+    Document document;
+    QString error;
+    QVector<ModelIssue> warnings;
+    QVERIFY2(qds::io::MdlFile::importFile(QStringLiteral(QDS_WFINV_MDL_PATH), document, &error, &warnings),
+        qPrintable(error));
+    SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY(compiled.plan);
+    SimulationLiteralValues values;
+    for (const ModelElement &element : document.model().elements()) {
+        if (!document.isScalarLiteralVariable(element.id()))
+            continue;
+        const auto value = numericLiteralValue(element.formula());
+        QVERIFY(value);
+        values.insert(element.nameKey(), *value);
+    }
+    struct ReferenceCase {
+        const char *target;
+        const char *literal;
+        QVector<double> expected[5];
+    };
+    const QVector<ReferenceCase> cases {
+        {"Inventory", "time to adjust workforce",
+            {{11.1832, 11.0941}, {16557.6, 16370.6}, {-702.374, 776.743},
+                {6.07258, -6.02419}, {10.0, -10.0}}},
+        {"Workforce", "productivity",
+            {{15.4015, 12.6013}, {24469.1, 16380.2}, {96.1634, -71.15},
+                {11.1111, -9.09091}, {11.1111, -9.09091}}},
+        {"Workforce", "time to adjust workforce",
+            {{0.148515, 0.148515}, {25.0242, 21.9845}, {-0.18414, 0.176191},
+                {0.107143, -0.107143}, {0.0, 0.0}}},
+        {"Production", "time to adjust workforce",
+            {{0.148515, 0.148515}, {25.0242, 21.9845}, {-0.18414, 0.176191},
+                {0.107143, -0.107143}, {2.66454e-13, -9.27036e-12}}}
+    };
+    for (const ReferenceCase &entry : cases) {
+        const ModelElement *target = document.findByName(QString::fromLatin1(entry.target));
+        const ModelElement *literal = document.findByName(QString::fromLatin1(entry.literal));
+        QVERIFY(target && literal);
+        const SensitivityResult result = evaluateSensitivity(*compiled.plan, {target->nameKey()}, values, {});
+        QVERIFY2(result.status == SimulationRunStatus::Completed,
+            qPrintable(result.issues.isEmpty() ? QStringLiteral("No issue") : result.issues.front().message));
+        const SensitivityBar &bar = barFor(result, literal->nameKey());
+        for (int metric = 0; metric < static_cast<int>(SensitivityMetric::Count); ++metric)
+            compareMetric(bar, static_cast<SensitivityMetric>(metric), entry.expected[metric][0],
+                entry.expected[metric][1]);
+    }
+}
+
+QTEST_GUILESS_MAIN(TestSensitivity)
+#include "TestSensitivity.moc"

@@ -135,18 +135,18 @@ SimulationRun                     一次运行的完整不可变记录
 ├─ RunId / runName / modelRevision
 ├─ settings / method
 ├─ times
-├─ StateSlot → 标量时间序列 / ArrayValue 时间序列（与 Plan 变量布局一致）
+├─ nameKey/StateSlot → 标量时间序列 / ArrayValue 时间序列（与 Plan 变量布局一致）
 ├─ 完成/取消/失败状态与诊断
-├─ RunVariableInfo：EntityId、displayName、nameKey、unit、kind
-└─ causes：EntityId → 直接原因 EntityId 列表
+├─ RunVariableInfo：displayName、nameKey、unit、kind
+└─ causes：nameKey → 直接原因 nameKey 列表
 ```
 
 约束：
 
 - SimulationPlan 拥有 ExpandedModel、全部 CompiledFormula 和绑定 AST；Document 唯一持有源文本、宏定义和原始 AST，编译不修改 Document。Plan 仅可移动，内部节点和 Lookup 引用不逃逸到历史 Run。详见 [统一名称管理、宏展开与绑定 AST 设计](call-resolution.md)。
-- RunId、runName、modelRevision、RunVariableInfo 和 causes 与数值结果属于同一个 SimulationRun，保证 EntityId 与运行副本元数据自洽；不再使用 NamedRun 平行保存这些字段。
+- RunId、runName、modelRevision、RunVariableInfo 和 causes 与数值结果属于同一个 SimulationRun，保证 nameKey 与运行副本元数据自洽；不再使用 NamedRun 平行保存这些字段。
 - `withMetadata()` 返回补齐身份的新对象，原结果不变，禁止发布后改写元数据。RunId 是运行记录身份，不是 EntityId，也不是跨 Run 的模型元素 ID。
-- 对外结果查询统一使用 nameKey：`series(nameKey)`、`arraySeries(nameKey)` 和 `causes(nameKey)`。EntityId 版本及 `RunVariableInfo::id()` 私有化，仅由 SimulationRun 完成运行副本内部映射；SimulationRunner 作为 friend 标记执行边界，不向应用层 Controller 开放 friend。
+- 对外结果和元数据统一使用 nameKey：`series(nameKey)`、`arraySeries(nameKey)`、`causes(nameKey)` 和 `scalarLiteralValue(nameKey)`。Run 不保存公开 EntityId 身份；内部 nameKey→StateSlot 映射只用于结果访问边界，不向应用层 Controller 开放 EntityId 查询。
 - Qt 容器利用写时复制，值拷贝不主动复制数值矩阵；Worker 和跨视图仍共享不可变对象。
 - Plan 和 Run 不进入 Document，也不进入编辑器 ChangeSet。
 - Document 的非字面量修改必须使旧 Plan 失效；纯数字字面量按 5.2 作为 Run 输入复用 Plan，UI 不得让旧 Plan 静默作用于新结构。
@@ -171,7 +171,7 @@ SimulationRun                     一次运行的完整不可变记录
 
 Lock 本身不改变编译语义；只要结构缓存键不变，字面量编辑在 Lock 前后都可复用 Plan。实现不是让旧 Plan 作用于新模型，而是把纯数字字面量从不可变执行结构中分离为每次 Run 的输入：
 
-- 本方案只覆盖不带维度的普通标量 Variable，其整个公式是一个可选正负号包裹的数字节点；Data、Stock、数组、宏内部变量和特殊模型设置均不进入该通道。统一模型查询为 `Document::isScalarLiteralVariable()`；它不同于通用 Literal 分类，也不包含 Slider 等视图概念。原始变量在展开时保留所在 Document 副本的 EntityId，Plan 内直接复用现有 EntityId→StateSlot 绑定，不需要另建宏来源映射。XML 副本会重新分配 ID，因此 Controller 建立值表时按编译结构不变的 nameKey 读取源 Document 当前值，再写入 Plan 自己的 ID；不得把源 ID 与副本 ID 混用。可编辑字面量不得在优化期折叠成无法更新的固定 AST 值，也不得为了复用 Plan 而新增编译期求值。非字面量公式、结构、名称、端点和数组布局继续固定在 Plan 中。
+- 本方案只覆盖不带维度的普通标量 Variable，其整个公式是一个可选正负号包裹的数字节点；Data、Stock、数组、宏内部变量和特殊模型设置均不进入该通道。统一模型查询为 `Document::isScalarLiteralVariable()`；它不同于通用 Literal 分类，也不包含 Slider 等视图概念。原始变量在展开时保留所在 Document 副本的内部 EntityId，Plan 内继续使用 EntityId→StateSlot 绑定，但该 ID 不公开。Controller 只用 nameKey 建立当前值表；Runner 在 Run 建立时通过 ExpandedModel 的 nameKey 索引定位内部变量和 Slot，不要求 App 获取 Plan ID，也不把源 ID 与副本 ID 混用。可编辑字面量不得在优化期折叠成无法更新的固定 AST 值，也不得为了复用 Plan 而新增编译期求值。非字面量公式、结构、名称、端点和数组布局继续固定在 Plan 中。
 - `SimulationRunRequest` 持有 `shared_ptr<const SimulationPlan>` 和本次 Run 的不可变字面量值表；每次 Run 使用新值表和新状态，不能原地修改共享 Plan。Worker 仍不读取 Document。
 - Runner 在任何初始化或求值任务之前，将本次字面量值直接填入 ValueArena Slot；Plan 不为这些字面量生成 CompiledFormula、DAG 节点或初始化/求值任务。输出顺序、Slot、名称/单位和结果元数据仍保留，原始公式文本继续由 Document 保存。这样不存在旧 AST 覆盖新值的问题，也不需要用拓扑任务包装常量写入。字面量当前值和模型修订一并进入 Run 元数据，`scalarLiteralValue(nameKey)` 只读查询历史值，历史 Run 不随当前编辑改变。未显式传值的同步 Runner 从 Plan 保留的源 Literal AST 建立本次值表，只读取数字及正负号，不求值一般表达式；Controller/Worker 总是显式传值。
 
@@ -187,7 +187,7 @@ Lock 本身不改变编译语义；只要结构缓存键不变，字面量编辑
 
 ### 6.1 编译阶段
 
-1. 运行设置、语法、名称、端点和函数参数检查，保留 EntityId 与 SourceSpan 诊断。Stock 缺少初始公式使用 `missing-stock-initial-formula`，与普通 Variable 缺少仿真公式区分；异步入口在副本边界把诊断 ID 映射回源 Document。
+1. 运行设置、语法、名称、端点和函数参数检查，保留 elementNameKey 与 SourceSpan 诊断。Stock 缺少初始公式使用 `missing-stock-initial-formula`，与普通 Variable 缺少仿真公式区分；运行副本与源 Document 共用 nameKey，异步入口不再执行诊断 ID 映射。
 2. 静态展开全部宏调用，生成独立 ExpandedModel；递归、重复输出和非法输出目标在此阶段诊断。
 3. 为展开变量统一分配 StateSlot 和数组 ArrayLayout，原始 EntityId 只保留在身份边界。
 4. 建立初始化依赖：Stock 初值、Constant 及被它们引用的 Auxiliary；只为初始化需求建立这套关系。
@@ -285,13 +285,13 @@ Vensim 的自动 RK 步长不是首批功能。后续专项设计必须对齐以
 
 ## 8. 结果与运行控制
 
-首批每个可见语义变量可以输出一条标量序列；内部派生缓存不进入公开结果。结果中的 EntityId 用于回查当前 Document，名称显示在读取时完成，不把 displayName 当作结果身份。
+首批每个可见语义变量可以输出一条标量序列；内部派生缓存不进入公开结果。结果中的 nameKey 用于回查当前 Document，名称显示在读取时完成，不把 displayName 当作结果身份，也不在公开结果中携带运行副本 EntityId。
 
 Runner 提供同步 `run()` 和协作式 `cancel()` 语义。首批 UI 可以先保持模态进度并处理取消；引入后台线程时，取消标志必须线程安全，且不得在运行中修改 Document。
 
 Runner 的 ExecutionStatus 区分 NotStarted、Running、Completed、Cancelled 和 Failed。SimulationRun 只表示已经进入 Completed、Cancelled 或 Failed 的终态结果，不表示 NotStarted/Running。
 
-错误报告包含运行状态、已保存样本数、失败时间、EntityId、公式 SourceSpan 和可读原因。取消不是数值错误，失败也不删除已有历史 Run。
+错误报告包含运行状态、已保存样本数、失败时间、elementNameKey、公式 SourceSpan 和可读原因。取消不是数值错误，失败也不删除已有历史 Run。
 
 ## 9. 状态函数与随机性的后续边界
 
@@ -325,7 +325,7 @@ Runner 的 ExecutionStatus 区分 NotStarted、Running、Completed、Cancelled �
 
 - compile；
 - Euler / RK4 每步和每求值点耗时；
-- 结果写入与按 EntityId 查询耗时；
+- 结果写入与按 nameKey 查询耗时；
 - 实际步数、保存点数、状态数和结果校验和；
 - 可选峰值内存及结果内存估算。
 

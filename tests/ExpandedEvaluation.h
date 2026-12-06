@@ -1,6 +1,6 @@
 #pragma once
 
-#include <core/MacroExpansion.h>
+#include "MacroExpansion.h"
 #include <core/formula/Evaluation.h>
 
 #include <QHash>

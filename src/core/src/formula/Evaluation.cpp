@@ -6,7 +6,8 @@
 #include "Depreciation.h"
 #include "Irr.h"
 #include "RandomFunctions.h"
-#include <core/formula/Binding.h>
+#include "Binding.h"
+#include "ExecutionPlans.h"
 #include <core/formula/Function.h>
 #include <core/Lookup.h>
 #include <core/MissingValue.h>

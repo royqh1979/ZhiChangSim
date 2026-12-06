@@ -296,7 +296,7 @@ void TestDependencyAnalysis::cachedValueFeedbackModels()
         const SimulationCompileResult compiled = compileSimulation(document);
         QVERIFY2(compiled.plan.has_value(), qPrintable(compiled.issues.isEmpty()
             ? QStringLiteral("unknown") : compiled.issues.first().code));
-        QVERIFY(compiled.plan->references(previous).contains(driver));
+        QVERIFY(compiled.plan->references(QStringLiteral("a")).contains(QStringLiteral("b")));
         for (const IntegrationMethod method : {IntegrationMethod::Euler, IntegrationMethod::RungeKutta4}) {
             document.setSimulationSettings({0.0, 3.0, 1.0, 1.0, method});
             const SimulationCompileResult methodCompiled = compileSimulation(document);

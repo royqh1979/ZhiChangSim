@@ -1,6 +1,6 @@
 #pragma once
 
-#include <core/formula/Binding.h>
+#include "formula/Binding.h"
 
 #include <QHash>
 #include <QSet>

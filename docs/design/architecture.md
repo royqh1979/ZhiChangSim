@@ -50,3 +50,4 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [SHIFT IF TRUE 协议与节点设计](shift-if-true.md)：可写 Stock/INTEG 目标、最右维下标、完整 DT 副作用和 COW 边界。
 - [统一名称管理与绑定 AST 设计](call-resolution.md)：Document 名称/invokable 索引、只读源 AST 及 Plan 拥有的完整执行 AST。
 - [模拟器界面设计](simulation-ui.md)：运行设置、Worker 生命周期、取消、结果 Dock、折线图和数据表。
+- [敏感度分析与龙卷风图](sensitivity.md)：多目标共享全 Scalar Literal 独立扰动、五种时间序列指标、Plan/Worker 复用及表格龙卷风图与报告复制。

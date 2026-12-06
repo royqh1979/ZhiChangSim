@@ -1,6 +1,7 @@
 #include "../ExpandedEvaluation.h"
 
-#include <core/MacroExpansion.h>
+#include "MacroExpansion.h"
+#include "simulation/SimulationPlans.h"
 #include <core/simulation/Simulation.h>
 
 #include <QtTest>
@@ -155,7 +156,7 @@ void TestMacroExpansion::generatedAliasChainsAreForwarded()
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY2(compiled.plan, compiled.issues.isEmpty() ? "Compilation failed"
         : qPrintable(compiled.issues.front().message));
-    const ExpandedModel &model = compiled.plan->model();
+    const ExpandedModel &model = planData(*compiled.plan).m_model;
     QCOMPARE(model.variables().size(), std::size_t(2));
     const ExpandedVariable *target = model.find(output);
     QVERIFY(target && target->formula().root());
@@ -191,7 +192,7 @@ void TestMacroExpansion::originalModelElementsAreRetained()
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY2(compiled.plan, compiled.issues.isEmpty() ? "Compilation failed"
         : qPrintable(compiled.issues.front().message));
-    const ExpandedModel &model = compiled.plan->model();
+    const ExpandedModel &model = planData(*compiled.plan).m_model;
     QVERIFY(model.find(global) && model.find(global)->kind() == ElementKind::Variable);
     QVERIFY(model.find(stock) && model.find(stock)->kind() == ElementKind::Stock);
     QVERIFY(model.find(flow) && model.find(flow)->kind() == ElementKind::Flow);
@@ -221,7 +222,7 @@ void TestMacroExpansion::singleUsePureFormulasAreInlined()
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY2(compiled.plan, compiled.issues.isEmpty() ? "Compilation failed"
         : qPrintable(compiled.issues.front().message));
-    const ExpandedModel &model = compiled.plan->model();
+    const ExpandedModel &model = planData(*compiled.plan).m_model;
     QCOMPARE(model.variables().size(), std::size_t(2));
     const ExpandedVariable *target = model.find(output);
     QVERIFY(target && target->formula().root());
@@ -242,7 +243,7 @@ void TestMacroExpansion::singleUsePureCallsAreInlined()
     document.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    QCOMPARE(compiled.plan->model().variables().size(), std::size_t(1));
+    QCOMPARE(planData(*compiled.plan).m_model.variables().size(), std::size_t(1));
     QCOMPARE(SimulationRunner(*compiled.plan).run().series("output"), QVector<double> {6.0});
 }
 
@@ -258,7 +259,7 @@ void TestMacroExpansion::singleUseRandomCallsAreRetained()
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
     const ExpandedVariable *parameter = nullptr;
-    for (const ExpandedVariable &variable : compiled.plan->model().variables()) {
+    for (const ExpandedVariable &variable : planData(*compiled.plan).m_model.variables()) {
         if (variable.nameKey().endsWith("$003ex"))
             parameter = &variable;
     }
@@ -279,7 +280,7 @@ void TestMacroExpansion::conditionalAndSharedArgumentsAreRetained()
     const SimulationCompileResult sharedCompiled = compileSimulation(shared);
     QVERIFY(sharedCompiled.plan);
     const ExpandedVariable *sharedParameter = nullptr;
-    for (const ExpandedVariable &variable : sharedCompiled.plan->model().variables()) {
+    for (const ExpandedVariable &variable : planData(*sharedCompiled.plan).m_model.variables()) {
         if (variable.nameKey().endsWith("$003ex"))
             sharedParameter = &variable;
     }
@@ -356,12 +357,13 @@ void TestMacroExpansion::constantMetadataUsesOnlySourceLiterals()
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY2(compiled.plan, compiled.issues.isEmpty() ? "Compilation failed"
         : qPrintable(compiled.issues.front().message));
-    QVERIFY(compiled.plan->isLiteralVariable(literal));
-    for (const EntityId id : {expression, reference, main, macroOutput})
-        QVERIFY(!compiled.plan->isLiteralVariable(id));
-    for (const ExpandedVariable &variable : compiled.plan->model().variables()) {
-        if (!document.find(variable.id()))
-            QVERIFY(!compiled.plan->isLiteralVariable(variable.id()));
+    QVERIFY(compiled.plan->isLiteralVariable(QStringLiteral("literal")));
+    for (const QString &nameKey : {QStringLiteral("expression"), QStringLiteral("reference"), QStringLiteral("main"),
+             QStringLiteral("macro_output")})
+        QVERIFY(!compiled.plan->isLiteralVariable(nameKey));
+    for (const QString &nameKey : compiled.plan->outputNameKeys()) {
+        if (!document.findByNameKey(nameKey))
+            QVERIFY(!compiled.plan->isLiteralVariable(nameKey));
     }
 
     const SimulationRun run = SimulationRunner(*compiled.plan).run();

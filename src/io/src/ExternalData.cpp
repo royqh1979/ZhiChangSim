@@ -1,6 +1,7 @@
 #include <io/ExternalData.h>
 
 #include <core/ArrayStorage.h>
+#include <core/formula/Function.h>
 
 #include "TextIO.h"
 
@@ -195,7 +196,8 @@ private:
 
     void addIssue(EntityId owner, const QString &message, const QString &code, SourceSpan span = {})
     {
-        m_result.issues.push_back({owner, IssueSeverity::Error, message, code, span});
+        const auto *element = dynamic_cast<const ModelElement *>(m_document.find(owner));
+        m_result.issues.push_back({element ? element->nameKey() : QString(), IssueSeverity::Error, message, code, span});
     }
 
     std::optional<QString> path(const QString &source, EntityId owner, SourceSpan span)
@@ -422,7 +424,7 @@ private:
         }
         auto series = directData(call, owner);
         if (series)
-            m_result.series.insert(owner.id(), std::move(*series));
+            m_result.series.insert(owner.nameKey(), std::move(*series));
     }
 
     const Document &m_document;

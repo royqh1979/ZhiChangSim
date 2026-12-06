@@ -14,6 +14,7 @@
 #include "SimulationIntegrationPage.h"
 #include "SimulationRandomPage.h"
 #include "SimulationTimeBoundsPage.h"
+#include "SensitivityDialog.h"
 #include "TimeSeriesChartWidget.h"
 #include <io/DocumentFile.h>
 #include <io/XmileFile.h>
@@ -71,15 +72,34 @@ QString diagnosticSentence(QString message)
     return message;
 }
 
+const qds::core::ModelElement *issueElement(const qds::core::Document &document, const qds::core::ModelIssue &issue)
+{
+    return issue.elementNameKey.isEmpty() ? nullptr : document.findByNameKey(issue.elementNameKey);
+}
+
+qds::core::EntityId issueEntityId(const qds::core::Document &document, const qds::core::ModelIssue &issue)
+{
+    const qds::core::ModelElement *element = issueElement(document, issue);
+    return element ? element->id() : 0;
+}
+
 QString issueText(const qds::core::Document &document, const qds::core::ModelIssue &issue)
 {
-    const auto *element = dynamic_cast<const qds::core::ModelElement *>(document.find(issue.entityId));
+    const auto *element = issueElement(document, issue);
     const QString name = !issue.symbolName.isEmpty() ? issue.symbolName
         : element ? element->displayName() : QCoreApplication::translate("MainWindow", "Model");
     const QString severity = issue.severity == qds::core::IssueSeverity::Error
         ? QCoreApplication::translate("MainWindow", "Error") : QCoreApplication::translate("MainWindow", "Warning");
     return QCoreApplication::translate("MainWindow", "[%1] %2: %3")
         .arg(severity, name, diagnosticSentence(issue.message));
+}
+
+bool hasSensitivitySelection(const DiagramScene &scene, const qds::core::Document &document)
+{
+    const QVector<qds::core::EntityId> selection = scene.selectedElementIds();
+    return std::any_of(selection.begin(), selection.end(), [&document](qds::core::EntityId id) {
+        return dynamic_cast<const qds::core::ModelElement *>(document.find(id)) != nullptr;
+    });
 }
 
 bool isDocumentFileDrop(const QMimeData *mime)
@@ -153,6 +173,11 @@ MainWindow::MainWindow(QWidget *parent)
                 statusBar()->showMessage(tr("Completed %1: %2 samples")
                     .arg(m_simulation->lastRunName()).arg(run->times().size()), 10000);
             }
+        });
+    connect(m_simulation, &SimulationController::sensitivityTerminated, this,
+        [this](const std::shared_ptr<const qds::core::SensitivityResult> &result) {
+            if (m_sensitivityDialog)
+                m_sensitivityDialog->showResult(result);
         });
     connect(m_simulation, &SimulationController::compilationFailed, this, &MainWindow::showCompilationIssues);
     connect(m_simulation, &SimulationController::errorOccurred, this, [this](const QString &message) {
@@ -426,6 +451,8 @@ void MainWindow::createActions()
         const QVector<qds::core::EntityId> selection = m_scene->selectedElementIds();
         displayAction->setEnabled(!m_editingLocked && selection.size() == 1
             && !dynamic_cast<RoutedItem *>(m_scene->item(selection.front())));
+        m_sensitivityAction->setEnabled(!m_simulation->isBusy()
+            && hasSensitivitySelection(*m_scene, m_controller->document()));
     });
 
     editToolBar->addSeparator();
@@ -541,10 +568,13 @@ void MainWindow::createActions()
     connect(tableAction, &QAction::triggered, this, [this]() {
         showSimulationResults(SimulationResultView::Table);
     });
+    m_sensitivityAction = new QAction(actionIcon("sensitivity"), tr("Sensitivity to all..."), this);
+    m_sensitivityAction->setObjectName(QStringLiteral("sensitivityAction"));
+    m_sensitivityAction->setEnabled(false);
     m_simulationSettingsAction = new QAction(actionIcon("simulation-settings"), tr("Simulation settings"), this);
     m_simulationSettingsAction->setObjectName(QStringLiteral("simulationSettingsAction"));
     for (QAction *action : {m_runAction, m_cancelAction, graphAction, causesStripAction, runsCompareAction, tableAction,
-             m_simulationSettingsAction}) {
+             m_sensitivityAction, m_simulationSettingsAction}) {
         simulationMenu->addAction(action);
         simulationToolBar->addAction(action);
     }
@@ -553,6 +583,7 @@ void MainWindow::createActions()
     connect(m_runName->lineEdit(), &QLineEdit::returnPressed, this, &MainWindow::runSimulation);
     connect(m_cancelAction, &QAction::triggered, m_simulation, &SimulationController::cancel);
     connect(m_simulationSettingsAction, &QAction::triggered, this, &MainWindow::openSimulationSettings);
+    connect(m_sensitivityAction, &QAction::triggered, this, &MainWindow::showSensitivity);
     updateSimulationControls();
 
     QMenu *viewMenu = menuBar()->addMenu(tr("&View"));
@@ -868,6 +899,28 @@ void MainWindow::openSimulationSettings()
     dialog.exec();
 }
 
+void MainWindow::showSensitivity()
+{
+    if (m_simulation->isBusy())
+        return;
+    SensitivityTargetDialog targetDialog(m_controller->document(), m_scene->selectedElementIds(), this);
+    if (targetDialog.exec() != QDialog::Accepted)
+        return;
+    const QVector<qds::core::EntityId> targets = targetDialog.selectedTargets();
+    if (!m_sensitivityDialog) {
+        m_sensitivityDialog = new SensitivityDialog(this);
+        connect(m_sensitivityDialog, &SensitivityDialog::cancelRequested,
+            m_simulation, &SimulationController::cancel);
+    }
+    m_sensitivityDialog->start(m_controller->document(), targets);
+    m_sensitivityDialog->show();
+    m_sensitivityDialog->raise();
+    m_sensitivityDialog->activateWindow();
+    if (!m_simulation->startSensitivity(targets,
+            m_fileName.isEmpty() ? QString() : QFileInfo(m_fileName).absolutePath()))
+        m_sensitivityDialog->close();
+}
+
 void MainWindow::openAppSettings()
 {
     SettingsDialog dialog(this);
@@ -898,6 +951,8 @@ void MainWindow::updateSimulationControls()
         m_runAction->setEnabled(!busy);
     if (m_cancelAction)
         m_cancelAction->setEnabled(busy);
+    if (m_sensitivityAction)
+        m_sensitivityAction->setEnabled(!busy && hasSensitivitySelection(*m_scene, m_controller->document()));
     updateEditingControls();
 }
 
@@ -966,7 +1021,7 @@ void MainWindow::showCompilationIssues(const QVector<qds::core::ModelIssue> &iss
     m_issueList->clear();
     for (const qds::core::ModelIssue &issue : issues) {
         auto *item = new QListWidgetItem(issueText(m_controller->document(), issue), m_issueList);
-        item->setData(Qt::UserRole, static_cast<qulonglong>(issue.entityId));
+        item->setData(Qt::UserRole, static_cast<qulonglong>(issueEntityId(m_controller->document(), issue)));
     }
     if (!issues.isEmpty()) {
         m_issueList->setCurrentRow(0);
@@ -1227,6 +1282,6 @@ void MainWindow::refreshValidation()
     const auto issues = qds::core::validateDocument(m_controller->document());
     for (const auto &issue : issues) {
         QListWidgetItem *item = new QListWidgetItem(issueText(m_controller->document(), issue), m_issueList);
-        item->setData(Qt::UserRole, static_cast<qulonglong>(issue.entityId));
+        item->setData(Qt::UserRole, static_cast<qulonglong>(issueEntityId(m_controller->document(), issue)));
     }
 }

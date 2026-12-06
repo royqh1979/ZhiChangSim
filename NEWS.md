@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 新增 Sensitive2All 风格多目标敏感度分析：Ctrl+点击多选 Stock/Variable/Flow，所有目标共享每个标量 Literal 的双向扰动 Run；提供五种时间序列指标、可取消的表格龙卷风图、目标切换及可粘贴到 Word 的 HTML/TAB 报告。
+
 - Aux、Data、Lookup 合并为统一 ModelElementEditorDialog，公共 Name/Type 位于编辑页上方；切换类型即切换编辑器并按当前页推荐尺寸扩大，支持内容保留、丢弃确认和完整撤销。
 - Model 面板分类顺序调整为 Stocks、Flows、Variables、Lookups、Data、Macros；已有元素双击统一定位画布，右键统一提供 Edit/Delete 和 Lock/Unlock，仅 Macro 分类提供新建入口。
 - MDL 导入在 I/O 边界按 20 单位网格吸附元素和 Flow 阀门位置，避免首次点击才移动；Variable 选中虚线加宽至 2px。

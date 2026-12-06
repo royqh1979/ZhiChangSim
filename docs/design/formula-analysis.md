@@ -200,7 +200,7 @@ DependencyGraph 的边统一为 **dependency → dependent**，表示必须先�
 
 ## 7. 诊断与现有 Validation 集成
 
-`ModelIssue` 保存 entityId、severity、message、可选的 `code`、`SourceSpan` 和可选的 `symbolName`。函数调用诊断由 Resolver 直接写入当前 CallNode 的 nameKey，UI 不从英文 message 截取名称，也不把无 EntityId 的函数错误归到“模型”。诊断至少覆盖：
+`ModelIssue` 保存 `elementNameKey`、severity、message、可选的 `code`、`SourceSpan` 和可选的 `symbolName`。`elementNameKey` 定位同一 Document 或 ExpandedModel 中的语义元素，与函数/宏名称严格分离；全局诊断使用空 key。函数调用诊断由 Resolver 直接写入当前 CallNode 的 nameKey，UI 不从英文 message 截取名称，也不把无元素 key 的函数错误归到“模型”。公开诊断不携带 EntityId；QDS 运行副本与源 Document 通过不变的 nameKey 使用同一诊断，不需要 ID 回映射。诊断至少覆盖：
 
 - 非法字符、非法数字、未闭合引号/括号/注释、缺少操作数或参数。
 - 未定义变量、未知函数、错误参数个数。

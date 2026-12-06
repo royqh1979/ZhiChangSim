@@ -1,5 +1,6 @@
 #include <core/Document.h>
 #include <core/simulation/Simulation.h>
+#include <core/formula/Evaluation.h>
 
 #include <QTextStream>
 

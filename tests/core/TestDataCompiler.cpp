@@ -179,10 +179,10 @@ void TestDataCompiler::diagnostics()
     external.setDimensions(externalInput, {"N"});
     external.setEquation(externalInput, "GET_DIRECT_DATA('input.csv', '', '1', 'B2')");
     external.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
-    QHash<EntityId, DataSeries> externalSeries;
+    QHash<QString, DataSeries> externalSeries;
     const auto wrongLayout = DataSeries::create({0.0}, {Value(ArrayValue {{"m"}, {2}, {1.0, 2.0}})});
     QVERIFY(wrongLayout);
-    externalSeries.insert(externalInput, *wrongLayout);
+    externalSeries.insert(QStringLiteral("input"), *wrongLayout);
     result = compileSimulation(external, 0, &externalSeries);
     QVERIFY(!result.plan);
     QVERIFY(std::any_of(result.issues.begin(), result.issues.end(), [](const ModelIssue &issue) {
@@ -190,7 +190,7 @@ void TestDataCompiler::diagnostics()
     }));
     const auto scalarLayout = DataSeries::create({0.0}, {1.0});
     QVERIFY(scalarLayout);
-    externalSeries.insert(externalInput, *scalarLayout);
+    externalSeries.insert(QStringLiteral("input"), *scalarLayout);
     result = compileSimulation(external, 0, &externalSeries);
     QVERIFY(!result.plan);
     QVERIFY(std::any_of(result.issues.begin(), result.issues.end(), [](const ModelIssue &issue) {
@@ -198,7 +198,7 @@ void TestDataCompiler::diagnostics()
     }));
     const auto validLayout = DataSeries::create({0.0}, {Value(ArrayValue {{"n"}, {2}, {1.0, 2.0}})});
     QVERIFY(validLayout);
-    externalSeries.insert(externalInput, *validLayout);
+    externalSeries.insert(QStringLiteral("input"), *validLayout);
     result = compileSimulation(external, 0, &externalSeries);
     QVERIFY(result.plan);
     const SimulationRun externalRun = SimulationRunner(*result.plan).run();

@@ -47,7 +47,7 @@ Document 自己承担 registry 职责，不增加独立 registry 对象或只为
 - 直接和间接自递归在展开期以 `recursive-macro` 拒绝，不进入运行时。
 - 宏内 INTEG、DELAY、SMOOTH、INITIAL 等调用保留为普通展开公式，后续复用与宏外相同的状态协议；每个静态调用实例和数组元素因此拥有独立状态。
 
-ExpandedModel 是 Plan 私有的不可变执行表示，不是第二套可编辑 Document，也不保存 MacroDefinition 或 MacroCallNode。其 ID/nameKey 查找表使用整数 vector 下标；追加变量时只增量 insert 新项，不在每次追加后全量 reindex。vector 扩容不改变下标有效性。
+ExpandedModel 是 Plan 私有的不可变执行表示，不是第二套可编辑 Document，也不保存 MacroDefinition 或 MacroCallNode。其定义和 EntityId 接口只存在于 Core 内部头文件，不由公开 Core 头文件或 Plan 访问器暴露；跨层语义引用统一使用 nameKey。其 ID/nameKey 查找表使用整数 vector 下标；追加变量时只增量 insert 新项，不在每次追加后全量 reindex。vector 扩容不改变下标有效性。
 
 仿真编译在字面展开后、StateSlot 和状态布局前执行独立 ExpandedFormulaOptimizer。它对编译器生成的完整 Reference 公式做 DAG 复制传播，并可内联全部 AST 中仅引用一次、位于必然求值位置且无随机/时间/状态副作用的纯公式；多引用、惰性位置和无法证明安全的公式保留。原始 Variable、Stock、Flow 和实际状态调用保留。优化后 Plan 不承诺提供被删除 `#...` 变量的历史。通用 `expandSimulationModel()` 不执行该优化，仍返回完整字面展开并保持外部 reader 求值次数。
 

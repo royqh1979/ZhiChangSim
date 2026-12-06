@@ -11,7 +11,6 @@ add_library(qds-core STATIC
     include/core/ElementRange.h
     include/core/formula/Allocation.h
     include/core/formula/Analysis.h
-    include/core/formula/Binding.h
     include/core/formula/Evaluation.h
     include/core/formula/Formula.h
     include/core/formula/FormulaConversion.h
@@ -19,10 +18,10 @@ add_library(qds-core STATIC
     include/core/Identifier.h
     include/core/Lookup.h
     include/core/Macro.h
-    include/core/MacroExpansion.h
     include/core/MissingValue.h
     include/core/Model.h
     include/core/SimulationSettings.h
+    include/core/sensitivity/Sensitivity.h
     include/core/simulation/Simulation.h
     include/core/Validation.h
     include/core/Value.h
@@ -36,6 +35,8 @@ add_library(qds-core STATIC
     src/ExpandedFormulaOptimizer.h
     src/formula/Allocation.cpp
     src/formula/Analysis.cpp
+    src/formula/Binding.h
+    src/formula/ExecutionPlans.h
     src/formula/Depreciation.cpp
     src/formula/Depreciation.h
     src/formula/Evaluation.cpp
@@ -48,13 +49,17 @@ add_library(qds-core STATIC
     src/Lookup.cpp
     src/Macro.cpp
     src/MacroExpansion.cpp
+    src/MacroExpansion.h
     src/Model.cpp
     src/SimulationSettings.cpp
+    src/sensitivity/Sensitivity.cpp
     src/simulation/DependencyAnalysis.cpp
     src/simulation/DependencyAnalysis.h
     src/simulation/FindZeroSolver.cpp
     src/simulation/FindZeroSolver.h
     src/simulation/Simulation.cpp
+    src/simulation/SimulationIssue.h
+    src/simulation/SimulationPlans.h
     src/Validation.cpp
 )
 add_library(QDS::Core ALIAS qds-core)
@@ -64,6 +69,8 @@ target_compile_features(qds-core PUBLIC cxx_std_17)
 target_include_directories(qds-core
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/include
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
 target_link_libraries(qds-core

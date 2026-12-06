@@ -652,11 +652,7 @@ void DiagramScene::mousePressEvent(QGraphicsSceneMouseEvent *event)
     }
 
     if (event->button() == Qt::LeftButton && m_tool == Tool::Select && nodeAt(*this, event->scenePos())) {
-        const Qt::KeyboardModifiers modifiers = event->modifiers();
-        if (modifiers & Qt::ControlModifier)
-            event->setModifiers(modifiers & ~Qt::ControlModifier);
         QGraphicsScene::mousePressEvent(event);
-        event->setModifiers(modifiers);
         m_variableDragging = true;
         m_dragStart = event->scenePos();
         m_dragOrigins.clear();

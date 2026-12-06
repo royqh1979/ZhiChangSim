@@ -1,11 +1,13 @@
 #pragma once
 
 #include <core/simulation/Simulation.h>
+#include <core/sensitivity/Sensitivity.h>
 
 #include <QObject>
 #include <QHash>
 #include <QPointer>
 #include <QString>
+#include <QStringList>
 #include <QSet>
 #include <QVector>
 
@@ -38,6 +40,8 @@ public:
     ~SimulationController() override;
 
     bool start(const QString &runName, bool overwrite = false, const QString &externalDataBaseDirectory = {});
+    bool startSensitivity(const QVector<qds::core::EntityId> &targets,
+        const QString &externalDataBaseDirectory = {});
     void cancel();
     void reset();
 
@@ -61,6 +65,7 @@ signals:
     void statusChanged(SimulationSessionStatus status);
     void busyChanged(bool busy);
     void runTerminated(std::shared_ptr<const qds::core::SimulationRun> run);
+    void sensitivityTerminated(std::shared_ptr<const qds::core::SensitivityResult> result);
     void namedRunsChanged();
     void workbenchVariableChanged();
     void compilationFailed(const QVector<qds::core::ModelIssue> &issues);
@@ -68,7 +73,10 @@ signals:
 
 private:
     void setStatus(SimulationSessionStatus status);
+    bool startInternal(const QString &runName, bool overwrite, const QString &externalDataBaseDirectory,
+        const QStringList &sensitivityTargets);
     void workerFinished(std::shared_ptr<const qds::core::SimulationRun> run, quint64 generation);
+    void sensitivityWorkerFinished(std::shared_ptr<const qds::core::SensitivityResult> result, quint64 generation);
     void workerThreadFinished(quint64 generation);
 
     QPointer<DocumentController> m_documentController;
@@ -77,7 +85,7 @@ private:
     std::shared_ptr<const SimulationRunRequest> m_activeRequest;
     std::shared_ptr<const qds::core::SimulationPlan> m_cachedPlan;
     QVector<qds::core::RunVariableInfo> m_cachedVariables;
-    QHash<qds::core::EntityId, QVector<qds::core::EntityId>> m_cachedCauses;
+    QHash<QString, QVector<QString>> m_cachedCauses;
     quint64 m_cachedCompilationRevision = 0;
     std::shared_ptr<const qds::core::SimulationRun> m_lastRun;
     QString m_lastRunName;
@@ -95,3 +103,4 @@ private:
 Q_DECLARE_METATYPE(SimulationSessionStatus)
 Q_DECLARE_METATYPE(std::shared_ptr<const qds::core::SimulationRun>)
 Q_DECLARE_METATYPE(QVector<qds::core::ModelIssue>)
+Q_DECLARE_METATYPE(std::shared_ptr<const qds::core::SensitivityResult>)

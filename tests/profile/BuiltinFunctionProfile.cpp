@@ -1,5 +1,6 @@
 #include <core/Document.h>
-#include <core/formula/Binding.h>
+#include "formula/Binding.h"
+#include "formula/ExecutionPlans.h"
 #include <core/formula/Evaluation.h>
 #include <core/formula/Formula.h>
 #include <core/MissingValue.h>

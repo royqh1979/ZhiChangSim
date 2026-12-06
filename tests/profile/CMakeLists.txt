@@ -7,14 +7,22 @@ add_dependencies(all-profile-targets profile-core)
 add_executable(profile-formula
     FormulaProfile.cpp
 )
+target_include_directories(profile-formula PRIVATE ${CMAKE_SOURCE_DIR}/src/core/src)
 target_link_libraries(profile-formula PRIVATE QDS::Core Qt5::Core)
 add_dependencies(all-profile-targets profile-formula)
 
 add_executable(profile-simulation
     SimulationProfile.cpp
 )
+target_include_directories(profile-simulation PRIVATE ${CMAKE_SOURCE_DIR}/src/core/src)
 target_link_libraries(profile-simulation PRIVATE QDS::IO Qt5::Core)
 add_dependencies(all-profile-targets profile-simulation)
+
+add_executable(profile-sensitivity
+    SensitivityProfile.cpp
+)
+target_link_libraries(profile-sensitivity PRIVATE QDS::Core Qt5::Core)
+add_dependencies(all-profile-targets profile-sensitivity)
 
 add_executable(profile-dependency-analysis
     DependencyAnalysisProfile.cpp
@@ -80,6 +88,7 @@ add_dependencies(all-profile-targets profile-output-parameters)
 add_executable(profile-lookup-state
     LookupStateProfile.cpp
 )
+target_include_directories(profile-lookup-state PRIVATE ${CMAKE_SOURCE_DIR}/src/core/src)
 target_link_libraries(profile-lookup-state PRIVATE QDS::Core Qt5::Core)
 add_dependencies(all-profile-targets profile-lookup-state)
 
@@ -92,6 +101,7 @@ add_dependencies(all-profile-targets profile-delay)
 add_executable(profile-array
     ArrayProfile.cpp
 )
+target_include_directories(profile-array PRIVATE ${CMAKE_SOURCE_DIR}/src/core/src)
 target_link_libraries(profile-array PRIVATE QDS::Core Qt5::Core)
 add_dependencies(all-profile-targets profile-array)
 
@@ -123,6 +133,7 @@ add_dependencies(all-profile-targets profile-external-data)
 add_executable(profile-builtins
     BuiltinFunctionProfile.cpp
 )
+target_include_directories(profile-builtins PRIVATE ${CMAKE_SOURCE_DIR}/src/core/src)
 target_link_libraries(profile-builtins PRIVATE QDS::Core Qt5::Core)
 add_dependencies(all-profile-targets profile-builtins)
 

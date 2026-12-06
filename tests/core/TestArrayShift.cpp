@@ -3,6 +3,7 @@
 #include <core/simulation/Simulation.h>
 #include <io/DocumentFile.h>
 
+#include <core/formula/Function.h>
 #include <QtTest>
 
 using namespace qds::core;

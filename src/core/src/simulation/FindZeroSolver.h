@@ -1,6 +1,6 @@
 #pragma once
 
-#include <core/Validation.h>
+#include "SimulationIssue.h"
 
 #include <Eigen/Core>
 
@@ -30,13 +30,13 @@ struct FindZeroWork {
 };
 
 struct FindZeroNumericResult {
-    std::optional<ModelIssue> evaluationIssue;
+    std::optional<SimulationIssue> evaluationIssue;
     QString code;
     QString message;
     int iterations = 0;
 };
 
-using FindZeroResidualCallback = std::optional<ModelIssue> (*)(void *context, const QVector<double> &x,
+using FindZeroResidualCallback = std::optional<SimulationIssue> (*)(void *context, const QVector<double> &x,
     QVector<double> &residual);
 
 FindZeroNumericResult solveFindZeroNumeric(void *context, FindZeroResidualCallback evaluate,

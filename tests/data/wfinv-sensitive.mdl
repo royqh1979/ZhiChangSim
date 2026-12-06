@@ -1,0 +1,115 @@
+{UTF-8}
+help link :is: 'https://www.vensim.com/documentation/21420.html'
+	~	dmnl
+	~	|
+	
+
+target production = sales
+	~	Widget/Month
+	~		|
+
+FINAL TIME  = 100
+	~	Month
+	~		 The final time for the simulation.
+	|
+
+INITIAL TIME  = 0
+	~	Month
+	~		 The initial time for the simulation.
+	|
+
+Inventory = INTEG(production - sales,300)
+	~	Widget
+	~		~	:SUPPLEMENTARY 
+	|
+
+net hire rate = (target workforce-Workforce)/time to adjust workforce
+	~	Person/Month
+	~		|
+
+production = Workforce*productivity
+	~	Widget/Month
+	~		|
+
+productivity = 1
+	~	Widget/Month/Person
+	~		|
+
+sales = 100 + STEP(50,20)
+	~	Widget/Month
+	~		|
+
+SAVEPER  = TIME STEP
+	~	Month
+	~		  The frequency with which output is stored.
+	|
+
+target workforce = target production/productivity
+	~	Person
+	~		|
+
+TIME STEP  = 1
+	~	Month
+	~		 The time step for the simulation.
+	|
+
+time to adjust workforce = 3
+	~	Month
+	~		|
+
+Workforce = INTEG(net hire rate,     target workforce)
+	~	Person
+	~		|
+
+\\\---/// Sketch information - do not modify anything except names
+V300  Do not put anything below this section - it will be ignored
+*1
+$192-192-192,0,Arial|14||0-0-0|92-92-92|160-160-160|-1--1--1|-1--1--1|96,96,100,0
+10,1,Workforce,77,159,52,33,3,131,0,58,0,0,0,0,-1--1--1,0-0-0,Arial|14|B|0-0-0
+12,2,48,263,159,13,11,0,3,0,0,0,0,0,0
+10,3,Inventory,199,55,52,27,3,131,0,58,0,0,0,0,-1--1--1,0-0-0,Arial|14|B|0-0-0
+12,4,48,35,56,13,11,0,3,0,0,0,0,0,0
+10,5,productivity,273,121,51,12,0,3,0,2,0,0,0,0,0-0-0,0-0-0,|14||64-128-128
+12,6,48,369,56,13,11,0,3,0,0,0,0,0,0
+11,7,48,295,56,7,8,34,3,0,0,1,0,0,0
+10,8,sales,295,73,25,12,32,3,0,0,0,0,0,0
+11,9,156,87,56,7,8,34,3,0,0,1,0,0,0
+10,10,production,87,73,47,12,32,3,0,0,0,0,0,0
+11,11,220,192,159,7,8,34,3,0,0,1,0,0,0
+10,12,net hire rate,192,175,53,12,32,3,0,0,0,0,0,0
+10,13,target workforce,316,205,69,12,0,3,0,0,0,0,0,0
+10,14,time to adjust workforce,325,247,101,12,0,3,0,2,0,0,0,0,0-0-0,0-0-0,|14||64-128-128
+10,15,target production,405,129,73,12,0,3,0,0,0,0,0,0
+1,16,9,3,4,0,0,22,0,0,0,-1--1--1,,1|(120,56)|
+1,17,9,4,100,0,0,22,0,0,0,-1--1--1,,1|(64,56)|
+1,18,7,6,4,0,0,22,0,0,0,-1--1--1,,1|(328,56)|
+1,19,7,3,100,0,0,22,0,0,0,-1--1--1,,1|(269,56)|
+1,20,11,2,4,0,0,22,0,0,0,-1--1--1,,1|(224,159)|
+1,21,11,1,68,0,0,22,0,0,0,-1--1--1,,1|(157,159)|
+1,22,1,10,1,0,0,0,0,0,0,-1--1--1,,1|(52,108)|
+1,23,1,12,2,0,0,0,0,0,0,-1--1--1,,1|(148,204)|
+1,24,14,12,1,0,0,0,0,0,0,-1--1--1,,1|(229,231)|
+1,25,8,15,1,0,0,0,0,0,0,-1--1--1,,1|(341,87)|
+1,26,15,13,1,0,0,0,0,0,0,-1--1--1,,1|(380,180)|
+1,27,5,13,2,0,0,0,0,0,0,-1--1--1,,1|(283,133)|
+1,28,5,10,0,0,0,0,0,0,0,-1--1--1,,1|(188,99)|
+1,29,13,12,1,0,0,0,0,0,0,-1--1--1,,1|(235,199)|
+1,30,13,1,1,1,0,0,0,0,1,-1--1--1,,1|(287,167)|
+12,31,18835524,239,411,221,137,3,188,0,0,2,0,0,0
+Inventory,graph
+12,32,18835728,620,283,140,265,3,188,0,0,2,0,0,0
+production,Causes Strip
+12,33,18836888,921,283,140,265,3,188,0,0,2,0,0,0
+Workforce,Causes Strip
+///---\\\
+:L<%^E!@
+9:Current
+15:0,0,0,0,0,0
+19:100,0
+27:0,
+34:0,
+4:Time
+5:time to adjust workforce
+24:0
+25:100
+26:100

@@ -11,6 +11,6 @@ struct DataCompilationResult {
 };
 
 DataCompilationResult compileDataSeries(const Document &document,
-    const QHash<EntityId, DataSeries> *externalSeries = nullptr);
+    const QHash<QString, DataSeries> *externalSeries = nullptr);
 
 } // namespace qds::core

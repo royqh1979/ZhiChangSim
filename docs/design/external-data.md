@@ -56,7 +56,7 @@ Run 初始化及 Euler/RK4：只读取 DataPlan，不访问外部文件
 - `INITIAL` 是普通仿真初始化协议，无法向之前的 DataCompiler 提供输入。
 - lazy load 会让不同变量、时间点或 RK 阶段触发 I/O，可能重复读取，甚至让同一 Run 读到不同文件版本。
 - `GET DATA ...` 只查询 Plan 中已经存在的不可变序列，不是文件加载入口。
-- 文件 Reader 属于 `qds-io`，Core 不得反向依赖 IO。IO 编排入口先得到 `QHash<EntityId, DataSeries>`，再以只读参数调用 Core `compileSimulation`；没有外部序列供应时，外部 Data 方程必须诊断，不能按普通派生公式执行。
+- 文件 Reader 属于 `qds-io`，Core 不得反向依赖 IO。IO 编排入口先得到以 Data nameKey 为键的 `QHash<QString, DataSeries>`，再以只读参数调用 Core `compileSimulation`；公开编译边界不携带 Document EntityId。没有外部序列供应时，外部 Data 方程必须诊断，不能按普通派生公式执行。
 - 当前编译在 SimulationController 调用线程同步完成，Worker 只执行 Run。首版保持该生命周期，不虚构编译 Worker 或另一套异步资源任务。
 
 ### 2.2 所有权与单一事实

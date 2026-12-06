@@ -14,7 +14,7 @@ enum class IssueSeverity {
 };
 
 struct ModelIssue {
-    EntityId entityId = 0;
+    QString elementNameKey;
     IssueSeverity severity = IssueSeverity::Error;
     QString message;
     QString code;

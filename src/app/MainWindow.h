@@ -5,6 +5,7 @@
 #include <core/Validation.h>
 
 #include <QMainWindow>
+#include <QPointer>
 
 class QAction;
 class QActionGroup;
@@ -22,6 +23,7 @@ class DocumentController;
 class ConstantsTable;
 class SimulationController;
 class SimulationResultsWidget;
+class SensitivityDialog;
 struct AppearanceSettings;
 
 namespace qds::io {
@@ -89,6 +91,7 @@ private:
     void runSimulation();
     void showSimulationResults(SimulationResultView view);
     void openSimulationSettings();
+    void showSensitivity();
     void openAppSettings();
     void applyAppearanceSettings(const AppearanceSettings &settings);
     void updateSimulationControls();
@@ -104,6 +107,7 @@ private:
     SimulationController *m_simulation;
     ConstantsTable *m_constantsTable = nullptr;
     SimulationResultsWidget *m_results = nullptr;
+    QPointer<SensitivityDialog> m_sensitivityDialog;
     QDockWidget *m_resultsDock = nullptr;
     DiagramScene *m_scene;
     DiagramView *m_view;
@@ -117,6 +121,7 @@ private:
     QAction *m_runAction = nullptr;
     QAction *m_cancelAction = nullptr;
     QAction *m_simulationSettingsAction = nullptr;
+    QAction *m_sensitivityAction = nullptr;
     QAction *m_lockAction = nullptr;
     QVector<QAction *> m_editingActions;
     QVector<QAction *> m_creationToolActions;

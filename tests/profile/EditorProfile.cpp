@@ -1235,12 +1235,7 @@ int main(int argc, char **argv)
     auto chartRun = std::make_shared<const SimulationRun>(SimulationRunner(*chartCompiled.plan).run());
     if (chartRun->status() != SimulationRunStatus::Completed || chartRun->times().size() != 100000)
         return 63;
-    QVector<RunVariableInfo> chartVariables;
-    for (EntityId id : chartCompiled.plan->outputOrder()) {
-        const auto *element = dynamic_cast<const ModelElement *>(chartDocument.find(id));
-        if (element)
-            chartVariables.push_back(RunVariableInfo(id, element->displayName(), element->nameKey(), element->unit(), element->kind(), false));
-    }
+    const QVector<RunVariableInfo> chartVariables = chartCompiled.plan->outputVariables();
     QVector<SimulationRun> chartRuns;
     for (int index = 0; index < 10; ++index)
         chartRuns.push_back(chartRun->withMetadata({static_cast<RunId>(index + 1), QStringLiteral("Run%1").arg(index + 1), 0, chartVariables, {}}));
