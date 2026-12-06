@@ -160,3 +160,25 @@ RK4 校验和约为 2.20265e+07。Euler 与 RK4 分列，不用不同方法的�
 | simulation_settings_dialog | 1000 | 6802.47 | 6802.47 |
 
 该轮完整编辑器 profile 综合校验通过；Release、Debug 全量回归均为 31/31。profile 在前台直接运行 Release 可执行文件。
+
+## Formula 双表示与设置接口最终复核
+
+当前 Formula 重构后的前台 Release `profile-simulation 1000` 完整通过，全部样本数、数值不变量和 checksum 断言有效。关键结果如下：
+
+| 操作 | 总耗时 ms | 归一化结果 |
+| --- | ---: | ---: |
+| simulation_document_copy_xml | 27.2126 | 27.2126 μs/次 |
+| simulation_compile | 5.6906 | 5.6906 μs/次 |
+| simulation_euler | 285.288 | 0.285289 μs/步 |
+| simulation_rk4 | 743.472 | 0.743472 μs/步 |
+| simulation_array_euler | 2382.39 | 0.1489 μs/元素步 |
+| simulation_lookup_solver | 217.575 | 0.217575 μs/时间步 |
+| simulation_time_input_functions | 555.239 | 0.555239 μs/时间步 |
+| simulation_macro_solver | 297.819 | 0.297819 μs/求值 |
+| simulation_random_functions | 857.984 | 0.171597 μs/五函数取样 |
+| simulation_literal_full_cycle | 55.7926 | 55.7926 μs/次，编译 1000 次 |
+| simulation_literal_reused_cycle | 2.1995 | 2.1995 μs/次，编译 1 次 |
+
+Euler、RK4、数组、Lookup、时间输入、宏及 Literal 两路径的 checksum 均保持既有语义。随机组合现在显式设置 NOISE SEED=12345，以保持重复 Run 的逐点一致性；未设置时按当前设计从时钟生成种子，因此其 checksum 不与旧固定默认种子轮次比较。直接 STEP/RANDOM 微基准和全部分解场景也通过非零/有限 checksum 门禁。
+
+同轮 QDS/XMILE 设置往返分别耗时 749.163/675.384 ms，checksum 均为 12.25。最终 Release 串行与 Debug 均为 32/32，二者均启用完整 XMILE corpus。最终二进制另一次 profile-simulation 在高系统负载下完成，全部数值 checksum 不变；该轮多项未修改场景同步变慢，只作正确性复核，不据此归因性能变化。

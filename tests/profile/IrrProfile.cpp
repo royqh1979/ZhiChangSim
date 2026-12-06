@@ -74,7 +74,7 @@ void profile(const QString &name, Document document, double expected, int iterat
     const qint64 runNs = timer.nsecsElapsed();
     if (std::abs(checksum / iterations - expected) > 1e-8)
         std::abort();
-    out << name << ',' << iterations << ',' << document.simulationSettings().stopTime() << ','
+    out << name << ',' << iterations << ',' << document.simulationSettings().finalTime() << ','
         << QString::number(compileNs / 1e6, 'f', 6) << ',' << QString::number(runNs / 1e6, 'f', 6) << ','
         << QString::number(runNs / double(iterations) / 1000.0, 'f', 6) << ','
         << qds_irr_profile::evaluations << ',' << qds_irr_profile::solves << ',' << qds_irr_profile::npvEvaluations << ','

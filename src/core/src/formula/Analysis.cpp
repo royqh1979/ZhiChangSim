@@ -37,6 +37,7 @@ struct MacroDependencies {
 
 struct ResolutionTarget {
     EntityId ownerId = 0;
+    const Formula *formula = nullptr;
     QSet<QString> locals;
     QSet<EntityId> references;
     QSet<MacroCall> macroCalls;
@@ -47,7 +48,7 @@ bool isDimensionElement(const Document &document, const QString &nameKey)
     const int separator = nameKey.indexOf('.');
     if (separator < 0)
         return false;
-    const Dimension *dimension = document.findDimension(nameKey.left(separator));
+    const Dimension *dimension = document.findDimensionByKey(nameKey.left(separator));
     return dimension && dimension->findElement(nameKey.mid(separator + 1));
 }
 
@@ -57,8 +58,12 @@ class AnalysisBuilder
 {
 public:
     void addIssue(EntityId id, IssueSeverity severity, QString message, QString code, SourceSpan span,
-        QString symbolName = {})
+        QString symbolName = {}, const Formula *formula = nullptr)
     {
+        if (formula) {
+            const auto mapped = formula->userSpan(span);
+            span = mapped.value_or(SourceSpan {});
+        }
         m_issues.push_back({id, severity, std::move(message), std::move(code), span, std::move(symbolName)});
     }
 
@@ -115,13 +120,13 @@ void resolveNode(const Document &document, AnalysisBuilder &result, ResolutionTa
         if (const FunctionSignature *signature = findFunctionSignature(reference->nameKey());
             signature && signature->minArguments == 0 && signature->maxArguments == 0)
             return;
-        if (document.findDimension(reference->nameKey()) || isDimensionElement(document, reference->nameKey()))
+        if (document.findDimensionByKey(reference->nameKey()) || isDimensionElement(document, reference->nameKey()))
             return;
-        if (const ModelElement *model = document.model().findByName(reference->nameKey())) {
+        if (const ModelElement *model = document.model().findByNameKey(reference->nameKey())) {
             target.references.insert(model->id());
         } else {
             result.addIssue(target.ownerId, IssueSeverity::Error, "Undefined variable: " + reference->nameKey(),
-                "undefined-variable", reference->span());
+                "undefined-variable", reference->span(), {}, target.formula);
         }
         return;
     }
@@ -141,20 +146,20 @@ void resolveNode(const Document &document, AnalysisBuilder &result, ResolutionTa
             if (call->argumentCount() < signature->minArguments || call->argumentCount() > signature->maxArguments) {
                 result.addIssue(target.ownerId, IssueSeverity::Error,
                     "Invalid argument count for function: " + call->nameKey(), "invalid-arity", call->span(),
-                    call->nameKey());
+                    call->nameKey(), target.formula);
             }
             if (call->outputCount() != signature->outputCount) {
                 result.addIssue(target.ownerId, IssueSeverity::Error,
                     "Invalid output count for function: " + call->nameKey(), "invalid-output-count", call->span(),
-                    call->nameKey());
+                    call->nameKey(), target.formula);
             }
-        } else if (const MacroDefinition *macro = document.findMacro(call->nameKey(), call->argumentCount(), 1 + int(call->outputCount()))) {
+        } else if (const MacroDefinition *macro = document.findMacroByNameKey(call->nameKey(), call->argumentCount(), 1 + int(call->outputCount()))) {
             target.macroCalls.insert({macro->signature(), int(call->argumentCount())});
-        } else if (const ModelElement *model = document.model().findByName(call->nameKey())) {
+        } else if (const ModelElement *model = document.model().findByNameKey(call->nameKey())) {
             target.references.insert(model->id());
         } else {
             result.addIssue(target.ownerId, IssueSeverity::Error, "Unknown function: " + call->nameKey(),
-                "unknown-function", call->span(), call->nameKey());
+                "unknown-function", call->span(), call->nameKey(), target.formula);
         }
         for (int position = 0; position < call->argumentCount(); ++position) {
             if (signature && isExternalDataFunction(signature->id)
@@ -166,13 +171,14 @@ void resolveNode(const Document &document, AnalysisBuilder &result, ResolutionTa
             const FormulaNode *output = call->output(position);
             if (output->kind() != FormulaNodeKind::Reference) {
                 result.addIssue(target.ownerId, IssueSeverity::Error, "Output argument must be an assignable reference",
-                    "invalid-output-target", output->span());
+                    "invalid-output-target", output->span(), {}, target.formula);
                 continue;
             }
             const auto *reference = static_cast<const ReferenceNode *>(output);
-            if (!target.locals.contains(reference->nameKey()) && !document.findByName(reference->nameKey())) {
+            if (!target.locals.contains(reference->nameKey()) && !document.findByNameKey(reference->nameKey())) {
                 result.addIssue(target.ownerId, IssueSeverity::Error,
-                    "Unknown output argument: " + reference->nameKey(), "invalid-output-target", reference->span());
+                    "Unknown output argument: " + reference->nameKey(), "invalid-output-target", reference->span(),
+                    {}, target.formula);
             }
         }
         return;
@@ -189,14 +195,14 @@ void resolveNode(const Document &document, AnalysisBuilder &result, ResolutionTa
         resolveNode(document, result, target, subscript->target());
         const auto *reference = subscript->target()->kind() == FormulaNodeKind::Reference
             ? static_cast<const ReferenceNode *>(subscript->target()) : nullptr;
-        const ModelElement *targetElement = reference ? document.model().findByName(reference->nameKey()) : nullptr;
+        const ModelElement *targetElement = reference ? document.model().findByNameKey(reference->nameKey()) : nullptr;
         for (int position = 0; position < subscript->indexCount(); ++position) {
             const FormulaNode *index = subscript->index(position);
             const auto *name = index->kind() == FormulaNodeKind::Reference
                 ? static_cast<const ReferenceNode *>(index) : nullptr;
             if (name && targetElement && position < targetElement->dimensions().size()
                 && !target.locals.contains(name->nameKey())) {
-                const Dimension *dimension = document.findDimension(targetElement->dimensions()[position]);
+                const Dimension *dimension = document.findDimensionByKey(targetElement->dimensions()[position]);
                 if (dimension && (name->nameKey() == dimension->nameKey || dimension->findElement(name->nameKey())))
                     continue;
             }
@@ -218,7 +224,7 @@ void resolveNode(const Document &document, AnalysisBuilder &result, ResolutionTa
     }
     case FormulaNodeKind::StringLiteral:
         result.addIssue(target.ownerId, IssueSeverity::Error, "String literal is only valid in external Data arguments",
-            "invalid-string-literal", node->span());
+            "invalid-string-literal", node->span(), {}, target.formula);
         return;
     case FormulaNodeKind::Number:
     case FormulaNodeKind::Wildcard:
@@ -234,6 +240,7 @@ ResolutionTarget resolveFormula(const Document &document, AnalysisBuilder &resul
         result.addIssue(ownerId, IssueSeverity::Error, issue.message, "parse", issue.span);
     ResolutionTarget target;
     target.ownerId = ownerId;
+    target.formula = &formula;
     target.locals = locals;
     resolveNode(document, result, target, formula.root());
     return target;
@@ -403,7 +410,7 @@ AnalysisReport analyzeDocument(const Document &document)
         if (!element.elementEquations().empty()) {
             std::size_t expected = 1;
             for (const QString &name : element.dimensions())
-                expected *= document.findDimension(name)->elements.size();
+                expected *= document.findDimensionByKey(name)->elements.size();
             if (element.elementEquations().size() != expected) {
                 result.addIssue(element.id(), IssueSeverity::Error, "Array element equations are incomplete",
                     "incomplete-array-elements", {});

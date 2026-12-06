@@ -152,7 +152,8 @@ void TestArrays::captureAndRestore()
     restored.defineDimension("Location", {"Boston", "Chicago"});
     QVERIFY(restored.restore(captured));
     const auto *model = static_cast<const ModelElement *>(restored.find(captured.id));
-    QCOMPARE(model->dimensions(), captured.dimensions);
+    QCOMPARE(captured.dimensions, (QVector<QString> {QStringLiteral("Location")}));
+    QCOMPARE(model->dimensions(), (QVector<QString> {QStringLiteral("location")}));
     QCOMPARE(model->elementEquations().size(), captured.elementEquations.size());
     for (int index = 0; index < model->elementEquations().size(); ++index) {
         QCOMPARE(model->elementEquations()[index].indices(), captured.elementEquations[index].indices);

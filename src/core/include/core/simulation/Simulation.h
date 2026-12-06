@@ -157,7 +157,7 @@ private:
     ExpandedModel m_model;
     SimulationSettings m_settings;
     quint64 m_compilationRevision = 0;
-    quint32 m_noiseSeed = RandomStreamState::defaultNoiseSeed;
+    std::optional<quint32> m_noiseSeed;
     QVector<StateSlot> m_initializationOrder;
     QVector<SimulationTask> m_initializationTasks;
     QVector<StateSlot> m_evaluationOrder;

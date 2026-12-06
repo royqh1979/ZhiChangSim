@@ -1,5 +1,7 @@
 #include <core/formula/Function.h>
 
+#include <core/Identifier.h>
+
 #include <QHash>
 
 #include <algorithm>
@@ -296,8 +298,8 @@ const QHash<QString, FunctionSignature> &functionSignatures()
         {"get_data_stdv", {3, 3, Id::GetDataStdv, State::None, true}},
         {"get_vdf_data", {4, 4, Id::GetVdfData, State::None, false}},
         {"get_direct_data", {4, 4, Id::GetDirectData, State::None, false}},
-        {"dt", {0, 0, Id::Dt, State::None, true}}, {"starttime", {0, 0, Id::StartTime, State::None, true}},
-        {"stoptime", {0, 0, Id::StopTime, State::None, true}}, {"time", {0, 0, Id::Time, State::None, true}},
+        {"time_step", {0, 0, Id::TimeStep, State::None, true}}, {"initial_time", {0, 0, Id::InitialTime, State::None, true}},
+        {"final_time", {0, 0, Id::FinalTime, State::None, true}}, {"time", {0, 0, Id::Time, State::None, true}},
         {"init", {1, 1, Id::Initial, State::CachedValue, true, 0, false, initialDependency}},
         {"initial", {1, 1, Id::Initial, State::CachedValue, true, 0, false, initialDependency}},
         {"reinitial", {1, 1, Id::Reinitial, State::CachedValue, true, 0, false, initialDependency}},
@@ -387,6 +389,24 @@ QStringList builtinFunctionNames()
         return QString::localeAwareCompare(left, right) < 0;
     });
     return names;
+}
+
+QString builtinFunctionNameKey(const QString &displayName)
+{
+    const QString normalized = normalizeIdentifier(displayName);
+    if (normalized == QStringLiteral("random_0_1"))
+        return QStringLiteral("random_01");
+    if (normalized == QStringLiteral("time_step"))
+        return QStringLiteral("time_step");
+    if (normalized == QStringLiteral("initial_time"))
+        return QStringLiteral("initial_time");
+    if (normalized == QStringLiteral("final_time"))
+        return QStringLiteral("final_time");
+    if (normalized == QStringLiteral("delay_n"))
+        return QStringLiteral("delayn");
+    if (normalized == QStringLiteral("smooth_n"))
+        return QStringLiteral("smthn");
+    return normalized;
 }
 
 bool isExternalDataFunction(FunctionId id)

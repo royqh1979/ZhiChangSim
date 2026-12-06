@@ -65,8 +65,12 @@ public:
 
     const DocumentElement *find(EntityId id) const;
     const ModelElement *findByName(const QString &name) const;
+    const ModelElement *findByNameKey(const QString &nameKey) const;
+    const Dimension *findDimensionByKey(const QString &nameKey) const;
     bool isLiteralVariable(EntityId id) const;
     bool isScalarLiteralVariable(EntityId id) const;
+    std::optional<quint32> noiseSeed() const;
+    bool setNoiseSeed(std::optional<quint32> seed);
     const Dimension *findDimension(const QString &name) const;
     const QVector<Dimension> &dimensions() const { return m_dimensions; }
     bool defineDimension(const QString &displayName, std::size_t size);
@@ -76,6 +80,7 @@ public:
     bool removeMacro(const MacroSignature &signature);
     bool updateMacro(const MacroSignature &signature, MacroDefinitionData macro);
     const MacroDefinition *findMacro(const QString &name, int argumentCount, int outputCount = 1) const;
+    const MacroDefinition *findMacroByNameKey(const QString &nameKey, int argumentCount, int outputCount = 1) const;
     MacroRange macros() const { return MacroRange(m_macros); }
 
     DocumentRange elements() const { return DocumentRange(m_elements); }
@@ -117,6 +122,7 @@ public:
     bool reconnectConnector(EntityId id, EntityId from, EntityId to);
     bool setRoute(EntityId id, const Route &route);
     void clear();
+    void rebuildFormulas();
 
 private:
     friend class Model;
@@ -135,7 +141,11 @@ private:
     static bool validFontData(ElementKind kind, const FontStyle &font);
     static bool validRouteData(ElementKind kind, const Route &route);
     bool prepareMacro(MacroDefinitionData &macro) const;
-    static std::unique_ptr<MacroDefinition> makeMacro(const MacroDefinitionData &macro);
+    QVector<FormulaSymbol> formulaSymbols(const QVector<FormulaSymbol> &locals = {}) const;
+    Formula makeFormula(const QString &source, const QVector<FormulaSymbol> &locals = {}) const;
+    std::vector<ArrayElementFormula> makeElementFormulas(const QVector<ArrayElementEquation> &equations,
+        const QVector<FormulaSymbol> &locals = {}) const;
+    std::unique_ptr<MacroDefinition> makeMacro(const MacroDefinitionData &macro);
     bool hasMacroName(const QString &nameKey) const;
     bool hasName(const QString &nameKey) const;
     bool validArrayData(const QVector<QString> &dimensions,

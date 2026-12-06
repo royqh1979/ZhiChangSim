@@ -17,7 +17,7 @@ python tests/profile/check_random_samples.py random-samples.csv
 
 ## 独立校验结果
 
-20000 样本、默认 NOISE SEED=4487556：
+20000 样本、历史固定 NOISE SEED=4487556（当前未设置种子时不再使用该固定默认值）：
 
 ```text
 raw_mt19937: 16 identical
@@ -89,3 +89,9 @@ exponential_output: scipy_D=0.00401320660886 grouped_D=0.00401320660886 p=0.9027
 | 宏求值 | 289.462 ms/1000 Run | 280.847 ms/1000 Run | -2.98% |
 
 五函数 breakdown 另一入口为 master 832.6426、候选 841.8146 μs/Run（+1.10%），framework_5 为 347.9488、358.9196 μs/Run（+3.15%），轮次范围与 master 重叠，未形成稳定回退。所有既有 checksum 不变。完整定位、异常轮次和回归环境记录见 `docs/history/2026-12-04-random-mapped-regression-done.md`。
+
+## 可选种子最终复核
+
+当前规则为未设置 NOISE SEED 时每个 Run 从当前高精度时钟生成种子，显式设置时才承诺跨 Run 逐点复现。Qt Test 同时覆盖固定种子、改变种子和取消固定种子后的不同序列；需要复现的独立 Stream ID 与宏测试也显式设置种子，不再依赖短时钟间隔内的偶然一致。
+
+最终前台 `profile-simulation 1000` 的五函数组合显式使用 NOISE SEED=12345，1000 次 Run 的 checksum 均为 23.5141，总耗时 857.984 ms，500 万次实际取样归一化为 0.171597 μs/次。该 checksum 与旧默认种子的历史值不属于同一输入，不作数值相等比较。

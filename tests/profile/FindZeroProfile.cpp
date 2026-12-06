@@ -108,7 +108,7 @@ void profile(const QString &name, const QString &variable, Document document, do
     const qint64 runNs = timer.nsecsElapsed();
     if (std::abs(checksum / iterations - expected) > 1e-7 * std::max(1.0, std::abs(expected)))
         std::abort();
-    out << name << ',' << iterations << ',' << document.simulationSettings().stopTime() << ','
+    out << name << ',' << iterations << ',' << document.simulationSettings().finalTime() << ','
         << QString::number(compileNs / 1e6, 'f', 6) << ','
         << QString::number(runNs / 1e6, 'f', 6) << ','
         << QString::number(runNs / double(iterations) / 1000.0, 'f', 6) << ','

@@ -107,6 +107,8 @@ private slots:
     void nativeRoundTrip();
     void lookupRoundTrip();
     void plainXmlOpen();
+    void userFormulaImport();
+    void settingMirrorValidation();
     void sirModelImport();
     void simulationSettingsImport();
     void xmileExport();
@@ -178,6 +180,10 @@ void TestXmileFile::nativeRoundTrip()
     QVERIFY(xml.contains("<diagram>"));
     QVERIFY(xml.contains("<workspace"));
     QVERIFY(xml.contains("<simulation"));
+    QVERIFY(xml.contains("start=\"-2.5\""));
+    QVERIFY(xml.contains("stop=\"12\""));
+    QVERIFY(xml.contains("dt=\"0.25\""));
+    QVERIFY(!xml.contains("noise-seed"));
     QVERIFY(xml.contains("save-interval=\"0.25\""));
     QVERIFY(xml.contains("save-per-time-step=\"true\""));
     QVERIFY(xml.contains("method=\"rk4\""));
@@ -372,16 +378,79 @@ void TestXmileFile::plainXmlOpen()
     QVERIFY(document.diagram().position(document.findByName("S")->id()).x > 0.0);
 }
 
+void TestXmileFile::userFormulaImport()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("names.xmile"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write("<?xml version=\"1.0\"?><xmile><model><variables>"
+        "<aux name=\"Total Population\"><eqn>10</eqn></aux>"
+        "<aux name=\"A+B\"><eqn>2</eqn></aux>"
+        "<aux name=\"Output\"><eqn>\"Total Population\" * \"A+B\"</eqn></aux>"
+        "</variables></model></xmile>");
+    file.close();
+    Document document;
+    QString error;
+    QVERIFY2(qds::io::XmileFile::importFile(path, document, &error), qPrintable(error));
+    const ModelElement *output = document.findByName("Output");
+    QVERIFY(output);
+    QCOMPARE(output->equation(), QStringLiteral("Total Population * \"A+B\""));
+    QCOMPARE(output->formula().parsedSource(), QStringLiteral("total_population * a$002bb"));
+    QVERIFY(output->formula().issues().isEmpty());
+}
+
+void TestXmileFile::settingMirrorValidation()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("mirrors.xmile"));
+    const auto write = [&path](const QString &simulationDt, const QString &mirrorEquation) {
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            return false;
+        const QByteArray xml = QByteArray("<xmile><sim_specs><start>0</start><stop>10</stop><dt>")
+            + simulationDt.toUtf8() + "</dt></sim_specs><model><variables>"
+            "<aux name=\"TIME STEP\"><eqn>" + mirrorEquation.toUtf8() + "</eqn></aux>"
+            "<aux name=\"INITIAL TIME\"><eqn>0</eqn></aux>"
+            "<aux name=\"FINAL TIME\"><eqn>10</eqn></aux>"
+            "<aux name=\"SAVEPER\"><eqn>TIME_STEP</eqn></aux>"
+            "<aux name=\"Output\"><eqn>TIME</eqn></aux>"
+            "</variables></model></xmile>";
+        return file.write(xml) == xml.size();
+    };
+    QVERIFY(write(QStringLiteral("1"), QStringLiteral("1")));
+    Document document;
+    QString error;
+    QVERIFY2(qds::io::XmileFile::importFile(path, document, &error), qPrintable(error));
+    QVERIFY(document.findByName("Output"));
+    for (const QString &name : {QStringLiteral("TIME STEP"), QStringLiteral("INITIAL TIME"),
+             QStringLiteral("FINAL TIME"), QStringLiteral("SAVEPER")})
+        QVERIFY(!document.findByName(name));
+
+    const EntityId existing = document.createVariable(ElementKind::Variable);
+    QVERIFY(document.rename(existing, QStringLiteral("Existing")));
+    QVERIFY(write(QStringLiteral("2"), QStringLiteral("1")));
+    QVERIFY(!qds::io::XmileFile::importFile(path, document, &error));
+    QVERIFY(document.findByName("Existing"));
+    QVERIFY(error.contains(QStringLiteral("mirror")));
+
+    QVERIFY(write(QStringLiteral("1"), QStringLiteral("MAX(1, 1)")));
+    QVERIFY(!qds::io::XmileFile::importFile(path, document, &error));
+    QVERIFY(document.findByName("Existing"));
+}
+
 void TestXmileFile::sirModelImport()
 {
     Document document;
     QString error;
     QVERIFY2(qds::io::XmileFile::importFile(QStringLiteral(QDS_SIR_XMILE_PATH), document, &error), qPrintable(error));
     verifyConnectedDocument(document, 8, 6);
-    QCOMPARE(document.simulationSettings().startTime(), 0.0);
-    QCOMPARE(document.simulationSettings().stopTime(), 100.0);
-    QCOMPARE(document.simulationSettings().dt(), 0.03125);
-    QCOMPARE(document.simulationSettings().saveInterval(), 0.03125);
+    QCOMPARE(document.simulationSettings().initialTime(), 0.0);
+    QCOMPARE(document.simulationSettings().finalTime(), 100.0);
+    QCOMPARE(document.simulationSettings().timeStep(), 0.03125);
+    QCOMPARE(document.simulationSettings().savePeriod(), 0.03125);
     QCOMPARE(document.simulationSettings().integrationMethod(), IntegrationMethod::Euler);
     QCOMPARE(document.simulationSettings().timeUnit(), QStringLiteral("Time"));
     const auto *succumbing = dynamic_cast<const Flow *>(document.findByName("succumbing"));
@@ -407,8 +476,8 @@ void TestXmileFile::simulationSettingsImport()
     QString error;
     QVERIFY2(qds::io::XmileFile::importFile(QStringLiteral(QDS_SIR_RECIPROCAL_XMILE_PATH), reciprocal, &error),
         qPrintable(error));
-    QCOMPARE(reciprocal.simulationSettings().dt(), 0.03125);
-    QCOMPARE(reciprocal.simulationSettings().saveInterval(), 0.03125);
+    QCOMPARE(reciprocal.simulationSettings().timeStep(), 0.03125);
+    QCOMPARE(reciprocal.simulationSettings().savePeriod(), 0.03125);
 
     QTemporaryDir directory;
     const QString path = directory.filePath(QStringLiteral("settings.xmile"));
@@ -421,10 +490,10 @@ void TestXmileFile::simulationSettingsImport()
     file.close();
     Document document;
     QVERIFY2(qds::io::XmileFile::importFile(path, document, &error), qPrintable(error));
-    QCOMPARE(document.simulationSettings().startTime(), 1.0);
-    QCOMPARE(document.simulationSettings().stopTime(), 9.0);
-    QCOMPARE(document.simulationSettings().dt(), 0.25);
-    QCOMPARE(document.simulationSettings().saveInterval(), 0.25);
+    QCOMPARE(document.simulationSettings().initialTime(), 1.0);
+    QCOMPARE(document.simulationSettings().finalTime(), 9.0);
+    QCOMPARE(document.simulationSettings().timeStep(), 0.25);
+    QCOMPARE(document.simulationSettings().savePeriod(), 0.25);
     QCOMPARE(document.simulationSettings().integrationMethod(), IntegrationMethod::RungeKutta4);
     QCOMPARE(document.simulationSettings().timeUnit(), QStringLiteral("Month"));
 
@@ -433,8 +502,8 @@ void TestXmileFile::simulationSettingsImport()
                "<model><variables/></model></xmile>");
     file.close();
     QVERIFY2(qds::io::XmileFile::importFile(path, document, &error), qPrintable(error));
-    QCOMPARE(document.simulationSettings().dt(), 1.0);
-    QCOMPARE(document.simulationSettings().saveInterval(), 1.0);
+    QCOMPARE(document.simulationSettings().timeStep(), 1.0);
+    QCOMPARE(document.simulationSettings().savePeriod(), 1.0);
 
     QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
     file.write("<xmile><sim_specs method=\"unsupported\"><start>0</start><stop>1</stop></sim_specs>"

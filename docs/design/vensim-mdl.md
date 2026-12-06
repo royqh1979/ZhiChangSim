@@ -2,7 +2,7 @@
 
 ## 范围
 
-首版实现文本 `.mdl` 导入，不实现导出。解析器必须按方程、宏、Sketch 和设置的结构处理输入，不得用简单 `|`、`=` 或行号切割代替结构化解析。
+当前实现文本 `.mdl` 导入，没有导出 API，不在测试或文档中宣称 MDL 导出。解析器必须按方程、宏、Sketch 和设置的结构处理输入，不得用简单 `|`、`=` 或行号切割代替结构化解析。未来 writer 实现后，必须另行覆盖全部设置名、内置函数用户别名、宏、元素和不支持语义的写回/拒绝矩阵。
 
 ## 解析边界
 
@@ -10,8 +10,9 @@
 - 方程记录识别 `=`、`:=`、`==`、单位、说明、范围和续行。单位与说明进入 ModelElement；范围当前不持久化，产生明确 warning。
 - 不建立 Auxiliary/Constant/Data 类型分支，统一映射到 Variable；Stock 的 INTEG 拆分为净导数与 initialEquation。
 - 支持基本 subscript range、显式元素方程、数值范围展开和二维字面量数组。复杂 Subrange、exception、mapping 只在当前 Core 能完整表达其语义时接受，否则明确拒绝。
-- 支持表达式宏的输入、输出参数和内部变量，统一映射到 MacroDefinitionData.equations；主返回和每个输出在宏内必须有且只有一个方程，调用后缺少的模型输出变量由导入器补建。全部局部公式使用同一含内部名称的符号表规范化。Stock 或状态函数宏仍明确拒绝，不静默丢弃。
+- 支持表达式宏的输入、输出参数和内部变量，统一映射到 MacroDefinitionData.equations；主返回和每个输出在宏内必须有且只有一个方程，调用后缺少的模型输出变量由导入器补建。全部局部公式使用同一含内部名称的符号表规范化。Stock 或状态函数宏仍明确拒绝，不静默丢弃。只含合法 Macro、没有普通模型方程的文档也允许导入，供独立宏编辑器复用；不得为通过空模型检查而加入虚拟变量。
 - 采用两阶段处理：先收集维度、宏和全部变量定义，再解析下标、归并定义、转换公式和建立元素。不能按文件顺序要求前向引用已经存在。
+- XMILE 的 TIME STEP/INITIAL TIME/FINAL TIME/SAVEPER 同名 aux 是 sim_specs 镜像；XMILE 导入仅校验一致性并跳过，不作为模型变量导入。MDL 原始记录仍按现有内部配置变量语义处理。
 - 支持基础数值 Lookup 定义：跳过可选 x 范围声明，解析有序数值点对并调用 `LookupDefinition::create()`，使用 continuous 语义。`WITH LOOKUP(input,table)` 在导入时生成唯一内部 Lookup 定义并改为普通引用调用，与其它变量一起进入名称规范化和持久化，不在执行器建立内联表状态。
 - 多词函数 VECTOR ELM MAP、VECTOR LOOKUP、VECTOR SELECT、VECTOR SORT ORDER、VECTOR RANK、VECTOR REORDER、INVERT MATRIX、ALLOCATE BY PRIORITY、ALLOCATE AVAILABLE、ALLOC P、DEMAND AT PRICE 在公式扫描时转为对应下划线 nameKey，与 Lookup 操作使用同一结构化转换通道；VECTOR SELECT 的 `dimension!` 归约标记由 SubscriptNode 保留。
 
@@ -40,7 +41,7 @@ Formula 的用户 source 可以保留 MDL 多词函数和裸空格名称；内�
 </flow>
 ```
 
-Vensim 允许多词名称在公式中裸写，导入器负责转换：
+名称严格遵循 [Vensim 官方 Rules for Variable Names](https://www.vensim.com/documentation/ref_variable_names.html)：普通空格名称裸写，特殊字符在公式中加双引号，显式换行非法。Vensim 允许多词名称在公式中裸写，导入器负责转换：
 
 ```text
 Heat Loss to Room / Characteristic Time

@@ -87,18 +87,16 @@ private:
         m_displayName = std::move(displayName);
         m_nameKey = std::move(nameKey);
     }
-    void setFormulaData(QString equation, QVector<QString> dimensions,
-        QVector<ArrayElementEquation> elementEquations)
+    void setFormulaData(Formula formula, QVector<QString> dimensions,
+        std::vector<ArrayElementFormula> elementFormulas)
     {
-        m_formula = analyzeFormula(std::move(equation));
+        m_formula = std::move(formula);
         m_dimensions = std::move(dimensions);
-        m_elementFormulas.clear();
-        for (const ArrayElementEquation &entry : elementEquations)
-            m_elementFormulas.push_back(ArrayElementFormula(entry.indices, analyzeFormula(entry.equation)));
+        m_elementFormulas = std::move(elementFormulas);
     }
-    void setEquation(QString equation)
+    void setEquation(Formula formula)
     {
-        m_formula = analyzeFormula(std::move(equation));
+        m_formula = std::move(formula);
         m_elementFormulas.clear();
     }
     void setDimensions(QVector<QString> dimensions)
@@ -106,12 +104,10 @@ private:
         m_dimensions = std::move(dimensions);
         m_elementFormulas.clear();
     }
-    void setElementEquations(QVector<ArrayElementEquation> equations)
+    void setElementEquations(std::vector<ArrayElementFormula> equations)
     {
         m_formula = Formula {};
-        m_elementFormulas.clear();
-        for (const ArrayElementEquation &entry : equations)
-            m_elementFormulas.push_back(ArrayElementFormula(entry.indices, analyzeFormula(entry.equation)));
+        m_elementFormulas = std::move(equations);
     }
     void setUnit(QString unit) { m_unit = std::move(unit); }
     void setComment(QString comment) { m_comment = std::move(comment); }
@@ -150,7 +146,7 @@ public:
 
 private:
     friend class Document;
-    void setInitialEquation(QString equation) { m_initialFormula = analyzeFormula(std::move(equation)); }
+    void setInitialEquation(Formula formula) { m_initialFormula = std::move(formula); }
 
     Formula m_initialFormula;
 };
@@ -232,6 +228,7 @@ public:
 
     ModelRange elements() const;
     const ModelElement *findByName(const QString &name) const;
+    const ModelElement *findByNameKey(const QString &nameKey) const;
 
 private:
     const Document &m_document;

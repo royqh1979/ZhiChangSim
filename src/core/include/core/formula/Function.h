@@ -75,9 +75,9 @@ enum class FunctionId {
     GetDataStdv,
     GetVdfData,
     GetDirectData,
-    Dt,
-    StartTime,
-    StopTime,
+    TimeStep,
+    InitialTime,
+    FinalTime,
     Time,
     Initial,
     Reinitial,
@@ -191,6 +191,7 @@ struct FunctionSignature {
 
 const FunctionSignature *findFunctionSignature(const QString &nameKey);
 QStringList builtinFunctionNames();
+QString builtinFunctionNameKey(const QString &displayName);
 bool isDataQueryFunction(FunctionId id);
 bool isExternalDataFunction(FunctionId id);
 

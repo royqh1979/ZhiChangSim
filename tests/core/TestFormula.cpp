@@ -1,4 +1,5 @@
 #include <core/formula/Formula.h>
+#include <core/formula/FormulaConversion.h>
 #include <core/formula/Function.h>
 #include <core/MissingValue.h>
 
@@ -50,6 +51,8 @@ private slots:
     void identifiersCommentsAndSubscripts();
     void diagnostics();
     void spans();
+    void userSourcesAndConversion();
+    void allBuiltinAliases();
     void functionIdentities();
 };
 
@@ -166,7 +169,7 @@ void TestFormula::identifiersCommentsAndSubscripts()
     QCOMPARE(reference(product->left())->nameKey(), QString("流入_速率"));
     QCOMPARE(reference(product->right())->nameKey(), QString("库存"));
     const auto escapedAnalysis = analyzeFormula("\"a\\\"b\"");
-    QCOMPARE(reference(escapedAnalysis.root())->nameKey(), QString("a\"b"));
+    QCOMPARE(reference(escapedAnalysis.root())->nameKey(), QString("a$0022b"));
 
     const auto transposeAnalysis = analyzeFormula("A[1,x+2]'");
     const auto *transpose = unary(transposeAnalysis, UnaryOperator::Transpose);
@@ -208,15 +211,113 @@ void TestFormula::spans()
     const auto analysis = analyzeFormula("a + \"库存\"");
     const auto *root = binary(analysis, BinaryOperator::Add);
     QVERIFY(root);
-    QCOMPARE(root->span(), (SourceSpan {0, 8}));
+    QCOMPARE(analysis.parsedSource(), QStringLiteral("a + 库存"));
+    QCOMPARE(root->span(), (SourceSpan {0, 6}));
+    QCOMPARE(analysis.userSpan(root->span()), (std::optional<SourceSpan> {SourceSpan {0, 8}}));
     const auto *name = reference(root->right());
     QVERIFY(name);
-    QCOMPARE(name->span(), (SourceSpan {4, 8}));
+    QCOMPARE(name->span(), (SourceSpan {4, 6}));
+    QCOMPARE(analysis.userSpan(name->span()), (std::optional<SourceSpan> {SourceSpan {4, 8}}));
 
     const auto conditionalSpanAnalysis = analyzeFormula("IF a THEN b ELSE c");
     const auto *conditional = dynamic_cast<const ConditionalNode *>(conditionalSpanAnalysis.root());
     QVERIFY(conditional);
     QCOMPARE(conditional->span(), (SourceSpan {0, 18}));
+}
+
+void TestFormula::userSourcesAndConversion()
+{
+    const QString randomSource = QStringLiteral("RANDOM NORMAL(0,100,2,1,0) + TIME STEP");
+    const Formula random = analyzeFormula(randomSource);
+    QCOMPARE(random.source(), randomSource);
+    QCOMPARE(random.parsedSource(), QStringLiteral("random_normal(0,100,2,1,0) + time_step"));
+    QVERIFY(random.issues().isEmpty());
+    const auto *sum = dynamic_cast<const BinaryNode *>(random.root());
+    QVERIFY(sum);
+    QCOMPARE(call(sum->left())->nameKey(), QStringLiteral("random_normal"));
+    QCOMPARE(reference(sum->right())->nameKey(), QStringLiteral("time_step"));
+    QCOMPARE(random.userSpan(sum->span()), (std::optional<SourceSpan> {SourceSpan {0, randomSource.size()}}));
+    const auto timeSpan = random.userSpan(sum->right()->span());
+    QVERIFY(timeSpan);
+    QCOMPARE(randomSource.mid(timeSpan->begin, timeSpan->end - timeSpan->begin), QStringLiteral("TIME STEP"));
+
+    const QVector<FormulaSymbol> transposeSymbols {
+        {QStringLiteral("A+B"), QStringLiteral("a$002bb")},
+        {QStringLiteral("Other Variable"), QStringLiteral("other_variable")}
+    };
+    const Formula transposed = analyzeFormula(QStringLiteral("\"A+B\"' + Other Variable"), transposeSymbols);
+    QVERIFY(transposed.issues().isEmpty());
+    QCOMPARE(transposed.parsedSource(), QStringLiteral("a$002bb' + other_variable"));
+    QCOMPARE(transposed.userSpan(transposed.root()->span()),
+        (std::optional<SourceSpan> {SourceSpan {0, transposed.source().size()}}));
+
+    const QVector<FormulaSymbol> symbols {{QStringLiteral("Observed Data"), QStringLiteral("observed_data")}};
+    const Formula data = analyzeFormula(QStringLiteral("Observed Data + RANDOM BETA(0,100,2,3,10,2,0)"), symbols);
+    QCOMPARE(data.source(), QStringLiteral("Observed Data + RANDOM BETA(0,100,2,3,10,2,0)"));
+    QCOMPARE(data.parsedSource(), QStringLiteral("observed_data + random_beta(0,100,2,3,10,2,0)"));
+    QVERIFY(data.issues().isEmpty());
+    const Formula longest = analyzeFormula(QStringLiteral("TIME to correct Inventory / 2"),
+        {{QStringLiteral("TIME to correct Inventory"), QStringLiteral("time_to_correct_inventory")}});
+    QCOMPARE(longest.parsedSource(), QStringLiteral("time_to_correct_inventory / 2"));
+    QVERIFY(longest.issues().isEmpty());
+
+    const Formula nativePulse = analyzeFormula(QStringLiteral("PULSE(1, 2, 3)"));
+    QCOMPARE(nativePulse.parsedSource(), QStringLiteral("pulse(1, 2, 3)"));
+    QCOMPARE(call(nativePulse.root())->nameKey(), QStringLiteral("pulse"));
+    const Formula vensimPulse = analyzeFormula(QStringLiteral("VENSIM PULSE(1, 2)"));
+    QCOMPARE(vensimPulse.parsedSource(), QStringLiteral("vensim_pulse(1, 2)"));
+    QCOMPARE(call(vensimPulse.root())->nameKey(), QStringLiteral("vensim_pulse"));
+
+    const FormulaConversionResult user = convertFormulaSource(
+        QStringLiteral("PULSE(1,2) + random_normal(0,100,2,1,0)"), {}, FormulaConversionTarget::MdlSource);
+    QCOMPARE(user.text, QStringLiteral("VENSIM PULSE(1,2) + RANDOM NORMAL(0,100,2,1,0)"));
+    const Formula converted = analyzeFormula(user.text);
+    QVERIFY(converted.issues().isEmpty());
+    QVERIFY(converted.parsedSource().contains(QStringLiteral("vensim_pulse(1,2)")));
+    QVERIFY(converted.parsedSource().contains(QStringLiteral("random_normal(0,100,2,1,0)")));
+
+    const Formula invalid = analyzeFormula(QStringLiteral("RANDOM NORMAL(0,"));
+    QVERIFY(!invalid.issues().isEmpty());
+    QVERIFY(invalid.issues().front().span.begin >= 0);
+    QVERIFY(invalid.issues().front().span.end <= invalid.source().size());
+}
+
+void TestFormula::allBuiltinAliases()
+{
+    int covered = 0;
+    for (const QString &displayName : builtinFunctionNames()) {
+        const QString nameKey = builtinFunctionNameKey(displayName);
+        const FunctionSignature *signature = findFunctionSignature(nameKey);
+        QVERIFY2(signature, qPrintable(displayName));
+        QStringList arguments;
+        for (std::size_t index = 0; index < signature->minArguments; ++index)
+            arguments.push_back(QStringLiteral("1"));
+        const QString source = displayName + QChar('(') + arguments.join(QChar(',')) + QChar(')');
+        const Formula formula = analyzeFormula(source);
+        QVERIFY2(formula.issues().isEmpty(), qPrintable(source + ": " + formula.issues().value(0).message));
+        const auto *node = call(formula.root());
+        QVERIFY2(node, qPrintable(source));
+        QCOMPARE(node->nameKey(), nameKey);
+        QCOMPARE(formula.parsedSource().toLower(), nameKey + QChar('(') + arguments.join(QChar(',')) + QChar(')'));
+
+        const FormulaConversionResult mdl = convertFormulaSource(source, {}, FormulaConversionTarget::MdlSource);
+        const Formula imported = analyzeFormula(mdl.text);
+        const auto *importedCall = call(imported.root());
+        QVERIFY2(importedCall, qPrintable(mdl.text));
+        const QString expectedImportKey = displayName == QStringLiteral("PULSE")
+            ? QStringLiteral("vensim_pulse") : nameKey;
+        QCOMPARE(importedCall->nameKey(), expectedImportKey);
+        ++covered;
+    }
+    QCOMPARE(covered, builtinFunctionNames().size());
+    for (const auto &entry : QVector<QPair<QString, QString>> {
+             {QStringLiteral("TIME STEP"), QStringLiteral("time_step")},
+             {QStringLiteral("INITIAL TIME"), QStringLiteral("initial_time")},
+             {QStringLiteral("FINAL TIME"), QStringLiteral("final_time")}}) {
+        const Formula setting = analyzeFormula(entry.first);
+        QCOMPARE(reference(setting.root())->nameKey(), entry.second);
+        QVERIFY(setting.issues().isEmpty());
+    }
 }
 
 void TestFormula::functionIdentities()

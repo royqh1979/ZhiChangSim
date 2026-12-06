@@ -57,6 +57,7 @@ public:
     bool removeMacro(const qds::core::MacroSignature &signature);
     bool setSimulationRange(qds::core::EntityId id, const std::optional<qds::core::SimulationRange> &range);
     bool setSimulationSettings(const qds::core::SimulationSettings &settings);
+    bool setNoiseSeed(std::optional<quint32> seed);
     void setFontStyle(qds::core::EntityId id, const QFont &font);
     void moveElements(const QVector<std::pair<qds::core::EntityId, QPointF>> &positions);
     bool reconnectFlow(qds::core::EntityId id, qds::core::EntityId from, qds::core::EntityId to);

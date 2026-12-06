@@ -150,9 +150,9 @@ bool parseSimulationSettings(QXmlStreamReader &reader, core::Document &document,
     QString *errorMessage)
 {
     const core::SimulationSettings &current = document.simulationSettings();
-    double start = current.startTime();
-    double stop = current.stopTime();
-    double dt = documentDefaults ? 1.0 : current.dt();
+    double start = current.initialTime();
+    double stop = current.finalTime();
+    double timeStep = documentDefaults ? 1.0 : current.timeStep();
     QString timeUnit = current.timeUnit();
     core::IntegrationMethod method = current.integrationMethod();
     const QXmlStreamAttributes attributes = reader.attributes();
@@ -169,7 +169,7 @@ bool parseSimulationSettings(QXmlStreamReader &reader, core::Document &document,
 
     while (reader.readNext() != QXmlStreamReader::Invalid) {
         if (reader.isEndElement() && reader.name() == QStringLiteral("sim_specs")) {
-            const core::SimulationSettings settings {start, stop, dt, dt, method, timeUnit};
+            const core::SimulationSettings settings {start, stop, timeStep, timeStep, method, timeUnit};
             if (stop <= start || !settings.isValid() || !document.setSimulationSettings(settings)) {
                 setError(errorMessage, translate("The XMILE simulation settings are invalid."));
                 return false;
@@ -189,7 +189,7 @@ bool parseSimulationSettings(QXmlStreamReader &reader, core::Document &document,
             if (value.compare(QStringLiteral("true"), Qt::CaseInsensitive) == 0) {
                 reciprocal = true;
             } else if (value.compare(QStringLiteral("false"), Qt::CaseInsensitive) != 0) {
-                setError(errorMessage, translate("The XMILE DT reciprocal flag is invalid."));
+                setError(errorMessage, translate("The XMILE TIME STEP reciprocal flag is invalid."));
                 return false;
             }
         }
@@ -206,7 +206,7 @@ bool parseSimulationSettings(QXmlStreamReader &reader, core::Document &document,
         else if (tag == QStringLiteral("stop"))
             stop = value;
         else
-            dt = value;
+            timeStep = value;
     }
     setError(errorMessage, translate("The XMILE simulation settings are incomplete."));
     return false;
@@ -461,7 +461,7 @@ void writeXmileArrayDefinition(QXmlStreamWriter &writer, const core::Document &d
     writer.writeStartElement(QStringLiteral("dimensions"));
     for (const QString &name : element.dimensions()) {
         writer.writeStartElement(QStringLiteral("dim"));
-        writer.writeAttribute(QStringLiteral("name"), (document.findDimension(name)->displayName));
+        writer.writeAttribute(QStringLiteral("name"), (document.findDimensionByKey(name)->displayName));
         writer.writeEndElement();
     }
     writer.writeEndElement();
@@ -469,7 +469,7 @@ void writeXmileArrayDefinition(QXmlStreamWriter &writer, const core::Document &d
         writer.writeStartElement(QStringLiteral("element"));
         QStringList indices;
         for (std::size_t position = 0; position < entry.indices().size(); ++position) {
-            const core::Dimension *dimension = document.findDimension(element.dimensions()[position]);
+            const core::Dimension *dimension = document.findDimensionByKey(element.dimensions()[position]);
             const core::DimensionElement &index = dimension->elements[entry.indices()[position]];
             indices.append(index.nameKey.isEmpty() ? QString::number(entry.indices()[position] + 1) : quotedIdentifier(index.displayName));
         }
@@ -498,7 +498,7 @@ QByteArray writeXml(const core::Document &document, QString *errorMessage)
         }
     }
     const core::SimulationSettings &simulation = document.simulationSettings();
-    if (simulation.stopTime() <= simulation.startTime()) {
+    if (simulation.finalTime() <= simulation.initialTime()) {
         setError(errorMessage, translate("XMILE requires the stop time to be after the start time."));
         return {};
     }
@@ -540,9 +540,9 @@ QByteArray writeXml(const core::Document &document, QString *errorMessage)
         simulation.integrationMethod() == core::IntegrationMethod::RungeKutta4 ? QStringLiteral("rk4") : QStringLiteral("euler"));
     if (!simulation.timeUnit().isEmpty())
         writer.writeAttribute(QStringLiteral("time_units"), simulation.timeUnit());
-    writer.writeTextElement(QStringLiteral("start"), QString::number(simulation.startTime(), 'g', 15));
-    writer.writeTextElement(QStringLiteral("stop"), QString::number(simulation.stopTime(), 'g', 15));
-    writer.writeTextElement(QStringLiteral("dt"), QString::number(simulation.dt(), 'g', 15));
+    writer.writeTextElement(QStringLiteral("start"), QString::number(simulation.initialTime(), 'g', 15));
+    writer.writeTextElement(QStringLiteral("stop"), QString::number(simulation.finalTime(), 'g', 15));
+    writer.writeTextElement(QStringLiteral("dt"), QString::number(simulation.timeStep(), 'g', 15));
     writer.writeEndElement();
 
     writeXmileDimensions(writer, document);
@@ -901,6 +901,35 @@ bool parseVariable(
     return true;
 }
 
+bool validateSettingMirror(const core::ElementData &variable, const core::SimulationSettings &settings,
+    bool &skip, QString *errorMessage)
+{
+    skip = false;
+    const QString key = core::normalizeIdentifier(variable.displayName);
+    double expected = 0.0;
+    if (key == QStringLiteral("time_step"))
+        expected = settings.timeStep();
+    else if (key == QStringLiteral("initial_time"))
+        expected = settings.initialTime();
+    else if (key == QStringLiteral("final_time"))
+        expected = settings.finalTime();
+    else if (key == QStringLiteral("saveper"))
+        expected = settings.savePeriod();
+    else
+        return true;
+    std::optional<double> actual = core::numericLiteralValue(core::analyzeFormula(variable.equation));
+    if (key == QStringLiteral("saveper")
+        && core::normalizeIdentifier(variable.equation) == QStringLiteral("time_step"))
+        actual = settings.timeStep();
+    if (!actual || *actual != expected) {
+        setError(errorMessage, translate("The simulation setting mirror is inconsistent: %1")
+            .arg(variable.displayName));
+        return false;
+    }
+    skip = true;
+    return true;
+}
+
 bool parseVariables(
     QXmlStreamReader &reader,
     core::Document &model,
@@ -912,6 +941,11 @@ bool parseVariables(
     while (reader.readNext() != QXmlStreamReader::Invalid) {
         if (reader.isEndElement() && reader.name() == QStringLiteral("variables")) {
             for (core::ElementData &auxiliary : pendingAuxiliaries) {
+                bool skip = false;
+                if (!validateSettingMirror(auxiliary, model.simulationSettings(), skip, errorMessage))
+                    return false;
+                if (skip)
+                    continue;
                 const bool usedAsFlow = std::any_of(
                     pendingFlowEndpoints.begin(), pendingFlowEndpoints.end(), [&auxiliary](const PendingFlowEndpoint &endpoint) {
                         return core::normalizeIdentifier(endpoint.flow) == core::normalizeIdentifier(auxiliary.displayName);
@@ -1278,6 +1312,7 @@ bool parseXml(
         }
     }
 
+    parsed.rebuildFormulas();
     model = std::move(parsed);
     return true;
 }

@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <limits>
 #include <numeric>
@@ -198,6 +199,11 @@ const Value &ExecutionStack::directValue(std::size_t index) const
     return m_values[index];
 }
 
+RandomStreamState::RandomStreamState()
+    : m_defaultSeed(static_cast<quint32>(std::chrono::high_resolution_clock::now().time_since_epoch().count()))
+{
+}
+
 void RandomStreamState::setDefaultSeed(quint32 seed)
 {
     m_defaultSeed = seed;
@@ -225,11 +231,11 @@ EvaluationContext &EvaluationContext::operator=(EvaluationContext &&other) noexc
     if (this == &other)
         return *this;
     time = other.time;
-    dt = other.dt;
+    timeStep = other.timeStep;
     inputTime = other.inputTime;
     inputDt = other.inputDt;
-    startTime = other.startTime;
-    stopTime = other.stopTime;
+    initialTime = other.initialTime;
+    finalTime = other.finalTime;
     initialization = other.initialization;
     delaySampling = other.delaySampling;
     discreteBoundary = other.discreteBoundary;
@@ -290,11 +296,11 @@ EvaluationContext EvaluationContext::derive() const
 {
     EvaluationContext result;
     result.time = time;
-    result.dt = dt;
+    result.timeStep = timeStep;
     result.inputTime = inputTime;
     result.inputDt = inputDt;
-    result.startTime = startTime;
-    result.stopTime = stopTime;
+    result.initialTime = initialTime;
+    result.finalTime = finalTime;
     result.initialization = initialization;
     result.delaySampling = delaySampling;
     result.discreteBoundary = discreteBoundary;
@@ -766,12 +772,12 @@ private:
         switch (id) {
         case FunctionId::Time:
             return success(m_context.time);
-        case FunctionId::Dt:
-            return success(m_context.dt);
-        case FunctionId::StartTime:
-            return success(m_context.startTime);
-        case FunctionId::StopTime:
-            return success(m_context.stopTime);
+        case FunctionId::TimeStep:
+            return success(m_context.timeStep);
+        case FunctionId::InitialTime:
+            return success(m_context.initialTime);
+        case FunctionId::FinalTime:
+            return success(m_context.finalTime);
         case FunctionId::Pi:
             return success(3.14159265358979323846);
         case FunctionId::Infinity:
@@ -848,12 +854,12 @@ private:
             return success(static_cast<double>(node.element()));
         case ReferenceTargetKind::Time:
             return success(m_context.time);
-        case ReferenceTargetKind::Dt:
-            return success(m_context.dt);
-        case ReferenceTargetKind::StartTime:
-            return success(m_context.startTime);
-        case ReferenceTargetKind::StopTime:
-            return success(m_context.stopTime);
+        case ReferenceTargetKind::TimeStep:
+            return success(m_context.timeStep);
+        case ReferenceTargetKind::InitialTime:
+            return success(m_context.initialTime);
+        case ReferenceTargetKind::FinalTime:
+            return success(m_context.finalTime);
         case ReferenceTargetKind::Pi:
             return success(3.14159265358979323846);
         case ReferenceTargetKind::Infinity:
@@ -2457,16 +2463,16 @@ private:
                 const auto initialItem = initialView->at(flat);
                 const auto rateItem = rateView->at(flat);
                 if (!initialItem || !rateItem || !finiteStateValue(*initialItem) || !finiteStateValue(*rateItem)
-                    || 1.0 + *rateItem * m_context.dt == 0.0)
+                    || 1.0 + *rateItem * m_context.timeStep == 0.0)
                     return failure(&node, "Invalid NPV initial value or discount rate");
                 (*m_context.integratedStateValues)[slot] = *initialItem;
                 (*m_context.integratedStateDiscountFactors)[slot] = node.integratedStateKind() == IntegratedStateKind::Npv
-                    ? 1.0 : 1.0 / (1.0 + *rateItem * m_context.dt);
+                    ? 1.0 : 1.0 / (1.0 + *rateItem * m_context.timeStep);
                 (*m_context.integratedStateInitialized)[slot] = true;
             }
             (*m_context.integratedStateInputs)[slot] = *inputItem;
             const double output = (m_context.integratedStateValues->at(slot)
-                + *inputItem * m_context.integratedStateDiscountFactors->at(slot) * m_context.dt) * *factorItem;
+                + *inputItem * m_context.integratedStateDiscountFactors->at(slot) * m_context.timeStep) * *factorItem;
             if (!finiteStateValue(output))
                 return failure(&node, "NPV produced a non-finite value");
             if (singleValue)
@@ -2808,9 +2814,9 @@ private:
         const double initialTimeValue = *initialTimeScalar;
         const double currentTimeValue = *currentTimeScalar;
         if (!finiteStateValue(initialValue) || !finiteStateValue(initialTimeValue) || !finiteStateValue(currentTimeValue)
-            || initialTimeValue <= 0.0 || currentTimeValue <= 0.0 || m_context.dt <= 0.0)
+            || initialTimeValue <= 0.0 || currentTimeValue <= 0.0 || m_context.timeStep <= 0.0)
             return failure(&node, "Invalid conveyor initialization parameters");
-        const double orderValue = std::ceil(initialTimeValue / m_context.dt);
+        const double orderValue = std::ceil(initialTimeValue / m_context.timeStep);
         if (orderValue <= 0.0 || orderValue > ConveyorStatePlan::maximumOrder)
             return failure(&node, "Conveyor order is invalid or too large");
         const int order = static_cast<int>(orderValue);
@@ -2826,7 +2832,7 @@ private:
             return failure(&node, "Conveyor profile area must be positive");
         const std::size_t base = plan.base + flat * ConveyorStatePlan::maximumOrder;
         for (int index = 0; index < order; ++index) {
-            const double fraction = area > 0.0 ? profile->area(index * m_context.dt, (index + 1) * m_context.dt) / area : 0.0;
+            const double fraction = area > 0.0 ? profile->area(index * m_context.timeStep, (index + 1) * m_context.timeStep) / area : 0.0;
             (*m_context.conveyorLevels)[base + index] = initialValue * fraction;
         }
         for (int index = order; index < ConveyorStatePlan::maximumOrder; ++index)
@@ -2868,7 +2874,7 @@ private:
                 || !finiteStateValue(state.completionTime) || !finiteStateValue(state.outputAmount))
                 return failure(&node, "DELAY BATCH produced a non-finite state");
         }
-        return success(state.outputAmount / m_context.dt);
+        return success(state.outputAmount / m_context.timeStep);
     }
 
     EvaluationResult queueState(const QueueStateNode &node)
@@ -2882,7 +2888,7 @@ private:
         const bool currentElement = !m_context.scope.indices.isEmpty();
         const std::size_t flat = m_context.scope.elementIndex;
         if (node.queueStateKind() == QueueStateKind::DelayBatch) {
-            if (!m_context.delayBatchStates || m_context.dt <= 0.0)
+            if (!m_context.delayBatchStates || m_context.timeStep <= 0.0)
                 return failure(&node, "Invalid DELAY BATCH state binding");
             const bool advance = !m_context.initialization && m_context.discreteBoundary;
             EvaluationResult size;
@@ -3047,7 +3053,7 @@ private:
             || !finiteStateValue(state.completionTime) || !finiteStateValue(state.outputAmount))
             return failure(&node, "Invalid DELAY BATCH initialization state");
         (*m_context.queueInitialized)[plan.base + flat] = true;
-        return success(state.outputAmount / m_context.dt);
+        return success(state.outputAmount / m_context.timeStep);
     }
 
     EvaluationResult initializeQueue(const QueueStateNode &node, QueueStatePlan &plan, std::size_t flat)
@@ -3070,9 +3076,9 @@ private:
             return failure(&node, "Invalid queue initialization parameters");
         const double initialValue = queueScalarAt(initial, initialView, flat, plan.dimensions, plan.shape).value_or(0.0);
         const double rangeValue = queueScalarAt(range, rangeView, flat, plan.dimensions, plan.shape).value_or(0.0);
-        if (!finiteStateValue(initialValue) || !finiteStateValue(rangeValue) || rangeValue <= 0.0 || m_context.dt <= 0.0)
+        if (!finiteStateValue(initialValue) || !finiteStateValue(rangeValue) || rangeValue <= 0.0 || m_context.timeStep <= 0.0)
             return failure(&node, "Invalid queue initialization parameters");
-        const double binCountValue = std::ceil(rangeValue / m_context.dt);
+        const double binCountValue = std::ceil(rangeValue / m_context.timeStep);
         if (binCountValue <= 0.0 || binCountValue > QueueStatePlan::maximumAgeBins)
             return failure(&node, "Queue age bin count is invalid or too large");
         const int binCount = static_cast<int>(binCountValue);
@@ -3089,7 +3095,7 @@ private:
         QVector<double> &contents = (*m_context.queueContents)[plan.base + flat];
         contents.fill(0.0, binCount);
         for (int index = 0; index < binCount; ++index) {
-            const double fraction = area > 0.0 ? profile->area(index * m_context.dt, (index + 1) * m_context.dt) / area : 0.0;
+            const double fraction = area > 0.0 ? profile->area(index * m_context.timeStep, (index + 1) * m_context.timeStep) / area : 0.0;
             contents[index] = initialValue * fraction;
         }
         (*m_context.queueTotals)[plan.base + flat] = initialValue;
@@ -3106,14 +3112,14 @@ private:
             return failure(&node, "QUEUE AGE AVERAGE quant must be finite and non-NA");
         const double total = m_context.queueTotals->at(plan.base + flat);
         if (total <= 0.0)
-            return success(m_context.dt);
+            return success(m_context.timeStep);
         const double target = *scalar <= 0.0 || *scalar > total ? total : *scalar;
         const QVector<double> &contents = m_context.queueContents->at(plan.base + flat);
         double remaining = target;
         double weighted = 0.0;
         for (int index = contents.size(); index-- > 0 && remaining > 0.0;) {
             const double amount = std::min(remaining, contents[index]);
-            weighted += amount * (index + 1) * m_context.dt;
+            weighted += amount * (index + 1) * m_context.timeStep;
             remaining -= amount;
         }
         return success(weighted / target);
@@ -3123,13 +3129,13 @@ private:
     {
         Q_UNUSED(node);
         if (m_context.queueTotals->at(plan.base + flat) <= 0.0)
-            return success(m_context.dt);
+            return success(m_context.timeStep);
         const QVector<double> &contents = m_context.queueContents->at(plan.base + flat);
         for (int index = contents.size(); index-- > 0;) {
             if (contents[index] > 0.0)
-                return success((index + 1) * m_context.dt);
+                return success((index + 1) * m_context.timeStep);
         }
-        return success(m_context.dt);
+        return success(m_context.timeStep);
     }
 
     EvaluationResult queueAgeInRange(const QueueStateNode &node, const QueueStatePlan &plan, std::size_t flat,
@@ -3147,7 +3153,7 @@ private:
         double amount = 0.0;
         const QVector<double> &contents = m_context.queueContents->at(plan.base + flat);
         for (int index = 0; index < contents.size(); ++index) {
-            const double age = (index + 1) * m_context.dt;
+            const double age = (index + 1) * m_context.timeStep;
             if ((isMissingValue(*minScalar) || age >= *minScalar) && (isMissingValue(*maxScalar) || age <= *maxScalar))
                 amount += contents[index];
         }
@@ -3292,21 +3298,21 @@ private:
         if (!finiteStateValue(inputValue) || !finiteStateValue(timeValue) || !finiteStateValue(initialValue))
             return std::nullopt;
         if (plan.kind == DelayKind::Fixed)
-            timeValue = std::max(timeValue, m_context.dt);
+            timeValue = std::max(timeValue, m_context.timeStep);
         if (timeValue <= 0.0)
             return std::nullopt;
         if (plan.initializeOrder && m_context.delayOrders->at(orderSlot) == 0) {
             if (!finiteStateValue(orderValue) || orderValue < 1.0 || orderValue > DelayPlan::maximumOrder)
                 return std::nullopt;
             int order = static_cast<int>(orderValue);
-            while (order > 0 && order * m_context.dt > minimumTime)
+            while (order > 0 && order * m_context.timeStep > minimumTime)
                 --order;
             if (order == 0)
                 return std::nullopt;
             (*m_context.delayOrders)[orderSlot] = order;
         }
         if (plan.kind == DelayKind::Fixed && m_context.delayOrders->at(orderSlot) == 0) {
-            const int order = std::max(1, static_cast<int>(std::round(timeValue / m_context.dt + 1e-6)));
+            const int order = std::max(1, static_cast<int>(std::round(timeValue / m_context.timeStep + 1e-6)));
             if (order > DelayPlan::maximumOrder)
                 return std::nullopt;
             (*m_context.delayOrders)[orderSlot] = order;
@@ -3640,9 +3646,9 @@ private:
         const FunctionId id = signature.id;
         switch (id) {
         case FunctionId::Time:
-        case FunctionId::Dt:
-        case FunctionId::StartTime:
-        case FunctionId::StopTime:
+        case FunctionId::TimeStep:
+        case FunctionId::InitialTime:
+        case FunctionId::FinalTime:
         case FunctionId::Pi:
         case FunctionId::Infinity:
             return constant(node, id, node.nameKey());

@@ -24,12 +24,6 @@ QColor constantColor()
     return QColor(217, 119, 6);
 }
 
-QString builtinNameKey(const QString &displayName)
-{
-    return displayName == QStringLiteral("RANDOM 0 1") ? QStringLiteral("random_01")
-        : qds::core::normalizeIdentifier(displayName);
-}
-
 int unmatchedQuote(const QString &text)
 {
     int quote = -1;
@@ -69,7 +63,7 @@ void appendBuiltinSymbols(QVector<QPair<QString, QColor>> &names, QHash<QString,
     const QColor color(79, 70, 229);
     for (const QString &name : qds::core::builtinFunctionNames()) {
         names.push_back({name, color});
-        colors.insert(builtinNameKey(name), color);
+        colors.insert(qds::core::builtinFunctionNameKey(name), color);
     }
 }
 
@@ -127,7 +121,7 @@ void EquationHighlighter::setDocument(const qds::core::Document &document)
             color = QColor(8, 145, 178);
             break;
         case qds::core::ElementKind::Variable:
-            color = document.isLiteralVariable(element.id()) ? constantColor() : QColor(5, 150, 105);
+            color = document.isScalarLiteralVariable(element.id()) ? constantColor() : QColor(5, 150, 105);
             break;
         default:
             break;
@@ -152,7 +146,7 @@ QColor EquationHighlighter::symbolColor(const QString &name) const
         decoded.replace(QStringLiteral("\\\""), QStringLiteral("\""));
         decoded.replace(QStringLiteral("\\\\"), QStringLiteral("\\"));
     }
-    return m_symbolColors.value(builtinNameKey(decoded));
+    return m_symbolColors.value(qds::core::builtinFunctionNameKey(decoded));
 }
 
 void EquationHighlighter::rebuildPatterns()
@@ -164,7 +158,7 @@ void EquationHighlighter::rebuildPatterns()
         const QString key = symbol.second.name();
         colors.insert(key, symbol.second);
         names[key].push_back(symbol.first);
-        const QString quoted = qds::core::quoteIdentifierIfNeeded(symbol.first);
+        const QString quoted = qds::core::quoteUserIdentifierIfNeeded(symbol.first);
         if (quoted != symbol.first)
             names[key].push_back(quoted);
     }
@@ -184,6 +178,14 @@ void EquationHighlighter::rebuildPatterns()
 
 void EquationHighlighter::highlightBlock(const QString &text)
 {
+    QTextCharFormat operatorFormat;
+    operatorFormat.setForeground(QColor(124, 58, 237));
+    const QRegularExpression operatorPattern(QStringLiteral("[+\\-*/^=<>()\\[\\],:;]"));
+    QRegularExpressionMatchIterator operators = operatorPattern.globalMatch(text);
+    while (operators.hasNext()) {
+        const QRegularExpressionMatch match = operators.next();
+        setFormat(match.capturedStart(), match.capturedLength(), operatorFormat);
+    }
     QTextCharFormat numberFormat;
     numberFormat.setForeground(QColor(180, 83, 9));
     const QRegularExpression numberPattern(QStringLiteral("(?<![A-Za-z0-9_$])(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?(?![A-Za-z0-9_$])"));
@@ -192,20 +194,24 @@ void EquationHighlighter::highlightBlock(const QString &text)
         const QRegularExpressionMatch match = numbers.next();
         setFormat(match.capturedStart(), match.capturedLength(), numberFormat);
     }
+    QVector<int> symbolLengths(text.size(), 0);
+    QVector<QColor> symbolColors(text.size());
     for (const SymbolPattern &pattern : m_patterns) {
         QRegularExpressionMatchIterator symbols = pattern.expression.globalMatch(text);
         while (symbols.hasNext()) {
             const QRegularExpressionMatch match = symbols.next();
-            setFormat(match.capturedStart(), match.capturedLength(), pattern.color);
+            for (int offset = 0; offset < match.capturedLength(); ++offset) {
+                const int position = match.capturedStart() + offset;
+                if (match.capturedLength() > symbolLengths[position]) {
+                    symbolLengths[position] = match.capturedLength();
+                    symbolColors[position] = pattern.color;
+                }
+            }
         }
     }
-    QTextCharFormat operatorFormat;
-    operatorFormat.setForeground(QColor(124, 58, 237));
-    const QRegularExpression operatorPattern(QStringLiteral("[+\\-*/^=<>()\\[\\],:;]"));
-    QRegularExpressionMatchIterator operators = operatorPattern.globalMatch(text);
-    while (operators.hasNext()) {
-        const QRegularExpressionMatch match = operators.next();
-        setFormat(match.capturedStart(), match.capturedLength(), operatorFormat);
+    for (int position = 0; position < text.size(); ++position) {
+        if (symbolLengths[position] > 0)
+            setFormat(position, 1, symbolColors[position]);
     }
 }
 
@@ -295,7 +301,7 @@ void EquationEditor::rebuildCompletionModel()
 {
     QStringList completions = qds::core::builtinFunctionNames();
     for (const QString &word : m_words)
-        completions.push_back(qds::core::quoteIdentifierIfNeeded(word));
+        completions.push_back(qds::core::quoteUserIdentifierIfNeeded(word));
     completions.removeDuplicates();
     std::sort(completions.begin(), completions.end(), [](const QString &left, const QString &right) {
         return QString::localeAwareCompare(left, right) < 0;

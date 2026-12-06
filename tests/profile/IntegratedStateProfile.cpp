@@ -95,30 +95,30 @@ Document integratedDocument(const Scenario &scenario, int steps, int arraySize, 
         document.defineMacro(std::move(smooth));
     }
     document.setEquation(output, scenario.equation);
-    const double dt = 0.01;
-    const double stop = steps * dt;
-    document.setSimulationSettings({0.0, stop, dt, stop, scenario.method});
+    const double timeStep = 0.01;
+    const double stop = steps * timeStep;
+    document.setSimulationSettings({0.0, stop, timeStep, stop, scenario.method});
     return document;
 }
 
-double npvExpected(int steps, double dt, bool endOfPeriod, double offset = 0.0)
+double npvExpected(int steps, double timeStep, bool endOfPeriod, double offset = 0.0)
 {
     const double rate = 0.1;
     double accum = 0.0;
-    double factor = endOfPeriod ? 1.0 / (1.0 + rate * dt) : 1.0;
+    double factor = endOfPeriod ? 1.0 / (1.0 + rate * timeStep) : 1.0;
     for (int index = 0; index < steps; ++index) {
-        const double stream = index * dt + offset;
-        accum += stream * factor * dt;
-        factor /= 1.0 + rate * dt;
+        const double stream = index * timeStep + offset;
+        accum += stream * factor * timeStep;
+        factor /= 1.0 + rate * timeStep;
     }
-    return accum + (steps * dt + offset) * factor * dt;
+    return accum + (steps * timeStep + offset) * factor * timeStep;
 }
 
-double npvExpectedArray(int steps, double dt, int arraySize, bool endOfPeriod)
+double npvExpectedArray(int steps, double timeStep, int arraySize, bool endOfPeriod)
 {
     double result = 0.0;
     for (int index = 0; index < arraySize; ++index)
-        result += npvExpected(steps, dt, endOfPeriod, index + 1.0);
+        result += npvExpected(steps, timeStep, endOfPeriod, index + 1.0);
     return result;
 }
 

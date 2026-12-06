@@ -85,15 +85,14 @@ private:
 class RandomStreamState
 {
 public:
-    static constexpr quint32 defaultNoiseSeed = 4487556;
-
+    RandomStreamState();
     void setDefaultSeed(quint32 seed);
     quint32 defaultSeed() const { return m_defaultSeed; }
     std::mt19937 &stream(quint32 id);
     std::size_t streamCount() const { return m_streams.size(); }
 
 private:
-    quint32 m_defaultSeed = defaultNoiseSeed;
+    quint32 m_defaultSeed;
     QHash<quint32, std::mt19937> m_streams;
 };
 
@@ -288,11 +287,11 @@ struct EvaluationContext {
     EvaluationContext derive() const;
 
     double time = 0.0;
-    double dt = 1.0;
+    double timeStep = 1.0;
     double inputTime = 0.0;
     double inputDt = 1.0;
-    double startTime = 0.0;
-    double stopTime = 0.0;
+    double initialTime = 0.0;
+    double finalTime = 0.0;
     bool initialization = false;
     bool delaySampling = false;
     bool discreteBoundary = false;

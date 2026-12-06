@@ -604,7 +604,7 @@ void writeNativeArrayDefinition(QXmlStreamWriter &writer, const core::Document &
     writer.writeStartElement(QStringLiteral("dimensions"));
     for (const QString &name : element.dimensions()) {
         writer.writeStartElement(QStringLiteral("dim"));
-        writer.writeAttribute(QStringLiteral("name"), (document.findDimension(name)->displayName));
+        writer.writeAttribute(QStringLiteral("name"), (document.findDimensionByKey(name)->displayName));
         writer.writeEndElement();
     }
     writer.writeEndElement();
@@ -672,10 +672,10 @@ QByteArray writeNativeXml(const core::Document &document, const Workspace &works
 
     const core::SimulationSettings &simulation = document.simulationSettings();
     writer.writeStartElement(QStringLiteral("simulation"));
-    writer.writeAttribute(QStringLiteral("start"), QString::number(simulation.startTime(), 'g', 15));
-    writer.writeAttribute(QStringLiteral("stop"), QString::number(simulation.stopTime(), 'g', 15));
-    writer.writeAttribute(QStringLiteral("dt"), QString::number(simulation.dt(), 'g', 15));
-    writer.writeAttribute(QStringLiteral("save-interval"), QString::number(simulation.saveInterval(), 'g', 15));
+    writer.writeAttribute(QStringLiteral("start"), QString::number(simulation.initialTime(), 'g', 15));
+    writer.writeAttribute(QStringLiteral("stop"), QString::number(simulation.finalTime(), 'g', 15));
+    writer.writeAttribute(QStringLiteral("dt"), QString::number(simulation.timeStep(), 'g', 15));
+    writer.writeAttribute(QStringLiteral("save-interval"), QString::number(simulation.savePeriod(), 'g', 15));
     if (simulation.savePerTimeStep())
         writer.writeAttribute(QStringLiteral("save-per-time-step"), QStringLiteral("true"));
     writer.writeAttribute(QStringLiteral("method"),
@@ -997,10 +997,10 @@ bool parseNativeXml(const QByteArray &xml, core::Document &document, Workspace &
         if (reader.name() == QStringLiteral("simulation")) {
             const QXmlStreamAttributes attributes = reader.attributes();
             const core::SimulationSettings &current = parsed.simulationSettings();
-            double start = current.startTime();
-            double stop = current.stopTime();
-            double dt = current.dt();
-            double saveInterval = current.saveInterval();
+            double start = current.initialTime();
+            double stop = current.finalTime();
+            double timeStep = current.timeStep();
+            double savePeriod = current.savePeriod();
             bool startOk = true;
             bool stopOk = true;
             bool dtOk = true;
@@ -1010,9 +1010,9 @@ bool parseNativeXml(const QByteArray &xml, core::Document &document, Workspace &
             if (attributes.hasAttribute(QStringLiteral("stop")))
                 stop = attributes.value(QStringLiteral("stop")).toDouble(&stopOk);
             if (attributes.hasAttribute(QStringLiteral("dt")))
-                dt = attributes.value(QStringLiteral("dt")).toDouble(&dtOk);
+                timeStep = attributes.value(QStringLiteral("dt")).toDouble(&dtOk);
             if (attributes.hasAttribute(QStringLiteral("save-interval")))
-                saveInterval = attributes.value(QStringLiteral("save-interval")).toDouble(&saveIntervalOk);
+                savePeriod = attributes.value(QStringLiteral("save-interval")).toDouble(&saveIntervalOk);
             const QString method = attributes.value(QStringLiteral("method")).toString().trimmed();
             core::IntegrationMethod integrationMethod = current.integrationMethod();
             if (method.compare(QStringLiteral("euler"), Qt::CaseInsensitive) == 0) {
@@ -1036,7 +1036,7 @@ bool parseNativeXml(const QByteArray &xml, core::Document &document, Workspace &
                 savePerTimeStepOk = false;
             }
             if (!startOk || !stopOk || !dtOk || !saveIntervalOk || !savePerTimeStepOk
-                || !parsed.setSimulationSettings({start, stop, dt, saveInterval, integrationMethod, timeUnit, savePerTimeStep})) {
+                || !parsed.setSimulationSettings({start, stop, timeStep, savePeriod, integrationMethod, timeUnit, savePerTimeStep})) {
                 setError(errorMessage, translate("The QDS simulation settings are invalid."));
                 return false;
             }
@@ -1125,6 +1125,7 @@ bool parseNativeXml(const QByteArray &xml, core::Document &document, Workspace &
         }
         uids[record.uid] = nextId++;
     }
+    parsed.rebuildFormulas();
     workspace = parsedWorkspace;
     document = std::move(parsed);
     return true;

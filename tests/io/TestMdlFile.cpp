@@ -9,6 +9,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <algorithm>
 #include <cmath>
 
 using namespace qds::core;
@@ -42,6 +43,8 @@ private slots:
     void dataEquations();
     void getDataFunctionModels();
     void extendedRandomFunctions();
+    void pulseSourceDisambiguation();
+    void noiseSeedSetting();
     void simulationRanges();
     void documentFileRoundTrip();
 };
@@ -203,9 +206,10 @@ void TestMdlFile::absModel()
     QCOMPARE(connectorCount(document), 1);
     QCOMPARE(cloudCount(document), 1);
     QCOMPARE(unconnectedCloudCount(document), 0);
-    QCOMPARE(document.simulationSettings().stopTime(), 20.0);
-    QCOMPARE(document.simulationSettings().dt(), 1.0);
-    QCOMPARE(document.simulationSettings().saveInterval(), 1.0);
+    QCOMPARE(document.simulationSettings().initialTime(), 0.0);
+    QCOMPARE(document.simulationSettings().finalTime(), 20.0);
+    QCOMPARE(document.simulationSettings().timeStep(), 1.0);
+    QCOMPARE(document.simulationSettings().savePeriod(), 1.0);
     QVERIFY(document.simulationSettings().savePerTimeStep());
     QCOMPARE(document.simulationSettings().timeUnit(), QString("Month"));
     const SimulationCompileResult compiled = compileSimulation(document);
@@ -223,7 +227,7 @@ void TestMdlFile::teacupModel()
     QCOMPARE(stock->initialEquation(), QString("180"));
     const Flow *heatLoss = flow(document, "Heat Loss to Room");
     QVERIFY(heatLoss);
-    QCOMPARE(heatLoss->equation(), QString("(\"Teacup Temperature\" - \"Room Temperature\") / \"Characteristic Time\""));
+    QCOMPARE(heatLoss->equation(), QString("(Teacup Temperature - Room Temperature) / Characteristic Time"));
     QCOMPARE(document.find(heatLoss->endpoints().from)->id(), stock->id());
     QCOMPARE(document.find(heatLoss->endpoints().to)->kind(), ElementKind::Cloud);
     QCOMPARE(document.diagram().position(stock->id()).x, 307.0);
@@ -236,9 +240,10 @@ void TestMdlFile::teacupModel()
     QCOMPARE(connectorCount(document), 3);
     QCOMPARE(cloudCount(document), 1);
     QCOMPARE(unconnectedCloudCount(document), 0);
-    QCOMPARE(document.simulationSettings().stopTime(), 30.0);
-    QCOMPARE(document.simulationSettings().dt(), 0.125);
-    QCOMPARE(document.simulationSettings().saveInterval(), 0.125);
+    QCOMPARE(document.simulationSettings().initialTime(), 0.0);
+    QCOMPARE(document.simulationSettings().finalTime(), 30.0);
+    QCOMPARE(document.simulationSettings().timeStep(), 0.125);
+    QCOMPARE(document.simulationSettings().savePeriod(), 0.125);
     QVERIFY(document.simulationSettings().savePerTimeStep());
     QCOMPARE(document.simulationSettings().timeUnit(), QString("Minute"));
     QCOMPARE(document.simulationSettings().integrationMethod(), IntegrationMethod::Euler);
@@ -348,7 +353,7 @@ void TestMdlFile::assignmentFormsAndContinuation()
         "continued=1 + \\\n 2~~|\n"
         "documented=1~unit~company's model|\n"
         "following=4~~|\n"));
-    QCOMPARE(document.findByName("lowercase reference")->equation(), QString("\"Capitalized Variable\""));
+    QCOMPARE(document.findByName("lowercase reference")->equation(), QString("Capitalized Variable"));
     QCOMPARE(document.findByName("data value")->equation(), QString("2"));
     QCOMPARE(document.findByName("fixed value")->equation(), QString("3"));
     QCOMPARE(document.findByName("braced")->equation(), QString("1 +  2"));
@@ -362,8 +367,8 @@ void TestMdlFile::longestSymbolMatch()
     const QString apostropheName = QStringLiteral("\u00e9rosion d'action");
     Document document = import(QStringLiteral("a=1~~|\na b=2~~|\nresult=a b + a~~|\n%1=2~~|\napostrophe result=%1~~|")
         .arg(apostropheName));
-    QCOMPARE(document.findByName("result")->equation(), QString("\"a b\" + a"));
-    QCOMPARE(document.findByName("apostrophe result")->equation(), QString("\"%1\"").arg(apostropheName));
+    QCOMPARE(document.findByName("result")->equation(), QString("a b + a"));
+    QCOMPARE(document.findByName("apostrophe result")->equation(), apostropheName);
     QVERIFY(document.findByName("apostrophe result")->formula().issues().isEmpty());
 }
 
@@ -426,7 +431,7 @@ void TestMdlFile::arrayCorpusModels()
     QCOMPARE(values->elementEquations().size(), std::size_t(6));
     const Stock *stock = dynamic_cast<const Stock *>(twoDimensional.findByName("Stock A"));
     QVERIFY(stock);
-    QVERIFY(stock->initialEquation().contains("\"Initial Values\""));
+    QVERIFY(stock->initialEquation().contains("Initial Values"));
 }
 
 void TestMdlFile::numericRanges()
@@ -447,7 +452,7 @@ void TestMdlFile::macroModel()
     QCOMPARE(macro.equations().front().formula().source(), QString("input * parameter"));
     const ModelElement *output = document.findByName("macro output");
     QVERIFY(output);
-    QCOMPARE(output->equation(), QString("\"EXPRESSION MACRO\"(\"macro input\",\"macro parameter\")"));
+    QCOMPARE(output->equation(), QString("EXPRESSION MACRO(macro input,macro parameter)"));
     QVERIFY(output->formula().root());
     QVERIFY(output->formula().issues().isEmpty());
     const SimulationCompileResult compiled = compileSimulation(document);
@@ -459,7 +464,7 @@ void TestMdlFile::macroModel()
     Document multi = import(QStringLiteral(":MACRO: M(x)\nM=x+internal value~~|\ninternal value=3~~|\n:END OF MACRO:\ny=M(2)~~|"));
     const MacroDefinition &withLocal = *multi.macros().begin();
     QCOMPARE(withLocal.equations().size(), std::size_t(2));
-    QCOMPARE(withLocal.equations()[0].formula().source(), QString("x+\"internal value\""));
+    QCOMPARE(withLocal.equations()[0].formula().source(), QString("x+internal value"));
     const ModelElement *evaluated = multi.findByName("y");
     QVERIFY(evaluated);
     const SimulationCompileResult localCompiled = compileSimulation(multi);
@@ -471,11 +476,17 @@ void TestMdlFile::macroModel()
 
 void TestMdlFile::specialCharacterModel()
 {
-    Document document = importFile(QStringLiteral(QDS_SPECIAL_MDL_PATH));
-    const Stock *stock = dynamic_cast<const Stock *>(document.findByName(QString("Stock with \n Newline Character")));
-    QVERIFY(stock);
-    QCOMPARE(stock->initialEquation(), QString("67"));
-    QVERIFY(document.findByName("Flow*with a few^arithmetic + characters"));
+    Document invalid;
+    QString error;
+    QVector<ModelIssue> warnings;
+    QVERIFY(MdlFile::importFile(QStringLiteral(QDS_SPECIAL_MDL_PATH), invalid, &error, &warnings) == false);
+    QVERIFY(!error.isEmpty());
+
+    const QString special = QStringLiteral("Flow*with a few^arithmetic + characters");
+    Document document = import(QStringLiteral("%1=2~~|\nresult=%1~~|").arg(special));
+    const ModelElement *flow = document.findByName(special);
+    QVERIFY(flow);
+    QCOMPARE(document.findByName("result")->formula().parsedSource(), normalizeIdentifier(special));
     for (const ModelElement &element : document.model().elements()) {
         QVERIFY2(element.formula().issues().isEmpty(), qPrintable(element.displayName()));
         for (const ArrayElementFormula &entry : element.elementEquations())
@@ -640,11 +651,11 @@ void TestMdlFile::getDataFunctionModels()
     Document document = importFile(QStringLiteral(QDS_GET_DATA_QUERIES_MDL_PATH));
     const ModelElement *samples = document.findByName("samples");
     QVERIFY(samples && samples->kind() == ElementKind::Data);
-    QCOMPARE(document.findByName("at value")->equation(), QStringLiteral("get_data_at_time(samples, 0)"));
+    QCOMPARE(document.findByName("at value")->equation(), QStringLiteral("GET DATA AT TIME(samples, 0)"));
     QCOMPARE(document.findByName("between value")->equation(),
-        QStringLiteral("get_data_between_times(samples, 0, 0)"));
+        QStringLiteral("GET DATA BETWEEN TIMES(samples, 0, 0)"));
     QCOMPARE(document.findByName("average value")->equation(),
-        QStringLiteral("INITIAL(get_data_mean(samples, 0, 1))"));
+        QStringLiteral("INITIAL(GET DATA MEAN(samples, 0, 1))"));
     const SimulationCompileResult compiled = compileSimulation(document);
     if (!compiled.plan) {
         for (const ModelIssue &issue : compiled.issues)
@@ -678,18 +689,19 @@ void TestMdlFile::extendedRandomFunctions()
         "triangular=RANDOM TRIANGULAR(0,10,0,2,10,0)~~|\n"
         "pdf((0,0),(1,1),(2,0))~~|\n"
         "lookup_sample=RANDOM LOOKUP(pdf,0,2,0,1,0)~~|\n"));
-    QCOMPARE(document.findByName("zero")->equation(), QStringLiteral("random_01()"));
-    QCOMPARE(document.findByName("uniform")->equation(), QStringLiteral("random_uniform(0,10,0)"));
-    QCOMPARE(document.findByName("exponential")->equation(), QStringLiteral("random_exponential(0,100,0,1,0)"));
-    QCOMPARE(document.findByName("gamma")->equation(), QStringLiteral("random_gamma(0,100,2,0,1,0)"));
-    QCOMPARE(document.findByName("weibull")->equation(), QStringLiteral("random_weibull(0,100,2,0,1,0)"));
-    QCOMPARE(document.findByName("binomial")->equation(), QStringLiteral("random_binomial(0,100,0.3,10,0,1,0)"));
-    QCOMPARE(document.findByName("negative")->equation(), QStringLiteral("random_negative_binomial(0,100,0.3,4,0)"));
-    QCOMPARE(document.findByName("normal_extended")->equation(), QStringLiteral("random_normal(0,100,2,1,0)"));
-    QCOMPARE(document.findByName("poisson_extended")->equation(), QStringLiteral("random_poisson(0,100,3,0,1,0)"));
-    QCOMPARE(document.findByName("beta")->equation(), QStringLiteral("random_beta(0,100,2,3,10,2,0)"));
-    QCOMPARE(document.findByName("triangular")->equation(), QStringLiteral("random_triangular(0,10,0,2,10,0)"));
-    QCOMPARE(document.findByName("lookup_sample")->equation(), QStringLiteral("random_lookup(pdf,0,2,0,1,0)"));
+    QCOMPARE(document.findByName("zero")->equation(), QStringLiteral("RANDOM 0 1()"));
+    QCOMPARE(document.findByName("uniform")->equation(), QStringLiteral("RANDOM UNIFORM(0,10,0)"));
+    QCOMPARE(document.findByName("exponential")->equation(), QStringLiteral("RANDOM EXPONENTIAL(0,100,0,1,0)"));
+    QCOMPARE(document.findByName("gamma")->equation(), QStringLiteral("RANDOM GAMMA(0,100,2,0,1,0)"));
+    QCOMPARE(document.findByName("weibull")->equation(), QStringLiteral("RANDOM WEIBULL(0,100,2,0,1,0)"));
+    QCOMPARE(document.findByName("binomial")->equation(), QStringLiteral("RANDOM BINOMIAL(0,100,0.3,10,0,1,0)"));
+    QCOMPARE(document.findByName("negative")->equation(), QStringLiteral("RANDOM NEGATIVE BINOMIAL(0,100,0.3,4,0)"));
+    QCOMPARE(document.findByName("normal_extended")->equation(), QStringLiteral("RANDOM NORMAL(0,100,2,1,0)"));
+    QCOMPARE(document.findByName("poisson_extended")->equation(), QStringLiteral("RANDOM POISSON(0,100,3,0,1,0)"));
+    QCOMPARE(document.findByName("beta")->equation(), QStringLiteral("RANDOM BETA(0,100,2,3,10,2,0)"));
+    QCOMPARE(document.findByName("triangular")->equation(), QStringLiteral("RANDOM TRIANGULAR(0,10,0,2,10,0)"));
+    QCOMPARE(document.findByName("lookup_sample")->equation(), QStringLiteral("RANDOM LOOKUP(pdf,0,2,0,1,0)"));
+    QCOMPARE(document.findByName("beta")->formula().parsedSource(), QStringLiteral("random_beta(0,100,2,3,10,2,0)"));
     document.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
@@ -700,6 +712,62 @@ void TestMdlFile::extendedRandomFunctions()
              QStringLiteral("normal_extended"), QStringLiteral("poisson_extended"), QStringLiteral("beta"),
              QStringLiteral("triangular"), QStringLiteral("lookup_sample")})
         QVERIFY(!run.series(name).isEmpty());
+}
+
+void TestMdlFile::pulseSourceDisambiguation()
+{
+    Document document = import(QStringLiteral("pulse_output=PULSE(1,2)~~|\n"));
+    const ModelElement *pulse = document.findByName("pulse_output");
+    QVERIFY(pulse);
+    QCOMPARE(pulse->equation(), QStringLiteral("VENSIM PULSE(1,2)"));
+    QCOMPARE(pulse->formula().parsedSource(), QStringLiteral("vensim_pulse(1,2)"));
+    QVERIFY(pulse->formula().issues().isEmpty());
+
+    QString error;
+    qds::io::Workspace workspace;
+    const QByteArray xml = qds::io::DocumentFile::toXml(document, workspace, &error);
+    QVERIFY2(!xml.isEmpty(), qPrintable(error));
+    QVERIFY(xml.contains("VENSIM PULSE(1,2)"));
+    QVERIFY(!xml.contains("vensim_pulse"));
+    Document loaded;
+    QVERIFY2(qds::io::DocumentFile::fromXml(xml, loaded, workspace, &error), qPrintable(error));
+    pulse = loaded.findByName("pulse_output");
+    QVERIFY(pulse);
+    QCOMPARE(pulse->equation(), QStringLiteral("VENSIM PULSE(1,2)"));
+    QCOMPARE(pulse->formula().parsedSource(), QStringLiteral("vensim_pulse(1,2)"));
+}
+
+void TestMdlFile::noiseSeedSetting()
+{
+    Document document = import(QStringLiteral("x=1~~|\nNOISE SEED=123456~~|\n"));
+    QVERIFY(document.findByName("noise_seed") != nullptr);
+    QVERIFY(document.noiseSeed());
+    QVERIFY(!document.simulationSettings().savePerTimeStep());
+    QCOMPARE(*document.noiseSeed(), quint32(123456));
+
+    QString error;
+    qds::io::Workspace workspace;
+    const QByteArray xml = qds::io::DocumentFile::toXml(document, workspace, &error);
+    QVERIFY(xml.contains("name=\"NOISE SEED\""));
+    QVERIFY(!xml.contains("noise-seed"));
+    Document loaded;
+    QVERIFY2(qds::io::DocumentFile::fromXml(xml, loaded, workspace, &error), qPrintable(error));
+    QVERIFY(loaded.noiseSeed());
+    QCOMPARE(*loaded.noiseSeed(), quint32(123456));
+
+    for (const QString &source : {QStringLiteral("x=1~~|\nNOISE SEED=-1~~|"),
+             QStringLiteral("x=1~~|\nNOISE SEED=1.5~~|")}) {
+        Document invalid = import(source);
+        const SimulationCompileResult compiled = compileSimulation(invalid);
+        QVERIFY(std::any_of(compiled.issues.begin(), compiled.issues.end(), [](const ModelIssue &issue) {
+            return issue.code == QStringLiteral("invalid-noise-seed");
+        }));
+    }
+    Document rng = import(QStringLiteral("x=1~~|\nNOISE RNG=1~~|"));
+    const SimulationCompileResult compiled = compileSimulation(rng);
+    QVERIFY(std::any_of(compiled.issues.begin(), compiled.issues.end(), [](const ModelIssue &issue) {
+        return issue.code == QStringLiteral("unsupported-noise-rng");
+    }));
 }
 
 void TestMdlFile::simulationRanges()

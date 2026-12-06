@@ -190,14 +190,14 @@ EvaluationResult evaluateIrr(const IrrNode &node, const EvaluationContext &conte
         if (!state.initialized) {
             if (fiscal[flat] <= 0.0)
                 return irrFailure(node, QStringLiteral("INTERNAL RATE OF RETURN fiscal period must be positive"));
-            state.fiscalPeriod = std::max(fiscal[flat], context.dt);
+            state.fiscalPeriod = std::max(fiscal[flat], context.timeStep);
             state.initialAmount = initial[flat];
             state.initialTime = initialTime[flat];
-            state.anchorTime = context.startTime;
-            state.nextBoundary = context.startTime + state.fiscalPeriod;
+            state.anchorTime = context.initialTime;
+            state.nextBoundary = context.initialTime + state.fiscalPeriod;
             state.initialized = true;
         }
-        const double projectedCash = state.currentCash + (context.initialization ? 0.0 : inputs[flat] * context.dt);
+        const double projectedCash = state.currentCash + (context.initialization ? 0.0 : inputs[flat] * context.timeStep);
         state.output = solveIrr(state, projectedCash);
         state.outputValid = true;
         state.input = inputs[flat];
@@ -213,11 +213,11 @@ EvaluationResult evaluateIrr(const IrrNode &node, const EvaluationContext &conte
     return {Value(ArrayValue {plan.dimensions, plan.shape, std::move(outputs)}), {}, {}};
 }
 
-QString advanceIrrElement(IrrElementState &state, double time, double dt)
+QString advanceIrrElement(IrrElementState &state, double time, double timeStep)
 {
-    if (!state.initialized || !finiteNumber(state.input) || !finiteNumber(dt) || dt < 0.0)
+    if (!state.initialized || !finiteNumber(state.input) || !finiteNumber(timeStep) || timeStep < 0.0)
         return QStringLiteral("Invalid INTERNAL RATE OF RETURN state or time step");
-    double remaining = dt;
+    double remaining = timeStep;
     double current = time;
     int boundaries = 0;
     while (remaining > 0.0) {

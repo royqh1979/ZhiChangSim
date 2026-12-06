@@ -67,7 +67,7 @@ void TestEvaluation::resolvedReferences()
 
     EvaluationContext context;
     context.readVariable = [](const QString &name) -> std::optional<Value> {
-        if (name == "input" || name == "input.value")
+        if (name == "input" || name == "input$002evalue")
             return 3.5;
         if (name == "offset")
             return 1.5;
@@ -161,11 +161,11 @@ void TestEvaluation::constantsAndMath()
 {
     EvaluationContext context;
     context.time = 4.5;
-    context.dt = 0.25;
-    context.startTime = 1.0;
-    context.stopTime = 20.0;
-    expectValue("TIME + DT + STARTTIME + STOPTIME", 25.75, context);
-    expectValue("TIME() + DT() + STARTTIME() + STOPTIME()", 25.75, context);
+    context.timeStep = 0.25;
+    context.initialTime = 1.0;
+    context.finalTime = 20.0;
+    expectValue("TIME + TIME STEP + INITIAL TIME + FINAL TIME", 25.75, context);
+    expectValue("TIME() + TIME STEP() + INITIAL TIME() + FINAL TIME()", 25.75, context);
     expectValue("PI", 3.14159265358979323846);
     expectValue("ABS(-2) + INT(-1.2) + MAX(3, 4) + MIN(3, 4) + MAX(5) + MIN(5)", 17.0);
     expectValue("LN(EXP(1)) + LOG(EXP(1)) + LOG10(100) + SQRT(9)", 7.0);

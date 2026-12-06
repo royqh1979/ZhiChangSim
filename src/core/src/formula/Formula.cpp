@@ -1,6 +1,7 @@
 #include <core/formula/Formula.h>
 
 #include <core/formula/Binding.h>
+#include <core/formula/FormulaConversion.h>
 #include <core/Identifier.h>
 #include <core/MissingValue.h>
 
@@ -288,8 +289,10 @@ private:
 
 class Parser {
 public:
-    explicit Parser(QString equation)
-        : m_equation(std::move(equation))
+    Parser(QString source, QString equation, QVector<int> sourceOffsets)
+        : m_source(std::move(source))
+        , m_equation(std::move(equation))
+        , m_sourceOffsets(std::move(sourceOffsets))
         , m_lexer(m_equation)
     {
         advance();
@@ -298,7 +301,7 @@ public:
     Formula parse()
     {
         if (m_current.type == TokenType::End)
-            return Formula(m_equation, nullptr, {});
+            return Formula(m_source, m_equation, m_sourceOffsets, nullptr, {});
         auto ast = expression(0);
         if (m_current.type == TokenType::Comma && ast) {
             const int begin = ast->span().begin;
@@ -317,7 +320,13 @@ public:
         }
         if (m_current.type != TokenType::End)
             fail("Unexpected token");
-        return Formula(m_equation, std::move(ast), std::move(m_issues));
+        for (FormulaIssue &issue : m_issues) {
+            if (issue.span.begin >= 0 && issue.span.end >= issue.span.begin
+                && issue.span.end < m_sourceOffsets.size()) {
+                issue.span = {m_sourceOffsets[issue.span.begin], m_sourceOffsets[issue.span.end]};
+            }
+        }
+        return Formula(m_source, m_equation, m_sourceOffsets, std::move(ast), std::move(m_issues));
     }
 
 private:
@@ -510,7 +519,7 @@ private:
         }
         if (m_current.type == TokenType::Colon) {
             const Token open = consume();
-            if (m_current.type == TokenType::Identifier && normalizeIdentifier(m_current.text) == "na") {
+            if (m_current.type == TokenType::Identifier && normalizeParsedIdentifier(m_current.text) == "na") {
                 consume();
                 if (!expect(TokenType::Colon, "Expected closing NA marker"))
                     return nullptr;
@@ -549,7 +558,7 @@ private:
             }
             qualified += "." + consume().text;
         }
-        const QString key = normalizeIdentifier(qualified);
+        const QString key = normalizeParsedIdentifier(qualified);
         if (m_current.type != TokenType::LeftParen)
             return std::make_unique<ReferenceNode>(key, identifier.span);
 
@@ -601,7 +610,9 @@ private:
             std::move(elseExpression), SourceSpan {ifToken.span.begin, elseExpression->span().end});
     }
 
+    QString m_source;
     QString m_equation;
+    QVector<int> m_sourceOffsets;
     Lexer m_lexer;
     Token m_current;
     QVector<FormulaIssue> m_issues;
@@ -633,8 +644,32 @@ bool isLiteralNode(const FormulaNode *node)
 
 Formula analyzeFormula(QString equation)
 {
-    Parser parser(equation);
+    return analyzeFormula(std::move(equation), {});
+}
+
+Formula analyzeFormula(QString equation, const QVector<FormulaSymbol> &symbols)
+{
+    FormulaConversionResult converted = convertFormulaSource(equation, symbols);
+    if (converted.errorPosition >= 0) {
+        const int end = qMin(equation.size(), converted.errorPosition + 1);
+        return Formula(equation, QString(), {0}, nullptr,
+            {{{converted.errorPosition, end}, converted.error}});
+    }
+    Parser parser(equation, std::move(converted.text), std::move(converted.sourceOffsets));
     return parser.parse();
+}
+
+std::optional<SourceSpan> Formula::userSpan(SourceSpan parsedSpan) const
+{
+    if (parsedSpan.begin < 0 || parsedSpan.end < parsedSpan.begin
+        || parsedSpan.end >= m_sourceOffsets.size() || m_sourceOffsets.size() != m_parsedSource.size() + 1)
+        return std::nullopt;
+    return SourceSpan {m_sourceOffsets[parsedSpan.begin], m_sourceOffsets[parsedSpan.end]};
+}
+
+Formula Formula::withAst(std::unique_ptr<FormulaNode> ast) const
+{
+    return Formula(m_source, m_parsedSource, m_sourceOffsets, std::move(ast), m_issues);
 }
 
 bool isLiteralFormula(const Formula &formula)

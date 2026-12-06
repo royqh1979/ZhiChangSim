@@ -259,7 +259,7 @@ void TestMacroExpansion::singleUseRandomCallsAreRetained()
     QVERIFY(compiled.plan);
     const ExpandedVariable *parameter = nullptr;
     for (const ExpandedVariable &variable : compiled.plan->model().variables()) {
-        if (variable.nameKey().endsWith(">x"))
+        if (variable.nameKey().endsWith("$003ex"))
             parameter = &variable;
     }
     QVERIFY(parameter && parameter->formula().root());
@@ -280,7 +280,7 @@ void TestMacroExpansion::conditionalAndSharedArgumentsAreRetained()
     QVERIFY(sharedCompiled.plan);
     const ExpandedVariable *sharedParameter = nullptr;
     for (const ExpandedVariable &variable : sharedCompiled.plan->model().variables()) {
-        if (variable.nameKey().endsWith(">x"))
+        if (variable.nameKey().endsWith("$003ex"))
             sharedParameter = &variable;
     }
     QVERIFY(sharedParameter && sharedParameter->formula().root());

@@ -92,9 +92,9 @@ Document delayDocument(const Scenario &scenario, int steps, int arraySize, int &
         document.setEquation(input, scenario.array ? "N" : "1");
         document.setEquation(output, scenario.equation);
     }
-    const double dt = 0.01;
-    const double stop = steps * dt;
-    document.setSimulationSettings({0.0, stop, dt, stop, scenario.method});
+    const double timeStep = 0.01;
+    const double stop = steps * timeStep;
+    document.setSimulationSettings({0.0, stop, timeStep, stop, scenario.method});
     return document;
 }
 

@@ -339,6 +339,8 @@ int main(int argc, char **argv)
     addRandom("poisson_output", "POISSON(3)");
     addRandom("exponential_output", "EXPRND(1)");
     randomDocument.setSimulationSettings({0.0, steps * 0.01, 0.01, 0.01});
+    if (!randomDocument.setNoiseSeed(12345))
+        return 32;
     timer.restart();
     int randomCompileCount = 0;
     for (int index = 0; index < count; ++index) {
@@ -413,7 +415,7 @@ int main(int argc, char **argv)
     const int microIterations = count * steps;
     for (int scenario = 0; scenario < 3; ++scenario) {
         RandomStreamState streams;
-        std::mt19937 engine(RandomStreamState::defaultNoiseSeed);
+        std::mt19937 engine(4487556);
         std::uniform_real_distribution<double> distribution(0.0, 1.0);
         double checksum = 0.0;
         timer.restart();
@@ -582,8 +584,8 @@ int main(int argc, char **argv)
            << qdsNs / 1000.0 / qdsCount << "\n";
     output << "settings_xmile_roundtrip," << xmileCount << ',' << xmileNs / 1.0e6 << ','
            << xmileNs / 1000.0 / xmileCount << "\n";
-    output << "settings_qds_checksum," << settings.stopTime() + settings.dt() << ",\n";
-    output << "settings_xmile_checksum," << xmileSettings.stopTime() + xmileSettings.dt() << ",\n";
+    output << "settings_qds_checksum," << settings.finalTime() + settings.timeStep() << ",\n";
+    output << "settings_xmile_checksum," << xmileSettings.finalTime() + xmileSettings.timeStep() << ",\n";
     output << "simulation_document_copy_xml," << documentCopyCount << ',' << documentCopyNs / 1.0e6 << ','
            << documentCopyNs / 1000.0 / documentCopyCount << "\n";
     output << "simulation_compile," << compileCount << ',' << compileNs / 1.0e6 << ','

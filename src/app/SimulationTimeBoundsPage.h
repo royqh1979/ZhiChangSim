@@ -25,10 +25,10 @@ public:
 
 private:
     QPointer<DocumentController> m_controller;
-    QDoubleSpinBox *m_startTime;
-    QDoubleSpinBox *m_stopTime;
-    QDoubleSpinBox *m_dt;
-    QDoubleSpinBox *m_saveInterval;
+    QDoubleSpinBox *m_initialTime;
+    QDoubleSpinBox *m_finalTime;
+    QDoubleSpinBox *m_timeStep;
+    QDoubleSpinBox *m_savePeriod;
     QCheckBox *m_savePerTimeStep;
     QComboBox *m_timeUnit;
     QLabel *m_error;

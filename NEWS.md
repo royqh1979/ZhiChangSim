@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 公式编辑器与 QDS 保留 MDL 风格用户公式，空格名称无需引号，特殊字符按官方规则自动转义；XMILE/MDL 导入与 AST 编译共用名称转换，支持完整内置函数别名和正确诊断位置。
+- Simulation Settings 新增 Random 页，可显式设置 RANDOM SEED；未启用固定种子时每次 Run 从当前时间生成种子。时间配置接口统一使用 initialTime/finalTime/timeStep/savePeriod，配置名称保留，禁止作为普通变量使用。
+- 模型检查与编译诊断将 Error/Warning 置于最前，函数调用错误显示实际函数名，不再误标为“模型”。
+
 - Model 面板按模拟定义分类显示 Stock、Variable、Flow、Lookup、Data、Macro，空分类保留且未使用定义仍列出，Cloud/Comment/Connector 不再显示；新增独立 Lookup、Data、Macro 编辑器，支持新建、校验、撤销和持久化。
 - Flow/Arrow 改为点击源、移动预览、点击目标的创建方式，不再要求按住拖动；Variable/Stock 放置后保持创建工具，可连续创建多个元素。
 - Variable/Stock 创建预览显示类型占位名称，避免空名称导致预览不可见；Variable 文本宽度向上取整，避免预览和创建后名称被省略为 `...`；公式补全覆盖全部内置函数、当前模型 Variable/Flow/Data/Lookup 和自定义宏，支持 Tab/Enter 直接插入匹配项，Escape 仅关闭弹窗。
@@ -47,7 +51,7 @@
 - 新增 Vensim `:NA:` 基础协议：使用官方 `-2^109` 哨兵并与普通 NaN 区分，支持等值判断和 IF、QDS 数值往返、Run 历史及图表/表格缺失值展示；未定义运算和 NA 数组广播明确报错，通过 SDXorg Vensim 输出验证。
 - 新增 NPV/NPVE：现金流累计与折现因子按完整 DT 离散递推，不调用通用积分器；支持变折现率、数组、宏、Euler/RK4、短末步和 QDS，使用官方方程逐项验证，基础 INTEG profile 无超过 3% 回退。
 - 新增 Vensim POWER、MODULO 和 SUPPLY AT PRICE：POWER 与 ^ 共用整数/非整数指数协议，MODULO 独立于 %，SUPPLY 支持全部 profile 和批维度；通过 SDXorg Vensim 输出、官方公式、数组、宏、Euler/RK4 和 profile 验证。
-- 修复 MDL 裸维度元素及 INITIAL TIME/FINAL TIME 的规范化：导入转换为 dimension.element、STARTTIME/STOPTIME，同时保留其它公式的原显示名。
+- 修复 MDL 裸维度元素及 INITIAL TIME/FINAL TIME 的规范化：导入转换为 dimension.element、initial_time/final_time，同时保留其它公式的用户显示名。
 - 生产代码中的非 callback 辅助 lambda 全部改为普通函数或成员函数，显式传递仿真执行依赖；保留算法和 Qt callback，完整回归与同场景 profile 未见性能回退。
 - 新增 SHIFT IF TRUE：按最右维移动 Stock/INTEG cohort，支持 accum、起始下标、多维和不同输出维序；完整 DT 提交并保护历史 COW，宏首参数以可写别名跨嵌套展开，越界和重复写目标明确诊断，无 SHIFT 模型不执行空提交。
 - 新增 DELAY BATCH：单批次互斥、初始在制/backlog、时变批量与处理时间、零处理时间和物料守恒脉冲，支持 Euler/RK4、数组、宏、反馈依赖和 QDS 持久化。

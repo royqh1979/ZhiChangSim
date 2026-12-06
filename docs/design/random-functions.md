@@ -15,8 +15,8 @@
 
 ## 3. Stream ID 与 NOISE SEED
 
-- Stream ID 0 使用默认流，默认种子为 4487556。
-- 模型可定义 `NOISE SEED` 覆盖默认种子；首阶段只接受有限、非负、不超过 2^31-1 的整数数值字面量，在初始化求值前装配。动态公式报告 `invalid-noise-seed`。
+- Stream ID 0 使用默认流。未设置 NOISE SEED 时，每个 Run 的 EvaluationContext 从当前高精度时钟生成种子，不使用固定默认值；显式设置后每次 Run 才逐点可复现。
+- 模型通过 Document 专用配置入口设置可选 NOISE SEED；只接受有限、非负、不超过 2^31-1 的整数数值字面量，在初始化求值前装配。动态公式报告 `invalid-noise-seed`。
 - 非零 Stream ID 使用独立流并以该 ID 初始化。相同 ID 的调用共享流，添加其它同 ID 调用会改变后续序列；不同 ID 互不影响。
 - ID 必须有限、非负、为整数且不超过 2^31-1。动态 ID 按当前求值值选择流，不为每个公式调用点另建全局状态。
 - `NOISE RNG` 当前不支持，出现时报告 `unsupported-noise-rng`，不能静默忽略引擎选择。

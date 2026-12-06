@@ -1,9 +1,12 @@
 #include <core/Document.h>
 #include <core/Identifier.h>
+#include <core/formula/Analysis.h>
 #include <core/Validation.h>
 
 #include <QVector>
 #include <QtTest>
+
+#include <algorithm>
 
 using namespace qds::core;
 
@@ -14,6 +17,7 @@ class TestDocument : public QObject
 private slots:
     void createAndLookup();
     void namingNormalization();
+    void officialNameEncoding();
     void reservedIdentifiers();
     void generatedNamesUseNameKeyIndex();
     void rejectInvalidOperations();
@@ -97,21 +101,73 @@ void TestDocument::namingNormalization()
              QString("\u6D41\u5165_\u901F\u7387 * 2"));
 }
 
+void TestDocument::officialNameEncoding()
+{
+    QCOMPARE(normalizeIdentifier(QStringLiteral("Total  _ Population")), QStringLiteral("total_population"));
+    QCOMPARE(normalizeIdentifier(QStringLiteral("A+B")), QStringLiteral("a$002bb"));
+    QCOMPARE(normalizeIdentifier(QStringLiteral("A+EB")), QStringLiteral("a$002beb"));
+    QCOMPARE(normalizeIdentifier(QStringLiteral("A.B")), QStringLiteral("a$002eb"));
+    QCOMPARE(normalizeIdentifier(QStringLiteral("A$002EB")), QStringLiteral("a$$002eb"));
+    QCOMPARE(normalizeIdentifier(QStringLiteral("d'action")), QStringLiteral("d$0027action"));
+    QCOMPARE(normalizeIdentifier(QStringLiteral("1st")), QStringLiteral("v$0031st"));
+    QCOMPARE(normalizeParsedIdentifier(QStringLiteral("a$$002eb")), QStringLiteral("a$$002eb"));
+    QCOMPARE(quoteUserIdentifierIfNeeded(QStringLiteral("Total Population")), QStringLiteral("Total Population"));
+    QCOMPARE(quoteUserIdentifierIfNeeded(QStringLiteral("A+B")), QStringLiteral("\"A+B\""));
+
+    Document document;
+    QVector<EntityId> ids;
+    const QStringList names {
+        QStringLiteral("Total Population"), QStringLiteral("A+B"), QStringLiteral("A+EB"),
+        QStringLiteral("A.B"), QStringLiteral("A$002EB"), QStringLiteral("d'action"), QStringLiteral("1st")
+    };
+    for (const QString &name : names) {
+        const EntityId id = document.createVariable(ElementKind::Variable);
+        QVERIFY2(document.rename(id, name), qPrintable(name));
+        QCOMPARE(document.findByName(name)->id(), id);
+        QCOMPARE(document.findByNameKey(normalizeIdentifier(name))->id(), id);
+        ids.push_back(id);
+    }
+    const EntityId output = document.createVariable(ElementKind::Variable);
+    QVERIFY(document.setEquation(output,
+        QStringLiteral("Total Population + \"A+B\" + \"A+EB\" + \"A.B\" + \"A$002EB\" + d'action + \"1st\"")));
+    QCOMPARE(document.find(output)->kind(), ElementKind::Variable);
+    const QString parsed = static_cast<const ModelElement *>(document.find(output))->formula().parsedSource();
+    for (const QString &key : {QStringLiteral("total_population"), QStringLiteral("a$002bb"),
+             QStringLiteral("a$002beb"), QStringLiteral("a$002eb"), QStringLiteral("a$$002eb"),
+             QStringLiteral("d$0027action"), QStringLiteral("v$0031st")})
+        QVERIFY2(parsed.contains(key), qPrintable(parsed));
+    const AnalysisReport analysis = analyzeDocument(document);
+    QVERIFY(std::none_of(analysis.issues().begin(), analysis.issues().end(), [](const ModelIssue &issue) {
+        return issue.severity == IssueSeverity::Error;
+    }));
+
+    QVERIFY(document.rename(ids[0], QStringLiteral("Total Users")));
+    const auto *outputModel = static_cast<const ModelElement *>(document.find(output));
+    QVERIFY(outputModel->equation().contains(QStringLiteral("Total Users")));
+    QVERIFY(!outputModel->equation().contains(QStringLiteral("Total Population")));
+    QVERIFY(!document.rename(ids[1], QStringLiteral("A\nB")));
+}
+
 void TestDocument::reservedIdentifiers()
 {
     QVERIFY(isReservedIdentifier("SiN"));
     QVERIFY(isReservedIdentifier("TIME"));
     QVERIFY(isReservedIdentifier("lookup"));
-    QVERIFY(!isReservedIdentifier("TIME STEP"));
-    QVERIFY(!isReservedIdentifier("NOISE SEED"));
+    QVERIFY(isReservedIdentifier("TIME STEP"));
+    QVERIFY(isReservedIdentifier("INITIAL TIME"));
+    QVERIFY(isReservedIdentifier("FINAL TIME"));
+    QVERIFY(isReservedIdentifier("SAVEPER"));
+    QVERIFY(isReservedIdentifier("NOISE SEED"));
+    QVERIFY(isReservedIdentifier("NOISE RNG"));
     QVERIFY(!isReservedIdentifier("custom name"));
 
     Document document;
     const EntityId stock = document.createVariable(ElementKind::Stock);
     QVERIFY(!document.rename(stock, "SIN"));
     QCOMPARE(document.model().findByName("Stock1")->displayName(), QString("Stock1"));
-    QVERIFY(document.rename(stock, "TIME STEP"));
-    QVERIFY(document.rename(stock, "NOISE SEED"));
+    QVERIFY(!document.rename(stock, "TIME STEP"));
+    QVERIFY(!document.rename(stock, "NOISE SEED"));
+    QCOMPARE(document.model().findByName("Stock1")->displayName(), QString("Stock1"));
 
     const EntityId lookup = document.createLookup();
     QVERIFY(!document.rename(lookup, "LOOKUP"));
@@ -461,12 +517,6 @@ void TestDocument::constantVariableClassification()
     QVERIFY(document.setDimensions(dimensioned, {"N"}));
     QVERIFY(document.isLiteralVariable(dimensioned));
     QVERIFY(!document.isScalarLiteralVariable(dimensioned));
-    const EntityId setting = document.createVariable(ElementKind::Variable);
-    document.rename(setting, "NOISE SEED");
-    document.setEquation(setting, "7");
-    QVERIFY(!document.isLiteralVariable(setting));
-    QVERIFY(!document.isScalarLiteralVariable(setting));
-
     const EntityId stock = document.createVariable(ElementKind::Stock);
     document.setInitialEquation(stock, "1");
     QVERIFY(!document.isLiteralVariable(stock));

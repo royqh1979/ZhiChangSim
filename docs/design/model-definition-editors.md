@@ -74,7 +74,7 @@ Data Editor 使用 Derived equation、Raw series、File 三个互斥来源页，
 - 编辑器只包含 Declaration 和 Equations 两个主要文本区，不显示 `:MACRO:` / `:END OF MACRO:` 包装。
 - Declaration 编辑宏名称、参数、参数默认公式和输出签名，例如 `Scale(x = 2)`；支持多输出和签名重载。
 - Equations 是多行文本区，每行一个 `target = formula`，支持行号、用户源文本高亮、补全和 Enter 换行；弹窗可见时 Tab/Enter 仍优先确认补全。
-- 解析时在适配边界临时补齐宏包装，复用 MDL 宏结构解析及共享 Formula 转换，不维护第二套签名/方程解析器。包装不出现在编辑文本中。
+- 解析时在适配边界临时补齐宏包装，并为每条逐行方程补 MDL `~~|` 记录终止符，复用 MDL 宏结构解析及共享 Formula 转换，不维护第二套签名/方程解析器。包装和记录终止符均不出现在编辑文本中。
 - 保留 MacroDefinitionData 的多方程、多输出、默认参数和重载语义。编辑器持有原 MacroSignature；名称或签名变化是替换原签名，不是新增副本。
 - Document 提供签名级 removeMacro/updateMacro。Model 名称冲突、保留名称、重复目标、主方程缺失、非法默认参数和重载冲突继续由 Core 校验；错误保持对话框且 Document 不变。
 - DocumentController 的 Macro 命令保存 before/after MacroDefinitionData。新增撤销删除新签名，编辑撤销/重做双向替换；普通编辑和 undo/redo 推进 simulationRevision/compilationRevision 并发送 documentChanged。

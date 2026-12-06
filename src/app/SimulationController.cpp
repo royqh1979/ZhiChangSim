@@ -47,7 +47,7 @@ QVector<ModelIssue> sourceCompilationIssues(const Document &source, const Docume
         if (issue.entityId == 0)
             continue;
         const auto *copiedElement = dynamic_cast<const ModelElement *>(copied.find(issue.entityId));
-        const ModelElement *sourceElement = copiedElement ? source.findByName(copiedElement->nameKey()) : nullptr;
+        const ModelElement *sourceElement = copiedElement ? source.findByNameKey(copiedElement->nameKey()) : nullptr;
         issue.entityId = sourceElement ? sourceElement->id() : 0;
     }
     return mapped;
@@ -60,7 +60,7 @@ SimulationLiteralValues currentScalarLiteralValues(const Document &document, con
         if (!plan.isScalarLiteralVariable(planId))
             continue;
         const ExpandedVariable *expanded = plan.model().find(planId);
-        const ModelElement *source = expanded ? document.findByName(expanded->nameKey()) : nullptr;
+        const ModelElement *source = expanded ? document.findByNameKey(expanded->nameKey()) : nullptr;
         if (!source || !document.isScalarLiteralVariable(source->id()))
             continue;
         const std::optional<double> value = numericLiteralValue(source->formula());
@@ -343,7 +343,7 @@ void SimulationController::setWorkbenchVariable(EntityId id)
 void SimulationController::setWorkbenchVariableName(const QString &nameKey)
 {
     const ModelElement *element = nameKey.isEmpty() || !m_documentController
-        ? nullptr : m_documentController->document().findByName(nameKey);
+        ? nullptr : m_documentController->document().findByNameKey(nameKey);
     const EntityId id = element ? element->id() : 0;
     if (m_workbenchVariable == id && m_workbenchNameKey == nameKey)
         return;

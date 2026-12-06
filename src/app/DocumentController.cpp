@@ -488,7 +488,7 @@ bool DocumentController::defineMacro(const MacroDefinitionData &macro)
 
 bool DocumentController::setMacro(const MacroSignature &signature, const MacroDefinitionData &macro)
 {
-    const MacroDefinition *existing = m_document.findMacro(signature.nameKey, signature.parameterCount, signature.outputCount);
+    const MacroDefinition *existing = m_document.findMacroByNameKey(signature.nameKey, signature.parameterCount, signature.outputCount);
     if (!existing)
         return false;
     const MacroDefinitionData previous = existing->data();
@@ -511,7 +511,7 @@ bool DocumentController::setMacro(const MacroSignature &signature, const MacroDe
 
 bool DocumentController::removeMacro(const MacroSignature &signature)
 {
-    const MacroDefinition *existing = m_document.findMacro(signature.nameKey, signature.parameterCount, signature.outputCount);
+    const MacroDefinition *existing = m_document.findMacroByNameKey(signature.nameKey, signature.parameterCount, signature.outputCount);
     if (!existing)
         return false;
     const MacroDefinitionData macro = existing->data();
@@ -570,6 +570,25 @@ bool DocumentController::setSimulationSettings(const SimulationSettings &setting
             notify(ChangeNotification {});
         },
         before, settings));
+    return true;
+}
+
+bool DocumentController::setNoiseSeed(std::optional<quint32> seed)
+{
+    if (m_document.noiseSeed() == seed)
+        return true;
+    const ModelElement *existing = m_document.findByNameKey(QStringLiteral("noise_seed"));
+    ChangeRecord record;
+    record.kind = ElementKind::Variable;
+    if (existing)
+        record.before = m_document.capture(existing->id());
+    if (!m_document.setNoiseSeed(seed))
+        return false;
+    const ModelElement *updated = m_document.findByNameKey(QStringLiteral("noise_seed"));
+    record.id = updated ? updated->id() : existing->id();
+    if (updated)
+        record.after = m_document.capture(updated->id());
+    pushChanges(ChangeSet {{std::move(record)}}, true);
     return true;
 }
 

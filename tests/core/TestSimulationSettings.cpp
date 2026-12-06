@@ -28,20 +28,20 @@ void TestSimulationSettings::defaultsAndValues()
 {
     const SimulationSettings defaults;
     QVERIFY(defaults.isValid());
-    QCOMPARE(defaults.startTime(), 0.0);
-    QCOMPARE(defaults.stopTime(), 100.0);
-    QCOMPARE(defaults.dt(), 0.25);
-    QCOMPARE(defaults.saveInterval(), defaults.dt());
+    QCOMPARE(defaults.initialTime(), 0.0);
+    QCOMPARE(defaults.finalTime(), 100.0);
+    QCOMPARE(defaults.timeStep(), 0.25);
+    QCOMPARE(defaults.savePeriod(), defaults.timeStep());
     QCOMPARE(defaults.integrationMethod(), IntegrationMethod::Euler);
     QVERIFY(defaults.timeUnit().isEmpty());
     QVERIFY(!defaults.savePerTimeStep());
 
     const SimulationSettings custom = customSettings();
     QVERIFY(custom.isValid());
-    QCOMPARE(custom.startTime(), 2.0);
-    QCOMPARE(custom.stopTime(), 10.0);
-    QCOMPARE(custom.dt(), 0.5);
-    QCOMPARE(custom.saveInterval(), 1.0);
+    QCOMPARE(custom.initialTime(), 2.0);
+    QCOMPARE(custom.finalTime(), 10.0);
+    QCOMPARE(custom.timeStep(), 0.5);
+    QCOMPARE(custom.savePeriod(), 1.0);
     QCOMPARE(custom.integrationMethod(), IntegrationMethod::RungeKutta4);
     QCOMPARE(custom.timeUnit(), QStringLiteral("Year"));
     QVERIFY(SimulationSettings(0.0, 0.0, 0.25, 0.25).isValid());
@@ -49,7 +49,7 @@ void TestSimulationSettings::defaultsAndValues()
     const SimulationSettings everyStep {0.0, 1.0, 0.1, 0.1, IntegrationMethod::Euler, {}, true};
     QVERIFY(everyStep.isValid());
     QVERIFY(everyStep.savePerTimeStep());
-    QCOMPARE(everyStep.saveInterval(), everyStep.dt());
+    QCOMPARE(everyStep.savePeriod(), everyStep.timeStep());
 }
 
 void TestSimulationSettings::validationIsAtomic()

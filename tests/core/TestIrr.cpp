@@ -38,10 +38,10 @@ SimulationCompileResult compile(Document &document)
     return compileSimulation(document);
 }
 
-SimulationRun runDocument(Document &document, double stop = 2.0, double dt = 1.0,
+SimulationRun runDocument(Document &document, double stop = 2.0, double timeStep = 1.0,
     IntegrationMethod method = IntegrationMethod::Euler)
 {
-    document.setSimulationSettings({0.0, stop, dt, dt, method});
+    document.setSimulationSettings({0.0, stop, timeStep, timeStep, method});
     const SimulationCompileResult compiled = compile(document);
     if (!compiled.plan) {
         for (const ModelIssue &issue : compiled.issues)

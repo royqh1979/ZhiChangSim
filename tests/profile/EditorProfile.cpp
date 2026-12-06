@@ -13,6 +13,7 @@
 #include "SimulationController.h"
 #include "SimulationResultsWidget.h"
 #include "SimulationIntegrationPage.h"
+#include "SimulationRandomPage.h"
 #include "SimulationTimeBoundsPage.h"
 #include "SimulationTableModel.h"
 #include "TimeSeriesChartWidget.h"
@@ -1174,10 +1175,11 @@ int main(int argc, char **argv)
         SettingsDialog dialog;
         dialog.addPage(new SimulationTimeBoundsPage(&settingsDocument));
         dialog.addPage(new SimulationIntegrationPage(&settingsDocument));
-        dialog.findChild<QDoubleSpinBox *>("dt")->setValue(0.5);
+        dialog.addPage(new SimulationRandomPage(&settingsDocument));
+        dialog.findChild<QDoubleSpinBox *>("timeStep")->setValue(0.5);
         dialog.accept();
         if (dialog.result() != QDialog::Accepted
-            || settingsDocument.document().simulationSettings().saveInterval() != 0.5)
+            || settingsDocument.document().simulationSettings().savePeriod() != 0.5)
             return 53;
         ++settingsDialogCount;
     }
@@ -1329,7 +1331,7 @@ int main(int argc, char **argv)
             if (!diagnosticIssues || diagnosticIssues->count() != 1
                 || diagnosticIssues->item(0)->data(Qt::UserRole).toULongLong() != static_cast<qulonglong>(diagnosticStock)
                 || diagnosticIssues->item(0)->text()
-                    != QStringLiteral("Stock1: Stock has no initial value formula."))
+                    != QStringLiteral("[Error] Stock1: Stock has no initial value formula."))
                 return 74;
             ++diagnosticCount;
         }

@@ -24,6 +24,7 @@
 #include "SimulationTimeBoundsPage.h"
 #include "SimulationTableModel.h"
 #include "TimeSeriesChartWidget.h"
+#include <core/Identifier.h>
 #include <io/DocumentFile.h>
 #include <io/XmileFile.h>
 
@@ -78,6 +79,7 @@
 #include <QToolBar>
 #include <QTreeWidget>
 #include <QTableView>
+#include <QTextLayout>
 #include <QTabWidget>
 #include <QTabBar>
 #include <QValueAxis>
@@ -183,6 +185,37 @@ QAction *editorToolAction(MainWindow &window, const QString &name)
     return nullptr;
 }
 
+void clickScene(DiagramView &view, const QPointF &scenePosition)
+{
+    const QPoint point = view.mapFromScene(scenePosition);
+    QMouseEvent press(QEvent::MouseButtonPress, point, view.viewport()->mapToGlobal(point),
+        Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(view.viewport(), &press);
+    QMouseEvent release(QEvent::MouseButtonRelease, point, view.viewport()->mapToGlobal(point),
+        Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(view.viewport(), &release);
+}
+
+void editSelectedFormula(MainWindow &window, const QString &name, const QString &equation)
+{
+    QTimer::singleShot(0, &window, [&window, name, equation]() {
+        auto *dialog = qobject_cast<FormulaEditorDialog *>(QApplication::activeModalWidget());
+        if (!dialog)
+            return;
+        auto *nameEdit = dialog->findChild<QLineEdit *>(QStringLiteral("nameEdit"));
+        auto *equationEdit = dialog->findChild<EquationEditor *>(QStringLiteral("equationEdit"));
+        if (!nameEdit || !equationEdit)
+            return;
+        nameEdit->clear();
+        QTest::keyClicks(nameEdit, name);
+        equationEdit->clear();
+        QTest::keyClicks(equationEdit, equation);
+        dialog->accept();
+    });
+    window.findChild<QAction *>(QStringLiteral("formulaEditorAction"))->trigger();
+    QApplication::processEvents();
+}
+
 void clickConnection(DiagramView &view, const QPointF &from, const QPointF &to)
 {
     const QPoint start = view.mapFromScene(from);
@@ -237,6 +270,18 @@ int itemColorCount(const QImage &image, DiagramView &view, const QGraphicsItem *
             count += image.pixelColor(x, y) == color ? 1 : 0;
     }
     return count;
+}
+
+QColor syntaxColorAt(const QTextDocument &document, int position)
+{
+    const QTextBlock block = document.findBlock(position);
+    if (!block.isValid() || !block.layout())
+        return {};
+    for (const QTextLayout::FormatRange &range : block.layout()->formats()) {
+        if (position >= range.start && position < range.start + range.length)
+            return range.format.foreground().color();
+    }
+    return {};
 }
 
 class TestEditor : public QObject
@@ -298,6 +343,7 @@ private slots:
     void automaticAndRelativeRoutePoints();
     void spatialIndexAndRouter();
     void equationEditor();
+    void semanticHighlighting();
     void clipboardOperations();
     void modelPanelSearchAndSorting();
     void modelPanelVariableSelection();
@@ -316,6 +362,7 @@ private slots:
     void pngExportAndClipboard();
     void workspaceRestore();
     void simulationControls();
+    void mdlStyleUiSimulation();
     void lockAndScalarLiteralSlider();
     void wfinvLiteralSliderDrag();
     void lockDuringSimulation();
@@ -767,8 +814,8 @@ void TestEditor::formulaEditorDialog()
     auto *completionEditor = completionDialog.findChild<EquationEditor *>(QStringLiteral("equationEdit"));
     auto *completer = completionEditor ? completionEditor->findChild<QCompleter *>() : nullptr;
     QVERIFY(completer);
-    for (const QString &expected : {QStringLiteral("RANDOM 0 1"), QStringLiteral("RANDOM NORMAL"), QStringLiteral("\"Observed Data\""),
-             QStringLiteral("\"Capacity Table\""), QStringLiteral("Scale")}) {
+    for (const QString &expected : {QStringLiteral("RANDOM 0 1"), QStringLiteral("RANDOM NORMAL"), QStringLiteral("Observed Data"),
+             QStringLiteral("Capacity Table"), QStringLiteral("Scale")}) {
         bool found = false;
         for (int row = 0; row < completer->completionModel()->rowCount(); ++row)
             found = found || completer->completionModel()->index(row, 0).data().toString() == expected;
@@ -791,6 +838,12 @@ void TestEditor::formulaEditorDialog()
 void TestEditor::definitionEditorDialogs()
 {
     DocumentController controller;
+    QTimer::singleShot(1000, &controller, []() {
+        if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
+            qWarning() << "Unexpected modal editor" << dialog->metaObject()->className();
+            dialog->reject();
+        }
+    });
     const EntityId lookup = controller.createLookup(QPointF());
     controller.renameElement(lookup, "Demand");
     const int lookupCommands = controller.undoStack().count();
@@ -868,6 +921,9 @@ void TestEditor::definitionEditorDialogs()
     macroBody->setText(QStringLiteral("Scale = x * 2\n"));
     auto *lineNumbers = macroBody->findChild<QWidget *>(QStringLiteral("lineNumberArea"));
     QVERIFY(lineNumbers && !lineNumbers->isHidden() && lineNumbers->width() > 0);
+    QString macroError;
+    const auto parsedMacro = macroDialog.data(&macroError);
+    QVERIFY2(parsedMacro.has_value(), qPrintable(macroError));
     macroDialog.accept();
     QCOMPARE(macroDialog.result(), QDialog::Accepted);
     QVERIFY(controller.document().findMacro("Scale", 1));
@@ -878,6 +934,7 @@ void TestEditor::definitionEditorDialogs()
 
     MacroEditorDialog renameMacro(&controller, scaleSignature);
     renameMacro.findChild<EquationEditor *>(QStringLiteral("macroHeader"))->setText(QStringLiteral("Scaled(x = 2)"));
+    renameMacro.findChild<EquationEditor *>(QStringLiteral("macroBody"))->setText(QStringLiteral("Scaled = x * 2\n"));
     renameMacro.accept();
 
     QVERIFY(!controller.document().findMacro("Scale", 1));
@@ -2945,7 +3002,8 @@ void TestEditor::equationEditor()
     editor.show();
     QVERIFY(QTest::qWaitForWindowExposed(&editor));
     editor.setFocus();
-    editor.setCompletionWords({QStringLiteral("Population"), QStringLiteral("Flow")});
+    editor.setCompletionWords({QStringLiteral("Population"), QStringLiteral("Flow"), QStringLiteral("Observed Data"),
+        QStringLiteral("A+B")});
     QSignalSpy finishedSpy(&editor, &EquationEditor::editingFinished);
     QTest::keyClicks(&editor, "Pop");
     QTRY_VERIFY(QApplication::activePopupWidget());
@@ -2971,6 +3029,95 @@ void TestEditor::equationEditor()
     QCOMPARE(finishedSpy.count(), 0);
     QTest::keyClick(&editor, Qt::Key_Return);
     QCOMPARE(finishedSpy.count(), 1);
+
+    editor.clear();
+    QTest::keyClicks(&editor, "Obs");
+    QTRY_VERIFY(QApplication::activePopupWidget());
+    QTest::keyClick(&editor, Qt::Key_Tab);
+    QCOMPARE(editor.text(), QStringLiteral("Observed Data"));
+    QTRY_VERIFY(!QApplication::activePopupWidget());
+    editor.clear();
+    QTest::keyClicks(&editor, "\"A");
+    QTRY_VERIFY(QApplication::activePopupWidget());
+    QTest::keyClick(&editor, Qt::Key_Enter);
+    QCOMPARE(editor.text(), QStringLiteral("\"A+B\""));
+    QTRY_VERIFY(!QApplication::activePopupWidget());
+}
+
+void TestEditor::semanticHighlighting()
+{
+    Document document;
+    const EntityId stock = document.createVariable(ElementKind::Stock);
+    document.rename(stock, QStringLiteral("Stock Name"));
+    document.setInitialEquation(stock, QStringLiteral("0"));
+    const EntityId cloud = document.createCloud();
+    const EntityId flow = document.createFlow(stock, cloud);
+    document.rename(flow, QStringLiteral("Flow Name"));
+    const EntityId variable = document.createVariable(ElementKind::Variable);
+    document.rename(variable, QStringLiteral("Variable Name"));
+    document.setEquation(variable, QStringLiteral("Stock Name"));
+    const EntityId constant = document.createVariable(ElementKind::Variable);
+    document.rename(constant, QStringLiteral("Rate"));
+    document.setEquation(constant, QStringLiteral("2"));
+    const EntityId lookup = document.createLookup();
+    document.rename(lookup, QStringLiteral("Lookup Name"));
+    const EntityId data = document.createVariable(ElementKind::Data);
+    document.rename(data, QStringLiteral("Data Name"));
+    document.setEquation(data, QStringLiteral("1"));
+    MacroDefinitionData macro;
+    macro.displayName = QStringLiteral("Macro Name");
+    macro.parameters = {{"x", {}}};
+    macro.equations = {{"Macro Name", "x"}};
+    QVERIFY(document.defineMacro(macro));
+
+    const QString source = QStringLiteral("Stock Name + Variable Name + Rate + Flow Name + "
+        "Lookup Name + Data Name + Macro Name(1) + RANDOM BETA(0,100,2,3,10,2,0) + 42");
+    QTextDocument textDocument;
+    textDocument.setPlainText(source);
+    EquationHighlighter highlighter(&textDocument);
+    highlighter.setDocument(document);
+    const QVector<QPair<QString, QColor>> expected {
+        {QStringLiteral("Stock Name"), QColor(37, 99, 235)},
+        {QStringLiteral("Variable Name"), QColor(5, 150, 105)},
+        {QStringLiteral("Rate"), QColor(217, 119, 6)},
+        {QStringLiteral("Flow Name"), QColor(13, 148, 136)},
+        {QStringLiteral("Lookup Name"), QColor(202, 138, 4)},
+        {QStringLiteral("Data Name"), QColor(8, 145, 178)},
+        {QStringLiteral("Macro Name"), QColor(192, 38, 211)},
+        {QStringLiteral("RANDOM BETA"), QColor(79, 70, 229)},
+        {QStringLiteral("42"), QColor(180, 83, 9)}
+    };
+    for (const auto &entry : expected) {
+        const int position = source.indexOf(entry.first);
+        QVERIFY(position >= 0);
+        QCOMPARE(syntaxColorAt(textDocument, position + entry.first.size() / 2), entry.second);
+    }
+    QCOMPARE(syntaxColorAt(textDocument, source.indexOf(QStringLiteral("42")) - 2), QColor(124, 58, 237));
+
+    EquationEditor editor;
+    QStringList words;
+    for (const ModelElement &element : document.model().elements())
+        words.push_back(element.displayName());
+    for (const MacroDefinition &entry : document.macros())
+        words.push_back(entry.displayName());
+    editor.setCompletionWords(words);
+    editor.setDocument(document);
+    auto *completer = editor.findChild<QCompleter *>();
+    QVERIFY(completer);
+    for (const auto &entry : expected) {
+        if (entry.first == QStringLiteral("42"))
+            continue;
+        const QString completion = entry.first;
+        bool found = false;
+        for (int row = 0; row < completer->completionModel()->rowCount(); ++row) {
+            const QModelIndex index = completer->completionModel()->index(row, 0);
+            if (index.data().toString() != completion)
+                continue;
+            found = true;
+            QCOMPARE(index.data(Qt::ForegroundRole).value<QColor>(), entry.second);
+        }
+        QVERIFY2(found, qPrintable(completion));
+    }
 }
 
 void TestEditor::clipboardOperations()
@@ -4162,6 +4309,122 @@ void TestEditor::simulationControls()
     QVERIFY(scene->item(invalidStock)->isSelected());
 }
 
+void TestEditor::mdlStyleUiSimulation()
+{
+    MainWindow window;
+    window.resize(1200, 800);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto *scene = window.findChild<DiagramScene *>();
+    auto *view = window.findChild<DiagramView *>();
+    auto *toolbar = window.findChild<QToolBar *>(QStringLiteral("editToolBar"));
+    auto *controller = window.findChild<DocumentController *>();
+    QVERIFY(scene && view && toolbar && controller);
+
+    const auto place = [&](const QString &tool, const QPointF &position) {
+        QAction *action = editorToolAction(window, tool);
+        QVERIFY(action);
+        QWidget *button = toolbar->widgetForAction(action);
+        QVERIFY(button);
+        QTest::mouseClick(button, Qt::LeftButton, Qt::NoModifier, button->rect().center());
+        clickScene(*view, position);
+    };
+    const auto select = [&](const QString &name) {
+        const ModelElement *element = controller->document().findByName(name);
+        QVERIFY2(element, qPrintable(name));
+        clickScene(*view, scene->item(element->id())->center());
+    };
+    place(QStringLiteral("Variable"), QPointF(100.0, 100.0));
+    place(QStringLiteral("Stock"), QPointF(450.0, 100.0));
+    QTest::mouseClick(toolbar->widgetForAction(editorToolAction(window, QStringLiteral("Select"))), Qt::LeftButton);
+    select(QStringLiteral("Variable1"));
+    editSelectedFormula(window, QStringLiteral("Birth Rate"), QStringLiteral("0.1"));
+    select(QStringLiteral("Stock1"));
+    editSelectedFormula(window, QStringLiteral("Total Population"), QStringLiteral("100"));
+    QVERIFY(!controller->document().findByName("Variable1"));
+    QVERIFY(controller->document().findByName("Birth Rate"));
+
+    QAction *flowAction = editorToolAction(window, QStringLiteral("Flow"));
+    QTest::mouseClick(toolbar->widgetForAction(flowAction), Qt::LeftButton);
+    const ModelElement *stock = controller->document().findByName("Total Population");
+    clickConnection(*view, QPointF(200.0, 350.0), scene->item(stock->id())->center());
+    QTest::mouseClick(toolbar->widgetForAction(editorToolAction(window, QStringLiteral("Select"))), Qt::LeftButton);
+    select(QStringLiteral("Flow1"));
+    editSelectedFormula(window, QStringLiteral("Birth Flow"), QStringLiteral("Birth Rate * Total Population"));
+    QCOMPARE(controller->document().findByName("Birth Flow")->equation(),
+        QStringLiteral("Birth Rate * Total Population"));
+    QCOMPARE(controller->document().findByName("Birth Flow")->formula().parsedSource(),
+        QStringLiteral("birth_rate * total_population"));
+
+    QTimer::singleShot(0, &window, []() {
+        auto *dialog = qobject_cast<SettingsDialog *>(QApplication::activeModalWidget());
+        if (!dialog)
+            return;
+        auto *stop = dialog->findChild<QDoubleSpinBox *>(QStringLiteral("finalTime"));
+        auto *time_step = dialog->findChild<QDoubleSpinBox *>(QStringLiteral("timeStep"));
+        auto *save = dialog->findChild<QDoubleSpinBox *>(QStringLiteral("savePeriod"));
+        auto *method = dialog->findChild<QComboBox *>(QStringLiteral("integrationMethod"));
+        if (!stop || !time_step || !save || !method)
+            return;
+        stop->setValue(2.0);
+        time_step->setValue(1.0);
+        save->setValue(1.0);
+        method->setCurrentIndex(0);
+        dialog->accept();
+    });
+    window.findChild<QAction *>(QStringLiteral("simulationSettingsAction"))->trigger();
+    QApplication::processEvents();
+    QCOMPARE(controller->document().simulationSettings().finalTime(), 2.0);
+    QCOMPARE(controller->document().simulationSettings().integrationMethod(), IntegrationMethod::Euler);
+    QCOMPARE(controller->document().simulationSettings().timeStep(), 1.0);
+    QCOMPARE(controller->document().simulationSettings().savePeriod(), 1.0);
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("ui-names.qds"));
+    const auto runAndVerify = [&](MainWindow &target) {
+        auto *targetScene = target.findChild<DiagramScene *>();
+        auto *targetView = target.findChild<DiagramView *>();
+        auto *targetController = target.findChild<DocumentController *>();
+        auto *simulation = target.findChild<SimulationController *>();
+        const ModelElement *element = targetController->document().findByName("Total Population");
+        QVERIFY(element);
+        clickScene(*targetView, targetScene->item(element->id())->center());
+        target.findChild<QComboBox *>(QStringLiteral("runNameCombo"))->setCurrentText(QStringLiteral("UI Run"));
+        target.findChild<QAction *>(QStringLiteral("runAction"))->trigger();
+        QTRY_COMPARE(simulation->status(), SimulationSessionStatus::Completed);
+        QTRY_VERIFY(!simulation->isBusy());
+        QVERIFY(simulation->lastRun());
+        QCOMPARE(simulation->lastRun()->series(QStringLiteral("total_population")), (QVector<double> {100.0, 110.0, 121.0}));
+        target.findChild<QAction *>(QStringLiteral("tableAction"))->trigger();
+        auto *table = target.findChild<QTableView *>(QStringLiteral("resultsTable"));
+        QVERIFY(table);
+        QTRY_COMPARE(table->model()->rowCount(), 3);
+        QCOMPARE(table->model()->headerData(1, Qt::Horizontal).toString(), QStringLiteral("UI Run"));
+        for (int row = 0; row < 3; ++row) {
+            QCOMPARE(table->model()->index(row, 0).data().toDouble(), double(row));
+            QCOMPARE(table->model()->index(row, 1).data().toDouble(), row == 0 ? 100.0 : row == 1 ? 110.0 : 121.0);
+        }
+        auto *title = target.findChild<QLabel *>(QStringLiteral("resultsTableTitle"));
+        QVERIFY(title);
+        QCOMPARE(title->text(), QStringLiteral("Total Population"));
+    };
+    runAndVerify(window);
+    QVERIFY(window.saveFile(path));
+
+    MainWindow reopened;
+    reopened.resize(1200, 800);
+    reopened.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&reopened));
+    QVERIFY(reopened.openFile(path));
+    auto *restored = reopened.findChild<DocumentController *>();
+    QCOMPARE(restored->document().findByName("Birth Flow")->equation(),
+        QStringLiteral("Birth Rate * Total Population"));
+    QCOMPARE(restored->document().findByName("Birth Flow")->formula().parsedSource(),
+        QStringLiteral("birth_rate * total_population"));
+    runAndVerify(reopened);
+}
+
 void TestEditor::lockAndScalarLiteralSlider()
 {
     MainWindow window;
@@ -4178,9 +4441,7 @@ void TestEditor::lockAndScalarLiteralSlider()
     literalRange.accept();
     const EntityId array = controller->createVariable(ElementKind::Variable, QPointF(200.0, 0.0));
     controller->setEquation(array, "1, 2");
-    const EntityId setting = controller->createVariable(ElementKind::Variable, QPointF(400.0, 0.0));
-    controller->renameElement(setting, "NOISE SEED");
-    controller->setEquation(setting, "7");
+    controller->setNoiseSeed(7);
     scene->item(literal)->setSelected(true);
 
     lockAction->trigger();
@@ -4888,15 +5149,15 @@ void TestEditor::simulationSettingsAction()
         auto *dialog = qobject_cast<SettingsDialog *>(QApplication::activeModalWidget());
         if (!dialog)
             return;
-        dialog->findChild<QDoubleSpinBox *>("dt")->setValue(0.5);
-        dialog->findChild<QDoubleSpinBox *>("stopTime")->setValue(10.0);
+        dialog->findChild<QDoubleSpinBox *>("timeStep")->setValue(0.5);
+        dialog->findChild<QDoubleSpinBox *>("finalTime")->setValue(10.0);
         dialog->findChild<QComboBox *>("integrationMethod")->setCurrentIndex(1);
         dialog->accept();
     });
     action->trigger();
-    QCOMPARE(documents->document().simulationSettings().dt(), 0.5);
-    QCOMPARE(documents->document().simulationSettings().saveInterval(), 0.5);
-    QCOMPARE(documents->document().simulationSettings().stopTime(), 10.0);
+    QCOMPARE(documents->document().simulationSettings().timeStep(), 0.5);
+    QCOMPARE(documents->document().simulationSettings().savePeriod(), 0.5);
+    QCOMPARE(documents->document().simulationSettings().finalTime(), 10.0);
     QCOMPARE(documents->document().simulationSettings().integrationMethod(), IntegrationMethod::RungeKutta4);
     QCOMPARE(documents->undoStack().count(), commandCount + 1);
     documents->undoStack().undo();

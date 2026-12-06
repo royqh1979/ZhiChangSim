@@ -63,7 +63,7 @@
 
 Simulation Settings 复用通用 `SettingsDialog` 的图标目录和 OK/Apply/Cancel，由 `SimulationTimeBoundsPage` 和独立的 `SimulationIntegrationPage` 编辑同一个 Document 的 SimulationSettings。Time Bounds 页包含：
 
-- Time unit、Start time、Stop time；
+- Time unit、Start time、Stop time；对应 C++ SimulationSettings 的 initialTime/finalTime/timeStep/savePeriod 接口，显示文本保持 Time Bounds 页约定。
 - TIME STEP 与 SAVEPER，不另设 SAVEPER 页面；`Save results every time step` 启用时 SAVEPER 始终等于 TIME STEP 且输入框 disabled，取消启用后恢复可编辑；该布尔与 SAVEPER 数值相等本身分别持久化；
 
 Integration Method 页单独选择 Euler / RK4。两页按 Time Bounds、Integration Method 顺序应用，后一页基于最新 Document 设置构造修改，不覆盖前一页已应用的时间字段。SettingsDialog 在每次 Apply/OK 和页面切换 Apply 时发出应用边界通知，MainWindow 用同一 undo 宏包裹两页写入；首个页面校验失败后不再写入后续页面。
@@ -71,7 +71,11 @@ Integration Method 页单独选择 Euler / RK4。两页按 Time Bounds、Integra
 
 Apply 或 OK 时一次性构造不可变 SimulationSettings 并由 DocumentController 提交一个文档级撤销命令；无实际变化时不新增命令。非法组合在页内显示错误，Apply 不关闭且 Document 不变，OK 不得关闭对话框。Cancel 只放弃尚未应用的编辑，不回滚已经 Apply 的命令。TIME STEP 改变时不擅自覆盖用户显式设置的 SAVEPER；若原 SAVEPER 仍等于旧 TIME STEP，可同步为新的 TIME STEP，否则保留并显示校验错误。
 
-模型设置属于 QDS 模型，不属于窗口 QSettings；窗口只记忆对话框几何等纯 UI 状态。通用 SettingsPage 的 apply 返回是否成功，全部页面成功后 OK 才关闭。
+模型设置属于 QDS 模型，不属于窗口 QSettings；窗口只记忆对话框几何等纯 UI 状态。通用 SettingsPage 的 apply 返回是否成功，全部页面成功后 OK 才关闭。NOISE SEED 沿用 Document 内部配置变量，由 Random 页通过 DocumentController 专用入口维护；未设置时每次 Run 使用当前时间生成，显式设置才可复现。
+
+Random 是独立设置页，位于 Time Bounds、Integration Method 之后。页面包含 `Use fixed random seed` 复选框和标签为 `RANDOM SEED` 的非负整数输入框；仅勾选时启用输入。未勾选保存 nullopt，勾选保存当前整数，当前有效范围为 0–2147483647。页面 Apply/OK 只更新 noiseSeed 并保留其它全部 SimulationSettings，复用通用 dirty、切换页提示和 undo 宏。
+
+IO 验收必须逐字段覆盖读写两端，而不是仅依赖 dt：QDS 原文属性为 start、stop、dt、save-interval、save-per-time-step、method、time-unit 和可选 noise-seed；XMILE 原文为 start、stop、dt、method/time_units，SAVEPER 由 XMILE 当前限制明确处理。MDL 分别验证 INITIAL TIME、FINAL TIME、TIME STEP、SAVEPER、time unit 和 NOISE SEED。每种格式均比较完整 SimulationSettings；未设置 noiseSeed 时 QDS 不得出现 noise-seed 属性。
 
 ### 2.3 结果 Dock
 

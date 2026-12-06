@@ -52,10 +52,10 @@ QDoubleSpinBox *timeEditor(QWidget *parent, const QString &name, bool positive)
 SimulationTimeBoundsPage::SimulationTimeBoundsPage(DocumentController *controller, QWidget *parent)
     : SettingsPage(tr("Time Bounds"), QIcon(QStringLiteral(":/icons/simulation-settings.svg")), parent)
     , m_controller(controller)
-    , m_startTime(timeEditor(this, QStringLiteral("startTime"), false))
-    , m_stopTime(timeEditor(this, QStringLiteral("stopTime"), false))
-    , m_dt(timeEditor(this, QStringLiteral("dt"), true))
-    , m_saveInterval(timeEditor(this, QStringLiteral("saveInterval"), true))
+    , m_initialTime(timeEditor(this, QStringLiteral("initialTime"), false))
+    , m_finalTime(timeEditor(this, QStringLiteral("finalTime"), false))
+    , m_timeStep(timeEditor(this, QStringLiteral("timeStep"), true))
+    , m_savePeriod(timeEditor(this, QStringLiteral("savePeriod"), true))
     , m_savePerTimeStep(new QCheckBox(tr("Save results every time step"), this))
     , m_timeUnit(new QComboBox(this))
     , m_error(new QLabel(this))
@@ -73,31 +73,31 @@ SimulationTimeBoundsPage::SimulationTimeBoundsPage(DocumentController *controlle
 
     auto *form = new QFormLayout;
     form->addRow(tr("Time unit"), m_timeUnit);
-    form->addRow(tr("Start time"), m_startTime);
-    form->addRow(tr("Stop time"), m_stopTime);
-    form->addRow(tr("TIME STEP"), m_dt);
+    form->addRow(tr("Start time"), m_initialTime);
+    form->addRow(tr("Stop time"), m_finalTime);
+    form->addRow(tr("TIME STEP"), m_timeStep);
     form->addRow(m_savePerTimeStep);
-    form->addRow(tr("SAVEPER"), m_saveInterval);
+    form->addRow(tr("SAVEPER"), m_savePeriod);
     auto *layout = new QVBoxLayout(this);
     layout->addLayout(form);
     layout->addWidget(m_error);
     layout->addStretch(1);
 
-    connect(m_dt, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double value) {
-        if (m_savePerTimeStep->isChecked() || m_saveInterval->value() == m_previousDt)
-            m_saveInterval->setValue(value);
+    connect(m_timeStep, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double value) {
+        if (m_savePerTimeStep->isChecked() || m_savePeriod->value() == m_previousDt)
+            m_savePeriod->setValue(value);
         m_previousDt = value;
         m_error->hide();
         emit changed();
     });
     connect(m_savePerTimeStep, &QCheckBox::toggled, this, [this](bool checked) {
-        m_saveInterval->setEnabled(!checked);
+        m_savePeriod->setEnabled(!checked);
         if (checked)
-            m_saveInterval->setValue(m_dt->value());
+            m_savePeriod->setValue(m_timeStep->value());
         m_error->hide();
         emit changed();
     });
-    for (QDoubleSpinBox *editor : {m_startTime, m_stopTime, m_saveInterval}) {
+    for (QDoubleSpinBox *editor : {m_initialTime, m_finalTime, m_savePeriod}) {
         connect(editor, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this]() {
             m_error->hide();
             emit changed();
@@ -111,13 +111,13 @@ void SimulationTimeBoundsPage::load()
     if (!m_controller)
         return;
     const SimulationSettings settings = m_controller->document().simulationSettings();
-    m_startTime->setValue(settings.startTime());
-    m_stopTime->setValue(settings.stopTime());
-    m_previousDt = settings.dt();
-    m_dt->setValue(settings.dt());
-    m_saveInterval->setValue(settings.saveInterval());
+    m_initialTime->setValue(settings.initialTime());
+    m_finalTime->setValue(settings.finalTime());
+    m_previousDt = settings.timeStep();
+    m_timeStep->setValue(settings.timeStep());
+    m_savePeriod->setValue(settings.savePeriod());
     m_savePerTimeStep->setChecked(settings.savePerTimeStep());
-    m_saveInterval->setEnabled(!settings.savePerTimeStep());
+    m_savePeriod->setEnabled(!settings.savePerTimeStep());
     m_timeUnit->setCurrentText(settings.timeUnit());
     m_error->hide();
 }
@@ -126,8 +126,8 @@ SimulationSettings SimulationTimeBoundsPage::settings() const
 {
     const IntegrationMethod method = m_controller
         ? m_controller->document().simulationSettings().integrationMethod() : IntegrationMethod::Euler;
-    const double saveInterval = m_savePerTimeStep->isChecked() ? m_dt->value() : m_saveInterval->value();
-    return {m_startTime->value(), m_stopTime->value(), m_dt->value(), saveInterval,
+    const double savePeriod = m_savePerTimeStep->isChecked() ? m_timeStep->value() : m_savePeriod->value();
+    return {m_initialTime->value(), m_finalTime->value(), m_timeStep->value(), savePeriod,
         method, m_timeUnit->currentText(), m_savePerTimeStep->isChecked()};
 }
 

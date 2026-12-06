@@ -84,7 +84,7 @@ public:
 
     Formula expandFormula(const Formula &source, const ExpansionContext &context)
     {
-        return Formula(source.source(), expandNode(source.root(), context), source.issues());
+        return source.withAst(expandNode(source.root(), context));
     }
 
     bool failed() const { return m_failed; }
@@ -267,7 +267,7 @@ private:
 
     std::unique_ptr<FormulaNode> expandCall(const CallNode &node, const ExpansionContext &context)
     {
-        const MacroDefinition *macro = m_document.findMacro(node.nameKey(), int(node.argumentCount()),
+        const MacroDefinition *macro = m_document.findMacroByNameKey(node.nameKey(), int(node.argumentCount()),
             1 + int(node.outputCount()));
         if (!macro) {
             std::vector<std::unique_ptr<FormulaNode>> arguments;
@@ -304,7 +304,7 @@ private:
                 const QString writableTarget = writableTargetName(node.argument(position), context);
                 if (!writableTarget.isEmpty())
                     instance.writableTargets.insert(parameter.nameKey(), writableTarget);
-                Formula argument {QString(), expandNode(node.argument(position), context), {}};
+                Formula argument {QString(), QString(), {0}, expandNode(node.argument(position), context), {}};
                 m_model.find(id)->m_formula = std::move(argument);
             } else {
                 Formula defaultFormula = expandFormula(parameter.defaultFormula(), instance);
@@ -370,7 +370,7 @@ private:
                 return nullptr;
             }
             m_outputTargets.insert(targetId, produced);
-            Formula targetFormula({}, reference(*m_model.find(produced), target->span()), {});
+            Formula targetFormula({}, {}, {0}, reference(*m_model.find(produced), target->span()), {});
             m_model.find(targetId)->m_formula = std::move(targetFormula);
         }
         m_expanding.remove(key);

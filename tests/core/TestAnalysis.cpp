@@ -53,7 +53,26 @@ void TestAnalysis::symbolResolution()
     QVERIFY(hasIssue(analysis, "unknown-function"));
     QVERIFY(hasIssue(analysis, "undefined-variable"));
     QVERIFY(hasIssue(analysis, "invalid-arity"));
+    const auto unknown = std::find_if(analysis.issues().begin(), analysis.issues().end(), [](const ModelIssue &issue) {
+        return issue.code == QStringLiteral("unknown-function");
+    });
+    QVERIFY(unknown != analysis.issues().end());
+    QCOMPARE(unknown->symbolName, QStringLiteral("unknownfn"));
+    const auto arity = std::find_if(analysis.issues().begin(), analysis.issues().end(), [](const ModelIssue &issue) {
+        return issue.code == QStringLiteral("invalid-arity");
+    });
+    QVERIFY(arity != analysis.issues().end());
+    QCOMPARE(arity->symbolName, QStringLiteral("abs"));
     QVERIFY(!hasIssue(analysis, "parse"));
+
+    document.setEquation(third, QStringLiteral("RANDOM NORMAL(1)"));
+    const AnalysisReport mapped = analyzeDocument(document);
+    const auto mappedArity = std::find_if(mapped.issues().begin(), mapped.issues().end(), [](const ModelIssue &issue) {
+        return issue.code == QStringLiteral("invalid-arity");
+    });
+    QVERIFY(mappedArity != mapped.issues().end());
+    QCOMPARE(mappedArity->symbolName, QStringLiteral("random_normal"));
+    QCOMPARE(mappedArity->span, (SourceSpan {0, int(QStringLiteral("RANDOM NORMAL(1)").size())}));
 }
 
 void TestAnalysis::functionSignatures()
@@ -83,7 +102,7 @@ void TestAnalysis::functionSignatures()
         " + DELAY1I(Variable1, 1, 0) + DELAY3(Variable1, 1) + DELAY3I(Variable1, 1, 0)"
         " + SMOOTH3(Variable1, 1) + SMOOTHI(Variable1, 1, 0) + SMOOTH3I(Variable1, 1, 0)"
         " + SMTH1(Variable1, 1) + SMTH3(Variable1, 1) + XIDZ(Variable1, 0, 7) + ZIDZ(Variable1, 0)"
-        " + DT + STARTTIME + STOPTIME");
+        " + TIME STEP + INITIAL TIME + FINAL TIME");
     const AnalysisReport analysis = analyzeDocument(document);
     QVERIFY(!hasIssue(analysis, "unknown-function"));
     QVERIFY(!hasIssue(analysis, "invalid-arity"));

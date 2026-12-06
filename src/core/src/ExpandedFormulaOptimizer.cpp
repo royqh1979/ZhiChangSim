@@ -298,7 +298,7 @@ private:
 
     Formula rewriteFormula(const Formula &source)
     {
-        return Formula(source.source(), rewriteNode(source.root()), source.issues());
+        return source.withAst(rewriteNode(source.root()));
     }
 
     std::unique_ptr<FormulaNode> rewriteNode(const FormulaNode *node)

@@ -14,6 +14,7 @@ add_library(qds-core STATIC
     include/core/formula/Binding.h
     include/core/formula/Evaluation.h
     include/core/formula/Formula.h
+    include/core/formula/FormulaConversion.h
     include/core/formula/Function.h
     include/core/Identifier.h
     include/core/Lookup.h
@@ -39,6 +40,7 @@ add_library(qds-core STATIC
     src/formula/Depreciation.h
     src/formula/Evaluation.cpp
     src/formula/Formula.cpp
+    src/formula/FormulaConversion.cpp
     src/formula/Function.cpp
     src/formula/Irr.cpp
     src/formula/Irr.h

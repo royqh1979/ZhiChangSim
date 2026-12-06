@@ -262,7 +262,7 @@ EvaluationResult evaluateDepreciation(const DepreciationNode &node, const Evalua
             QString error;
             const bool bySchedule = node.depreciationKind() == DepreciationKind::BySchedule;
             const double period = bySchedule ? 1.0 : fisc[flat];
-            const double start = bySchedule ? fiscalStart[flat] : context.startTime;
+            const double start = bySchedule ? fiscalStart[flat] : context.initialTime;
             if (!initializeElement(state, node, context, schedule, initialAssets, initial[flat],
                     dtime[flat], period, start, error)) {
                 return depreciationFailure(node, error);
@@ -286,11 +286,11 @@ EvaluationResult evaluateDepreciation(const DepreciationNode &node, const Evalua
     return {Value(ArrayValue {plan.dimensions, plan.shape, std::move(outputValues)}), {}, {}};
 }
 
-QString advanceDepreciationElement(DepreciationElementState &state, double time, double dt)
+QString advanceDepreciationElement(DepreciationElementState &state, double time, double timeStep)
 {
-    if (!state.initialized || !finiteNumber(state.input) || !finiteNumber(dt) || dt < 0.0)
+    if (!state.initialized || !finiteNumber(state.input) || !finiteNumber(timeStep) || timeStep < 0.0)
         return QStringLiteral("Invalid DEPRECIATE state or time step");
-    double remaining = dt;
+    double remaining = timeStep;
     double current = time;
     int boundaries = 0;
     while (remaining > 0.0) {

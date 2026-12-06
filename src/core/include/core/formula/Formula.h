@@ -43,9 +43,9 @@ enum class ReferenceTargetKind {
     Dimension,
     DimensionElement,
     Time,
-    Dt,
-    StartTime,
-    StopTime,
+    TimeStep,
+    InitialTime,
+    FinalTime,
     Pi,
     Infinity,
     Self
@@ -345,24 +345,34 @@ class Formula
 {
 public:
     Formula() = default;
-    Formula(QString source, std::unique_ptr<FormulaNode> ast, QVector<FormulaIssue> issues)
+    Formula(QString source, QString parsedSource, QVector<int> sourceOffsets,
+        std::unique_ptr<FormulaNode> ast, QVector<FormulaIssue> issues)
         : m_source(std::move(source))
+        , m_parsedSource(std::move(parsedSource))
+        , m_sourceOffsets(std::move(sourceOffsets))
         , m_ast(std::move(ast))
         , m_issues(std::move(issues))
     {
     }
 
     const QString &source() const { return m_source; }
+    const QString &parsedSource() const { return m_parsedSource; }
     const FormulaNode *root() const { return m_ast.get(); }
     const QVector<FormulaIssue> &issues() const { return m_issues; }
+    std::optional<SourceSpan> userSpan(SourceSpan parsedSpan) const;
+    Formula withAst(std::unique_ptr<FormulaNode> ast) const;
 
 private:
     QString m_source;
+    QString m_parsedSource;
+    QVector<int> m_sourceOffsets;
     std::unique_ptr<FormulaNode> m_ast;
     QVector<FormulaIssue> m_issues;
 };
 
+struct FormulaSymbol;
 Formula analyzeFormula(QString equation);
+Formula analyzeFormula(QString equation, const QVector<FormulaSymbol> &symbols);
 bool isLiteralFormula(const Formula &formula);
 bool isNumericLiteralFormula(const Formula &formula);
 std::optional<double> numericLiteralValue(const Formula &formula);

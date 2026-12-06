@@ -5,6 +5,7 @@
 #include <QtTest>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <functional>
 #include <limits>
@@ -52,7 +53,7 @@ void expectNear(double actual, double expected, double tolerance)
         qPrintable(QStringLiteral("actual=%1 expected=%2 tolerance=%3").arg(actual).arg(expected).arg(tolerance)));
 }
 
-Document exponentialDocument(double dt)
+Document exponentialDocument(double timeStep)
 {
     Document document;
     const EntityId stock = document.createVariable(ElementKind::Stock);
@@ -61,7 +62,7 @@ Document exponentialDocument(double dt)
     document.rename(stock, "stock");
     document.setInitialEquation(stock, "1");
     document.setEquation(flow, "stock");
-    document.setSimulationSettings({0.0, 1.0, dt, dt});
+    document.setSimulationSettings({0.0, 1.0, timeStep, timeStep});
     return document;
 }
 
@@ -157,6 +158,7 @@ private slots:
     void arrayDimensionFailures();
     void rungeKutta4();
     void rungeKutta4StageFailure();
+    void runtimeErrorsUseUserSourceSpans();
     void unifiedRunMetadata();
     void scalarLiteralRunInputs();
     void seriesValueSemantics();
@@ -472,7 +474,7 @@ void TestSimulation::macroArgumentsAreEvaluatedOnce()
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     QString parameterName;
     for (const RunVariableInfo &variable : run.variables()) {
-        if (variable.nameKey().endsWith(">x")) {
+        if (variable.nameKey().endsWith("$003ex")) {
             QVERIFY(parameterName.isEmpty());
             parameterName = variable.nameKey();
         }
@@ -707,7 +709,7 @@ void TestSimulation::macroScalarArgumentsBroadcastAfterEvaluation()
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     QString parameterName;
     for (const RunVariableInfo &variable : run.variables()) {
-        if (variable.nameKey().endsWith(">x"))
+        if (variable.nameKey().endsWith("$003ex"))
             parameterName = variable.nameKey();
     }
     QVERIFY(!parameterName.isEmpty());
@@ -852,7 +854,7 @@ void TestSimulation::outputParametersAreEvaluatedOnce()
     QCOMPARE(randomRun.status(), SimulationRunStatus::Completed);
     QString randomProducer;
     for (const RunVariableInfo &variable : randomRun.variables()) {
-        if (variable.nameKey().endsWith(">sample"))
+        if (variable.nameKey().endsWith("$003esample"))
             randomProducer = variable.nameKey();
     }
     QVERIFY(!randomProducer.isEmpty());
@@ -877,7 +879,7 @@ void TestSimulation::outputParametersAreEvaluatedOnce()
         QCOMPARE(stateRun.status(), SimulationRunStatus::Completed);
         if (stateProducer.isEmpty()) {
             for (const RunVariableInfo &variable : stateRun.variables()) {
-                if (variable.nameKey().endsWith(">state"))
+                if (variable.nameKey().endsWith("$003estate"))
                     stateProducer = variable.nameKey();
             }
         }
@@ -1210,6 +1212,50 @@ void TestSimulation::rungeKutta4StageFailure()
     QCOMPARE(run.endTime(), std::optional<double>(0.5));
     QVERIFY(!run.issues().isEmpty());
     QCOMPARE(run.issues().front().code, QStringLiteral("non-finite-simulation-value"));
+}
+
+void TestSimulation::runtimeErrorsUseUserSourceSpans()
+{
+    const auto addLookup = [](Document &document) {
+        const EntityId lookup = document.createLookup();
+        document.rename(lookup, "Lookup Table");
+        document.setLookup(lookup,
+            LookupDefinition::create({0.0, 1.0}, {0.0, 1.0}, LookupKind::Continuous));
+    };
+    const QString equation = QStringLiteral("LOOKUP SLOPE(Lookup Table, 0.5, 2)");
+
+    Document ordinary;
+    addLookup(ordinary);
+    const EntityId output = ordinary.createVariable(ElementKind::Variable);
+    ordinary.setEquation(output, QStringLiteral("1 + ") + equation);
+    ordinary.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
+    const SimulationRun ordinaryRun = runModel(ordinary);
+    QCOMPARE(ordinaryRun.status(), SimulationRunStatus::Failed);
+    QVERIFY(!ordinaryRun.issues().isEmpty());
+    QCOMPARE(ordinaryRun.issues().front().span, (SourceSpan {4, 4 + equation.size()}));
+
+    Document stockInitial;
+    addLookup(stockInitial);
+    const EntityId stock = stockInitial.createVariable(ElementKind::Stock);
+    stockInitial.setInitialEquation(stock, equation);
+    stockInitial.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
+    const SimulationRun stockRun = runModel(stockInitial);
+    QCOMPARE(stockRun.status(), SimulationRunStatus::Failed);
+    QVERIFY(!stockRun.issues().isEmpty());
+    QCOMPARE(stockRun.issues().front().span, (SourceSpan {0, equation.size()}));
+
+    Document array;
+    addLookup(array);
+    QVERIFY(array.defineDimension("N", 2));
+    const EntityId elements = array.createVariable(ElementKind::Variable);
+    array.setDimensions(elements, {"N"});
+    array.setElementEquation(elements, {0}, "1");
+    array.setElementEquation(elements, {1}, equation);
+    array.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
+    const SimulationRun arrayRun = runModel(array);
+    QCOMPARE(arrayRun.status(), SimulationRunStatus::Failed);
+    QVERIFY(!arrayRun.issues().isEmpty());
+    QCOMPARE(arrayRun.issues().front().span, (SourceSpan {0, equation.size()}));
 }
 
 void TestSimulation::unifiedRunMetadata()
@@ -1652,8 +1698,8 @@ void TestSimulation::stateNaBoundaries()
     order.setEquation(orderOutput, "DELAY_N(1,1,0,order_input)");
     order.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
     const SimulationCompileResult orderCompiled = compileSimulation(order);
-    QVERIFY(!orderCompiled.plan);
-    QVERIFY(!orderCompiled.issues.isEmpty());
+    QVERIFY(orderCompiled.plan);
+    QCOMPARE(SimulationRunner(*orderCompiled.plan).run().status(), SimulationRunStatus::Failed);
 
     Document array;
     array.defineDimension("N", 2);
@@ -1850,6 +1896,8 @@ void TestSimulation::timeFunctionBoundaries()
 void TestSimulation::randomFunctionsReproducibility()
 {
     Document document = randomDocument(100);
+    QVERIFY(document.setSimulationSettings({0.0, 99.0, 1.0, 1.0, IntegrationMethod::Euler, {}, false}));
+    QVERIFY(document.setNoiseSeed(12345));
     const SimulationRun first = runModel(document);
     const SimulationRun second = runModel(document);
     for (const QString &name : {QStringLiteral("uniform"), QStringLiteral("normal_output"), QStringLiteral("lognormal_output"),
@@ -1859,9 +1907,7 @@ void TestSimulation::randomFunctionsReproducibility()
         QCOMPARE(first.series(name), second.series(name));
     }
 
-    const EntityId noise = document.createVariable(ElementKind::Variable);
-    QVERIFY(document.rename(noise, "NOISE SEED"));
-    QVERIFY(document.setEquation(noise, "123456"));
+    QVERIFY(document.setNoiseSeed(123456));
     const SimulationRun changed = runModel(document);
     QVERIFY(changed.series("uniform") != first.series("uniform"));
 
@@ -1869,6 +1915,15 @@ void TestSimulation::randomFunctionsReproducibility()
     const SimulationRun rk4 = runModel(document);
     QCOMPARE(rk4.status(), SimulationRunStatus::Completed);
     QVERIFY(rk4.series("uniform") != first.series("uniform"));
+
+    QVERIFY(document.setNoiseSeed(std::nullopt));
+    QCOMPARE(runModel(document).status(), SimulationRunStatus::Completed);
+    const RandomStreamState automaticFirst;
+    while (static_cast<quint32>(std::chrono::high_resolution_clock::now().time_since_epoch().count())
+        == automaticFirst.defaultSeed())
+        QTest::qWait(1);
+    const RandomStreamState automaticSecond;
+    QVERIFY(automaticFirst.defaultSeed() != automaticSecond.defaultSeed());
 
     Document independent;
     const auto add = [&independent](const QString &name, const QString &equation) {
@@ -1879,6 +1934,7 @@ void TestSimulation::randomFunctionsReproducibility()
     add("first", "RANDOM(0, 1, 7)");
     add("second", "NORMAL(0, 1, 8)");
     independent.setSimulationSettings({0.0, 10.0, 1.0, 1.0});
+    QVERIFY(independent.setNoiseSeed(12345));
     const SimulationRun base = runModel(independent);
     add("third", "EXPRND(1, 9)");
     const SimulationRun extended = runModel(independent);
@@ -1910,6 +1966,7 @@ void TestSimulation::randomFunctionsReproducibility()
     macros.rename(output, "output");
     macros.setEquation(output, "Noise(0) + Noise(0)");
     macros.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
+    QVERIFY(macros.setNoiseSeed(12345));
     const SimulationRun macroFirst = runModel(macros);
     const SimulationRun macroSecond = runModel(macros);
     QCOMPARE(macroFirst.series("output"), macroSecond.series("output"));
@@ -1973,19 +2030,6 @@ void TestSimulation::randomFunctionDistributionsAndErrors()
         }
     }
 
-    Document dynamicSeed;
-    const EntityId seed = dynamicSeed.createVariable(ElementKind::Variable);
-    dynamicSeed.rename(seed, "NOISE SEED");
-    dynamicSeed.setEquation(seed, "1 + 1");
-    dynamicSeed.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
-    QVERIFY(hasIssue(compileSimulation(dynamicSeed), "invalid-noise-seed"));
-
-    Document rng;
-    const EntityId engine = rng.createVariable(ElementKind::Variable);
-    rng.rename(engine, "NOISE RNG");
-    rng.setEquation(engine, "1");
-    rng.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
-    QVERIFY(hasIssue(compileSimulation(rng), "unsupported-noise-rng"));
 }
 
 void TestSimulation::extendedRandomContinuous()
@@ -2002,6 +2046,7 @@ void TestSimulation::extendedRandomContinuous()
     add("gamma", "RANDOM_GAMMA(0, 100, 2, 0, 1, 0)");
     add("weibull", "RANDOM_WEIBULL(0, 100, 2, 0, 1, 0)");
     document.setSimulationSettings({0.0, 9999.0, 1.0, 1.0});
+    document.setNoiseSeed(12345);
     const SimulationRun run = runModel(document);
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     QCOMPARE(runModel(document).series("gamma"), run.series("gamma"));
@@ -2074,6 +2119,7 @@ void TestSimulation::extendedRandomDiscrete()
     add("poisson_extended", "RANDOM_POISSON(0, 100, 3, 0, 1, 0)");
     add("transformed", "RANDOM_BINOMIAL(0, 100, 0.3, 2, 10, 2, 0)");
     document.setSimulationSettings({0.0, 9999.0, 1.0, 1.0});
+    document.setNoiseSeed(12345);
     const SimulationRun run = runModel(document);
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     QCOMPARE(runModel(document).series("negative"), run.series("negative"));
@@ -2146,6 +2192,7 @@ void TestSimulation::extendedRandomBetaTriangular()
     add("beta", "RANDOM_BETA(0, 100, 2, 3, 10, 2, 0)");
     add("triangular", "RANDOM_TRIANGULAR(0, 10, 0, 2, 10, 0)");
     document.setSimulationSettings({0.0, 9999.0, 1.0, 1.0});
+    document.setNoiseSeed(12345);
     const SimulationRun run = runModel(document);
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     QCOMPARE(runModel(document).series("beta"), run.series("beta"));
@@ -2210,6 +2257,7 @@ void TestSimulation::randomLookupFunction()
     document.rename(output, "output");
     document.setEquation(output, "RANDOM_LOOKUP(pdf, 0, 2, 0, 1, 0)");
     document.setSimulationSettings({0.0, 9999.0, 1.0, 1.0});
+    document.setNoiseSeed(12345);
     const SimulationRun run = runModel(document);
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     QCOMPARE(runModel(document).series("output"), run.series("output"));
@@ -2897,22 +2945,22 @@ void TestSimulation::npvFunction()
         for (int index = 0; index < run.times().size(); ++index) {
             const double time = run.times()[index];
             const double nextTime = index + 1 < run.times().size() ? run.times()[index + 1] : time;
-            const double dt = index + 1 < run.times().size() ? nextTime - time : run.settings().dt();
+            const double timeStep = index + 1 < run.times().size() ? nextTime - time : run.settings().timeStep();
             const double streamValue = (time >= 1.0 ? 100.0 : 0.0) + (time >= 3.0 ? -40.0 : 0.0);
             const double rateValue = time >= 2.0 ? 0.2 : 0.1;
             const double factor = time + 1.0;
-            const double expectedNpv = (accumNpv + streamValue * dfNpv * dt) * factor;
-            const double expectedNpve = (accumNpve + streamValue * dfNpve * dt) * factor;
+            const double expectedNpv = (accumNpv + streamValue * dfNpv * timeStep) * factor;
+            const double expectedNpve = (accumNpve + streamValue * dfNpve * timeStep) * factor;
             QVERIFY2(qAbs(run.series("npv_result")[index] - expectedNpv) < 1e-9,
                 qPrintable(QStringLiteral("NPV time=%1 actual=%2 expected=%3")
                     .arg(time).arg(run.series("npv_result")[index]).arg(expectedNpv)));
             QVERIFY2(qAbs(run.series("npve_result")[index] - expectedNpve) < 1e-9,
                 qPrintable(QStringLiteral("NPVE time=%1 actual=%2 expected=%3")
                     .arg(time).arg(run.series("npve_result")[index]).arg(expectedNpve)));
-            accumNpv += streamValue * dfNpv * dt;
-            accumNpve += streamValue * dfNpve * dt;
-            dfNpv /= 1.0 + rateValue * dt;
-            dfNpve /= 1.0 + rateValue * dt;
+            accumNpv += streamValue * dfNpv * timeStep;
+            accumNpve += streamValue * dfNpve * timeStep;
+            dfNpv /= 1.0 + rateValue * timeStep;
+            dfNpve /= 1.0 + rateValue * timeStep;
         }
     }
     Document invalidRate;
@@ -3229,8 +3277,8 @@ void TestSimulation::delayIntegrationBenchmarks()
 
         double previousError = 0.0;
         for (int refinement = 0; refinement < 4; ++refinement) {
-            const double dt = 0.25 / std::pow(2.0, refinement);
-            document.setSimulationSettings({0.0, 0.25, dt, dt, IntegrationMethod::RungeKutta4});
+            const double timeStep = 0.25 / std::pow(2.0, refinement);
+            document.setSimulationSettings({0.0, 0.25, timeStep, timeStep, IntegrationMethod::RungeKutta4});
             const SimulationRun rk4 = runModel(document);
             QCOMPARE(rk4.status(), SimulationRunStatus::Completed);
             const double error = std::abs(rk4.series("output").back() - entry.exact);

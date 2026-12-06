@@ -350,7 +350,7 @@ private:
         }
         QVector<std::size_t> shape;
         for (const QString &name : owner.dimensions()) {
-            const Dimension *dimension = m_document.findDimension(name);
+            const Dimension *dimension = m_document.findDimensionByKey(name);
             if (!dimension || dimension->elements.isEmpty()) {
                 addIssue(owner.id(), "External Data has an invalid array dimension", "invalid-external-data-array",
                     call.span());

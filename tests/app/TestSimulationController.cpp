@@ -1,6 +1,7 @@
 #include "DocumentController.h"
 #include "SimulationController.h"
 #include "SimulationIntegrationPage.h"
+#include "SimulationRandomPage.h"
 #include "SimulationTimeBoundsPage.h"
 #include "SimulationResultsWidget.h"
 #include "SimulationTableModel.h"
@@ -20,6 +21,7 @@
 #include <QMessageBox>
 #include <QPointer>
 #include <QSignalSpy>
+#include <QSpinBox>
 #include <QTableView>
 #include <QTimer>
 #include <QtTest>
@@ -65,6 +67,7 @@ class TestSimulationController : public QObject
 
 private slots:
     void settingsDialog();
+    void randomSettingsPage();
     void settingsPageChangePrompt();
     void settingsUndoRedo();
     void simulationRangeUndoRedo();
@@ -88,18 +91,18 @@ void TestSimulationController::settingsDialog()
     auto *page = new SimulationTimeBoundsPage(&document);
     dialog.addPage(page);
     dialog.addPage(new SimulationIntegrationPage(&document));
-    auto *dt = dialog.findChild<QDoubleSpinBox *>("dt");
-    auto *save = dialog.findChild<QDoubleSpinBox *>("saveInterval");
-    auto *start = dialog.findChild<QDoubleSpinBox *>("startTime");
-    auto *stop = dialog.findChild<QDoubleSpinBox *>("stopTime");
+    auto *timeStep = dialog.findChild<QDoubleSpinBox *>("timeStep");
+    auto *save = dialog.findChild<QDoubleSpinBox *>("savePeriod");
+    auto *start = dialog.findChild<QDoubleSpinBox *>("initialTime");
+    auto *stop = dialog.findChild<QDoubleSpinBox *>("finalTime");
     auto *method = dialog.findChild<QComboBox *>("integrationMethod");
     auto *unit = dialog.findChild<QComboBox *>("timeUnit");
     auto *pages = dialog.findChild<QListWidget *>(QStringLiteral("settingsPageList"));
-    QVERIFY(dt && save && start && stop && method && unit && pages);
+    QVERIFY(timeStep && save && start && stop && method && unit && pages);
     QCOMPARE(pages->count(), 2);
     QCOMPARE(pages->item(0)->text(), QStringLiteral("Time Bounds"));
     QCOMPARE(pages->item(1)->text(), QStringLiteral("Integration Method"));
-    dt->setValue(0.5);
+    timeStep->setValue(0.5);
     QCOMPARE(save->value(), 0.5);
     start->setValue(2.0);
     stop->setValue(4.0);
@@ -111,7 +114,7 @@ void TestSimulationController::settingsDialog()
     everyStep->setChecked(true);
     QVERIFY(!save->isEnabled());
     QCOMPARE(save->value(), 0.5);
-    dt->setValue(1.0);
+    timeStep->setValue(1.0);
     QCOMPARE(save->value(), 1.0);
     dialog.accept();
     QCOMPARE(dialog.result(), QDialog::Accepted);
@@ -123,7 +126,7 @@ void TestSimulationController::settingsDialog()
     auto *invalidPage = new SimulationTimeBoundsPage(&document);
     invalidDialog.addPage(invalidPage);
     invalidDialog.addPage(new SimulationIntegrationPage(&document));
-    auto *invalidSave = invalidDialog.findChild<QDoubleSpinBox *>("saveInterval");
+    auto *invalidSave = invalidDialog.findChild<QDoubleSpinBox *>("savePeriod");
     invalidDialog.findChild<QCheckBox *>(QStringLiteral("savePerTimeStep"))->setChecked(false);
     QVERIFY(invalidSave->isEnabled());
     invalidSave->setValue(0.75);
@@ -141,9 +144,64 @@ void TestSimulationController::settingsDialog()
     SettingsDialog cancelled;
     cancelled.addPage(new SimulationTimeBoundsPage(&document));
     cancelled.addPage(new SimulationIntegrationPage(&document));
-    cancelled.findChild<QDoubleSpinBox *>("dt")->setValue(2.0);
+    cancelled.findChild<QDoubleSpinBox *>("timeStep")->setValue(2.0);
     cancelled.reject();
     QCOMPARE(document.document().simulationSettings(), expectedAfterInvalid);
+}
+
+void TestSimulationController::randomSettingsPage()
+{
+    DocumentController document;
+    SettingsDialog dialog;
+    dialog.addPage(new SimulationTimeBoundsPage(&document));
+    dialog.addPage(new SimulationIntegrationPage(&document));
+    dialog.addPage(new SimulationRandomPage(&document));
+    auto *fixed = dialog.findChild<QCheckBox *>(QStringLiteral("fixedNoiseSeed"));
+    auto *seed = dialog.findChild<QSpinBox *>(QStringLiteral("noiseSeed"));
+    auto *pages = dialog.findChild<QListWidget *>(QStringLiteral("settingsPageList"));
+    QVERIFY(fixed && seed && pages);
+    QCOMPARE(pages->count(), 3);
+    QCOMPARE(pages->item(2)->text(), QStringLiteral("Random"));
+    QVERIFY(!fixed->isChecked());
+    QVERIFY(!seed->isEnabled());
+    seed->setValue(123456);
+    fixed->setChecked(true);
+    QVERIFY(seed->isEnabled());
+    dialog.accept();
+    QCOMPARE(dialog.result(), QDialog::Accepted);
+    QVERIFY(document.document().noiseSeed());
+    QCOMPARE(*document.document().noiseSeed(), quint32(123456));
+    document.undoStack().undo();
+    QVERIFY(!document.document().noiseSeed());
+    document.undoStack().redo();
+    QVERIFY(document.document().noiseSeed());
+    QCOMPARE(*document.document().noiseSeed(), quint32(123456));
+
+    SettingsDialog reopened;
+    reopened.addPage(new SimulationTimeBoundsPage(&document));
+    reopened.addPage(new SimulationIntegrationPage(&document));
+    reopened.addPage(new SimulationRandomPage(&document));
+    fixed = reopened.findChild<QCheckBox *>(QStringLiteral("fixedNoiseSeed"));
+    seed = reopened.findChild<QSpinBox *>(QStringLiteral("noiseSeed"));
+    QVERIFY(fixed->isChecked() && seed->isEnabled());
+    QCOMPARE(seed->value(), 123456);
+    fixed->setChecked(false);
+    QVERIFY(!seed->isEnabled());
+    reopened.accept();
+    QVERIFY(!document.document().noiseSeed());
+    document.undoStack().undo();
+    QVERIFY(document.document().noiseSeed());
+    QCOMPARE(*document.document().noiseSeed(), quint32(123456));
+    document.undoStack().redo();
+    QVERIFY(!document.document().noiseSeed());
+
+    SettingsDialog cancelled;
+    cancelled.addPage(new SimulationTimeBoundsPage(&document));
+    cancelled.addPage(new SimulationIntegrationPage(&document));
+    cancelled.addPage(new SimulationRandomPage(&document));
+    cancelled.findChild<QCheckBox *>(QStringLiteral("fixedNoiseSeed"))->setChecked(true);
+    cancelled.reject();
+    QVERIFY(!document.document().noiseSeed());
 }
 
 void TestSimulationController::settingsPageChangePrompt()
@@ -154,11 +212,11 @@ void TestSimulationController::settingsPageChangePrompt()
     dialog.addPage(new SimulationTimeBoundsPage(&document));
     dialog.addPage(new SimulationIntegrationPage(&document));
     auto *pages = dialog.findChild<QListWidget *>(QStringLiteral("settingsPageList"));
-    auto *dt = dialog.findChild<QDoubleSpinBox *>("dt");
-    auto *save = dialog.findChild<QDoubleSpinBox *>("saveInterval");
+    auto *timeStep = dialog.findChild<QDoubleSpinBox *>("timeStep");
+    auto *save = dialog.findChild<QDoubleSpinBox *>("savePeriod");
     auto *method = dialog.findChild<QComboBox *>("integrationMethod");
-    QVERIFY(pages && dt && save && method);
-    dt->setValue(0.5);
+    QVERIFY(pages && timeStep && save && method);
+    timeStep->setValue(0.5);
 
     QTimer::singleShot(0, &dialog, []() {
         if (auto *prompt = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
@@ -166,7 +224,7 @@ void TestSimulationController::settingsPageChangePrompt()
     });
     pages->setCurrentRow(1);
     QCOMPARE(pages->currentRow(), 0);
-    QCOMPARE(dt->value(), 0.5);
+    QCOMPARE(timeStep->value(), 0.5);
     QCOMPARE(document.document().simulationSettings(), original);
 
     QTimer::singleShot(0, &dialog, []() {
@@ -177,9 +235,9 @@ void TestSimulationController::settingsPageChangePrompt()
     QCOMPARE(pages->currentRow(), 1);
     QCOMPARE(document.document().simulationSettings(), original);
     pages->setCurrentRow(0);
-    QCOMPARE(dt->value(), original.dt());
+    QCOMPARE(timeStep->value(), original.timeStep());
 
-    dt->setValue(0.5);
+    timeStep->setValue(0.5);
     save->setValue(0.75);
     QTimer::singleShot(0, &dialog, []() {
         if (auto *prompt = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
@@ -190,7 +248,7 @@ void TestSimulationController::settingsPageChangePrompt()
     QVERIFY(!dialog.findChild<QLabel *>("settingsError")->isHidden());
     QCOMPARE(document.document().simulationSettings(), original);
 
-    dt->setValue(0.5);
+    timeStep->setValue(0.5);
     save->setValue(1.0);
     QTimer::singleShot(0, &dialog, []() {
         if (auto *prompt = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
@@ -198,8 +256,8 @@ void TestSimulationController::settingsPageChangePrompt()
     });
     pages->setCurrentRow(1);
     QCOMPARE(pages->currentRow(), 1);
-    QCOMPARE(document.document().simulationSettings().dt(), 0.5);
-    QCOMPARE(document.document().simulationSettings().saveInterval(), 1.0);
+    QCOMPARE(document.document().simulationSettings().timeStep(), 0.5);
+    QCOMPARE(document.document().simulationSettings().savePeriod(), 1.0);
 
     method->setCurrentIndex(1);
     QTimer::singleShot(0, &dialog, []() {
@@ -209,7 +267,7 @@ void TestSimulationController::settingsPageChangePrompt()
     pages->setCurrentRow(0);
     QCOMPARE(pages->currentRow(), 0);
     QCOMPARE(document.document().simulationSettings().integrationMethod(), IntegrationMethod::RungeKutta4);
-    QCOMPARE(document.document().simulationSettings().dt(), 0.5);
+    QCOMPARE(document.document().simulationSettings().timeStep(), 0.5);
 }
 
 void TestSimulationController::settingsUndoRedo()

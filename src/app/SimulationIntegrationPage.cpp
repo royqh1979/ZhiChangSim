@@ -40,6 +40,6 @@ bool SimulationIntegrationPage::apply()
     const SimulationSettings current = m_controller->document().simulationSettings();
     const IntegrationMethod method = m_method->currentIndex() == 1
         ? IntegrationMethod::RungeKutta4 : IntegrationMethod::Euler;
-    return m_controller->setSimulationSettings({current.startTime(), current.stopTime(), current.dt(),
-        current.saveInterval(), method, current.timeUnit(), current.savePerTimeStep()});
+    return m_controller->setSimulationSettings({current.initialTime(), current.finalTime(), current.timeStep(),
+        current.savePeriod(), method, current.timeUnit(), current.savePerTimeStep()});
 }

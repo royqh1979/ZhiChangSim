@@ -39,9 +39,9 @@ bool isTimeOrRandomFunction(FunctionId id)
     case FunctionId::PulseTrain:
     case FunctionId::Ramp:
     case FunctionId::Step:
-    case FunctionId::Dt:
-    case FunctionId::StartTime:
-    case FunctionId::StopTime:
+    case FunctionId::TimeStep:
+    case FunctionId::InitialTime:
+    case FunctionId::FinalTime:
     case FunctionId::Time:
     case FunctionId::ActiveInitial:
         return true;
@@ -184,15 +184,15 @@ private:
             addIssue(owner, "Reference is not valid in a Data equation: " + name, "invalid-data-reference", reference.span());
             return false;
         }
-        if (m_document.findDimension(name))
+        if (m_document.findDimensionByKey(name))
             return true;
         const int separator = name.indexOf('.');
         if (separator >= 0) {
-            const Dimension *dimension = m_document.findDimension(name.left(separator));
+            const Dimension *dimension = m_document.findDimensionByKey(name.left(separator));
             if (dimension && dimension->findElement(name.mid(separator + 1)))
                 return true;
         }
-        const ModelElement *model = m_document.findByName(name);
+        const ModelElement *model = m_document.findByNameKey(name);
         if (!model) {
             addIssue(owner, "Undefined Data reference: " + name, "undefined-data-reference", reference.span());
             return false;
@@ -213,7 +213,7 @@ private:
     {
         const FunctionSignature *signature = findFunctionSignature(call.nameKey());
         if (!signature) {
-            const ModelElement *lookup = m_document.findByName(call.nameKey());
+            const ModelElement *lookup = m_document.findByNameKey(call.nameKey());
             if (!lookup || lookup->kind() != ElementKind::Lookup || call.argumentCount() != 1 || call.outputCount() != 0) {
                 addIssue(owner, "Unknown Data function or macro: " + call.nameKey(), "invalid-data-function", call.span());
                 return false;
@@ -333,7 +333,7 @@ private:
         }
         EvaluationContext context;
         context.readVariable = [this](const QString &name) -> std::optional<Value> {
-            const ModelElement *element = m_document.findByName(name);
+            const ModelElement *element = m_document.findByNameKey(name);
             const auto value = element ? constant(element->id()) : std::nullopt;
             if (!value)
                 return std::nullopt;
@@ -350,7 +350,7 @@ private:
 
     Value readValue(const QString &name)
     {
-        const ModelElement *element = m_document.findByName(name);
+        const ModelElement *element = m_document.findByNameKey(name);
         if (!element)
             return missingValue();
         if (element->kind() == ElementKind::Data) {
@@ -368,13 +368,13 @@ private:
         EvaluationContext context;
         context.time = time;
         context.inputTime = time;
-        context.dt = m_document.simulationSettings().dt();
-        context.startTime = m_document.simulationSettings().startTime();
-        context.stopTime = m_document.simulationSettings().stopTime();
+        context.timeStep = m_document.simulationSettings().timeStep();
+        context.initialTime = m_document.simulationSettings().initialTime();
+        context.finalTime = m_document.simulationSettings().finalTime();
         context.scope = {owner.dimensions(), {}, owner.nameKey()};
-        context.readDimension = [this](const QString &name) { return m_document.findDimension(name); };
+        context.readDimension = [this](const QString &name) { return m_document.findDimensionByKey(name); };
         context.readLookup = [this](const QString &name, double input) -> std::optional<double> {
-            const ModelElement *lookup = m_document.findByName(name);
+            const ModelElement *lookup = m_document.findByNameKey(name);
             return lookup && lookup->lookup() ? std::optional<double>(lookup->lookup()->evaluate(input)) : std::nullopt;
         };
         context.readVariable = [this](const QString &name) -> std::optional<Value> { return readValue(name); };
@@ -448,7 +448,7 @@ private:
     {
         QVector<std::size_t> shape;
         for (const QString &name : owner.dimensions()) {
-            const Dimension *dimension = m_document.findDimension(name);
+            const Dimension *dimension = m_document.findDimensionByKey(name);
             shape.push_back(dimension ? dimension->elements.size() : 0);
         }
         return shape;
@@ -474,7 +474,7 @@ private:
         const FormulaNode *node = call.argument(0);
         const auto *reference = node && node->kind() == FormulaNodeKind::Reference
             ? static_cast<const ReferenceNode *>(node) : nullptr;
-        const ModelElement *model = reference ? m_document.findByName(reference->nameKey()) : nullptr;
+        const ModelElement *model = reference ? m_document.findByNameKey(reference->nameKey()) : nullptr;
         if (!model || model->kind() != ElementKind::Data) {
             addIssue(owner, functionName + " requires a single Data reference", "invalid-data-input", call.span());
             return nullptr;
@@ -535,7 +535,7 @@ private:
         const FormulaNode *expression = call.argument(0);
         if (expression->kind() == FormulaNodeKind::Reference) {
             const auto *reference = static_cast<const ReferenceNode *>(expression);
-            const ModelElement *model = m_document.findByName(reference->nameKey());
+            const ModelElement *model = m_document.findByNameKey(reference->nameKey());
             if (model && model->kind() == ElementKind::Data)
                 return m_result.series.value(model->id());
         }

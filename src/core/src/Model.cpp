@@ -14,4 +14,9 @@ const ModelElement *Model::findByName(const QString &name) const
     return m_document.findByName(name);
 }
 
+const ModelElement *Model::findByNameKey(const QString &nameKey) const
+{
+    return m_document.findByNameKey(nameKey);
+}
+
 } // namespace qds::core

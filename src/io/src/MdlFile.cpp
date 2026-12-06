@@ -2,6 +2,7 @@
 
 #include <core/Identifier.h>
 #include <core/Lookup.h>
+#include <core/formula/FormulaConversion.h>
 
 #include <QFile>
 #include <QHash>
@@ -60,10 +61,7 @@ struct Assignment {
     QString operation;
 };
 
-struct Symbol {
-    QString displayName;
-    QString nameKey;
-};
+using Symbol = FormulaSymbol;
 
 void setError(QString *errorMessage, const QString &message)
 {
@@ -91,11 +89,6 @@ bool identifierStart(QChar c)
 bool identifierPart(QChar c)
 {
     return identifierStart(c) || (c >= '0' && c <= '9') || c == '$';
-}
-
-bool nameSeparator(QChar c)
-{
-    return c == '_' || c.isSpace();
 }
 
 QString joinContinuations(const QString &text)
@@ -279,310 +272,6 @@ QString unquote(const QString &name)
     return trimmed;
 }
 
-QString quoteIdentifier(const QString &name)
-{
-    bool plain = !name.isEmpty() && identifierStart(name.front()) && !name.contains(QRegularExpression(QStringLiteral("\\s")));
-    for (const QChar c : name)
-        plain = plain && identifierPart(c);
-    if (plain)
-        return name;
-    QString quoted = "\"";
-    for (const QChar c : name) {
-        if (c == '\\' || c == '"')
-            quoted += '\\';
-        if (c == '\n')
-            quoted += "\\n";
-        else
-            quoted += c;
-    }
-    quoted += '"';
-    return quoted;
-}
-
-bool matchSymbolAt(const QString &text, int position, const QString &name, int &end, bool functionCall = false)
-{
-    int source = position;
-    for (int index = 0; index < name.size();) {
-        if (nameSeparator(name.at(index))) {
-            while (index < name.size() && nameSeparator(name.at(index)))
-                ++index;
-            if (source >= text.size() || !nameSeparator(text.at(source)))
-                return false;
-            while (source < text.size() && nameSeparator(text.at(source)))
-                ++source;
-            continue;
-        }
-        if (source >= text.size() || text.at(source).toCaseFolded() != name.at(index).toCaseFolded())
-            return false;
-        ++source;
-        ++index;
-    }
-    if (source < text.size() && identifierPart(text.at(source)))
-        return false;
-    if (functionCall) {
-        int next = source;
-        while (next < text.size() && text.at(next).isSpace())
-            ++next;
-        if (next >= text.size() || text.at(next) != '(')
-            return false;
-    }
-    end = source;
-    return source > position;
-}
-
-QVector<Symbol> sortedSymbols(QVector<Symbol> symbols)
-{
-    std::sort(symbols.begin(), symbols.end(), [](const Symbol &left, const Symbol &right) {
-        return left.displayName.size() != right.displayName.size()
-            ? left.displayName.size() > right.displayName.size() : left.nameKey < right.nameKey;
-    });
-    return symbols;
-}
-
-QString normalizeExpression(const QString &expression, const QVector<Symbol> &symbols, QString *errorMessage)
-{
-    QString result;
-    for (int index = 0; index < expression.size();) {
-        const QChar c = expression.at(index);
-        if (c == '"') {
-            ++index;
-            QString decoded;
-            bool closed = false;
-            while (index < expression.size()) {
-                if (expression.at(index) == '\\' && index + 1 < expression.size()) {
-                    decoded += expression.at(index++);
-                    decoded += expression.at(index++);
-                } else if (expression.at(index) == '"') {
-                    ++index;
-                    closed = true;
-                    break;
-                } else {
-                    decoded += expression.at(index++);
-                }
-            }
-            if (!closed) {
-                setError(errorMessage, QStringLiteral("Unterminated quoted identifier in equation"));
-                return {};
-            }
-            result += quoteIdentifier(unquote(decoded));
-            continue;
-        }
-        if (c == '\'') {
-            const int begin = index++;
-            while (index < expression.size()) {
-                if (expression.at(index) == '\\' && index + 1 < expression.size())
-                    index += 2;
-                else if (expression.at(index++) == '\'')
-                    break;
-            }
-            result += expression.mid(begin, index - begin);
-            continue;
-        }
-        if (c == ':') {
-            static const QHash<QString, QString> operators {
-                {QStringLiteral(":and:"), QStringLiteral("AND")},
-                {QStringLiteral(":or:"), QStringLiteral("OR")},
-                {QStringLiteral(":not:"), QStringLiteral("NOT")}
-            };
-            bool replaced = false;
-            for (auto it = operators.constBegin(); it != operators.constEnd(); ++it) {
-                if (expression.mid(index, it.key().size()).compare(it.key(), Qt::CaseInsensitive) == 0) {
-                    result += it.value();
-                    index += it.key().size();
-                    replaced = true;
-                    break;
-                }
-            }
-            if (replaced)
-                continue;
-        }
-        if (identifierStart(c) && (index == 0 || !identifierPart(expression.at(index - 1)))) {
-            static const Symbol ifThenElse {QStringLiteral("IF THEN ELSE"), QStringLiteral("if_then_else")};
-            static const Symbol pulseTrain {QStringLiteral("PULSE TRAIN"), QStringLiteral("pulse_train")};
-            static const Symbol pulse {QStringLiteral("PULSE"), QStringLiteral("vensim_pulse")};
-            static const Symbol gammaLn {QStringLiteral("GAMMA LN"), QStringLiteral("gamma_ln")};
-            static const QVector<Symbol> dataOperations {
-                {QStringLiteral("GET DIRECT DATA"), QStringLiteral("get_direct_data")},
-                {QStringLiteral("GET VDF DATA"), QStringLiteral("get_vdf_data")},
-                {QStringLiteral("GET DATA AT TIME"), QStringLiteral("get_data_at_time")},
-                {QStringLiteral("GET DATA BETWEEN TIMES"), QStringLiteral("get_data_between_times")},
-                {QStringLiteral("GET DATA FIRST TIME"), QStringLiteral("get_data_first_time")},
-                {QStringLiteral("GET DATA LAST TIME"), QStringLiteral("get_data_last_time")},
-                {QStringLiteral("GET DATA TOTAL POINTS"), QStringLiteral("get_data_total_points")},
-                {QStringLiteral("GET DATA MEDIAN"), QStringLiteral("get_data_median")},
-                {QStringLiteral("GET DATA MEAN"), QStringLiteral("get_data_mean")},
-                {QStringLiteral("GET DATA MIN"), QStringLiteral("get_data_min")},
-                {QStringLiteral("GET DATA MAX"), QStringLiteral("get_data_max")},
-                {QStringLiteral("GET DATA STDV"), QStringLiteral("get_data_stdv")}
-            };
-            static const QVector<Symbol> vectorOperations {
-                {QStringLiteral("VECTOR ELM MAP"), QStringLiteral("vector_elm_map")},
-                {QStringLiteral("VECTOR LOOKUP"), QStringLiteral("vector_lookup")},
-                {QStringLiteral("VECTOR SELECT"), QStringLiteral("vector_select")},
-                {QStringLiteral("VECTOR SORT ORDER"), QStringLiteral("vector_sort_order")},
-                {QStringLiteral("VECTOR RANK"), QStringLiteral("vector_rank")},
-                {QStringLiteral("VECTOR REORDER"), QStringLiteral("vector_reorder")},
-                {QStringLiteral("INVERT MATRIX"), QStringLiteral("invert_matrix")},
-                {QStringLiteral("FIND ZERO"), QStringLiteral("find_zero")},
-                {QStringLiteral("DEPRECIATE BY SCHEDULE"), QStringLiteral("depreciate_by_schedule")},
-                {QStringLiteral("DEPRECIATE STRAIGHTLINE"), QStringLiteral("depreciate_straightline")},
-                {QStringLiteral("INTERNAL RATE OF RETURN"), QStringLiteral("internal_rate_of_return")},
-                {QStringLiteral("ALLOCATE BY PRIORITY"), QStringLiteral("allocate_by_priority")},
-                {QStringLiteral("ALLOCATE AVAILABLE"), QStringLiteral("allocate_available")},
-                {QStringLiteral("ALLOC P"), QStringLiteral("alloc_p")},
-                {QStringLiteral("DEMAND AT PRICE"), QStringLiteral("demand_at_price")},
-                {QStringLiteral("ACTIVE INITIAL"), QStringLiteral("active_initial")}
-            };
-            static const QVector<Symbol> lookupOperations {
-                {QStringLiteral("LOOKUP EXTRAPOLATE"), QStringLiteral("lookup_extrapolate")},
-                {QStringLiteral("LOOKUP BACKWARD"), QStringLiteral("lookup_backward")},
-                {QStringLiteral("LOOKUP FORWARD"), QStringLiteral("lookup_forward")},
-                {QStringLiteral("LOOKUP INVERT"), QStringLiteral("lookup_invert")},
-                {QStringLiteral("LOOKUP SLOPE"), QStringLiteral("lookup_slope")},
-                {QStringLiteral("LOOKUP AREA"), QStringLiteral("lookup_area")}
-            };
-            static const Symbol delayFixed {QStringLiteral("DELAY FIXED"), QStringLiteral("delay_fixed")};
-            static const Symbol timeStep {QStringLiteral("TIME STEP"), QStringLiteral("dt")};
-            static const Symbol initialTime {QStringLiteral("INITIAL TIME"), QStringLiteral("starttime")};
-            static const Symbol finalTime {QStringLiteral("FINAL TIME"), QStringLiteral("stoptime")};
-            static const Symbol delayN {QStringLiteral("DELAY N"), QStringLiteral("delayn")};
-            static const Symbol smoothN {QStringLiteral("SMOOTH N"), QStringLiteral("smthn")};
-            static const Symbol sampleIfTrue {QStringLiteral("SAMPLE IF TRUE"), QStringLiteral("sample_if_true")};
-            static const QVector<Symbol> randomOperations {
-                {QStringLiteral("RANDOM 0 1"), QStringLiteral("random_01")},
-                {QStringLiteral("RANDOM EXPONENTIAL"), QStringLiteral("random_exponential")},
-                {QStringLiteral("RANDOM GAMMA"), QStringLiteral("random_gamma")},
-                {QStringLiteral("RANDOM UNIFORM"), QStringLiteral("random_uniform")},
-                {QStringLiteral("RANDOM WEIBULL"), QStringLiteral("random_weibull")},
-                {QStringLiteral("RANDOM BINOMIAL"), QStringLiteral("random_binomial")},
-                {QStringLiteral("RANDOM NEGATIVE BINOMIAL"), QStringLiteral("random_negative_binomial")},
-                {QStringLiteral("RANDOM NORMAL"), QStringLiteral("random_normal")},
-                {QStringLiteral("RANDOM POISSON"), QStringLiteral("random_poisson")},
-                {QStringLiteral("RANDOM BETA"), QStringLiteral("random_beta")},
-                {QStringLiteral("RANDOM TRIANGULAR"), QStringLiteral("random_triangular")},
-                {QStringLiteral("RANDOM LOOKUP"), QStringLiteral("random_lookup")}
-            };
-            int end = index;
-            if (matchSymbolAt(expression, index, ifThenElse.displayName, end, true)) {
-                result += ifThenElse.nameKey;
-                index = end;
-                continue;
-            }
-            if (matchSymbolAt(expression, index, pulseTrain.displayName, end, true)) {
-                result += pulseTrain.nameKey;
-                index = end;
-                continue;
-            }
-            if (matchSymbolAt(expression, index, pulse.displayName, end, true)) {
-                result += pulse.nameKey;
-                index = end;
-                continue;
-            }
-            if (matchSymbolAt(expression, index, gammaLn.displayName, end, true)) {
-                result += gammaLn.nameKey;
-                index = end;
-                continue;
-            }
-            bool randomOperation = false;
-            for (const Symbol &operation : randomOperations) {
-                if (matchSymbolAt(expression, index, operation.displayName, end, true)) {
-                    result += operation.nameKey;
-                    index = end;
-                    randomOperation = true;
-                    break;
-                }
-            }
-            if (randomOperation)
-                continue;
-            bool dataQuery = false;
-            for (const Symbol &operation : dataOperations) {
-                if (matchSymbolAt(expression, index, operation.displayName, end, true)) {
-                    result += operation.nameKey;
-                    index = end;
-                    dataQuery = true;
-                    break;
-                }
-            }
-            if (dataQuery)
-                continue;
-            bool vectorOperation = false;
-            for (const Symbol &operation : vectorOperations) {
-                if (matchSymbolAt(expression, index, operation.displayName, end, true)) {
-                    result += operation.nameKey;
-                    index = end;
-                    vectorOperation = true;
-                    break;
-                }
-            }
-            if (vectorOperation)
-                continue;
-            bool lookupOperation = false;
-            for (const Symbol &operation : lookupOperations) {
-                if (matchSymbolAt(expression, index, operation.displayName, end, true)) {
-                    result += operation.nameKey;
-                    index = end;
-                    lookupOperation = true;
-                    break;
-                }
-            }
-            if (lookupOperation)
-                continue;
-            if (matchSymbolAt(expression, index, timeStep.displayName, end)) {
-                result += timeStep.nameKey;
-                index = end;
-                continue;
-            }
-            if (matchSymbolAt(expression, index, initialTime.displayName, end)) {
-                result += initialTime.nameKey;
-                index = end;
-                continue;
-            }
-            if (matchSymbolAt(expression, index, finalTime.displayName, end)) {
-                result += finalTime.nameKey;
-                index = end;
-                continue;
-            }
-            if (matchSymbolAt(expression, index, delayFixed.displayName, end, true)) {
-                result += delayFixed.nameKey;
-                index = end;
-                continue;
-            }
-            if (matchSymbolAt(expression, index, delayN.displayName, end, true)) {
-                result += delayN.nameKey;
-                index = end;
-                continue;
-            }
-            if (matchSymbolAt(expression, index, smoothN.displayName, end, true)) {
-                result += smoothN.nameKey;
-                index = end;
-                continue;
-            }
-            if (matchSymbolAt(expression, index, sampleIfTrue.displayName, end, true)) {
-                result += sampleIfTrue.nameKey;
-                index = end;
-                continue;
-            }
-            const Symbol *matched = nullptr;
-            int matchedEnd = index;
-            for (const Symbol &symbol : symbols) {
-                if (matchSymbolAt(expression, index, symbol.displayName, end)) {
-                    matched = &symbol;
-                    matchedEnd = end;
-                    break;
-                }
-            }
-            if (matched) {
-                result += quoteIdentifier(matched->nameKey.contains('.') ? matched->nameKey : matched->displayName);
-                index = matchedEnd;
-                continue;
-            }
-        }
-        result += c;
-        ++index;
-    }
-    return result;
-}
-
 bool createOutputVariables(Document &document, const FormulaNode *node, QString *errorMessage)
 {
     if (!node)
@@ -659,14 +348,15 @@ bool createOutputVariables(Document &document, const ElementData &data, QString 
 
 bool normalizeInPlace(QString &equation, const QVector<Symbol> &symbols, QString *errorMessage)
 {
-    const QString converted = normalizeExpression(equation, symbols, errorMessage);
-    if (converted.isEmpty() && !equation.trimmed().isEmpty())
-        return false;
-    const Formula formula = analyzeFormula(converted);
+    const FormulaConversionResult converted = convertFormulaSource(equation, symbols,
+        FormulaConversionTarget::MdlSource);
+    if (converted.errorPosition >= 0)
+        return fail(errorMessage, converted.error);
+    const Formula formula = analyzeFormula(converted.text, symbols);
     if (!formula.issues().isEmpty())
         return fail(errorMessage, QStringLiteral("Invalid equation after MDL conversion: %1: %2")
-            .arg(formula.issues().front().message, converted));
-    equation = converted;
+            .arg(formula.issues().front().message, converted.text));
+    equation = converted.text;
     return true;
 }
 
@@ -952,7 +642,7 @@ bool convertWithLookup(VariableDef &definition, QVector<VariableDef> &definition
     table.data.kind = ElementKind::Lookup;
     table.data.lookup = *lookup;
     definitions.push_back(std::move(table));
-    equation = quoteIdentifier(name) + '(' + arguments[0].trimmed() + ')';
+    equation = quoteIdentifierIfNeeded(name) + '(' + arguments[0].trimmed() + ')';
     return true;
 }
 
@@ -1576,20 +1266,20 @@ bool MdlFile::importText(const QString &text, Document &document, QString *error
                 && normalizeIdentifier(cleanExpression(assignment.right)) == QStringLiteral("time_step")) {
                 savePerTimeStep = true;
             } else if (controlName == QStringLiteral("SAVEPER") && numeric) {
-                settings = {settings.startTime(), settings.stopTime(), settings.dt(), number,
+                settings = {settings.initialTime(), settings.finalTime(), settings.timeStep(), number,
                     settings.integrationMethod(), settings.timeUnit()};
             } else if (!numeric) {
                 return fail(errorMessage, QStringLiteral("Non-numeric simulation setting is not supported: %1").arg(assignment.left));
             } else if (controlName == QStringLiteral("FINAL_TIME")) {
-                settings = {settings.startTime(), number, settings.dt(), settings.saveInterval(),
+                settings = {settings.initialTime(), number, settings.timeStep(), settings.savePeriod(),
                     settings.integrationMethod(), settings.timeUnit()};
                 haveStop = true;
             } else if (controlName == QStringLiteral("INITIAL_TIME")) {
-                settings = {number, settings.stopTime(), settings.dt(), settings.saveInterval(),
+                settings = {number, settings.finalTime(), settings.timeStep(), settings.savePeriod(),
                     settings.integrationMethod(), settings.timeUnit()};
                 haveStart = true;
             } else if (controlName == QStringLiteral("TIME_STEP")) {
-                settings = {settings.startTime(), settings.stopTime(), number, settings.saveInterval(),
+                settings = {settings.initialTime(), settings.finalTime(), number, settings.savePeriod(),
                     settings.integrationMethod(), settings.timeUnit()};
                 haveDt = true;
             }
@@ -1611,7 +1301,7 @@ bool MdlFile::importText(const QString &text, Document &document, QString *error
         hasModelEquation = true;
         definitions.push_back(std::move(definition));
     }
-    if (!hasModelEquation)
+    if (!hasModelEquation && macros.isEmpty())
         return fail(errorMessage, QStringLiteral("The MDL file contains no model equations"));
     for (const Dimension &dimension : parsed.dimensions()) {
         for (const DimensionElement &element : dimension.elements) {
@@ -1634,13 +1324,16 @@ bool MdlFile::importText(const QString &text, Document &document, QString *error
     for (const Dimension &dimension : parsed.dimensions()) {
         globalSymbols.push_back({dimension.displayName, dimension.nameKey});
         for (const DimensionElement &element : dimension.elements) {
-            if (!element.nameKey.isEmpty())
-                globalSymbols.push_back({element.displayName, dimension.nameKey + '.' + element.nameKey});
+            if (element.nameKey.isEmpty())
+                continue;
+            globalSymbols.push_back({element.displayName, dimension.nameKey + QChar('.') + element.nameKey});
+            globalSymbols.push_back({dimension.displayName + QChar('.') + element.displayName,
+                dimension.nameKey + QChar('.') + element.nameKey});
         }
     }
     for (const MacroDefinitionData &macro : macros)
         globalSymbols.push_back({macro.displayName, normalizeIdentifier(macro.displayName)});
-    globalSymbols = sortedSymbols(std::move(globalSymbols));
+    globalSymbols = sortedFormulaSymbols(std::move(globalSymbols));
 
     for (VariableDef &definition : definitions) {
         if (!normalizeInPlace(definition.data.equation, globalSymbols, errorMessage)
@@ -1663,7 +1356,7 @@ bool MdlFile::importText(const QString &text, Document &document, QString *error
             localSymbols.push_back({output.displayName, normalizeIdentifier(output.displayName)});
         for (const MacroEquationData &equation : macro.equations)
             localSymbols.push_back({equation.displayName, normalizeIdentifier(equation.displayName)});
-        const QVector<Symbol> symbols = sortedSymbols(std::move(localSymbols));
+        const QVector<Symbol> symbols = sortedFormulaSymbols(std::move(localSymbols));
         for (MacroEquationData &equation : macro.equations) {
             if (!normalizeInPlace(equation.equation, symbols, errorMessage))
                 return false;
@@ -1758,8 +1451,9 @@ bool MdlFile::importText(const QString &text, Document &document, QString *error
         }
     }
 
-    settings = {settings.startTime(), settings.stopTime(), settings.dt(),
-        savePerTimeStep ? settings.dt() : settings.saveInterval(), settings.integrationMethod(), timeUnit, savePerTimeStep};
+    settings = {settings.initialTime(), settings.finalTime(), settings.timeStep(),
+        savePerTimeStep ? settings.timeStep() : settings.savePeriod(), settings.integrationMethod(), timeUnit,
+        savePerTimeStep};
     if ((haveStart || haveStop || haveDt || haveSave) && !parsed.setSimulationSettings(settings))
         return fail(errorMessage, QStringLiteral("Invalid simulation settings in MDL file"));
 
@@ -1774,6 +1468,7 @@ bool MdlFile::importText(const QString &text, Document &document, QString *error
     if (sketchPosition >= 0 && !importSketch(sketch, parsed, ids, warnings, errorMessage))
         return false;
 
+    parsed.rebuildFormulas();
     document = std::move(parsed);
     return true;
 }

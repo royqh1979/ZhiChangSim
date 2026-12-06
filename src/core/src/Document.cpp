@@ -1,6 +1,7 @@
 #include <core/Document.h>
 
 #include <core/Identifier.h>
+#include <core/formula/FormulaConversion.h>
 
 #include <QSet>
 
@@ -28,68 +29,25 @@ QString defaultName(ElementKind kind)
     }
 }
 
-bool identifierStart(QChar c)
+bool hasExplicitLineBreak(const QString &name)
 {
-    return (c >= QChar('A') && c <= QChar('Z')) || (c >= QChar('a') && c <= QChar('z'))
-        || c == QChar('_') || c.unicode() >= 128;
+    return name.contains(QChar('\r')) || name.contains(QChar('\n'));
 }
 
-bool identifierPart(QChar c)
+bool mayReferenceName(const QString &source, const QString &oldName, const QString &oldNameKey)
 {
-    return identifierStart(c) || (c >= QChar('0') && c <= QChar('9')) || c == QChar('$');
+    if (source.isEmpty())
+        return false;
+    const QString folded = source.toCaseFolded();
+    return folded.contains(oldName.toCaseFolded()) || folded.contains(oldNameKey.toCaseFolded());
 }
 
-QString unescapeIdentifier(const QString &name)
+QString renameReferenceSource(const QString &source, const QString &oldName, const QVector<FormulaSymbol> &symbols,
+    const FormulaReferenceRename &rename)
 {
-    QString result;
-    for (int index = 0; index < name.size(); ++index) {
-        if (name[index] == QChar('\\') && index + 1 < name.size()) {
-            const QChar escaped = name[++index];
-            result.push_back(escaped == QChar('n') ? QChar('\n') : escaped);
-        } else {
-            result.push_back(name[index]);
-        }
-    }
-    return result;
-}
-
-QString replaceReference(const QString &equation, const QString &oldName, const QString &newName)
-{
-    QString result;
-    for (int index = 0; index < equation.size();) {
-        if (equation[index] == QChar('"')) {
-            const int start = index++;
-            QString value;
-            bool closed = false;
-            while (index < equation.size()) {
-                if (equation[index] == QChar('\\') && index + 1 < equation.size()) {
-                    value.push_back(equation[index++]);
-                    value.push_back(equation[index++]);
-                } else if (equation[index] == QChar('"')) {
-                    ++index;
-                    closed = true;
-                    break;
-                } else {
-                    value.push_back(equation[index++]);
-                }
-            }
-            if (closed && normalizeIdentifier(unescapeIdentifier(value)) == normalizeIdentifier(oldName))
-                result += quoteIdentifierIfNeeded(newName);
-            else
-                result += equation.mid(start, index - start);
-            continue;
-        }
-        if (!identifierStart(equation[index])) {
-            result.push_back(equation[index++]);
-            continue;
-        }
-        const int start = index++;
-        while (index < equation.size() && identifierPart(equation[index]))
-            ++index;
-        const QString token = equation.mid(start, index - start);
-        result += normalizeIdentifier(token) == normalizeIdentifier(oldName) ? quoteIdentifierIfNeeded(newName) : token;
-    }
-    return result;
+    if (!mayReferenceName(source, oldName, rename.oldNameKey))
+        return source;
+    return convertFormulaSource(source, symbols, FormulaConversionTarget::UserSource, &rename).text;
 }
 
 int removalRank(ElementKind kind)
@@ -117,13 +75,24 @@ bool validSimulationRangeData(const ElementData &data)
         && isNumericLiteralFormula(analyzeFormula(data.equation)) && data.simulationRange->isValid();
 }
 
+QVector<QString> displayDimensions(const Document &document, const QVector<QString> &keys)
+{
+    QVector<QString> result;
+    result.reserve(keys.size());
+    for (const QString &key : keys) {
+        const Dimension *dimension = document.findDimensionByKey(key);
+        result.push_back(dimension ? dimension->displayName : key);
+    }
+    return result;
+}
+
 bool validDataSeries(const Document &document, const DataSeries &series, const QVector<QString> &dimensions)
 {
     QVector<QString> normalizedDimensions;
     QVector<std::size_t> shape;
     for (const QString &name : dimensions) {
         const QString normalized = normalizeIdentifier(name);
-        const Dimension *dimension = document.findDimension(normalized);
+        const Dimension *dimension = document.findDimensionByKey(normalized);
         if (!dimension)
             return false;
         normalizedDimensions.push_back(normalized);
@@ -208,11 +177,15 @@ const DocumentElement *Document::find(EntityId id) const
 
 const ModelElement *Document::findByName(const QString &name) const
 {
-    const QString key = normalizeIdentifier(name);
-    const auto named = m_namedIndex.constFind(key);
+    return findByNameKey(normalizeIdentifier(name));
+}
+
+const ModelElement *Document::findByNameKey(const QString &nameKey) const
+{
+    const auto named = m_namedIndex.constFind(nameKey);
     if (named != m_namedIndex.constEnd() && named->kind == NamedKind::ModelElement)
         return dynamic_cast<const ModelElement *>(find(named->element));
-    const auto invokable = m_invokableIndex.constFind(key);
+    const auto invokable = m_invokableIndex.constFind(nameKey);
     if (invokable != m_invokableIndex.constEnd() && invokable->kind == InvokableKind::Lookup)
         return dynamic_cast<const ModelElement *>(find(invokable->element));
     return nullptr;
@@ -232,9 +205,39 @@ bool Document::isScalarLiteralVariable(EntityId id) const
         && isNumericLiteralFormula(element->formula());
 }
 
+std::optional<quint32> Document::noiseSeed() const
+{
+    const ModelElement *noise = findByNameKey(QStringLiteral("noise_seed"));
+    const auto value = noise ? numericLiteralValue(noise->formula()) : std::nullopt;
+    if (!value || *value < 0.0 || std::floor(*value) != *value || *value > 2147483647.0)
+        return std::nullopt;
+    return static_cast<quint32>(*value);
+}
+
+bool Document::setNoiseSeed(std::optional<quint32> seed)
+{
+    const ModelElement *existing = findByNameKey(QStringLiteral("noise_seed"));
+    if (!seed)
+        return !existing || !remove(existing->id()).isEmpty();
+    if (existing && noiseSeed() == seed)
+        return true;
+    if (existing)
+        return setEquation(existing->id(), QString::number(*seed));
+    ElementData data;
+    data.kind = ElementKind::Variable;
+    data.displayName = QStringLiteral("NOISE SEED");
+    data.equation = QString::number(*seed);
+    return restore(data);
+}
+
 const Dimension *Document::findDimension(const QString &name) const
 {
-    const auto found = m_namedIndex.constFind(normalizeIdentifier(name));
+    return findDimensionByKey(normalizeIdentifier(name));
+}
+
+const Dimension *Document::findDimensionByKey(const QString &nameKey) const
+{
+    const auto found = m_namedIndex.constFind(nameKey);
     return found == m_namedIndex.constEnd() || found->kind != NamedKind::Dimension
         ? nullptr : &m_dimensions[found->dimension];
 }
@@ -268,13 +271,13 @@ bool Document::defineDimension(const QString &displayName, const QVector<QString
 
 bool Document::defineDimensionData(Dimension dimension)
 {
-    if (dimension.nameKey.isEmpty() || isReservedIdentifier(dimension.nameKey)
-        || dimension.elements.isEmpty() || hasName(dimension.nameKey))
+    if (hasExplicitLineBreak(dimension.displayName) || dimension.nameKey.isEmpty()
+        || isReservedIdentifier(dimension.nameKey) || dimension.elements.isEmpty() || hasName(dimension.nameKey))
         return false;
     const bool numbered = dimension.elements.front().nameKey.isEmpty();
     QSet<QString> elementNames;
     for (const DimensionElement &element : dimension.elements) {
-        if (numbered != element.nameKey.isEmpty())
+        if (hasExplicitLineBreak(element.displayName) || numbered != element.nameKey.isEmpty())
             return false;
         if (!numbered && elementNames.contains(element.nameKey))
             return false;
@@ -291,7 +294,8 @@ bool Document::prepareMacro(MacroDefinitionData &macro) const
     macro.displayName = trimDisplayName(macro.displayName);
     const QString nameKey = normalizeIdentifier(macro.displayName);
     const auto invokable = m_invokableIndex.constFind(nameKey);
-    if (nameKey.isEmpty() || isReservedIdentifier(nameKey) || m_namedIndex.contains(nameKey)
+    if (hasExplicitLineBreak(macro.displayName) || nameKey.isEmpty() || isReservedIdentifier(nameKey)
+        || m_namedIndex.contains(nameKey)
         || (invokable != m_invokableIndex.constEnd() && invokable->kind != InvokableKind::Macro))
         return false;
     QSet<QString> names;
@@ -300,7 +304,8 @@ bool Document::prepareMacro(MacroDefinitionData &macro) const
     for (MacroParameterData &parameter : macro.parameters) {
         parameter.displayName = trimDisplayName(parameter.displayName);
         const QString parameterKey = normalizeIdentifier(parameter.displayName);
-        if (parameterKey.isEmpty() || parameterKey == nameKey || names.contains(parameterKey))
+        if (hasExplicitLineBreak(parameter.displayName) || parameterKey.isEmpty() || parameterKey == nameKey
+            || names.contains(parameterKey))
             return false;
         names.insert(parameterKey);
         parameters.insert(parameterKey);
@@ -314,7 +319,8 @@ bool Document::prepareMacro(MacroDefinitionData &macro) const
     for (MacroOutputData &output : macro.outputs) {
         output.displayName = trimDisplayName(output.displayName);
         const QString outputKey = normalizeIdentifier(output.displayName);
-        if (outputKey.isEmpty() || outputKey == nameKey || names.contains(outputKey))
+        if (hasExplicitLineBreak(output.displayName) || outputKey.isEmpty() || outputKey == nameKey
+            || names.contains(outputKey))
             return false;
         names.insert(outputKey);
     }
@@ -323,8 +329,8 @@ bool Document::prepareMacro(MacroDefinitionData &macro) const
     for (MacroEquationData &equation : macro.equations) {
         equation.displayName = trimDisplayName(equation.displayName);
         const QString targetKey = normalizeIdentifier(equation.displayName);
-        if (targetKey.isEmpty() || equation.equation.isEmpty() || parameters.contains(targetKey)
-            || definitions.contains(targetKey))
+        if (hasExplicitLineBreak(equation.displayName) || targetKey.isEmpty() || equation.equation.isEmpty()
+            || parameters.contains(targetKey) || definitions.contains(targetKey))
             return false;
         definitions.insert(targetKey);
         hasMain = hasMain || targetKey == nameKey;
@@ -338,16 +344,72 @@ bool Document::prepareMacro(MacroDefinitionData &macro) const
     return true;
 }
 
+QVector<FormulaSymbol> Document::formulaSymbols(const QVector<FormulaSymbol> &locals) const
+{
+    QSet<QString> localNames;
+    for (const FormulaSymbol &symbol : locals)
+        localNames.insert(symbol.nameKey);
+    QVector<FormulaSymbol> symbols = locals;
+    for (const ModelElement &element : model().elements()) {
+        if (!localNames.contains(element.nameKey()))
+            symbols.push_back({element.displayName(), element.nameKey()});
+    }
+    for (const Dimension &dimension : m_dimensions) {
+        if (!localNames.contains(dimension.nameKey))
+            symbols.push_back({dimension.displayName, dimension.nameKey});
+        for (const DimensionElement &element : dimension.elements) {
+            if (element.nameKey.isEmpty())
+                continue;
+            symbols.push_back({element.displayName, dimension.nameKey + QChar('.') + element.nameKey});
+            symbols.push_back({dimension.displayName + QChar('.') + element.displayName,
+                dimension.nameKey + QChar('.') + element.nameKey});
+        }
+    }
+    for (const MacroDefinition &macro : macros()) {
+        if (!localNames.contains(macro.nameKey()))
+            symbols.push_back({macro.displayName(), macro.nameKey()});
+    }
+    return symbols;
+}
+
+Formula Document::makeFormula(const QString &source, const QVector<FormulaSymbol> &locals) const
+{
+    const QVector<FormulaSymbol> symbols = formulaSymbols(locals);
+    const FormulaConversionResult user = convertFormulaSource(source, symbols, FormulaConversionTarget::UserSource);
+    return analyzeFormula(user.errorPosition >= 0 ? source : user.text, symbols);
+}
+
+std::vector<ArrayElementFormula> Document::makeElementFormulas(const QVector<ArrayElementEquation> &equations,
+    const QVector<FormulaSymbol> &locals) const
+{
+    std::vector<ArrayElementFormula> result;
+    result.reserve(equations.size());
+    for (const ArrayElementEquation &entry : equations)
+        result.push_back(ArrayElementFormula(entry.indices, makeFormula(entry.equation, locals)));
+    return result;
+}
+
 std::unique_ptr<MacroDefinition> Document::makeMacro(const MacroDefinitionData &macro)
 {
     std::vector<MacroParameter> parameters;
+    QVector<FormulaSymbol> previousParameters;
     for (const MacroParameterData &entry : macro.parameters) {
         parameters.emplace_back(entry.displayName, normalizeIdentifier(entry.displayName),
-            analyzeFormula(entry.defaultEquation));
+            makeFormula(entry.defaultEquation, previousParameters));
+        previousParameters.push_back({entry.displayName, normalizeIdentifier(entry.displayName)});
     }
-    std::vector<MacroEquation> equations;
+    QVector<FormulaSymbol> locals;
+    for (const MacroParameterData &entry : macro.parameters)
+        locals.push_back({entry.displayName, normalizeIdentifier(entry.displayName)});
+    for (const MacroOutputData &entry : macro.outputs)
+        locals.push_back({entry.displayName, normalizeIdentifier(entry.displayName)});
     for (const MacroEquationData &entry : macro.equations)
-        equations.emplace_back(entry.displayName, normalizeIdentifier(entry.displayName), analyzeFormula(entry.equation));
+        locals.push_back({entry.displayName, normalizeIdentifier(entry.displayName)});
+    std::vector<MacroEquation> equations;
+    for (const MacroEquationData &entry : macro.equations) {
+        equations.emplace_back(entry.displayName, normalizeIdentifier(entry.displayName),
+            makeFormula(entry.equation, locals));
+    }
     std::vector<MacroOutput> outputs;
     for (const MacroOutputData &entry : macro.outputs)
         outputs.emplace_back(entry.displayName, normalizeIdentifier(entry.displayName));
@@ -357,7 +419,7 @@ std::unique_ptr<MacroDefinition> Document::makeMacro(const MacroDefinitionData &
 
 bool Document::hasMacroName(const QString &nameKey) const
 {
-    const auto found = m_invokableIndex.constFind(normalizeIdentifier(nameKey));
+    const auto found = m_invokableIndex.constFind(nameKey);
     return found != m_invokableIndex.constEnd() && found->kind == InvokableKind::Macro;
 }
 
@@ -424,7 +486,7 @@ bool Document::removeMacro(const MacroSignature &signature)
 
 bool Document::updateMacro(const MacroSignature &signature, MacroDefinitionData macro)
 {
-    const MacroDefinition *existing = findMacro(signature.nameKey, signature.parameterCount, signature.outputCount);
+    const MacroDefinition *existing = findMacroByNameKey(signature.nameKey, signature.parameterCount, signature.outputCount);
     if (!existing)
         return false;
     const MacroDefinitionData previous = existing->data();
@@ -438,7 +500,11 @@ bool Document::updateMacro(const MacroSignature &signature, MacroDefinitionData 
 
 const MacroDefinition *Document::findMacro(const QString &name, int argumentCount, int outputCount) const
 {
-    const QString key = normalizeIdentifier(name);
+    return findMacroByNameKey(normalizeIdentifier(name), argumentCount, outputCount);
+}
+
+const MacroDefinition *Document::findMacroByNameKey(const QString &key, int argumentCount, int outputCount) const
+{
     auto found = m_macros.lower_bound({key, 0, outputCount});
     while (found != m_macros.end() && found->first.nameKey == key) {
         const MacroDefinition &macro = *found->second;
@@ -458,13 +524,15 @@ EntityId Document::insert(std::unique_ptr<T> element, Vec2 position)
     if (id == 0 || m_elements.count(id))
         return 0;
     if (auto *model = dynamic_cast<ModelElement *>(element.get())) {
-        if (model->nameKey().isEmpty() || isReservedIdentifier(model->nameKey()) || hasName(model->nameKey()))
+        if (model->nameKey().isEmpty()
+            || (isReservedIdentifier(model->nameKey()) && !isConfigurationIdentifier(model->nameKey()))
+            || hasName(model->nameKey()))
             return 0;
         if (kind == ElementKind::Lookup)
             m_invokableIndex.insert(model->nameKey(), {InvokableKind::Lookup, id});
         else
             m_namedIndex.insert(model->nameKey(), {NamedKind::ModelElement, id, -1});
-    }
+        }
     m_elements.emplace(id, std::move(element));
     m_diagram.m_positions[id] = position;
     if (kind == ElementKind::Flow || kind == ElementKind::Connector) {
@@ -578,7 +646,7 @@ QVector<EntityId> Document::remove(EntityId id)
                 m_invokableIndex.remove(model->nameKey());
             else
                 m_namedIndex.remove(model->nameKey());
-        }
+                }
         m_elements.erase(removedId);
         m_diagram.m_positions.erase(removedId);
         m_diagram.m_routes.erase(removedId);
@@ -601,7 +669,7 @@ std::optional<ElementData> Document::capture(EntityId id) const
     if (auto *model = dynamic_cast<const ModelElement *>(element)) {
         data.displayName = model->displayName();
         data.equation = model->equation();
-        data.dimensions = model->dimensions();
+        data.dimensions = displayDimensions(*this, model->dimensions());
         data.elementEquations = model->elementEquationData();
         data.unit = model->unit();
         data.comment = model->comment();
@@ -631,8 +699,8 @@ bool Document::restore(const ElementData &data)
     if (find(id))
         return false;
     const QString normalized = normalizeIdentifier(data.displayName);
-    if (data.kind <= ElementKind::Lookup && (normalized.isEmpty() || hasName(normalized)
-            || !validArrayData(data.dimensions, data.elementEquations,
+    if (data.kind <= ElementKind::Lookup && (hasExplicitLineBreak(data.displayName)
+            || normalized.isEmpty() || hasName(normalized) || !validArrayData(data.dimensions, data.elementEquations,
                 data.kind == ElementKind::Stock ? data.initialEquation : data.equation)))
         return false;
     if (!validFontData(data.kind, data.font) || !validLookupData(data.kind, data.lookup)
@@ -676,13 +744,14 @@ bool Document::restore(const ElementData &data)
         QVector<QString> dimensions = data.dimensions;
         for (QString &name : dimensions)
             name = normalizeIdentifier(name);
-        model->setFormulaData(data.equation, std::move(dimensions), data.elementEquations);
+        model->setFormulaData(makeFormula(data.equation), std::move(dimensions),
+            makeElementFormulas(data.elementEquations));
         model->setUnit(data.unit);
         model->setComment(data.comment);
         model->setLookup(data.lookup);
         model->setSimulationRange(data.simulationRange);
         if (auto *stock = dynamic_cast<Stock *>(element.get()))
-            stock->setInitialEquation(data.initialEquation);
+            stock->setInitialEquation(makeFormula(data.initialEquation));
         if (auto *dataVariable = dynamic_cast<DataVariable *>(element.get())) {
             dataVariable->setInterpolationMode(data.dataInterpolation);
             dataVariable->setRawSeries(data.rawSeries);
@@ -732,13 +801,14 @@ bool Document::apply(const ElementData &data)
         QVector<QString> dimensions = data.dimensions;
         for (QString &name : dimensions)
             name = normalizeIdentifier(name);
-        model->setFormulaData(data.equation, std::move(dimensions), data.elementEquations);
+        model->setFormulaData(makeFormula(data.equation), std::move(dimensions),
+            makeElementFormulas(data.elementEquations));
         model->setUnit(data.unit);
         model->setComment(data.comment);
         model->setLookup(data.lookup);
         model->setSimulationRange(data.simulationRange);
         if (auto *stock = dynamic_cast<Stock *>(element))
-            stock->setInitialEquation(data.initialEquation);
+            stock->setInitialEquation(makeFormula(data.initialEquation));
         if (auto *dataVariable = dynamic_cast<DataVariable *>(element)) {
             dataVariable->setInterpolationMode(data.dataInterpolation);
             dataVariable->setRawSeries(data.rawSeries);
@@ -770,8 +840,11 @@ bool Document::validRename(EntityId id, const QString &displayName) const
 {
     if (!dynamic_cast<const ModelElement *>(find(id)))
         return false;
-    const QString normalized = normalizeIdentifier(trimDisplayName(displayName));
-    if (normalized.isEmpty() || isReservedIdentifier(normalized))
+    const QString trimmed = trimDisplayName(displayName);
+    if (static_cast<const ModelElement *>(find(id))->displayName() == trimmed)
+        return true;
+    const QString normalized = normalizeIdentifier(trimmed);
+    if (hasExplicitLineBreak(trimmed) || normalized.isEmpty() || isReservedIdentifier(normalized))
         return false;
     const auto named = m_namedIndex.constFind(normalized);
     if (named != m_namedIndex.constEnd()
@@ -792,7 +865,6 @@ bool Document::rename(EntityId id, const QString &displayName)
     if (model->displayName() == trimmed)
         return true;
     const QString oldName = model->displayName();
-    updateReferences(id, oldName, trimmed);
     if (model->kind() == ElementKind::Lookup)
         m_invokableIndex.remove(model->nameKey());
     else
@@ -802,6 +874,7 @@ bool Document::rename(EntityId id, const QString &displayName)
         m_invokableIndex.insert(normalized, {InvokableKind::Lookup, id});
     else
         m_namedIndex.insert(normalized, {NamedKind::ModelElement, id, -1});
+    updateReferences(id, oldName, trimmed);
     return true;
 }
 
@@ -811,10 +884,11 @@ bool Document::setEquation(EntityId id, const QString &equation)
     if (!model || model->kind() == ElementKind::Stock || model->kind() == ElementKind::Lookup)
         return false;
     if (const auto *data = dynamic_cast<const DataVariable *>(model)) {
-        if (!validDataDefinition(*this, ElementKind::Data, equation, model->dimensions(), data->rawSeries()))
+        if (!validDataDefinition(*this, ElementKind::Data, equation,
+                displayDimensions(*this, model->dimensions()), data->rawSeries()))
             return false;
     }
-    model->setEquation(equation);
+    model->setEquation(makeFormula(equation));
     return true;
 }
 
@@ -823,7 +897,7 @@ bool Document::setInitialEquation(EntityId id, const QString &equation)
     auto *stock = dynamic_cast<Stock *>(findMutable(id));
     if (!stock)
         return false;
-    stock->setInitialEquation(equation);
+    stock->setInitialEquation(makeFormula(equation));
     return true;
 }
 
@@ -832,17 +906,17 @@ bool Document::setDimensions(EntityId id, const QVector<QString> &dimensions)
     auto *model = dynamic_cast<ModelElement *>(findMutable(id));
     if (!model || model->kind() == ElementKind::Lookup)
         return false;
+    if (!validArrayData(dimensions, {}, model->kind() == ElementKind::Stock
+            ? static_cast<Stock *>(model)->initialEquation() : model->equation()))
+        return false;
+    if (const auto *data = dynamic_cast<const DataVariable *>(model)) {
+        if (!validDataSeries(*this, data->rawSeries(), dimensions))
+            return false;
+    }
     QVector<QString> keys;
     keys.reserve(dimensions.size());
     for (const QString &name : dimensions)
         keys.push_back(normalizeIdentifier(name));
-    if (!validArrayData(keys, {}, model->kind() == ElementKind::Stock
-            ? static_cast<Stock *>(model)->initialEquation() : model->equation()))
-        return false;
-    if (const auto *data = dynamic_cast<const DataVariable *>(model)) {
-        if (!validDataSeries(*this, data->rawSeries(), keys))
-            return false;
-    }
     model->setDimensions(std::move(keys));
     return true;
 }
@@ -862,7 +936,7 @@ bool Document::setElementEquation(EntityId id, const QVector<std::size_t> &indic
         found->equation = equation;
     if (!validArrayData(model->dimensions(), updated, {}))
         return false;
-    model->setElementEquations(std::move(updated));
+    model->setElementEquations(makeElementFormulas(updated));
     return true;
 }
 
@@ -896,7 +970,8 @@ bool Document::setDataInterpolationMode(EntityId id, DataInterpolationMode mode)
 bool Document::setRawSeries(EntityId id, const DataSeries &series)
 {
     auto *data = dynamic_cast<DataVariable *>(findMutable(id));
-    if (!data || !validDataDefinition(*this, ElementKind::Data, data->equation(), data->dimensions(), series))
+    if (!data || !validDataDefinition(*this, ElementKind::Data, data->equation(),
+            displayDimensions(*this, data->dimensions()), series))
         return false;
     data->setRawSeries(series);
     return true;
@@ -905,9 +980,10 @@ bool Document::setRawSeries(EntityId id, const DataSeries &series)
 bool Document::setDataDefinition(EntityId id, const QString &equation, DataInterpolationMode mode, const DataSeries &series)
 {
     auto *data = dynamic_cast<DataVariable *>(findMutable(id));
-    if (!data || !validDataDefinition(*this, ElementKind::Data, equation, data->dimensions(), series))
+    if (!data || !validDataDefinition(*this, ElementKind::Data, equation,
+            displayDimensions(*this, data->dimensions()), series))
         return false;
-    data->setEquation(equation);
+    data->setEquation(makeFormula(equation));
     data->setInterpolationMode(mode);
     data->setRawSeries(series);
     return true;
@@ -1023,6 +1099,28 @@ void Document::clear()
     m_nextId = 1;
 }
 
+void Document::rebuildFormulas()
+{
+    for (const ModelElement &element : model().elements()) {
+        auto *model = dynamic_cast<ModelElement *>(findMutable(element.id()));
+        if (!model)
+            continue;
+        const QString equation = model->equation();
+        const QString initial = model->kind() == ElementKind::Stock
+            ? static_cast<const Stock *>(model)->initialEquation() : QString();
+        model->setFormulaData(makeFormula(equation), model->dimensions(),
+            makeElementFormulas(model->elementEquationData()));
+        if (model->kind() == ElementKind::Stock)
+            static_cast<Stock *>(model)->setInitialEquation(makeFormula(initial));
+    }
+    std::map<MacroSignature, std::unique_ptr<MacroDefinition>> rebuilt;
+    for (const MacroDefinition &macro : macros()) {
+        auto definition = makeMacro(macro.data());
+        rebuilt.emplace(definition->signature(), std::move(definition));
+    }
+    m_macros = std::move(rebuilt);
+}
+
 bool Document::validFontData(ElementKind kind, const FontStyle &font)
 {
     if (font.pointSize < 0)
@@ -1124,18 +1222,54 @@ QString Document::uniqueName(ElementKind kind)
 
 void Document::updateReferences(EntityId, const QString &oldName, const QString &newName)
 {
+    const FormulaReferenceRename rename {normalizeIdentifier(oldName), normalizeIdentifier(newName), newName};
+    const QVector<FormulaSymbol> oldContext {{oldName, rename.oldNameKey}};
+    const QVector<FormulaSymbol> symbols = formulaSymbols(oldContext);
     for (auto &entry : m_elements) {
         if (auto *model = dynamic_cast<ModelElement *>(entry.second.get())) {
-            QString equation = replaceReference(model->equation(), oldName, newName);
+            const QString equation = renameReferenceSource(model->equation(), oldName, symbols, rename);
             QVector<ArrayElementEquation> elementEquations = model->elementEquationData();
-            for (ArrayElementEquation &element : elementEquations)
-                element.equation = replaceReference(element.equation, oldName, newName);
-            model->setFormulaData(std::move(equation), model->dimensions(), std::move(elementEquations));
+            bool changed = equation != model->equation();
+            for (ArrayElementEquation &element : elementEquations) {
+                const QString updated = renameReferenceSource(element.equation, oldName, symbols, rename);
+                changed = changed || updated != element.equation;
+                element.equation = updated;
+            }
+            if (changed)
+                model->setFormulaData(makeFormula(equation), model->dimensions(), makeElementFormulas(elementEquations));
             if (auto *stock = dynamic_cast<Stock *>(model)) {
-                stock->setInitialEquation(replaceReference(stock->initialEquation(), oldName, newName));
+                const QString initial = renameReferenceSource(stock->initialEquation(), oldName, symbols, rename);
+                if (initial != stock->initialEquation())
+                    stock->setInitialEquation(makeFormula(initial));
             }
         }
     }
+    QVector<QPair<MacroSignature, MacroDefinitionData>> updates;
+    for (const MacroDefinition &macro : macros()) {
+        MacroDefinitionData data = macro.data();
+        bool mayRename = false;
+        for (const MacroParameterData &parameter : data.parameters)
+            mayRename = mayRename || mayReferenceName(parameter.defaultEquation, oldName, rename.oldNameKey);
+        for (const MacroEquationData &equation : data.equations)
+            mayRename = mayRename || mayReferenceName(equation.equation, oldName, rename.oldNameKey);
+        if (!mayRename)
+            continue;
+        QVector<FormulaSymbol> locals;
+        for (const MacroParameterData &parameter : data.parameters)
+            locals.push_back({parameter.displayName, normalizeIdentifier(parameter.displayName)});
+        for (const MacroOutputData &output : data.outputs)
+            locals.push_back({output.displayName, normalizeIdentifier(output.displayName)});
+        for (const MacroEquationData &equation : data.equations)
+            locals.push_back({equation.displayName, normalizeIdentifier(equation.displayName)});
+        const QVector<FormulaSymbol> scoped = formulaSymbols(locals + oldContext);
+        for (MacroParameterData &parameter : data.parameters)
+            parameter.defaultEquation = renameReferenceSource(parameter.defaultEquation, oldName, scoped, rename);
+        for (MacroEquationData &equation : data.equations)
+            equation.equation = renameReferenceSource(equation.equation, oldName, scoped, rename);
+        updates.push_back({macro.signature(), std::move(data)});
+    }
+    for (auto &update : updates)
+        updateMacro(update.first, update.second);
 }
 
 } // namespace qds::core

@@ -3,6 +3,7 @@
 #include <core/formula/Analysis.h>
 #include <core/formula/Evaluation.h>
 #include <core/formula/Formula.h>
+#include <core/formula/FormulaConversion.h>
 
 #include <cmath>
 #include <numeric>
@@ -51,6 +52,7 @@ int main(int argc, char **argv)
     }
     const qint64 numericLiteralClassificationNs = timer.nsecsElapsed();
 
+    timer.restart();
     Document document;
     document.createVariable(ElementKind::Stock);
     QString previousName = "Stock1";
@@ -70,6 +72,7 @@ int main(int argc, char **argv)
         document.setEquation(id, equation);
         previousName = currentName;
     }
+    const qint64 documentPopulateNs = timer.nsecsElapsed();
     timer.restart();
     AnalysisReport analysis = analyzeDocument(document);
     const qint64 documentNs = timer.nsecsElapsed();
@@ -93,7 +96,7 @@ int main(int argc, char **argv)
         values[entry.nameKey()] = static_cast<double>(entry.id() % 17) - 8.0;
     EvaluationContext context;
     context.time = 4.5;
-    context.dt = 0.25;
+    context.timeStep = 0.25;
     context.readVariable = [&values](const QString &name) -> std::optional<Value> {
         const auto found = values.find(name);
         return found == values.end() ? std::nullopt : std::optional<Value>(found.value());
@@ -116,6 +119,7 @@ int main(int argc, char **argv)
     if (evaluationCount != count || !std::isfinite(evaluationChecksum))
         return 8;
 
+    timer.restart();
     Document arrays;
     arrays.defineDimension("Location", {"Boston", "Chicago"});
     arrays.defineDimension("N", 3);
@@ -131,6 +135,7 @@ int main(int argc, char **argv)
                 arrays.setElementEquation(array, {location, n}, inputName + " * 2");
         }
     }
+    const qint64 arrayPopulateNs = timer.nsecsElapsed();
     timer.restart();
     const AnalysisReport arrayAnalysis = analyzeDocument(arrays);
     const qint64 arrayNs = timer.nsecsElapsed();
@@ -150,6 +155,7 @@ int main(int argc, char **argv)
         || arrayReferenceCount != static_cast<std::size_t>(count))
         return 11;
 
+    timer.restart();
     Document evaluatedArrays;
     evaluatedArrays.defineDimension("Location", {"Boston", "Chicago"});
     evaluatedArrays.defineDimension("N", 3);
@@ -168,6 +174,7 @@ int main(int argc, char **argv)
         arrayValues["array" + QString::number(index)] = ArrayValue {{"location", "n"}, {2, 3}, {1, 2, 3, 4, 5, 6}};
         evaluatedArrayIds.push_back(array);
     }
+    const qint64 evaluatedArrayPopulateNs = timer.nsecsElapsed();
     std::unordered_map<EntityId, const FormulaNode *> arrayFormulas;
     for (const ModelElement &entry : evaluatedArrays.model().elements())
         arrayFormulas[entry.id()] = entry.formula().root();
@@ -218,6 +225,7 @@ int main(int argc, char **argv)
     if (literalValueCount != evaluatedValueCount || !std::isfinite(literalChecksum))
         return 16;
 
+    timer.restart();
     Document macros;
     const EntityId macroGlobal = macros.createVariable(ElementKind::Variable);
     macros.rename(macroGlobal, "Global");
@@ -239,6 +247,7 @@ int main(int argc, char **argv)
         macroValues["input" + QString::number(index)] = 1.0;
         macroOutputs.push_back(output);
     }
+    const qint64 macroPopulateNs = timer.nsecsElapsed();
     timer.restart();
     const AnalysisReport macroAnalysis = analyzeDocument(macros);
     const qint64 macroNs = timer.nsecsElapsed();
@@ -273,6 +282,7 @@ int main(int argc, char **argv)
     if (!std::isfinite(macroChecksum))
         return 20;
 
+    timer.restart();
     Document nestedMacros;
     for (int index = 1; index <= 4; ++index) {
         MacroDefinitionData nested;
@@ -289,6 +299,7 @@ int main(int argc, char **argv)
         nestedMacros.setEquation(output, "Identity4(4)");
         nestedOutputs.push_back(output);
     }
+    const qint64 nestedPopulateNs = timer.nsecsElapsed();
     timer.restart();
     const AnalysisReport nestedAnalysis = analyzeDocument(nestedMacros);
     const qint64 nestedAnalysisNs = timer.nsecsElapsed();
@@ -315,7 +326,31 @@ int main(int argc, char **argv)
                             << " checksum " << nestedChecksum << "\n";
         return 23;
     }
+    const QVector<FormulaSymbol> userSymbols {
+        {QStringLiteral("Total Population"), QStringLiteral("total_population")},
+        {QStringLiteral("Birth Rate"), QStringLiteral("birth_rate")},
+        {QStringLiteral("A+B"), QStringLiteral("a$002bb")}
+    };
+    const QString userSource = QStringLiteral("Total Population * Birth Rate + RANDOM NORMAL(0,100,2,1,0) + \"A+B\"");
+    timer.restart();
+    std::size_t userConversionChecksum = 0;
+    for (int index = 0; index < count; ++index) {
+        const FormulaConversionResult user = convertFormulaSource(userSource, userSymbols,
+            FormulaConversionTarget::UserSource);
+        const Formula parsed = analyzeFormula(user.text, userSymbols);
+        if (user.errorPosition >= 0 || parsed.issues().size() != 0
+            || parsed.parsedSource() != QStringLiteral("total_population * birth_rate + random_normal(0,100,2,1,0) + a$002bb"))
+            return 25;
+        userConversionChecksum += parsed.parsedSource().size() + formulaNodeCount(parsed.root());
+    }
+    const qint64 userConversionNs = timer.nsecsElapsed();
+    if (userConversionChecksum == 0)
+        return 26;
     QTextStream(stdout) << "operation,count,total_ms,per_formula_us\n"
+                        << "user_formula_convert_parse," << count << "," << userConversionNs / 1e6 << ","
+                        << userConversionNs / 1000.0 / count << "\n"
+                        << "user_formula_conversion_calls," << count * 2 << ",\n"
+                        << "user_formula_checksum," << userConversionChecksum << ",\n"
                         << "formula_analyze," << count << "," << elapsedNs / 1e6 << ","
                         << elapsedNs / 1000.0 / count << "\n"
                         << "formula_nodes," << totalNodes << ",\n"
@@ -354,6 +389,16 @@ int main(int argc, char **argv)
                         << "macro_nested_evaluate," << count << "," << nestedEvaluationNs / 1e6 << ","
                         << nestedEvaluationNs / 1000.0 / count << "\n"
                         << "macro_nested_nodes," << nestedNodes << ",\n"
-                        << "macro_nested_checksum," << nestedChecksum << ",\n";
+                        << "macro_nested_checksum," << nestedChecksum << ",\n"
+                        << "document_populate," << count << "," << documentPopulateNs / 1e6 << ","
+                        << documentPopulateNs / 1000.0 / count << "\n"
+                        << "array_populate," << count << "," << arrayPopulateNs / 1e6 << ","
+                        << arrayPopulateNs / 1000.0 / count << "\n"
+                        << "evaluated_array_populate," << count << "," << evaluatedArrayPopulateNs / 1e6 << ","
+                        << evaluatedArrayPopulateNs / 1000.0 / count << "\n"
+                        << "macro_populate," << count << "," << macroPopulateNs / 1e6 << ","
+                        << macroPopulateNs / 1000.0 / count << "\n"
+                        << "nested_macro_populate," << count << "," << nestedPopulateNs / 1e6 << ","
+                        << nestedPopulateNs / 1000.0 / count << "\n";
     return 0;
 }

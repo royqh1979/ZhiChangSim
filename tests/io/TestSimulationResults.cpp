@@ -40,13 +40,13 @@ ReferenceData readReference(const QString &path)
     const QStringList headers = lines.front().split(delimiter, Qt::KeepEmptyParts);
     ReferenceData result;
     for (const QString &header : headers)
-        result.columns.insert(normalizeIdentifier(header), {});
+        result.columns.insert(normalizeParsedIdentifier(header), {});
     for (int row = 1; row < lines.size(); ++row) {
         const QStringList fields = lines[row].split(delimiter, Qt::KeepEmptyParts);
         if (fields.size() != headers.size())
             return {};
         for (int column = 0; column < headers.size(); ++column) {
-            const QString key = normalizeIdentifier(headers[column]);
+            const QString key = normalizeParsedIdentifier(headers[column]);
             if (fields[column].trimmed().isEmpty()) {
                 result.omittedColumns.insert(key);
                 result.columns[key].push_back(0.0);
@@ -105,7 +105,7 @@ void compareReference(const Document &document, const SimulationRun &run, const 
                 const ArrayValue &array = actual.at(row);
                 std::size_t flat = 0;
                 for (int position = 0; position < selectors.size(); ++position) {
-                    const Dimension *dimension = document.findDimension(element->dimensions().at(position));
+                    const Dimension *dimension = document.findDimensionByKey(element->dimensions().at(position));
                     QVERIFY(dimension);
                     const DimensionElement *item = dimension->findElement(selectors.at(position));
                     QVERIFY2(item, qPrintable("Missing array element: " + selectors.at(position)));
@@ -498,22 +498,22 @@ void TestSimulationResults::npvModel()
             double dfNpve = 1.0 / 1.05;
             for (int index = 0; index < run.times().size(); ++index) {
                 const double time = run.times()[index];
-                const double dt = index + 1 < run.times().size()
-                    ? run.times()[index + 1] - time : run.settings().dt();
+                const double timeStep = index + 1 < run.times().size()
+                    ? run.times()[index + 1] - time : run.settings().timeStep();
                 const double streamValue = time >= 1.0 ? 100.0 + 10.0 * n : 0.0;
                 const double factor = time + n;
-                const double expectedNpv = (accumNpv + streamValue * dfNpv * dt) * factor;
-                const double expectedNpve = (accumNpve + streamValue * dfNpve * dt) * factor;
+                const double expectedNpv = (accumNpv + streamValue * dfNpv * timeStep) * factor;
+                const double expectedNpve = (accumNpve + streamValue * dfNpve * timeStep) * factor;
                 QVERIFY2(qAbs(run.arraySeries("npv_result")[index].values()[element] - expectedNpv) < 1e-9,
                     qPrintable(QStringLiteral("NPV element=%1 time=%2 actual=%3 expected=%4")
                         .arg(n).arg(time).arg(run.arraySeries("npv_result")[index].values()[element]).arg(expectedNpv)));
                 QVERIFY2(qAbs(run.arraySeries("npve_result")[index].values()[element] - expectedNpve) < 1e-9,
                     qPrintable(QStringLiteral("NPVE element=%1 time=%2 actual=%3 expected=%4")
                         .arg(n).arg(time).arg(run.arraySeries("npve_result")[index].values()[element]).arg(expectedNpve)));
-                accumNpv += streamValue * dfNpv * dt;
-                accumNpve += streamValue * dfNpve * dt;
-                dfNpv /= 1.0 + 0.1 * dt;
-                dfNpve /= 1.0 + 0.1 * dt;
+                accumNpv += streamValue * dfNpv * timeStep;
+                accumNpve += streamValue * dfNpve * timeStep;
+                dfNpv /= 1.0 + 0.1 * timeStep;
+                dfNpve /= 1.0 + 0.1 * timeStep;
             }
         }
     }

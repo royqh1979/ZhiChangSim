@@ -19,6 +19,7 @@ class TestMacroFiles : public QObject
 
 private slots:
     void macroRoundTrips();
+    void userFormulaNativeRoundTrip();
 };
 
 void verifyMacro(const Document &document)
@@ -93,6 +94,48 @@ void TestMacroFiles::macroRoundTrips()
     QCOMPARE(multipleRun.series(multipleOutput->nameKey()).front(), 11.0);
     QVERIFY(!qds::io::XmileFile::exportFile(xmilePath, multiple, &error));
     QVERIFY(!error.isEmpty());
+}
+
+void TestMacroFiles::userFormulaNativeRoundTrip()
+{
+    Document document;
+    const EntityId observed = document.createVariable(ElementKind::Variable);
+    QVERIFY(document.rename(observed, QStringLiteral("Observed Data")));
+    QVERIFY(document.setEquation(observed, QStringLiteral("1")));
+    const EntityId output = document.createVariable(ElementKind::Variable);
+    QVERIFY(document.rename(output, QStringLiteral("output")));
+    const QString source = QStringLiteral("Observed Data + RANDOM NORMAL(0,100,2,1,0)");
+    QVERIFY(document.setEquation(output, source));
+    MacroDefinitionData macro;
+    macro.displayName = QStringLiteral("Scale");
+    macro.parameters = {{"x", {}}, {"factor", "TIME STEP"}};
+    macro.equations = {{"Scale", "x * factor"}};
+    QVERIFY(document.defineMacro(macro));
+    QVERIFY(document.setNoiseSeed(123456));
+
+    QString error;
+    qds::io::Workspace workspace;
+    const QByteArray xml = qds::io::DocumentFile::toXml(document, workspace, &error);
+    QVERIFY2(!xml.isEmpty(), qPrintable(error));
+    QVERIFY(xml.contains("Observed Data + RANDOM NORMAL"));
+    QVERIFY(xml.contains("default=\"TIME STEP\""));
+    QVERIFY(xml.contains("name=\"NOISE SEED\""));
+    QVERIFY(!xml.contains("noise-seed"));
+    QVERIFY(!xml.contains("random_normal"));
+    QVERIFY(!xml.contains("default=\"dt\""));
+
+    Document loaded;
+    QVERIFY2(qds::io::DocumentFile::fromXml(xml, loaded, workspace, &error), qPrintable(error));
+    const ModelElement *loadedOutput = loaded.findByName("output");
+    QVERIFY(loadedOutput);
+    QCOMPARE(loadedOutput->equation(), source);
+    QCOMPARE(loadedOutput->formula().parsedSource(),
+        QStringLiteral("observed_data + random_normal(0,100,2,1,0)"));
+    QVERIFY(loadedOutput->formula().issues().isEmpty());
+    QCOMPARE(loaded.macros().begin()->parameters()[1].defaultEquation(), QStringLiteral("TIME STEP"));
+    QCOMPARE(loaded.macros().begin()->parameters()[1].defaultFormula().parsedSource(), QStringLiteral("time_step"));
+    QVERIFY(loaded.noiseSeed());
+    QCOMPARE(*loaded.noiseSeed(), quint32(123456));
 }
 
 } // namespace

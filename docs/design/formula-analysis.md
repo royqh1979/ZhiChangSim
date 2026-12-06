@@ -106,7 +106,11 @@ Document 中的 ModelElement 和 MacroDefinition 唯一持有各自公式的 For
 
 - 支持 XMILE 数字形式：`.375`、`14.`、`6E5`、`+8.123e-10`；正负号由一元运算符表达，不并入负数字面量。
 - `:NA:` 作为 NumberNode 的 `-2^109` 字面量，用于 Vensim 缺失数据及 QUEUE AGE IN RANGE 的开放边界；与普通 NaN 区分。Data/NA 的完整目标边界见 [Data 与 NA 目标设计](data-and-na.md)。
-- 未加引号的标识符遵循 XMILE 规则；中文等 Unicode 名称可以裸写，含空格或特殊字符的 display name 使用双引号及转义规则。模型元素的 display name 本身可以包含空格，公式引用规则不限制显示名称。
+- 用户 source 遵循 [Vensim 官方名称规则](https://www.vensim.com/documentation/ref_variable_names.html)：普通空格名称可裸写，特殊字符名称使用双引号，显式换行非法。内部 parsedSource 遵循现有 XMILE 风格 Lexer；中文等 Unicode 字母可裸写。
+- Document 名称索引使用确定性内部 nameKey：大小写折叠，连续空格/下划线折叠为 `_`；不安全字符编码为 `$` 加四位 UTF-16 十六进制，字面量 `$` 编码为 `$$`。例如 `A+B → a$002bb`、`A$B → a$$b`、`A.B → a$002eb`。该编码避免运算符、维度点号和用户原有转义样文本碰撞。
+- `normalizeIdentifier()` 只用于用户名称到 key；Parser 对内部 token 使用 `normalizeParsedIdentifier()`，不再次编码。按用户名称查询与 `findByNameKey/findDimensionByKey` 的精确 key 查询分离，内部语义分析只走 key 接口。
+- AST 构建器及后续编译器看到的内容必须全部是内部 nameKey；不得把用户 source 或 displayName 传入语义分析再做一次名称转换。Formula.source/parsedSource 的外围存储不改变这一边界。
+- 配置变量的规范 nameKey 与 Vensim 名称一致：time_step、initial_time、final_time、saveper、noise_seed、noise_rng。dt/starttime/stoptime 别名完全删除，不作为输入或配置输出；所有配置名称均为保留名，禁止用户作为普通变量创建或改名。
 - 裸空格名称不依赖当前 Document 做最长匹配，避免新增或重命名变量改变同一公式文本的 AST。Vensim 等允许裸空格名称的外部方言在 I/O 边界根据完整符号表转换，具体规则见 [Vensim MDL 导入设计](vensim-mdl.md)。
 - Lexer 保留 parsedSource 文本，Resolver 在反转义后调用现有 `normalizeIdentifier()` 生成 nameKey，不另建名称规范；Formula 通过转换映射把用户诊断定位回 source。
 - `{}` 内联注释被跳过，不生成 AST；未闭合注释给出位置明确的错误。首版不支持嵌套注释，遇到 `{` 即进入注释、遇到 `}` 结束。
@@ -356,7 +360,7 @@ Delay 与 mapped functions 共用 Evaluator 内部的短寿命 ArrayElementView�
 
 Document 以值对象保存 MacroDefinition；宏、参数、输出和局部定义都有 displayName/nameKey，参数可保存默认表达式。输出声明只保存接口名称，主返回、输出和内部变量统一保存在 MacroEquation 集合中，各自持有 Formula。宏不是 ModelElement，不分配 EntityId 或画布 Item。通用宏签名为 nameKey + 输入个数 + 输出个数，其中输出个数包含宏名自身的主输出；无输出参数的宏固定为 1，带输出的宏按声明增加。选择定义时结合实参个数、默认参数规则和调用所需输出个数，支持参数个数重载；同一签名不可重复，默认参数之后不得再出现必填参数。宏名与模型变量、维度相互排斥；输入不可定义或作为输出目标，主返回、输出和内部变量在同一局部作用域中保持名称唯一。
 
-每个 MacroDefinition 唯一持有宏体和默认参数的 Formula，不经过 MacroAnalysis 转存。源 Document 和源 AST 始终保持不变；MacroExpander 在独立 ExpandedModel 中克隆并语义替换 AST，为每次静态调用生成参数、主返回、内部变量和输出实例。原始变量保留 EntityId，生成变量使用唯一 `#编号>名称#` 身份。展开结果只属于 SimulationPlan，不进入持久化。
+每个 MacroDefinition 唯一持有宏体和默认参数的 Formula，不经过 MacroAnalysis 转存。源 Document 和源 AST 始终保持不变；MacroExpander 在独立 ExpandedModel 中克隆并语义替换 AST，为每次静态调用生成参数、主返回、内部变量和输出实例。原始变量保留 EntityId，生成变量使用唯一 `#编号>名称#` 逻辑身份；进入统一名称索引时同样经过安全 nameKey 编码，例如内部后缀不再是裸 `>x`，测试按编码 key 查询。展开结果只属于 SimulationPlan，不进入持久化。
 
 ### 11.2 分析过程
 

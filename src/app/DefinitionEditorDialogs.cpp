@@ -455,6 +455,17 @@ QString macroBody(const MacroDefinition &macro)
     return text;
 }
 
+QString macroBodyRecords(const QString &body)
+{
+    QString result;
+    const QStringList lines = body.split(QChar('\n'));
+    for (const QString &line : lines) {
+        if (!line.trimmed().isEmpty())
+            result += line + QStringLiteral("~~|\n");
+    }
+    return result;
+}
+
 MacroEditorDialog::MacroEditorDialog(DocumentController *controller, const MacroSignature &signature, QWidget *parent)
     : QDialog(parent)
     , m_controller(controller)
@@ -469,7 +480,7 @@ MacroEditorDialog::MacroEditorDialog(DocumentController *controller, const Macro
     m_body->setLineNumbersVisible(true);
     m_body->setReturnInsertsNewline(true);
     const MacroDefinition *macro = m_controller
-        ? m_controller->document().findMacro(signature.nameKey, signature.parameterCount, signature.outputCount) : nullptr;
+        ? m_controller->document().findMacroByNameKey(signature.nameKey, signature.parameterCount, signature.outputCount) : nullptr;
     m_header->setText(macro ? macroDeclaration(*macro) : QStringLiteral("Macro1()"));
     m_body->setText(macro ? macroBody(*macro) : QStringLiteral("Macro1 = 0\n"));
     if (m_controller) {
@@ -496,7 +507,8 @@ std::optional<MacroDefinitionData> MacroEditorDialog::data(QString *errorMessage
 {
     Document document;
     QVector<ModelIssue> warnings;
-    const QString source = QStringLiteral(":MACRO: %1\n%2\n:END OF MACRO:\n").arg(m_header->text().trimmed(), m_body->text());
+    const QString source = QStringLiteral(":MACRO: %1\n%2:END OF MACRO:\n")
+        .arg(m_header->text().trimmed(), macroBodyRecords(m_body->text()));
     if (!qds::io::MdlFile::importText(source, document, errorMessage, &warnings) || document.macros().size() != 1) {
         if (errorMessage && errorMessage->isEmpty())
             *errorMessage = tr("The text must contain exactly one complete macro definition.");
