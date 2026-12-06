@@ -96,6 +96,6 @@ python tests/profile/check_random_samples.py random-samples.csv
 - [DEPRECIATE 财期折旧](depreciation.md)：均匀/非均匀 schedule、财期滚动、RK 采样和分配对照。
 - [INTERNAL RATE OF RETURN](irr.md)：财期历史、NPV 求根、NA 和 RK 缓存对照。
 
-`profile-delay` 和 `profile-integrated-state` 的前三个参数依次为运行次数、步数和数组元素数；后者可用第四个可选参数按场景名过滤，并在定义 `QDS_PROFILE_SIMULATION_TIMING` 时输出各执行阶段的 RDTSC 计数。输出编译/运行分阶段 CSV、状态数、checksum 和 C++ 分配计数。`profile-array` 的两个参数依次为求值迭代数和数组大小，分别覆盖身份读取、嵌套宏、广播、普通数组二元、单元素下标及逻辑行主序的异序二元；异序场景同时校验完整输出和分配数。`profile-array-operations` 使用相同参数，进一步测量 ArrayData 创建、句柄/variant 复制、可变访问和完整结果发布。
+`profile-simulation` 在定义 `QDS_PROFILE_SIMULATION_TIMING` 时分别输出 Euler/RK4 的 Run、Initialization、Evaluation、Rates、History、Advance RDTSC 计数及 Advance 子阶段。`profile-delay` 和 `profile-integrated-state` 的前三个参数依次为运行次数、步数和数组元素数；后者可用第四个可选参数按场景名过滤，并在定义 `QDS_PROFILE_SIMULATION_TIMING` 时输出各执行阶段的 RDTSC 计数。输出编译/运行分阶段 CSV、状态数、checksum 和 C++ 分配计数。`profile-array` 的两个参数依次为求值迭代数和数组大小，分别覆盖身份读取、嵌套宏、广播、普通数组二元、单元素下标及逻辑行主序的异序二元；异序场景同时校验完整输出和分配数。`profile-array-operations` 使用相同参数，进一步测量 ArrayData 创建、句柄/variant 复制、可变访问和完整结果发布。
 
 `random-samples` 输出 C++ 原始 MT uint32 及五种分布样本；`check_random_samples.py` 使用 NumPy `RandomState` 对照原始 MT，并以 SciPy CDF/KS 和 Poisson 卡方检验验证分布。Poisson 不使用仅适用于连续分布的 `scipy.stats.kstest` 直接判定。

@@ -95,7 +95,7 @@ Data Editor 使用 Derived equation、Raw series、File 三个互斥来源页，
 
 - 六个类别为空仍显示，Arrow/Cloud/Comment 不出现；Flow 可搜索定位，未使用 Lookup/Macro 仍显示，Macro 重载可区分。
 - 分类/元素右键、取消新建、实际删除、级联和 undo/redo 均有测试；不再查找 New XXX 伪元素。
-- SeriesTable 覆盖直接追加、Down、视口/滚动增长、行标记、lastFilledRow、内部/尾部空行、Insert、单元格/行号区右键、区域 Delete rows 后当前行、清空、复制粘贴、TAB/CSV 往返、非法文件和失败不覆盖。
+- SeriesTable 覆盖直接追加、Down、视口/滚动增长、行标记、lastFilledRow、内部/尾部空行、Insert、单元格/行号区右键、区域 Delete rows 后当前行、清空、复制粘贴、TAB/CSV 往返、非法文件和失败不覆盖。原生右键菜单是独立测试函数，offscreen 明确跳过，真实 Windows Release 必须执行；不为 offscreen 修改生产菜单结构。
 - Lookup/Data 文件按钮只改变临时表格，OK/Cancel、数值错误、undo/redo 和 QDS 适用往返均验证；数组 Raw 不被表格改写。
 - Data 文件页验证参数恢复、用户公式、表格预览、64 行/256 KiB 截断、分隔符、只读和文件错误。
 - Macro 验证 Declaration/Body、多行、行号、默认值、多输出、非法文本、名称/签名修改、Cancel 和 undo/redo。

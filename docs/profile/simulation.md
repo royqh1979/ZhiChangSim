@@ -182,3 +182,23 @@ RK4 校验和约为 2.20265e+07。Euler 与 RK4 分列，不用不同方法的�
 Euler、RK4、数组、Lookup、时间输入、宏及 Literal 两路径的 checksum 均保持既有语义。随机组合现在显式设置 NOISE SEED=12345，以保持重复 Run 的逐点一致性；未设置时按当前设计从时钟生成种子，因此其 checksum 不与旧固定默认种子轮次比较。直接 STEP/RANDOM 微基准和全部分解场景也通过非零/有限 checksum 门禁。
 
 同轮 QDS/XMILE 设置往返分别耗时 749.163/675.384 ms，checksum 均为 12.25。最终 Release 串行与 Debug 均为 32/32，二者均启用完整 XMILE corpus。最终二进制另一次 profile-simulation 在高系统负载下完成，全部数值 checksum 不变；该轮多项未修改场景同步变慢，只作正确性复核，不据此归因性能变化。
+
+## 统一编辑器修改前后核心 A/B
+
+基线为 `6d430d5`，当前为统一定义编辑器工作区。两边均使用 MinGW GCC 8.1.0、Qt 5.15.18 静态 Release、相同 `profile-simulation 1000`，前台交替三轮，顺序为 before/after、after/before、before/after。下表使用三轮中位数，不删除异常轮次：
+
+| 场景 | 修改前 ms | 当前 ms | 变化 |
+| --- | ---: | ---: | ---: |
+| simulation_compile | 5.5622 | 5.6046 | +0.76% |
+| simulation_euler | 288.296 | 288.313 | +0.01% |
+| simulation_rk4 | 736.894 | 761.761 | +3.37% |
+| simulation_array_euler | 2290.49 | 2284.34 | -0.27% |
+| simulation_lookup_solver | 215.291 | 214.122 | -0.54% |
+| simulation_macro_solver | 264.728 | 262.256 | -0.93% |
+| simulation_random_functions | 821.495 | 817.313 | -0.51% |
+
+全部样本数、数值 checksum 和 Literal 编译次数均一致。Core diff 只有 Document 对象工厂提取和同 ID 类型替换；Simulation/Evaluation 无源码差异。两个目标文件 `Simulation.cpp.obj`、`Evaluation.cpp.obj` 的 SHA-256 在前后逐字相同，但链接后 `SimulationRunner::run` 从 `0x4b7530` 移到 `0x4b7ae0`，`evaluateFormula` 也改变位置。
+
+独立 RDTSC 构建给基线和当前加入相同 RK4 Run/Setup/Initialization/Evaluation/Rates/History/Advance 计数及 Advance 子阶段输出。两轮没有显示某个阶段稳定增加固定工作；插桩轮次也未复现普通构建中完全一致的 RK4 差异。Document-only 受控实验的一轮出现全部场景同步数倍变慢，作为高负载无效轮保留，不用于因果结论。
+
+因此多数普通路径达到约 ±1%，RK4 的 +3.37% 仍未达到用户门禁。当前证据提示链接布局/代码对齐可能影响测量，但尚未完成因果证明，不能宣称核心性能验收全部通过。

@@ -41,3 +41,12 @@ Document 已用 ElementData/capture/restore 保存完整定义，但 apply 拒�
 - 切换前后 EntityId、引用和布局稳定；破坏性操作经用户确认且可完整撤销。
 - 所有正式断言通过；核心编译/仿真 checksum 和调用次数不变，异常耗时按相同负载和环境复核。
 - 完成后停止等待用户审核，不自动提交、合并或推送。
+
+## 实施与当前结果
+
+- 完成 Document 同 ID 原子替换、Controller applyDefinition 和统一 ModelElementEditorDialog；Stock/Flow 禁止转换，Macro 保持独立。
+- Model 面板统一 Edit/Delete/Lock，双击定位，分类为 Stocks/Flows/Variables/Lookups/Data/Macros；只有 Macro 分类新建。
+- MDL 导入吸附、2px Variable 选中虚线、SeriesTable 行号菜单和删除后当前行均已实现并有正式测试。
+- 类型切换覆盖无损失、确认丢弃、取消、undo/redo、QDS、只读和自动扩大；公式区伸缩使用实际窗口放大场景。
+- 菜单测试使用 10 秒最终关闭保护，避免永久模态卡住；1 秒看门狗在高负载下误关正常编辑器的场景已修正。
+- Release 真实 Windows 串行 32/32 通过，SeriesTable 原生菜单用例单独通过；Debug offscreen 32/32 通过，原生菜单函数明确跳过，不改生产菜单结构。核心 A/B 详情见 docs/profile/simulation.md：多数路径约 ±1%，RK4 中位数仍 +3.37%，该项尚未通过性能门禁，不能将计划标为完成。

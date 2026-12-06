@@ -169,7 +169,7 @@ ModelElementEditorDialog::ModelElementEditorDialog(DocumentController *controlle
     m_type->setObjectName(QStringLiteral("definitionType"));
     m_editors->setObjectName(QStringLiteral("definitionEditors"));
     m_editors->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    m_formulaTabs->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    m_formulaTabs->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     m_formulaTabs->setObjectName(QStringLiteral("formulaTabs"));
     m_equation->setObjectName(QStringLiteral("equationEdit"));
     m_flows->setObjectName(QStringLiteral("flowsEdit"));

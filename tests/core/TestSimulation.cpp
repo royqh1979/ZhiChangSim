@@ -2099,6 +2099,7 @@ void TestSimulation::extendedRandomContinuous()
     arrays.setDimensions(values, {"N"});
     arrays.setEquation(values, "RANDOM_WEIBULL(0, 100, 2, 0, 1, 0)");
     arrays.setSimulationSettings({0.0, 1.0, 1.0, 1.0, IntegrationMethod::RungeKutta4});
+    QVERIFY(arrays.setNoiseSeed(12345));
     const SimulationRun arrayRun = runModel(arrays);
     QCOMPARE(arrayRun.status(), SimulationRunStatus::Completed);
     QCOMPARE(arrayRun.arraySeries("values").front().values(), runModel(arrays).arraySeries("values").front().values());
@@ -2176,6 +2177,7 @@ void TestSimulation::extendedRandomDiscrete()
     arrays.setDimensions(values, {"N"});
     arrays.setEquation(values, "RANDOM_NEGATIVE_BINOMIAL(0, 100, 0.3, 4, 0)");
     arrays.setSimulationSettings({0.0, 1.0, 1.0, 1.0, IntegrationMethod::RungeKutta4});
+    QVERIFY(arrays.setNoiseSeed(12345));
     const SimulationRun arrayRun = runModel(arrays);
     QCOMPARE(arrayRun.status(), SimulationRunStatus::Completed);
     QCOMPARE(arrayRun.arraySeries("values").front().values(), runModel(arrays).arraySeries("values").front().values());

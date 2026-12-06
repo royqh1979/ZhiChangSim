@@ -59,6 +59,11 @@ int removalRank(ElementKind kind)
     return 2;
 }
 
+bool replaceableDefinitionKind(ElementKind kind)
+{
+    return kind == ElementKind::Variable || kind == ElementKind::Data || kind == ElementKind::Lookup;
+}
+
 bool validLookupData(ElementKind kind, const std::optional<LookupDefinition> &lookup)
 {
     if (kind == ElementKind::Lookup)
@@ -784,11 +789,9 @@ bool Document::restore(const ElementData &data)
 
 bool Document::replaceDefinition(const ElementData &data)
 {
-    const auto replaceable = [](ElementKind kind) {
-        return kind == ElementKind::Variable || kind == ElementKind::Data || kind == ElementKind::Lookup;
-    };
     const ModelElement *current = dynamic_cast<const ModelElement *>(find(data.id));
-    if (!current || !replaceable(current->kind()) || !replaceable(data.kind) || current->kind() == data.kind)
+    if (!current || !replaceableDefinitionKind(current->kind()) || !replaceableDefinitionKind(data.kind)
+        || current->kind() == data.kind)
         return false;
     std::unique_ptr<DocumentElement> replacement = makeElement(data, data.id, true);
     if (!replacement)

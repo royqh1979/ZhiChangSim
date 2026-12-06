@@ -839,7 +839,7 @@ void TestEditor::formulaEditorDialog()
     EquationEditor *resizedEquation = resized.findChild<EquationEditor *>(QStringLiteral("equationEdit"));
     QVERIFY(resizedEquation);
     const int initialHeight = resizedEquation->height();
-    resized.resize(700, 600);
+    resized.resize(resized.size() + QSize(200, 200));
     QApplication::processEvents();
     QVERIFY(resizedEquation->height() > initialHeight);
     resized.close();
@@ -848,7 +848,7 @@ void TestEditor::formulaEditorDialog()
 void TestEditor::definitionEditorDialogs()
 {
     DocumentController controller;
-    QTimer::singleShot(1000, &controller, []() {
+    QTimer::singleShot(10000, &controller, []() {
         if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
             qWarning() << "Unexpected modal editor" << dialog->metaObject()->className();
             dialog->reject();
@@ -1098,6 +1098,8 @@ void TestEditor::definitionTypeSwitching()
 
 void TestEditor::seriesTableContextAndDeletion()
 {
+    if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
+        QSKIP("Native context menus require a real windowing environment");
     SeriesTableTestHarness table;
     table.setColumnCount(2);
     table.resize(500, 300);
@@ -1107,14 +1109,10 @@ void TestEditor::seriesTableContextAndDeletion()
     reset();
     table.show();
     QVERIFY(QTest::qWaitForWindowExposed(&table));
-    QTimer::singleShot(1000, &table, []() {
-        if (auto *menu = QApplication::activePopupWidget())
-            menu->close();
-    });
     const auto deleteFromMenu = [&table](const QPoint &position) {
         bool menuSeen = false;
         QTimer::singleShot(0, &table, [&table, &menuSeen]() {
-            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            auto *menu = table.findChild<QMenu *>();
             if (!menu)
                 return;
             menuSeen = true;
@@ -1134,7 +1132,7 @@ void TestEditor::seriesTableContextAndDeletion()
     const int headerY = header->sectionViewportPosition(1) + header->sectionSize(1) / 2;
     const QPoint headerPosition(header->viewport()->width() / 2, headerY);
     QTimer::singleShot(0, &table, [&table]() {
-        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        auto *menu = table.findChild<QMenu *>();
         if (!menu)
             return;
         QVERIFY(menu->findChild<QAction *>(QStringLiteral("insertRowAction")));
@@ -3482,6 +3480,12 @@ void TestEditor::modelPanelContextActions()
     window.resize(1000, 800);
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QTimer::singleShot(10000, &window, []() {
+        if (auto *menu = QApplication::activePopupWidget())
+            menu->close();
+        if (auto *dialog = QApplication::activeModalWidget())
+            dialog->close();
+    });
     auto *controller = window.findChild<DocumentController *>();
     auto *scene = window.findChild<DiagramScene *>();
     auto *tree = window.findChild<QTreeWidget *>(QStringLiteral("modelTree"));

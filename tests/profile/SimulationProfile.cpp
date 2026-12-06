@@ -166,6 +166,10 @@ int main(int argc, char **argv)
     const SimulationCompileResult rk4Compiled = compileSimulation(exponential);
     if (!rk4Compiled.plan)
         return 13;
+#ifdef QDS_PROFILE_SIMULATION_TIMING
+    resetSimulationProfileTimes();
+    qds_advance_profile::reset();
+#endif
     timer.restart();
     int rk4Count = 0;
     double rk4Checksum = 0.0;
@@ -177,6 +181,14 @@ int main(int argc, char **argv)
         ++rk4Count;
     }
     const qint64 rk4Ns = timer.nsecsElapsed();
+#ifdef QDS_PROFILE_SIMULATION_TIMING
+    const QVector<QString> rk4Phases {"run", "setup", "initialization", "evaluation", "rates", "history", "advance"};
+    const QVector<quint64> rk4Times = simulationProfileTimes();
+    for (int index = 0; index < rk4Phases.size(); ++index)
+        QTextStream(stdout) << "scalar_rk4_timing_" << rk4Phases[index] << ',' << rk4Times[index] << '\n';
+    for (int index = 0; index < advancePhases.size(); ++index)
+        QTextStream(stdout) << "rk4_advance_" << advancePhases[index] << ',' << qds_advance_profile::cycles[index] << '\n';
+#endif
     const double rk4Expected = std::exp(steps * 0.01);
     if (std::abs(rk4Checksum / rk4Count - rk4Expected) > 1e-9 * std::abs(rk4Expected))
         return 15;
