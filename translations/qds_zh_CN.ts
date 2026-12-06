@@ -2135,33 +2135,33 @@
 <context>
     <name>SimulationController</name>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="187"/>
+        <location filename="../src/app/SimulationController.cpp" line="234"/>
         <source>Select model variables for sensitivity analysis.</source>
         <translation>请选择要进行敏感度分析的模型变量。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="207"/>
+        <location filename="../src/app/SimulationController.cpp" line="253"/>
         <source>A simulation is already running.</source>
         <translation>已有模拟正在运行。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="191"/>
-        <location filename="../src/app/SimulationController.cpp" line="212"/>
+        <location filename="../src/app/SimulationController.cpp" line="238"/>
+        <location filename="../src/app/SimulationController.cpp" line="258"/>
         <source>The document is no longer available.</source>
         <translation>文档已不可用。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="197"/>
+        <location filename="../src/app/SimulationController.cpp" line="244"/>
         <source>Sensitivity target is not present in the model: %1</source>
         <translation>敏感度分析目标不在模型中：%1</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="217"/>
+        <location filename="../src/app/SimulationController.cpp" line="305"/>
         <source>Run name cannot be empty.</source>
         <translation>运行名称不能为空。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="221"/>
+        <location filename="../src/app/SimulationController.cpp" line="309"/>
         <source>A run with this name already exists.</source>
         <translation>已存在同名运行。</translation>
     </message>

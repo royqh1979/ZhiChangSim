@@ -41,6 +41,22 @@ public:
     SensitivityRanges sensitivityRanges;
 };
 
+class ExperimentRunRequest
+{
+public:
+    ExperimentRunRequest(std::shared_ptr<const SimulationPlan> plan, ExperimentSpec spec,
+        SimulationLiteralValues literalValues)
+        : plan(std::move(plan))
+        , spec(std::move(spec))
+        , literalValues(std::move(literalValues))
+    {
+    }
+
+    std::shared_ptr<const SimulationPlan> plan;
+    ExperimentSpec spec;
+    SimulationLiteralValues literalValues;
+};
+
 namespace {
 
 SimulationLiteralValues currentScalarLiteralValues(const Document &document)
@@ -131,6 +147,35 @@ private:
     quint64 m_generation;
 };
 
+class ExperimentWorker : public QObject
+{
+    Q_OBJECT
+
+public:
+    ExperimentWorker(std::shared_ptr<const ExperimentRunRequest> request,
+        std::shared_ptr<std::atomic_bool> cancelRequested, quint64 generation)
+        : m_request(std::move(request))
+        , m_cancelRequested(std::move(cancelRequested))
+        , m_generation(generation)
+    {
+    }
+
+    void execute()
+    {
+        const ExperimentResult result = evaluateExperiment(*m_request->plan, m_request->spec,
+            m_request->literalValues, [this]() { return m_cancelRequested->load(); });
+        emit finished(std::make_shared<const ExperimentResult>(result), m_generation);
+    }
+
+signals:
+    void finished(std::shared_ptr<const ExperimentResult> result, quint64 generation);
+
+private:
+    std::shared_ptr<const ExperimentRunRequest> m_request;
+    std::shared_ptr<std::atomic_bool> m_cancelRequested;
+    quint64 m_generation;
+};
+
 } // namespace
 
 SimulationController::SimulationController(DocumentController *documentController, QObject *parent)
@@ -142,6 +187,8 @@ SimulationController::SimulationController(DocumentController *documentControlle
     qRegisterMetaType<QVector<ModelIssue>>();
     qRegisterMetaType<std::shared_ptr<const SensitivityResult>>("std::shared_ptr<const SensitivityResult>");
     qRegisterMetaType<std::shared_ptr<const SensitivityResult>>("std::shared_ptr<const qds::core::SensitivityResult>");
+    qRegisterMetaType<std::shared_ptr<const ExperimentResult>>("std::shared_ptr<const ExperimentResult>");
+    qRegisterMetaType<std::shared_ptr<const ExperimentResult>>("std::shared_ptr<const qds::core::ExperimentResult>");
     connect(m_documentController, &DocumentController::documentChanged, this,
         [this](const ChangeNotification &notification) {
             if (!m_documentController) {
@@ -200,8 +247,7 @@ bool SimulationController::startSensitivity(const QVector<EntityId> &targets,
     return startInternal(QStringLiteral("Sensitivity"), true, externalDataBaseDirectory, names);
 }
 
-bool SimulationController::startInternal(const QString &runName, bool overwrite,
-    const QString &externalDataBaseDirectory, const QStringList &sensitivityTargets)
+bool SimulationController::prepareSimulationPlan(const QString &externalDataBaseDirectory)
 {
     if (isBusy()) {
         emit errorOccurred(tr("A simulation is already running."));
@@ -212,19 +258,7 @@ bool SimulationController::startInternal(const QString &runName, bool overwrite,
         emit errorOccurred(tr("The document is no longer available."));
         return false;
     }
-    const QString name = runName.trimmed();
-    if (name.isEmpty()) {
-        emit errorOccurred(tr("Run name cannot be empty."));
-        return false;
-    }
-    if (hasRunName(name) && !overwrite) {
-        emit errorOccurred(tr("A run with this name already exists."));
-        return false;
-    }
-
     setStatus(SimulationSessionStatus::Compiling);
-    if (sensitivityTargets.isEmpty())
-        m_lastRunName = name;
     const quint64 compilationRevision = m_documentController->compilationRevision();
     if (!m_cachedPlan || m_cachedCompilationRevision != compilationRevision) {
         m_cachedPlan.reset();
@@ -260,6 +294,25 @@ bool SimulationController::startInternal(const QString &runName, bool overwrite,
         m_cachedPlan = std::make_shared<const SimulationPlan>(std::move(*compiled.plan));
         m_cachedCompilationRevision = compilationRevision;
     }
+    return true;
+}
+
+bool SimulationController::startInternal(const QString &runName, bool overwrite,
+    const QString &externalDataBaseDirectory, const QStringList &sensitivityTargets)
+{
+    const QString name = runName.trimmed();
+    if (name.isEmpty()) {
+        emit errorOccurred(tr("Run name cannot be empty."));
+        return false;
+    }
+    if (hasRunName(name) && !overwrite) {
+        emit errorOccurred(tr("A run with this name already exists."));
+        return false;
+    }
+    if (!prepareSimulationPlan(externalDataBaseDirectory))
+        return false;
+    if (sensitivityTargets.isEmpty())
+        m_lastRunName = name;
 
     m_activeRequest = std::make_shared<SimulationRunRequest>(m_cachedPlan,
         currentScalarLiteralValues(m_documentController->document()), name,
@@ -283,6 +336,33 @@ bool SimulationController::startInternal(const QString &runName, bool overwrite,
         });
     connect(worker, &SimulationWorker::finished, thread, &QThread::quit, Qt::DirectConnection);
     connect(worker, &SimulationWorker::sensitivityFinished, thread, &QThread::quit, Qt::DirectConnection);
+    launchWorker(worker, thread, generation);
+    return true;
+}
+
+bool SimulationController::startExperiment(const ExperimentSpec &spec, const QString &externalDataBaseDirectory)
+{
+    if (!prepareSimulationPlan(externalDataBaseDirectory))
+        return false;
+    auto request = std::make_shared<ExperimentRunRequest>(m_cachedPlan, spec,
+        currentScalarLiteralValues(m_documentController->document()));
+    m_cancelRequested = std::make_shared<std::atomic_bool>(false);
+    const quint64 generation = ++m_generation;
+    auto *thread = new QThread(this);
+    auto *worker = new ExperimentWorker(std::move(request), m_cancelRequested, generation);
+    worker->moveToThread(thread);
+    connect(thread, &QThread::started, worker, &ExperimentWorker::execute);
+    connect(worker, &ExperimentWorker::finished, this,
+        [this, generation](std::shared_ptr<const ExperimentResult> result) {
+            experimentWorkerFinished(std::move(result), generation);
+        });
+    connect(worker, &ExperimentWorker::finished, thread, &QThread::quit, Qt::DirectConnection);
+    launchWorker(worker, thread, generation);
+    return true;
+}
+
+void SimulationController::launchWorker(QObject *worker, QThread *thread, quint64 generation)
+{
     connect(thread, &QThread::finished, this, [this, generation]() {
         workerThreadFinished(generation);
     });
@@ -291,7 +371,6 @@ bool SimulationController::startInternal(const QString &runName, bool overwrite,
     m_thread = thread;
     setStatus(SimulationSessionStatus::Running);
     thread->start();
-    return true;
 }
 
 void SimulationController::cancel()
@@ -462,6 +541,25 @@ void SimulationController::sensitivityWorkerFinished(std::shared_ptr<const Sensi
         break;
     }
     emit sensitivityTerminated(std::move(result));
+}
+
+void SimulationController::experimentWorkerFinished(std::shared_ptr<const ExperimentResult> result,
+    quint64 generation)
+{
+    if (generation != m_generation)
+        return;
+    switch (result->status) {
+    case SimulationRunStatus::Completed:
+        setStatus(SimulationSessionStatus::Completed);
+        break;
+    case SimulationRunStatus::Cancelled:
+        setStatus(SimulationSessionStatus::Cancelled);
+        break;
+    case SimulationRunStatus::Failed:
+        setStatus(SimulationSessionStatus::Failed);
+        break;
+    }
+    emit experimentTerminated(std::move(result));
 }
 
 void SimulationController::workerThreadFinished(quint64 generation)

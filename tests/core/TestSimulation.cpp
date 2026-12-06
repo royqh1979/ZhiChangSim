@@ -15,6 +15,11 @@ using namespace qds::core;
 
 namespace {
 
+quint32 randomTestSeed()
+{
+    return static_cast<quint32>(std::chrono::high_resolution_clock::now().time_since_epoch().count() % 2147483648ULL);
+}
+
 SimulationRun runModel(const Document &document, const SimulationRunner::Cancellation &cancelled = {})
 {
     SimulationCompileResult compiled = compileSimulation(document);
@@ -2097,7 +2102,7 @@ void TestSimulation::extendedRandomContinuous()
     arrays.setDimensions(values, {"N"});
     arrays.setEquation(values, "RANDOM_WEIBULL(0, 100, 2, 0, 1, 0)");
     arrays.setSimulationSettings({0.0, 1.0, 1.0, 1.0, IntegrationMethod::RungeKutta4});
-    QVERIFY(arrays.setNoiseSeed(12345));
+    QVERIFY(arrays.setNoiseSeed(randomTestSeed()));
     const SimulationRun arrayRun = runModel(arrays);
     QCOMPARE(arrayRun.status(), SimulationRunStatus::Completed);
     QCOMPARE(arrayRun.arraySeries("values").front().values(), runModel(arrays).arraySeries("values").front().values());
@@ -2175,7 +2180,7 @@ void TestSimulation::extendedRandomDiscrete()
     arrays.setDimensions(values, {"N"});
     arrays.setEquation(values, "RANDOM_NEGATIVE_BINOMIAL(0, 100, 0.3, 4, 0)");
     arrays.setSimulationSettings({0.0, 1.0, 1.0, 1.0, IntegrationMethod::RungeKutta4});
-    QVERIFY(arrays.setNoiseSeed(12345));
+    QVERIFY(arrays.setNoiseSeed(randomTestSeed()));
     const SimulationRun arrayRun = runModel(arrays);
     QCOMPARE(arrayRun.status(), SimulationRunStatus::Completed);
     QCOMPARE(arrayRun.arraySeries("values").front().values(), runModel(arrays).arraySeries("values").front().values());
@@ -2240,6 +2245,7 @@ void TestSimulation::extendedRandomBetaTriangular()
     arrays.setDimensions(values, {"N"});
     arrays.setEquation(values, "RANDOM_BETA(0, 100, 2, 3, 10, 2, 0)");
     arrays.setSimulationSettings({0.0, 1.0, 1.0, 1.0, IntegrationMethod::RungeKutta4});
+    QVERIFY(arrays.setNoiseSeed(randomTestSeed()));
     const SimulationRun arrayRun = runModel(arrays);
     QCOMPARE(arrayRun.status(), SimulationRunStatus::Completed);
     QCOMPARE(arrayRun.arraySeries("values").front().values(), runModel(arrays).arraySeries("values").front().values());
@@ -2321,6 +2327,7 @@ void TestSimulation::randomLookupFunction()
     arrays.setDimensions(values, {"N"});
     arrays.setEquation(values, "RANDOM_LOOKUP(pdf, 0, 2, 0, 1, 0)");
     arrays.setSimulationSettings({0.0, 1.0, 1.0, 1.0, IntegrationMethod::RungeKutta4});
+    QVERIFY(arrays.setNoiseSeed(randomTestSeed()));
     const SimulationRun arrayRun = runModel(arrays);
     QCOMPARE(arrayRun.status(), SimulationRunStatus::Completed);
     QCOMPARE(arrayRun.arraySeries("values").front().values(), runModel(arrays).arraySeries("values").front().values());

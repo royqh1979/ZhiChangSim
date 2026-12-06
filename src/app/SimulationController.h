@@ -1,6 +1,7 @@
 #pragma once
 
 #include <core/simulation/Simulation.h>
+#include <core/experiment/Experiment.h>
 #include <core/sensitivity/Sensitivity.h>
 
 #include <QObject>
@@ -42,6 +43,7 @@ public:
     bool start(const QString &runName, bool overwrite = false, const QString &externalDataBaseDirectory = {});
     bool startSensitivity(const QVector<qds::core::EntityId> &targets,
         const QString &externalDataBaseDirectory = {});
+    bool startExperiment(const qds::core::ExperimentSpec &spec, const QString &externalDataBaseDirectory = {});
     void cancel();
     void reset();
 
@@ -66,6 +68,7 @@ signals:
     void busyChanged(bool busy);
     void runTerminated(std::shared_ptr<const qds::core::SimulationRun> run);
     void sensitivityTerminated(std::shared_ptr<const qds::core::SensitivityResult> result);
+    void experimentTerminated(std::shared_ptr<const qds::core::ExperimentResult> result);
     void namedRunsChanged();
     void workbenchVariableChanged();
     void compilationFailed(const QVector<qds::core::ModelIssue> &issues);
@@ -75,8 +78,11 @@ private:
     void setStatus(SimulationSessionStatus status);
     bool startInternal(const QString &runName, bool overwrite, const QString &externalDataBaseDirectory,
         const QStringList &sensitivityTargets);
+    bool prepareSimulationPlan(const QString &externalDataBaseDirectory);
+    void launchWorker(QObject *worker, QThread *thread, quint64 generation);
     void workerFinished(std::shared_ptr<const qds::core::SimulationRun> run, quint64 generation);
     void sensitivityWorkerFinished(std::shared_ptr<const qds::core::SensitivityResult> result, quint64 generation);
+    void experimentWorkerFinished(std::shared_ptr<const qds::core::ExperimentResult> result, quint64 generation);
     void workerThreadFinished(quint64 generation);
 
     QPointer<DocumentController> m_documentController;
@@ -104,3 +110,4 @@ Q_DECLARE_METATYPE(SimulationSessionStatus)
 Q_DECLARE_METATYPE(std::shared_ptr<const qds::core::SimulationRun>)
 Q_DECLARE_METATYPE(QVector<qds::core::ModelIssue>)
 Q_DECLARE_METATYPE(std::shared_ptr<const qds::core::SensitivityResult>)
+Q_DECLARE_METATYPE(std::shared_ptr<const qds::core::ExperimentResult>)

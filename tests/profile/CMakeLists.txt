@@ -24,6 +24,15 @@ add_executable(profile-sensitivity
 target_link_libraries(profile-sensitivity PRIVATE QDS::Core Qt5::Core)
 add_dependencies(all-profile-targets profile-sensitivity)
 
+add_executable(profile-experiment
+    ExperimentProfile.cpp
+)
+target_link_libraries(profile-experiment PRIVATE QDS::Core Qt5::Core)
+if(QDS_PROFILE_EXPERIMENT_TIMING)
+    target_compile_definitions(profile-experiment PRIVATE QDS_PROFILE_EXPERIMENT_TIMING)
+endif()
+add_dependencies(all-profile-targets profile-experiment)
+
 add_executable(profile-dependency-analysis
     DependencyAnalysisProfile.cpp
 )

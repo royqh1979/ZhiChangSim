@@ -1,0 +1,96 @@
+#pragma once
+
+#include <core/simulation/Simulation.h>
+
+#include <QHash>
+#include <QStringList>
+#include <QVector>
+
+#include <optional>
+#include <variant>
+
+namespace qds::core {
+
+enum class ExperimentMode {
+    Independent,
+    Cartesian,
+    MonteCarlo,
+    LatinHypercube
+};
+
+using ParameterValues = QVector<double>;
+using ParameterSource = std::variant<SimulationRange, ParameterValues>;
+
+struct ExperimentParameter {
+    QString nameKey;
+    QString displayName;
+    ParameterSource source;
+};
+
+struct ExperimentSpec {
+    ExperimentMode mode = ExperimentMode::Independent;
+    QVector<ExperimentParameter> parameters;
+    QStringList targets;
+    int sampleCount = 0;
+    std::optional<quint32> designSeed;
+};
+
+struct ExperimentMatrix {
+    QVector<SimulationLiteralValues> cases;
+    std::optional<quint32> designSeed;
+};
+
+struct ExperimentMatrixResult {
+    ExperimentMatrix matrix;
+    QVector<ModelIssue> issues;
+    bool cancelled = false;
+};
+
+struct TargetSummary {
+    double finalValue = 0.0;
+    double averageValue = 0.0;
+    double minimum = 0.0;
+    double maximum = 0.0;
+    double finalDifference = 0.0;
+    double averageDifference = 0.0;
+};
+
+struct ExperimentCase {
+    int caseIndex = 0;
+    SimulationLiteralValues values;
+    std::shared_ptr<const SimulationRun> run;
+    SimulationRunStatus status = SimulationRunStatus::Failed;
+    QVector<ModelIssue> issues;
+    QHash<QString, TargetSummary> summaries;
+};
+
+struct ExperimentResult {
+    SimulationRunStatus status = SimulationRunStatus::Failed;
+    QVector<ModelIssue> issues;
+    std::shared_ptr<const SimulationRun> baseline;
+    QVector<ExperimentCase> cases;
+    int runCount = 0;
+    std::optional<quint32> designSeed;
+    quint32 runSeed = 0;
+};
+
+ExperimentMatrixResult buildExperimentMatrix(const ExperimentSpec &spec,
+    const SimulationLiteralValues &baseValues, const SimulationRunner::Cancellation &cancelled = {});
+
+ExperimentResult evaluateExperiment(const SimulationPlan &plan, const ExperimentSpec &spec,
+    const SimulationLiteralValues &baseValues, const SimulationRunner::Cancellation &cancelled = {});
+
+enum class ExperimentProfilePhase {
+    Matrix,
+    Baseline,
+    Cases,
+    Summary,
+    Count
+};
+
+#ifdef QDS_PROFILE_EXPERIMENT_TIMING
+void resetExperimentProfileTimes();
+QVector<quint64> experimentProfileTimes();
+#endif
+
+} // namespace qds::core

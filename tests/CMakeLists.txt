@@ -11,6 +11,7 @@ endfunction()
 
 add_subdirectory(core)
 add_subdirectory(sensitivity)
+add_subdirectory(experiment)
 add_subdirectory(io)
 add_subdirectory(app)
 add_subdirectory(profile)

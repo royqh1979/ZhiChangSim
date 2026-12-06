@@ -51,3 +51,5 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [统一名称管理与绑定 AST 设计](call-resolution.md)：Document 名称/invokable 索引、只读源 AST 及 Plan 拥有的完整执行 AST。
 - [模拟器界面设计](simulation-ui.md)：运行设置、Worker 生命周期、取消、结果 Dock、折线图和数据表。
 - [敏感度分析与龙卷风图](sensitivity.md)：多目标共享全 Scalar Literal 独立扰动、五种时间序列指标、Plan/Worker 复用及表格龙卷风图与报告复制。
+- [参数实验、确定性扫描与采样分析](parameter-experiments.md)：Independent/Cartesian 确定性扫描、Monte Carlo/LHS 采样、种子协议、摘要与 Case 曲线；当前为待评审设计。
+- [参数实验执行器](parameter-experiment-executor.md)：参数校验、实验矩阵、共享 Plan 的 Run 编排、不可变结果、摘要和 Controller variant 请求边界；先于 UI 验收。

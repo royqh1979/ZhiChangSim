@@ -9,6 +9,7 @@ add_library(qds-core STATIC
     include/core/Document.h
     include/core/Element.h
     include/core/ElementRange.h
+    include/core/experiment/Experiment.h
     include/core/formula/Allocation.h
     include/core/formula/Analysis.h
     include/core/formula/Evaluation.h
@@ -31,6 +32,7 @@ add_library(qds-core STATIC
     src/Diagram.cpp
     src/Dimension.cpp
     src/Document.cpp
+    src/experiment/Experiment.cpp
     src/ExpandedFormulaOptimizer.cpp
     src/ExpandedFormulaOptimizer.h
     src/formula/Allocation.cpp
@@ -77,3 +79,7 @@ target_link_libraries(qds-core
     PUBLIC Qt5::Core
     PRIVATE Eigen3::Eigen
 )
+
+if(QDS_PROFILE_EXPERIMENT_TIMING)
+    target_compile_definitions(qds-core PRIVATE QDS_PROFILE_EXPERIMENT_TIMING)
+endif()
