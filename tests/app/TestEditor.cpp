@@ -13,6 +13,7 @@
 #include "RecentFiles.h"
 #include "Routing.h"
 #include "ScalarLiteralSlider.h"
+#include "SeriesTable.h"
 #include "SettingsDialog.h"
 #include "ConstantsTable.h"
 #include "NumericSpinBox.h"
@@ -766,8 +767,8 @@ void TestEditor::formulaEditorDialog()
     auto *completionEditor = completionDialog.findChild<EquationEditor *>(QStringLiteral("equationEdit"));
     auto *completer = completionEditor ? completionEditor->findChild<QCompleter *>() : nullptr;
     QVERIFY(completer);
-    for (const QString &expected : {QStringLiteral("RANDOM 0 1"), QStringLiteral("RANDOM NORMAL"), QStringLiteral("Observed Data"),
-             QStringLiteral("Capacity Table"), QStringLiteral("Scale")}) {
+    for (const QString &expected : {QStringLiteral("RANDOM 0 1"), QStringLiteral("RANDOM NORMAL"), QStringLiteral("\"Observed Data\""),
+             QStringLiteral("\"Capacity Table\""), QStringLiteral("Scale")}) {
         bool found = false;
         for (int row = 0; row < completer->completionModel()->rowCount(); ++row)
             found = found || completer->completionModel()->index(row, 0).data().toString() == expected;
@@ -862,14 +863,11 @@ void TestEditor::definitionEditorDialogs()
     QCOMPARE(dataModel->rawSeries().size(), 2);
 
     MacroEditorDialog macroDialog(&controller, MacroSignature {});
-    auto *macroName = macroDialog.findChild<QLineEdit *>(QStringLiteral("nameEdit"));
-    macroName->setText(QStringLiteral("Scale"));
-    auto *parameters = macroDialog.findChild<QTableWidget *>(QStringLiteral("macroParameters"));
-    parameters->setRowCount(1);
-    parameters->setItem(0, 0, new QTableWidgetItem(QStringLiteral("x")));
-    parameters->setItem(0, 1, new QTableWidgetItem(QStringLiteral("2")));
-    auto *equations = macroDialog.findChild<QTableWidget *>(QStringLiteral("macroEquations"));
-    equations->item(0, 1)->setText(QStringLiteral("x * 2"));
+    macroDialog.findChild<EquationEditor *>(QStringLiteral("macroHeader"))->setText(QStringLiteral("Scale(x = 2)"));
+    auto *macroBody = macroDialog.findChild<EquationEditor *>(QStringLiteral("macroBody"));
+    macroBody->setText(QStringLiteral("Scale = x * 2\n"));
+    auto *lineNumbers = macroBody->findChild<QWidget *>(QStringLiteral("lineNumberArea"));
+    QVERIFY(lineNumbers && !lineNumbers->isHidden() && lineNumbers->width() > 0);
     macroDialog.accept();
     QCOMPARE(macroDialog.result(), QDialog::Accepted);
     QVERIFY(controller.document().findMacro("Scale", 1));
@@ -879,7 +877,7 @@ void TestEditor::definitionEditorDialogs()
     const MacroSignature scaleSignature {"scale", 1, 1};
 
     MacroEditorDialog renameMacro(&controller, scaleSignature);
-    renameMacro.findChild<QLineEdit *>(QStringLiteral("nameEdit"))->setText(QStringLiteral("Scaled"));
+    renameMacro.findChild<EquationEditor *>(QStringLiteral("macroHeader"))->setText(QStringLiteral("Scaled(x = 2)"));
     renameMacro.accept();
 
     QVERIFY(!controller.document().findMacro("Scale", 1));
@@ -894,8 +892,8 @@ void TestEditor::definitionEditorDialogs()
     QCOMPARE(controller.document().findMacro("Scaled", 1)->equations().front().displayName(), QStringLiteral("Scaled"));
 
     MacroEditorDialog invalidMacro(&controller, MacroSignature {});
-    invalidMacro.findChild<QLineEdit *>(QStringLiteral("nameEdit"))->setText(QStringLiteral("Bad"));
-    invalidMacro.findChild<QTableWidget *>(QStringLiteral("macroEquations"))->item(0, 0)->setText(QStringLiteral("Other"));
+    invalidMacro.findChild<EquationEditor *>(QStringLiteral("macroHeader"))->setText(QStringLiteral("Bad()"));
+    invalidMacro.findChild<EquationEditor *>(QStringLiteral("macroBody"))->setText(QStringLiteral("Other = 1\n"));
     QTimer::singleShot(0, &invalidMacro, []() {
         if (auto *warning = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
             warning->accept();
@@ -906,7 +904,7 @@ void TestEditor::definitionEditorDialogs()
     QVERIFY(!controller.document().findMacro("Bad", 0));
 
     MacroEditorDialog cancelledMacro(&controller, MacroSignature {});
-    cancelledMacro.findChild<QLineEdit *>(QStringLiteral("nameEdit"))->setText(QStringLiteral("Cancelled"));
+    cancelledMacro.findChild<EquationEditor *>(QStringLiteral("macroHeader"))->setText(QStringLiteral("Cancelled()"));
     cancelledMacro.reject();
     QVERIFY(!controller.document().findMacro("Cancelled", 0));
 
@@ -4460,7 +4458,7 @@ void TestEditor::stockDiagnosticPresentation()
     QVERIFY(!issuesDock->isHidden());
     auto *issues = issuesDock->findChild<QListWidget *>();
     QVERIFY(issues && issues->count() == 1);
-    QCOMPARE(issues->item(0)->text(), QStringLiteral("Stock1: Stock has no initial value formula."));
+    QCOMPARE(issues->item(0)->text(), QStringLiteral("[Error] Stock1: Stock has no initial value formula."));
     QCOMPARE(issues->item(0)->data(Qt::UserRole).toULongLong(), static_cast<qulonglong>(stock));
 
     auto *resultsDock = window.findChild<QDockWidget *>(QStringLiteral("resultsDock"));

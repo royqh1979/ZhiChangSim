@@ -64,7 +64,7 @@ MainWindow / DiagramView
 | MacroDefinition | 是 | 否 | 否 | Document 级自定义函数定义，不分配 EntityId |
 | Workspace | 否 | 否 | 否 | 由 DiagramView 持有，不是模型语义 |
 
-因此，“不属于 Model”不等于“不属于 Document”。Arrow、Cloud、Comment 都由 Document 持有，参与统一 ID、撤销/重做和持久化，但不进入仿真变量索引。Dimensions 和 Macros 同样属于 Document；XMILE 中 macro 与 model 是根级并列定义。宏体、默认参数及其它定义的原始文本和不可变 AST 统一封装为 Formula，由对应 Document 定义持有；AnalysisReport 不复制这些 AST。
+因此，“不属于 Model”不等于“不属于 Document”。Arrow、Cloud、Comment 都由 Document 持有，参与统一 ID、撤销/重做和持久化，但不进入仿真变量索引。Dimensions 和 Macros 同样属于 Document；XMILE 中 macro 与 model 是根级并列定义。宏体、默认参数及其它定义的用户 source、内部 parsedSource、位置映射和不可变 AST 统一封装为 Formula，由对应 Document 定义持有；QDS 只持久化 source，AnalysisReport 不复制这些 AST。
 
 - 当前 `core::Model` 只是模型变量集合的只读门面，不是脱离 Document 即可独立求值的完整语义模型；公式分析和求值使用 Document 级上下文，同时访问变量、Dimensions 和 Macros。
 - `DiagramDefinition` 描述 SFD 对象及持久布局；位置、Route 和 FontStyle 继续与对象身份一同参与 ChangeSet、复制粘贴和级联删除，不建立平行 Layout 模型。

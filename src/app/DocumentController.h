@@ -54,6 +54,7 @@ public:
         qds::core::DataInterpolationMode mode, const qds::core::DataSeries &series);
     bool defineMacro(const qds::core::MacroDefinitionData &macro);
     bool setMacro(const qds::core::MacroSignature &signature, const qds::core::MacroDefinitionData &macro);
+    bool removeMacro(const qds::core::MacroSignature &signature);
     bool setSimulationRange(qds::core::EntityId id, const std::optional<qds::core::SimulationRange> &range);
     bool setSimulationSettings(const qds::core::SimulationSettings &settings);
     void setFontStyle(qds::core::EntityId id, const QFont &font);

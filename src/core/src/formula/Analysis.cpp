@@ -56,9 +56,10 @@ bool isDimensionElement(const Document &document, const QString &nameKey)
 class AnalysisBuilder
 {
 public:
-    void addIssue(EntityId id, IssueSeverity severity, QString message, QString code, SourceSpan span)
+    void addIssue(EntityId id, IssueSeverity severity, QString message, QString code, SourceSpan span,
+        QString symbolName = {})
     {
-        m_issues.push_back({id, severity, std::move(message), std::move(code), span});
+        m_issues.push_back({id, severity, std::move(message), std::move(code), span, std::move(symbolName)});
     }
 
     void addStructuralUse(EntityId id)
@@ -139,11 +140,13 @@ void resolveNode(const Document &document, AnalysisBuilder &result, ResolutionTa
         if (signature) {
             if (call->argumentCount() < signature->minArguments || call->argumentCount() > signature->maxArguments) {
                 result.addIssue(target.ownerId, IssueSeverity::Error,
-                    "Invalid argument count for function: " + call->nameKey(), "invalid-arity", call->span());
+                    "Invalid argument count for function: " + call->nameKey(), "invalid-arity", call->span(),
+                    call->nameKey());
             }
             if (call->outputCount() != signature->outputCount) {
                 result.addIssue(target.ownerId, IssueSeverity::Error,
-                    "Invalid output count for function: " + call->nameKey(), "invalid-output-count", call->span());
+                    "Invalid output count for function: " + call->nameKey(), "invalid-output-count", call->span(),
+                    call->nameKey());
             }
         } else if (const MacroDefinition *macro = document.findMacro(call->nameKey(), call->argumentCount(), 1 + int(call->outputCount()))) {
             target.macroCalls.insert({macro->signature(), int(call->argumentCount())});
@@ -151,7 +154,7 @@ void resolveNode(const Document &document, AnalysisBuilder &result, ResolutionTa
             target.references.insert(model->id());
         } else {
             result.addIssue(target.ownerId, IssueSeverity::Error, "Unknown function: " + call->nameKey(),
-                "unknown-function", call->span());
+                "unknown-function", call->span(), call->nameKey());
         }
         for (int position = 0; position < call->argumentCount(); ++position) {
             if (signature && isExternalDataFunction(signature->id)

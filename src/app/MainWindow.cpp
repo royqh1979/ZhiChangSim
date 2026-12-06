@@ -70,6 +70,17 @@ QString diagnosticSentence(QString message)
     return message;
 }
 
+QString issueText(const qds::core::Document &document, const qds::core::ModelIssue &issue)
+{
+    const auto *element = dynamic_cast<const qds::core::ModelElement *>(document.find(issue.entityId));
+    const QString name = !issue.symbolName.isEmpty() ? issue.symbolName
+        : element ? element->displayName() : QCoreApplication::translate("MainWindow", "Model");
+    const QString severity = issue.severity == qds::core::IssueSeverity::Error
+        ? QCoreApplication::translate("MainWindow", "Error") : QCoreApplication::translate("MainWindow", "Warning");
+    return QCoreApplication::translate("MainWindow", "[%1] %2: %3")
+        .arg(severity, name, diagnosticSentence(issue.message));
+}
+
 bool isDocumentFileDrop(const QMimeData *mime)
 {
     if (!mime->hasUrls() || mime->urls().size() != 1)
@@ -951,9 +962,7 @@ void MainWindow::showCompilationIssues(const QVector<qds::core::ModelIssue> &iss
         return;
     m_issueList->clear();
     for (const qds::core::ModelIssue &issue : issues) {
-        const auto *element = dynamic_cast<const qds::core::ModelElement *>(m_controller->document().find(issue.entityId));
-        const QString name = element ? element->displayName() : tr("Model");
-        auto *item = new QListWidgetItem(tr("%1: %2").arg(name, diagnosticSentence(issue.message)), m_issueList);
+        auto *item = new QListWidgetItem(issueText(m_controller->document(), issue), m_issueList);
         item->setData(Qt::UserRole, static_cast<qulonglong>(issue.entityId));
     }
     if (!issues.isEmpty()) {
@@ -985,7 +994,7 @@ void MainWindow::open()
         this,
         tr("Open model"),
         QString(),
-        tr("QDS documents (*.qds);;XMILE models (*.xmile *.xml);;Vensim models (*.mdl);;All files (*)"));
+        tr("All supported models (*.qds *.xmile *.xml *.mdl);;QDS documents (*.qds);;XMILE models (*.xmile *.xml);;Vensim models (*.mdl);;All files (*)"));
     if (!fileName.isEmpty())
         openFile(fileName);
 }
@@ -1214,11 +1223,7 @@ void MainWindow::refreshValidation()
     m_issueList->clear();
     const auto issues = qds::core::validateDocument(m_controller->document());
     for (const auto &issue : issues) {
-        const auto *variable = dynamic_cast<const qds::core::ModelElement *>(m_controller->document().find(issue.entityId));
-        const QString name = variable ? (variable->displayName()) : tr("Model");
-        const QString severity = issue.severity == qds::core::IssueSeverity::Error ? tr("Error") : tr("Warning");
-        QListWidgetItem *item = new QListWidgetItem(
-            tr("%1 [%2]: %3").arg(name, severity, diagnosticSentence(issue.message)), m_issueList);
+        QListWidgetItem *item = new QListWidgetItem(issueText(m_controller->document(), issue), m_issueList);
         item->setData(Qt::UserRole, static_cast<qulonglong>(issue.entityId));
     }
 }

@@ -509,6 +509,27 @@ bool DocumentController::setMacro(const MacroSignature &signature, const MacroDe
     return true;
 }
 
+bool DocumentController::removeMacro(const MacroSignature &signature)
+{
+    const MacroDefinition *existing = m_document.findMacro(signature.nameKey, signature.parameterCount, signature.outputCount);
+    if (!existing)
+        return false;
+    const MacroDefinitionData macro = existing->data();
+    if (!m_document.removeMacro(signature))
+        return false;
+    auto *command = new MacroCommand([this, signature, macro](bool after) {
+        if (after)
+            m_document.removeMacro(signature);
+        else
+            m_document.defineMacro(macro);
+        notifyMacroChange();
+    }, true);
+    command->setText(tr("Remove macro"));
+    m_undoStack.push(command);
+    notifyMacroChange();
+    return true;
+}
+
 void DocumentController::notifyMacroChange()
 {
     ++m_simulationRevision;

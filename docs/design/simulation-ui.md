@@ -33,7 +33,7 @@
 | Simulation settings | — | 打开设置对话框 |
 | Export results | — | 导出当前选中变量的 CSV；实现时单独审核文件错误语义 |
 
-- 菜单与工具栏不得分别创建行为对象；图标仍使用极简 SVG。
+- 菜单与工具栏不得分别创建行为对象；图标使用统一彩色 SVG 资源，几何和配色规则见应用设置设计。
 - Run 在已有运行进行中禁用，Cancel 只在没有运行时禁用。
 - 运行实际开始后自动 Lock；Compiling/Running/Cancelling 期间普通编辑禁止，只有数字字面量 Slider 可以为下一次运行修改当前 Document。修改不写入 activeRequest，当前 Worker 继续使用其固定设置，已有结果被标记为旧模型结果。
 - 状态栏显示 Ready、Compiling、Running、Completed、Cancelled、Failed，以及当前时间/总进度。
@@ -99,7 +99,7 @@ Run results
 建模到模拟的界面必须显示“结构完成但尚不能运行”的状态，而不是等运行失败后才知道公式缺失。
 
 - 元素创建使用工具栏实体预览；Variable/Stock 点击放置并保持创建工具，Flow/Arrow 通过点击源、移动预览、点击目标完成并支持连续创建。Vensim 的单击起点/终点教程只说明流程，不改变本项目鼠标约定。
-- Equation Editor 动作打开当前元素的 FormulaEditorDialog，不新增另一套公式存储。Formula 页保留名称、公式、单位和说明，Simulation range 页维护 Scalar Literal 的 min/max/step；Lock 时两页均只读且不能确认修改。公式编辑器随对话框双向伸缩，不再固定高度。变量列表/补全可以插入名称，候选包括全部内置函数、当前模型 Variable/Flow/Data/Lookup 和自定义宏；Tab/Enter 确认匹配项。换行和空白只影响公式源文本，名称内部不能插入换行。
+- Equation Editor 动作打开当前元素的 FormulaEditorDialog，不新增另一套可写公式存储。Formula 页保留名称、用户 source、单位和说明，Simulation range 页维护 Scalar Literal 的 min/max/step；Lock 时两页均只读且不能确认修改。公式编辑器随对话框双向伸缩，不再固定高度。内部 parsedSource、分类高亮、完整候选和 Tab/Enter 行为统一遵循 [公式编辑、显示与转换设计](formula-editing.md)。换行和空白只影响用户源文本，名称内部不能插入换行。
 - 缺少公式、公式不完整、缺少必要输入或存在诊断的元素在画布上有明确警告轮廓/标记；完成后立即清除。颜色不是唯一通道，还需图标或文本以支持可访问性。
 - Stock 编辑显示 Initial value 公式、单位和流入/流出关系；Flow 由端点方向自动决定加减。不得把 Stock 初值伪装成可自由编辑的 INTEG 表达式，也不要求用户手工维护净流入字符串。
 - Flow/Variable 编辑各自公式和单位；Flow 的方向与符号由 FlowEndpoints 决定，改变方向必须经过现有重连命令。
@@ -218,7 +218,7 @@ QDS 只保存当前 Document，不包含 SimulationRun。当前 Run 只存在于
 
 ## 5. 错误与边界交互
 
-- 编译错误在 Diagnostics 中显示变量、代码和公式位置；模型检查 Dock 自动显示并在所属 Tab 组中 raise 到前台，点击可定位当前画布元素并聚焦公式编辑器。提示文本不在原因末尾重复 owner 名称，显示时统一补齐句号。
+- 编译错误在 Diagnostics 中显示变量或函数、代码和用户公式位置；模型检查 Dock 自动显示并在所属 Tab 组中 raise 到前台，点击可定位当前画布元素并聚焦公式编辑器。文本统一为 `[Error] name: message` 或 `[Warning] name: message`，严重级别在最前；函数错误使用 ModelIssue.symbolName，不能显示为 Model。提示文本不在原因末尾重复 owner 名称，显示时统一补齐句号。内部 AST 坐标必须经 Formula 映射后才能定位用户公式。
 - 非法设置、无公式、未定义变量、代数环、不支持的函数分别显示明确原因。
 - 非有限值、时间停滞和 Worker 内部错误终止当前 Run，UI 保持可编辑。
 - Cancel 是正常用户操作，不弹错误框；状态栏显示取消时的实际时间。

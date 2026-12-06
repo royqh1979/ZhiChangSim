@@ -80,6 +80,8 @@ FormulaEditorDialog::FormulaEditorDialog(DocumentController *controller, EntityI
             completionWords.push_back(macro.displayName());
     }
     m_equationEdit->setCompletionWords(completionWords);
+    if (m_controller)
+        m_equationEdit->setDocument(m_controller->document());
 
     QFormLayout *form = new QFormLayout;
     form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);

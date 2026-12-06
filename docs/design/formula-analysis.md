@@ -16,10 +16,11 @@
 Document 定义编辑 / save-load 源文本输入
 │
 ├─ 本地公式构建（每个定义独立）
-│  ├─ Formula 同时保存原始 QString、不可变 AST 和本地语法诊断
+│  ├─ Formula 保存用户 source、内部 parsedSource、位置映射、不可变 AST 和本地语法诊断
 │  ├─ 普通公式、数组逐元素公式、宏体和默认参数使用同一表示
-│  ├─ 本地解析不 Resolve 模型符号，因此无需前置定义
-│  └─ 文本与 AST 原子替换；无效输入仍可编辑，不保留半成品状态
+│  ├─ 共享转换器先生成 parsedSource，现有 Parser 只解析后者
+│  ├─ 本地解析不 Resolve 模型符号，因此无需前置定义；MDL 名称分词由转换上下文处理
+│  └─ 用户文本与派生表示原子替换；无效输入仍可编辑，不保留半成品状态
 │
 ├─ analyzeDocument(const Document &)：全局分析
 │  ├─ 遍历全部 ModelElement 和 MacroDefinition 的现有 Formula
@@ -37,7 +38,7 @@ Document 定义编辑 / save-load 源文本输入
 
 Document 在编辑/读取阶段已经建立全部元素、维度、宏定义及 EntityId/nameKey 索引。本地 AST 构建与全局符号分析分离，因此文件顺序和前置定义仍不影响语义。`analyzeDocument()` 先准备完整定义和结构，再执行全局遍历，不得把 Flow 的结构收集与公式分析混成互相依赖的局部循环。未定义变量或宏仍分别报告诊断。
 
-所有公式共用手写 Lexer 和 Pratt/precedence-climbing Parser，不引入第三方 parser 依赖。Pratt 实现右结合乘方、一元运算符、函数调用和 IF THEN ELSE，并保留每个节点与 QString 字符位置一致的 SourceSpan。源 AST 不执行宏展开；编译阶段另以 AST 克隆和语义替换完成静态展开，不做文本替换。直接和间接自递归在展开期明确拒绝。
+所有内部公式共用手写 Lexer 和 Pratt/precedence-climbing Parser，不引入第三方 parser 依赖。Pratt 实现右结合乘方、一元运算符、函数调用和 IF THEN ELSE，并保留每个节点与 parsedSource 的 QString 字符位置一致的 SourceSpan。Formula 另存 parsedSource 到用户 source 的位置映射，用户诊断不得混用两种坐标。源 AST 不执行宏展开；编译阶段另以 AST 克隆和语义替换完成静态展开，不做文本替换。直接和间接自递归在展开期明确拒绝。
 
 AST 创建后不可变，只保存语法结构、规范化名称、字面量和 SourceSpan。Resolve 是按需过程，不在 AST 中写入 EntityId、函数目标、宏定义或签名，也不生成 Resolved AST。`validateDocument()` 只是返回 AnalysisReport.issues 的薄接口，不另建检查流程。
 
@@ -85,7 +86,7 @@ public:
 };
 ```
 
-Conditional、Subscript、Range 等节点采用相同的私有状态和 const 子节点访问。集合节点只提供数量及按位置的 const 元素访问，不公开 `unique_ptr` 容器。Formula 私有持有原始 QString、AST 和 issues，构建完成后只读；公式变化时替换整个 Formula。
+Conditional、Subscript、Range 等节点采用相同的私有状态和 const 子节点访问。集合节点只提供数量及按位置的 const 元素访问，不公开 `unique_ptr` 容器。Formula 私有持有用户 source、内部 parsedSource、位置映射、AST 和 issues，构建完成后只读；公式变化时替换整个 Formula。用户 source 是唯一持久化文本，parsedSource、AST 和映射均可重建。
 
 SubscriptNode 除有序下标外保存逐位置 reduction 标记，对应 Vensim 的 `dimension!`。它是下标属性，不新增 FormulaNodeKind；宏展开、编译和优化复制必须保留。普通下标求值始终保留该维，VECTOR SELECT 再消费归约信息。两个参数的同名归约维共享坐标，但一个参数的输出维与另一个参数的同名归约维是不同轴，不能直接按名称合并。
 
@@ -95,7 +96,7 @@ Literal 分类直接检查已有 AST，不重新解析 source。`isLiteralFormul
 
 上述代码块只表达 AST 的逻辑结构，不表示公开字段接口。正式类型必须通过私有状态和只读访问接口保证创建后不可变；可变构造仅属于 Parser 内部，外部不能取得可修改的子节点指针。AnalysisReport 也是完成后不可变的派生结果，构建期可变与完成后只读相互分离。FormulaIssue、ModelIssue、ArrayValue 和 EvaluationResult 同样按逻辑结果语义提供不可变边界；输入 DTO、EvaluationContext 和内部 Builder 不被迫采用同一接口。
 
-Document 中的 ModelElement 和 MacroDefinition 唯一持有各自公式的 Formula，包括原始文本、AST 和本地诊断；同一宏体不得复制到调用方 AST。AnalysisReport 只保存 EntityId 关系、诊断和 SourceSpan，不拥有 AST 或 Document 对象指针。DependencyGraph 作为独立结果保存 EntityId，因此 AST 或 Document 对象地址变化不会使图失效。
+Document 中的 ModelElement 和 MacroDefinition 唯一持有各自公式的 Formula，包括用户文本、内部文本、位置映射、AST 和本地诊断；同一宏体不得复制到调用方 AST。AnalysisReport 只保存 EntityId 关系、诊断和用户公式 SourceSpan，不拥有 AST 或 Document 对象指针。DependencyGraph 作为独立结果保存 EntityId，因此 AST 或 Document 对象地址变化不会使图失效。完整编辑和转换规则见 [公式编辑、显示与转换设计](formula-editing.md)。
 
 普通编辑不提前引入绑定表或增量缓存。AnalysisReport 在需要时基于当前 Document 重新生成；只有 profile 证明重复名称解析或全局分析确实是瓶颈后，才可设计按定义修订号失效的外部缓存。ExecutionPlan 不属于 Document 或 AnalysisReport 的持久状态。
 
@@ -107,7 +108,7 @@ Document 中的 ModelElement 和 MacroDefinition 唯一持有各自公式的 For
 - `:NA:` 作为 NumberNode 的 `-2^109` 字面量，用于 Vensim 缺失数据及 QUEUE AGE IN RANGE 的开放边界；与普通 NaN 区分。Data/NA 的完整目标边界见 [Data 与 NA 目标设计](data-and-na.md)。
 - 未加引号的标识符遵循 XMILE 规则；中文等 Unicode 名称可以裸写，含空格或特殊字符的 display name 使用双引号及转义规则。模型元素的 display name 本身可以包含空格，公式引用规则不限制显示名称。
 - 裸空格名称不依赖当前 Document 做最长匹配，避免新增或重命名变量改变同一公式文本的 AST。Vensim 等允许裸空格名称的外部方言在 I/O 边界根据完整符号表转换，具体规则见 [Vensim MDL 导入设计](vensim-mdl.md)。
-- Lexer 保留原始文本，Resolver 在反转义后调用现有 `normalizeIdentifier()` 生成 nameKey，不另建名称规范。
+- Lexer 保留 parsedSource 文本，Resolver 在反转义后调用现有 `normalizeIdentifier()` 生成 nameKey，不另建名称规范；Formula 通过转换映射把用户诊断定位回 source。
 - `{}` 内联注释被跳过，不生成 AST；未闭合注释给出位置明确的错误。首版不支持嵌套注释，遇到 `{` 即进入注释、遇到 `}` 结束。
 
 ### 4.2 优先级与结合性
@@ -195,7 +196,7 @@ DependencyGraph 的边统一为 **dependency → dependent**，表示必须先�
 
 ## 7. 诊断与现有 Validation 集成
 
-扩展现有 `ModelIssue`，增加可选的 `code`、`SourceSpan`，保留 entityId、severity、message 和现有 UI 显示方式。诊断至少覆盖：
+`ModelIssue` 保存 entityId、severity、message、可选的 `code`、`SourceSpan` 和可选的 `symbolName`。函数调用诊断由 Resolver 直接写入当前 CallNode 的 nameKey，UI 不从英文 message 截取名称，也不把无 EntityId 的函数错误归到“模型”。诊断至少覆盖：
 
 - 非法字符、非法数字、未闭合引号/括号/注释、缺少操作数或参数。
 - 未定义变量、未知函数、错误参数个数。
@@ -204,7 +205,7 @@ DependencyGraph 的边统一为 **dependency → dependent**，表示必须先�
 - 代数依赖环、未使用变量。
 - 单位一致性检查后续复用同一诊断通道。
 
-`validateDocument()` 使用 AnalysisReport，不再保留逐字符公式扫描和平行括号检查。不得在旧实现与新 AST 解析器之间维护两套公式语义。
+`validateDocument()` 使用 AnalysisReport，不再保留逐字符公式扫描和平行括号检查。不得在旧实现与新 AST 解析器之间维护两套公式语义。模型检查和编译错误统一显示为 `[Error] function_name: message` 或 `[Warning] element_name: message`，严重级别在最前；symbolName 优先于实体名，只有真正属于整个模型的诊断才使用 Model。
 
 ## 8. 标量求值与共享函数注册表
 
@@ -429,7 +430,7 @@ QDS 使用 macro、parm、output 和带 target 的 eqn 保存同一接口及全�
 4. **数组模型与分析**：Dimension、Apply-to-All/逐元素方程、Subscript、通配、区间、@ AST、符号依赖和 QDS/XMILE 持久化。
 5. **数组与高级求值**：带维度信息的 ArrayValue、下标/切片、转置、Apply-to-All 广播、数组函数及元素级执行排序。
 6. **宏静态展开**：源 AST 保留所有 CallNode，编译期完成参数/内部变量/输出展开、状态实例布局、依赖闭包和递归拒绝，删除运行时宏 Frame。
-7. **Formula 与 AnalysisReport 归属**：Formula 随 Document 定义持有原始文本、AST 和本地诊断；以全局 AnalysisReport 替代影子 ModelAnalysis，不保留平行 AST 容器。
+7. **Formula 与 AnalysisReport 归属**：Formula 随 Document 定义持有用户 source、内部 parsedSource、位置映射、AST 和本地诊断；QDS 只保存 source，以全局 AnalysisReport 替代影子 ModelAnalysis，不保留平行 AST 容器。
 8. **兼容方言与外部定义（低优先级，暂缓）**：命名模型、外部 include、厂商命名空间和 Vensim 差异，待仿真核心闭环完成后再按需启动；逐项引用权威资料，不凭经验补语法。
 
 每个阶段独立完成功能实现、单元测试、profile、Release 后 Debug 全量回归和审核，不把后续求值或数组工作提前混入首阶段。

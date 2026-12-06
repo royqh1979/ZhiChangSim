@@ -37,6 +37,8 @@ add_library(qds-editor STATIC
     Routing.h
     ScalarLiteralSlider.cpp
     ScalarLiteralSlider.h
+    SeriesTable.cpp
+    SeriesTable.h
     SettingsDialog.cpp
     SettingsDialog.h
     SimulationController.cpp

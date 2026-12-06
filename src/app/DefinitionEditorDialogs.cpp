@@ -2,9 +2,16 @@
 
 #include "DocumentController.h"
 #include "EquationEditor.h"
+#include "SeriesTable.h"
 
+#include <io/MdlFile.h>
+
+#include <QAbstractItemView>
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -22,37 +29,43 @@ using namespace qds::core;
 
 namespace {
 
-QTableWidget *definitionTable(QWidget *parent, const QString &name, const QStringList &headers)
+SeriesTable *definitionTable(QWidget *parent, const QString &name, const QStringList &headers)
 {
-    auto *table = new QTableWidget(parent);
+    auto *table = new SeriesTable(parent);
     table->setObjectName(name);
     table->setColumnCount(headers.size());
     table->setHorizontalHeaderLabels(headers);
     table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-    table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    table->setRows({});
     return table;
 }
 
-QHBoxLayout *tableButtons(QTableWidget *table, const QString &addText, const QString &removeText)
+QHBoxLayout *tableFileButtons(QWidget *dialog, SeriesTable *table)
 {
     auto *layout = new QHBoxLayout;
-    auto *add = new QPushButton(addText, table);
-    auto *remove = new QPushButton(removeText, table);
-    add->setObjectName(QStringLiteral("addRow"));
-    remove->setObjectName(QStringLiteral("removeRow"));
-    layout->addWidget(add);
-    layout->addWidget(remove);
+    auto *save = new QPushButton(QObject::tr("Save..."), dialog);
+    auto *load = new QPushButton(QObject::tr("Load..."), dialog);
+    save->setObjectName(QStringLiteral("saveTableButton"));
+    load->setObjectName(QStringLiteral("loadTableButton"));
+    layout->addWidget(save);
+    layout->addWidget(load);
     layout->addStretch(1);
-    QObject::connect(add, &QPushButton::clicked, table, [table]() {
-        const int row = table->rowCount();
-        table->insertRow(row);
-        for (int column = 0; column < table->columnCount(); ++column)
-            table->setItem(row, column, new QTableWidgetItem(column == 0 ? QStringLiteral("0") : QStringLiteral("1")));
+    const QString filter = QObject::tr("Tab-separated values (*.tab *.tsv);;CSV files (*.csv);;All files (*)");
+    QObject::connect(save, &QPushButton::clicked, dialog, [dialog, table, filter]() {
+        const QString fileName = QFileDialog::getSaveFileName(dialog, QObject::tr("Save table"), QString(), filter);
+        if (fileName.isEmpty())
+            return;
+        QString error;
+        if (!table->saveFile(fileName, &error))
+            QMessageBox::warning(dialog, QObject::tr("File error"), error);
     });
-    QObject::connect(remove, &QPushButton::clicked, table, [table]() {
-        const int row = table->currentRow();
-        if (row >= 0)
-            table->removeRow(row);
+    QObject::connect(load, &QPushButton::clicked, dialog, [dialog, table, filter]() {
+        const QString fileName = QFileDialog::getOpenFileName(dialog, QObject::tr("Load table"), QString(), filter);
+        if (fileName.isEmpty())
+            return;
+        QString error;
+        if (!table->loadFile(fileName, &error))
+            QMessageBox::warning(dialog, QObject::tr("File error"), error);
     });
     return layout;
 }
@@ -120,11 +133,10 @@ LookupEditorDialog::LookupEditorDialog(DocumentController *controller, EntityId 
         y = model->lookup()->y();
     }
     m_kind->setCurrentIndex(initialKind == LookupKind::Extrapolate ? 1 : initialKind == LookupKind::Discrete ? 2 : 0);
-    m_points->setRowCount(x.size());
-    for (int row = 0; row < x.size(); ++row) {
-        setCell(m_points, row, 0, QString::number(x[row], 'g', 15));
-        setCell(m_points, row, 1, QString::number(y[row], 'g', 15));
-    }
+    QVector<QStringList> points;
+    for (int row = 0; row < x.size(); ++row)
+        points.push_back({QString::number(x[row], 'g', 15), QString::number(y[row], 'g', 15)});
+    m_points->setRows(points);
 
     auto *form = new QFormLayout;
     form->addRow(tr("Name"), m_name);
@@ -132,7 +144,7 @@ LookupEditorDialog::LookupEditorDialog(DocumentController *controller, EntityId 
     auto *layout = new QVBoxLayout(this);
     layout->addLayout(form);
     layout->addWidget(m_points, 1);
-    layout->addLayout(tableButtons(m_points, tr("Add point"), tr("Remove point")));
+    layout->addLayout(tableFileButtons(this, m_points));
     layout->addWidget(dialogButtons(this));
     resize(520, 480);
 }
@@ -141,11 +153,14 @@ void LookupEditorDialog::accept()
 {
     if (!m_controller || !validName(m_controller, m_id, m_name->text(), this))
         return;
+    const QVector<QStringList> points = m_points->rows();
     QVector<double> x;
     QVector<double> y;
-    x.reserve(m_points->rowCount());
-    y.reserve(m_points->rowCount());
-    for (int row = 0; row < m_points->rowCount(); ++row) {
+    x.reserve(points.size());
+    y.reserve(points.size());
+    for (int row = 0; row < points.size(); ++row) {
+        if (cell(m_points, row, 0).isEmpty() && cell(m_points, row, 1).isEmpty())
+            continue;
         double xv = 0.0;
         double yv = 0.0;
         if (!numberCell(m_points, row, 0, xv) || !numberCell(m_points, row, 1, yv)) {
@@ -178,6 +193,12 @@ DataEditorDialog::DataEditorDialog(DocumentController *controller, EntityId id, 
     , m_tabs(new QTabWidget(this))
     , m_equation(new EquationEditor(this))
     , m_points(definitionTable(this, QStringLiteral("dataPoints"), {tr("Time"), tr("Value")}))
+    , m_filePath(new QLineEdit(this))
+    , m_delimiter(new QComboBox(this))
+    , m_timeAxis(new QLineEdit(this))
+    , m_firstCell(new QLineEdit(this))
+    , m_preview(new SeriesTable(this))
+    , m_previewStatus(new QLabel(this))
 {
     setObjectName(QStringLiteral("dataEditorDialog"));
     setWindowTitle(tr("Data Editor"));
@@ -201,18 +222,23 @@ DataEditorDialog::DataEditorDialog(DocumentController *controller, EntityId id, 
         for (const MacroDefinition &macro : m_controller->document().macros())
             words.push_back(macro.displayName());
         m_equation->setCompletionWords(words);
+        m_equation->setDocument(m_controller->document());
     }
     if (data) {
         const DataSeries &series = data->rawSeries();
-        m_points->setRowCount(series.size());
+        QVector<QStringList> points;
         for (int row = 0; row < series.size(); ++row) {
-            setCell(m_points, row, 0, QString::number(series.times()[row], 'g', 15));
-            if (const double *value = std::get_if<double>(&series.values()[row])) {
-                setCell(m_points, row, 1, isMissingValue(*value) ? QStringLiteral(":NA:") : QString::number(*value, 'g', 15));
-            } else {
-                setCell(m_points, row, 1, tr("<array>"));
+            QString value;
+            if (const double *scalar = std::get_if<double>(&series.values()[row]))
+                value = isMissingValue(*scalar) ? QStringLiteral(":NA:") : QString::number(*scalar, 'g', 15);
+            else
+                value = tr("<array>");
+            points.push_back({QString::number(series.times()[row], 'g', 15), value});
+        }
+        m_points->setRows(points);
+        for (int row = 0; row < series.size(); ++row) {
+            if (std::holds_alternative<ArrayValue>(series.values()[row]))
                 m_points->item(row, 1)->setFlags(m_points->item(row, 1)->flags() & ~Qt::ItemIsEditable);
-            }
         }
     }
 
@@ -225,10 +251,77 @@ DataEditorDialog::DataEditorDialog(DocumentController *controller, EntityId id, 
     auto *rawPage = new QWidget(this);
     auto *rawLayout = new QVBoxLayout(rawPage);
     rawLayout->addWidget(m_points);
-    rawLayout->addLayout(tableButtons(m_points, tr("Add point"), tr("Remove point")));
+    rawLayout->addLayout(tableFileButtons(this, m_points));
+
+    auto *filePage = new QWidget(this);
+    auto *fileLayout = new QVBoxLayout(filePage);
+    m_filePath->setObjectName(QStringLiteral("dataFilePath"));
+    m_delimiter->setObjectName(QStringLiteral("dataDelimiter"));
+    m_timeAxis->setObjectName(QStringLiteral("dataTimeAxis"));
+    m_firstCell->setObjectName(QStringLiteral("dataFirstCell"));
+    m_preview->setObjectName(QStringLiteral("dataFilePreview"));
+    m_preview->setAutomaticRowGrowth(false);
+    m_preview->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_previewStatus->setObjectName(QStringLiteral("dataFilePreviewStatus"));
+    m_previewStatus->setWordWrap(true);
+    m_delimiter->addItem(tr("Automatic"), QString());
+    m_delimiter->addItem(tr("TAB"), QStringLiteral("\t"));
+    m_delimiter->addItem(tr("Comma"), QStringLiteral(","));
+    m_delimiter->addItem(tr("Semicolon"), QStringLiteral(";"));
+    m_timeAxis->setText(QStringLiteral("A"));
+    m_firstCell->setText(QStringLiteral("B2"));
+    auto *pathRow = new QHBoxLayout;
+    pathRow->addWidget(m_filePath, 1);
+    auto *browse = new QPushButton(tr("Browse..."), this);
+    browse->setObjectName(QStringLiteral("browseDataFile"));
+    pathRow->addWidget(browse);
+    auto *fileForm = new QFormLayout;
+    fileForm->addRow(tr("File path"), pathRow);
+    fileForm->addRow(tr("Delimiter"), m_delimiter);
+    fileForm->addRow(tr("Time row or column"), m_timeAxis);
+    fileForm->addRow(tr("First data cell"), m_firstCell);
+    fileLayout->addLayout(fileForm);
+    fileLayout->addWidget(m_previewStatus);
+    fileLayout->addWidget(m_preview, 1);
+    auto *refreshPreview = new QPushButton(tr("Refresh preview"), this);
+    refreshPreview->setObjectName(QStringLiteral("refreshDataPreview"));
+    fileLayout->addWidget(refreshPreview);
+    connect(browse, &QPushButton::clicked, this, [this]() {
+        const QString path = QFileDialog::getOpenFileName(this, tr("Open data file"), QString(),
+            tr("Delimited text (*.csv *.tab *.tsv *.txt);;All files (*)"));
+        if (!path.isEmpty()) {
+            m_filePath->setText(path);
+            updateFilePreview();
+        }
+    });
+    connect(refreshPreview, &QPushButton::clicked, this, &DataEditorDialog::updateFilePreview);
+
     m_tabs->addTab(formulaPage, tr("Derived equation"));
     m_tabs->addTab(rawPage, tr("Raw series"));
-    m_tabs->setCurrentIndex(data && data->equation().trimmed().isEmpty() ? 1 : 0);
+    m_tabs->addTab(filePage, tr("File"));
+    int initialTab = data && data->equation().trimmed().isEmpty() ? 1 : 0;
+    if (data) {
+        const Formula formula = analyzeFormula(data->equation());
+        if (const auto *call = formula.root() && formula.root()->kind() == FormulaNodeKind::Call
+            ? static_cast<const CallNode *>(formula.root()) : nullptr) {
+            if (call->nameKey() == QStringLiteral("get_direct_data") && call->argumentCount() == 4) {
+                const auto *path = dynamic_cast<const StringLiteralNode *>(call->argument(0));
+                const auto *delimiter = dynamic_cast<const StringLiteralNode *>(call->argument(1));
+                const auto *axis = dynamic_cast<const StringLiteralNode *>(call->argument(2));
+                const auto *cellNode = dynamic_cast<const StringLiteralNode *>(call->argument(3));
+                if (path && delimiter && axis && cellNode) {
+                    m_filePath->setText(path->value());
+                    const int delimiterIndex = m_delimiter->findData(delimiter->value());
+                    m_delimiter->setCurrentIndex(delimiterIndex >= 0 ? delimiterIndex : 0);
+                    m_timeAxis->setText(axis->value());
+                    m_firstCell->setText(cellNode->value());
+                    initialTab = 2;
+                }
+            }
+        }
+    }
+    m_tabs->setCurrentIndex(initialTab);
+    updateFilePreview();
     auto *layout = new QVBoxLayout(this);
     layout->addLayout(form);
     layout->addWidget(m_tabs, 1);
@@ -236,23 +329,72 @@ DataEditorDialog::DataEditorDialog(DocumentController *controller, EntityId id, 
     resize(560, 520);
 }
 
+QString DataEditorDialog::fileEquation() const
+{
+    QStringList arguments {m_filePath->text(), m_delimiter->currentData().toString(),
+        m_timeAxis->text().trimmed(), m_firstCell->text().trimmed()};
+    for (QString &argument : arguments) {
+        argument.replace(QChar('\\'), QStringLiteral("\\\\"));
+        argument.replace(QChar('\''), QStringLiteral("\\'"));
+        argument = QChar('\'') + argument + QChar('\'');
+    }
+    return QStringLiteral("GET DIRECT DATA(%1)").arg(arguments.join(QChar(',')));
+}
+
+void DataEditorDialog::updateFilePreview()
+{
+    m_preview->setColumnCount(0);
+    m_preview->setRowCount(0);
+    m_previewStatus->clear();
+    const QString path = m_filePath->text().trimmed();
+    if (path.isEmpty())
+        return;
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        m_previewStatus->setText(tr("Cannot read file: %1").arg(file.errorString()));
+        return;
+    }
+    const QByteArray bytes = file.read(256 * 1024);
+    bool truncated = false;
+    QString error;
+    if (!m_preview->setDelimitedText(QString::fromUtf8(bytes), m_delimiter->currentData().toString(),
+            &error, 64, &truncated)) {
+        m_previewStatus->setText(error);
+        return;
+    }
+    if (truncated || !file.atEnd())
+        m_previewStatus->setText(tr("Preview limited to the first 64 rows and 256 KiB."));
+}
+
 void DataEditorDialog::accept()
 {
     if (!m_controller || !validName(m_controller, m_id, m_name->text(), this))
         return;
     const auto *data = dynamic_cast<const DataVariable *>(m_controller->document().find(m_id));
-    const bool raw = m_tabs->currentIndex() == 1;
+    const int sourceTab = m_tabs->currentIndex();
+    const bool raw = sourceTab == 1;
+    if (sourceTab == 2) {
+        const QFileInfo file(m_filePath->text().trimmed());
+        if (!file.isFile() || !file.isReadable() || m_timeAxis->text().trimmed().isEmpty() || m_firstCell->text().trimmed().isEmpty()) {
+            QMessageBox::warning(this, tr("Invalid file source"),
+                tr("Select a readable file and specify the time axis and first data cell."));
+            return;
+        }
+    }
     if (raw && data && !data->dimensions().isEmpty()) {
         QMessageBox::warning(this, tr("Unsupported raw data"), tr("Array raw series cannot be edited in this table."));
         return;
     }
     DataSeries series;
     if (raw) {
+        const QVector<QStringList> points = m_points->rows();
         QVector<double> times;
         QVector<Value> values;
-        times.reserve(m_points->rowCount());
-        values.reserve(m_points->rowCount());
-        for (int row = 0; row < m_points->rowCount(); ++row) {
+        times.reserve(points.size());
+        values.reserve(points.size());
+        for (int row = 0; row < points.size(); ++row) {
+            if (cell(m_points, row, 0).isEmpty() && cell(m_points, row, 1).isEmpty())
+                continue;
             double time = 0.0;
             if (!numberCell(m_points, row, 0, time)) {
                 QMessageBox::warning(this, tr("Invalid series"), tr("Every time cell must contain a finite number."));
@@ -279,7 +421,7 @@ void DataEditorDialog::accept()
         }
         series = *created;
     }
-    const QString equation = raw ? QString() : m_equation->text().trimmed();
+    const QString equation = raw ? QString() : sourceTab == 2 ? fileEquation() : m_equation->text().trimmed();
     m_controller->undoStack().beginMacro(tr("Edit data"));
     m_controller->renameElement(m_id, m_name->text());
     m_controller->setDataDefinition(m_id, equation, static_cast<DataInterpolationMode>(m_mode->currentIndex()), series);
@@ -287,87 +429,92 @@ void DataEditorDialog::accept()
     QDialog::accept();
 }
 
+QString macroDeclaration(const MacroDefinition &macro)
+{
+    QStringList parameters;
+    for (const MacroParameter &parameter : macro.parameters()) {
+        QString value = parameter.displayName();
+        if (!parameter.defaultEquation().isEmpty())
+            value += QStringLiteral(" = ") + parameter.defaultEquation();
+        parameters.push_back(value);
+    }
+    QStringList outputs;
+    for (const MacroOutput &output : macro.outputs())
+        outputs.push_back(output.displayName());
+    QString text = macro.displayName() + QChar('(') + parameters.join(QStringLiteral(", "));
+    if (!outputs.isEmpty())
+        text += QStringLiteral(" : ") + outputs.join(QStringLiteral(", "));
+    return text + QChar(')');
+}
+
+QString macroBody(const MacroDefinition &macro)
+{
+    QString text;
+    for (const MacroEquation &equation : macro.equations())
+        text += equation.displayName() + QStringLiteral(" = ") + equation.formula().source() + QChar('\n');
+    return text;
+}
+
 MacroEditorDialog::MacroEditorDialog(DocumentController *controller, const MacroSignature &signature, QWidget *parent)
     : QDialog(parent)
     , m_controller(controller)
     , m_signature(signature)
-    , m_name(new QLineEdit(this))
-    , m_parameters(definitionTable(this, QStringLiteral("macroParameters"), {tr("Parameter"), tr("Default")}))
-    , m_outputs(definitionTable(this, QStringLiteral("macroOutputs"), {tr("Output")}))
-    , m_equations(definitionTable(this, QStringLiteral("macroEquations"), {tr("Target"), tr("Equation")}))
+    , m_header(new EquationEditor(this))
+    , m_body(new EquationEditor(this))
 {
     setObjectName(QStringLiteral("macroEditorDialog"));
     setWindowTitle(tr("Macro Editor"));
-    m_name->setObjectName(QStringLiteral("nameEdit"));
+    m_header->setObjectName(QStringLiteral("macroHeader"));
+    m_body->setObjectName(QStringLiteral("macroBody"));
+    m_body->setLineNumbersVisible(true);
+    m_body->setReturnInsertsNewline(true);
     const MacroDefinition *macro = m_controller
         ? m_controller->document().findMacro(signature.nameKey, signature.parameterCount, signature.outputCount) : nullptr;
-    m_name->setText(macro ? macro->displayName() : QStringLiteral("Macro1"));
-    if (macro) {
-        m_parameters->setRowCount(macro->parameters().size());
-        for (int row = 0; row < m_parameters->rowCount(); ++row) {
-            setCell(m_parameters, row, 0, macro->parameters()[row].displayName());
-            setCell(m_parameters, row, 1, macro->parameters()[row].defaultEquation());
+    m_header->setText(macro ? macroDeclaration(*macro) : QStringLiteral("Macro1()"));
+    m_body->setText(macro ? macroBody(*macro) : QStringLiteral("Macro1 = 0\n"));
+    if (m_controller) {
+        QStringList words;
+        for (const ModelElement &entry : m_controller->document().model().elements())
+            words.push_back(entry.displayName());
+        for (const MacroDefinition &entry : m_controller->document().macros())
+            words.push_back(entry.displayName());
+        for (EquationEditor *editor : {m_header, m_body}) {
+            editor->setCompletionWords(words);
+            editor->setDocument(m_controller->document());
         }
-        m_outputs->setRowCount(macro->outputs().size());
-        for (int row = 0; row < m_outputs->rowCount(); ++row)
-            setCell(m_outputs, row, 0, macro->outputs()[row].displayName());
-        m_equations->setRowCount(macro->equations().size());
-        for (int row = 0; row < m_equations->rowCount(); ++row) {
-            setCell(m_equations, row, 0, macro->equations()[row].displayName());
-            setCell(m_equations, row, 1, macro->equations()[row].formula().source());
-        }
-    } else {
-        m_equations->setRowCount(1);
-        setCell(m_equations, 0, 0, m_name->text());
-        setCell(m_equations, 0, 1, QStringLiteral("0"));
     }
-
-    m_previousName = m_name->text();
-    connect(m_name, &QLineEdit::textChanged, this, [this](const QString &text) {
-        if (cell(m_equations, 0, 0) == m_previousName)
-            setCell(m_equations, 0, 0, text);
-        m_previousName = text;
-    });
-
-    auto *form = new QFormLayout;
-    form->addRow(tr("Name"), m_name);
     auto *layout = new QVBoxLayout(this);
-    layout->addLayout(form);
-    layout->addWidget(new QLabel(tr("Parameters"), this));
-    layout->addWidget(m_parameters, 1);
-    layout->addLayout(tableButtons(m_parameters, tr("Add parameter"), tr("Remove parameter")));
-    layout->addWidget(new QLabel(tr("Outputs"), this));
-    layout->addWidget(m_outputs, 1);
-    layout->addLayout(tableButtons(m_outputs, tr("Add output"), tr("Remove output")));
+    layout->addWidget(new QLabel(tr("Declaration"), this));
+    layout->addWidget(m_header);
     layout->addWidget(new QLabel(tr("Equations"), this));
-    layout->addWidget(m_equations, 1);
-    layout->addLayout(tableButtons(m_equations, tr("Add equation"), tr("Remove equation")));
+    layout->addWidget(m_body, 1);
     layout->addWidget(dialogButtons(this));
-    resize(640, 600);
+    resize(640, 480);
 }
 
-MacroDefinitionData MacroEditorDialog::data() const
+std::optional<MacroDefinitionData> MacroEditorDialog::data(QString *errorMessage) const
 {
-    MacroDefinitionData data;
-    data.displayName = m_name->text();
-    for (int row = 0; row < m_parameters->rowCount(); ++row)
-        data.parameters.push_back({cell(m_parameters, row, 0), cell(m_parameters, row, 1)});
-    for (int row = 0; row < m_outputs->rowCount(); ++row)
-        data.outputs.push_back({cell(m_outputs, row, 0)});
-    for (int row = 0; row < m_equations->rowCount(); ++row)
-        data.equations.push_back({cell(m_equations, row, 0), cell(m_equations, row, 1)});
-    return data;
+    Document document;
+    QVector<ModelIssue> warnings;
+    const QString source = QStringLiteral(":MACRO: %1\n%2\n:END OF MACRO:\n").arg(m_header->text().trimmed(), m_body->text());
+    if (!qds::io::MdlFile::importText(source, document, errorMessage, &warnings) || document.macros().size() != 1) {
+        if (errorMessage && errorMessage->isEmpty())
+            *errorMessage = tr("The text must contain exactly one complete macro definition.");
+        return std::nullopt;
+    }
+    return document.macros().begin()->data();
 }
 
 void MacroEditorDialog::accept()
 {
     if (!m_controller)
         return;
-    const MacroDefinitionData definition = data();
-    const bool valid = m_signature.nameKey.isEmpty()
-        ? m_controller->defineMacro(definition) : m_controller->setMacro(m_signature, definition);
+    QString error;
+    const auto definition = data(&error);
+    const bool valid = definition && (m_signature.nameKey.isEmpty()
+        ? m_controller->defineMacro(*definition) : m_controller->setMacro(m_signature, *definition));
     if (!valid) {
-        QMessageBox::warning(this, tr("Invalid macro"), tr("The macro definition is invalid."));
+        QMessageBox::warning(this, tr("Invalid macro"), error.isEmpty() ? tr("The macro definition is invalid.") : error);
         return;
     }
     QDialog::accept();

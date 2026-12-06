@@ -52,3 +52,11 @@ Tools → Settings... 打开通用对话框。应用启动先设置 Organization
 - 语言选择只改变持久化配置，当前进程不假装完成动态重译。
 - Variable/Stock SVG 不使用 text/font 元素，V、S 与其它轮廓同为路径线条并继承统一 stroke-width。
 - 覆盖打开设置不改变 Document、undo 栈、Lock、Run 或模型编译修订；完成可重复设置对话框 profile 和 Release/Debug 全量回归。
+
+## 6. 彩色 SVG 图标集
+
+- 整体视觉参考 RedPanda-Cpp newlook 的彩色分组，但保留项目现有各图标的矢量几何、资源路径和 QAction 绑定；不换成位图，不引入另一套图标运行库。
+- 图标不再纯黑白。轮廓、方向和操作语义使用少量协调的分组颜色，Stock 使用浅色填充配合彩色轮廓；同一图标内保持统一 stroke-width，不因颜色分组出现线宽不一致。
+- Variable 的 V、Stock 的 S 继续由路径线条绘制，不使用 SVG text 或系统字体，避免 DPI/字体回退改变图标。
+- SVG 是矢量资源，应用仍按 `fontPixelSize * iconSizeScale` 计算逻辑像素尺寸，不额外乘 devicePixelRatio；默认比例 1.2。
+- 测试逐资源验证可加载、存在非灰度颜色、关键几何仍存在，并检查 V/S 路径线宽一致；浅色/深色主题和高 DPI 下均需可辨认。

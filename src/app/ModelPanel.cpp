@@ -3,6 +3,7 @@
 #include "DocumentController.h"
 
 #include <QLineEdit>
+#include <QMenu>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -13,7 +14,6 @@ using namespace qds::core;
 namespace {
 
 constexpr int categoryRankRole = Qt::UserRole + 1;
-constexpr int actionRole = Qt::UserRole + 2;
 constexpr int macroNameRole = Qt::UserRole + 3;
 constexpr int macroParametersRole = Qt::UserRole + 4;
 constexpr int macroOutputsRole = Qt::UserRole + 5;
@@ -38,6 +38,8 @@ ModelPanel::ModelPanel(DocumentController *controller, QWidget *parent)
     m_tree->setHeaderLabel(tr("Name"));
     m_tree->setUniformRowHeights(true);
     m_tree->setSortingEnabled(false);
+    m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_tree, &QWidget::customContextMenuRequested, this, &ModelPanel::showContextMenu);
     QVBoxLayout *layout = new QVBoxLayout(this);
     layout->addWidget(m_filterEdit);
     layout->addWidget(m_tree);
@@ -95,44 +97,60 @@ void ModelPanel::activateItem(QTreeWidgetItem *item)
     if (!item || !(item->flags() & Qt::ItemIsSelectable))
         return;
     const auto category = static_cast<Category>(item->data(0, categoryRankRole).toInt());
-    const bool create = item->data(0, actionRole).toBool();
     const qulonglong id = item->data(0, Qt::UserRole).toULongLong();
     if (category == Category::Lookups)
-        emit lookupActivated(create ? 0 : static_cast<EntityId>(id));
+        emit lookupActivated(static_cast<EntityId>(id));
     else if (category == Category::Data)
-        emit dataActivated(create ? 0 : static_cast<EntityId>(id));
+        emit dataActivated(static_cast<EntityId>(id));
     else if (category == Category::Macros) {
         const MacroSignature signature {item->data(0, macroNameRole).toString(),
             item->data(0, macroParametersRole).toInt(), item->data(0, macroOutputsRole).toInt()};
         emit macroActivated(signature);
-    } else if (!create && id != 0) {
+    } else if (id != 0) {
         emit elementActivated(static_cast<EntityId>(id));
     }
 }
 
-void ModelPanel::addDefinitionAction(Category category, QTreeWidgetItem *parent)
+void ModelPanel::showContextMenu(const QPoint &position)
 {
-    QString text;
-    if (category == Category::Lookups)
-        text = tr("New Lookup...");
-    else if (category == Category::Data)
-        text = tr("New Data...");
-    else if (category == Category::Macros)
-        text = tr("New Macro...");
-    else
+    QTreeWidgetItem *item = m_tree->itemAt(position);
+    if (!item)
         return;
-    for (int index = 0; index < parent->childCount(); ++index) {
-        QTreeWidgetItem *item = parent->child(index);
-        if (item->data(0, actionRole).toBool()) {
-            item->setText(0, text);
-            item->setData(0, categoryRankRole, static_cast<int>(category));
-            return;
-        }
+    const auto category = static_cast<Category>(item->data(0, categoryRankRole).toInt());
+    QMenu menu(this);
+    if (category == Category::Lookups) {
+        QAction *action = menu.addAction(tr("New Lookup..."));
+        action->setObjectName(QStringLiteral("newLookupAction"));
+        connect(action, &QAction::triggered, this, [this]() { emit lookupActivated(0); });
+    } else if (category == Category::Data) {
+        QAction *action = menu.addAction(tr("New Data..."));
+        action->setObjectName(QStringLiteral("newDataAction"));
+        connect(action, &QAction::triggered, this, [this]() { emit dataActivated(0); });
+    } else if (category == Category::Macros) {
+        QAction *action = menu.addAction(tr("New Macro..."));
+        action->setObjectName(QStringLiteral("newMacroAction"));
+        connect(action, &QAction::triggered, this, [this]() { emit macroActivated(MacroSignature {}); });
     }
-    auto *item = new QTreeWidgetItem(parent);
-    item->setText(0, text);
-    item->setData(0, categoryRankRole, static_cast<int>(category));
-    item->setData(0, actionRole, true);
+    const qulonglong id = item->data(0, Qt::UserRole).toULongLong();
+    const bool isMacro = category == Category::Macros && item->parent();
+    if (id != 0 || isMacro) {
+        if (!menu.isEmpty())
+            menu.addSeparator();
+        QAction *remove = menu.addAction(tr("Delete"));
+        remove->setObjectName(QStringLiteral("deleteElementAction"));
+        const MacroSignature signature {item->data(0, macroNameRole).toString(),
+            item->data(0, macroParametersRole).toInt(), item->data(0, macroOutputsRole).toInt()};
+        connect(remove, &QAction::triggered, this, [this, id, isMacro, signature]() {
+            if (!m_controller)
+                return;
+            if (isMacro)
+                m_controller->removeMacro(signature);
+            else
+                m_controller->removeElements({static_cast<EntityId>(id)});
+        });
+    }
+    if (!menu.isEmpty())
+        menu.exec(m_tree->viewport()->mapToGlobal(position));
 }
 
 void ModelPanel::refresh()
@@ -208,7 +226,6 @@ void ModelPanel::refresh()
                 m_entries.insert(entry.second, item);
             }
             item->setData(0, categoryRankRole, categoryRank);
-            item->setData(0, actionRole, false);
             if (item->text(0) != entry.first)
                 item->setText(0, entry.first);
             if (item->parent() != category) {
@@ -234,8 +251,7 @@ void ModelPanel::refresh()
                 if (item->text(0) != text)
                     item->setText(0, text);
                 item->setData(0, categoryRankRole, categoryRank);
-                item->setData(0, actionRole, false);
-                item->setData(0, macroNameRole, signature.nameKey);
+                    item->setData(0, macroNameRole, signature.nameKey);
                 item->setData(0, macroParametersRole, signature.parameterCount);
                 item->setData(0, macroOutputsRole, signature.outputCount);
                 if (item->parent() != category) {
@@ -249,7 +265,6 @@ void ModelPanel::refresh()
                 ++position;
             }
         }
-        addDefinitionAction(categoryKind, category);
     }
     m_tree->expandAll();
     applyFilter();

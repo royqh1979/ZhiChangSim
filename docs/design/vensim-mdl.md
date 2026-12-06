@@ -30,7 +30,7 @@ Vensim 的多方程是数组变量的分片定义，不是对同一值按顺序�
 
 ## 名称与公式转换
 
-QDS 公式沿用 XMILE 引用形式：XML/模型元素的 display name 可以包含空格；不含空格或特殊字符的名称可裸写，含空格或特殊字符的 display name 在公式中使用双引号。中文等 Unicode 名称可以裸写。大小写、空格和下划线的规范化仍统一使用 `normalizeIdentifier()`。
+Formula 的用户 source 可以保留 MDL 多词函数和裸空格名称；内部 parsedSource 沿用 XMILE 引用形式：不含空格或特殊字符的 display name 可裸写，含空格或特殊字符时使用双引号，中文等 Unicode 名称可以裸写。大小写、空格和下划线的规范化统一使用 `normalizeIdentifier()`。QDS 只保存用户 source，读取时与 MDL 导入、公式编辑器共用转换器重建 parsedSource 和 AST。
 
 例如 XMILE 属性与公式分别写成：
 
@@ -54,7 +54,7 @@ Heat Loss to Room / Characteristic Time
 3. 已加引号的名称保持引用语义并正确反转义/再转义；需要引号时输出 display name，而不是通过下划线转换规避符号分析。
 4. 无法确定的名称边界、未知结构或歧义必须报错；不能把猜测结果写入 Document。
 
-不在通用 Formula Parser 中允许裸空格名称。导入转换和 Parser 都需要名称结构分析，但导入器可以在完整模型上两阶段处理并拒绝歧义；交互 Parser 还必须处理未完成输入和未定义引用，若让空格名称依赖当前 Document 分词，新增或重命名变量可能改变同一文本的 AST。把 Vensim 方言限制在 I/O 边界，保持 QDS 的“纯文本 → AST”规则唯一且上下文独立。
+不在通用 Formula Parser 中允许裸空格名称。共享转换器在完整模型或宏局部作用域上进行名称结构分析并拒绝歧义，Parser 始终只读取转换后的上下文独立 parsedSource。转换入口包括 MDL、QDS 和公式编辑器，不再把方言转换限制在 MDL I/O；用户 source 保留原输入，QDS 重开后按当时完整符号表重建派生表示。位置映射同时保留，不能因转换丢失用户诊断坐标。
 
 ## 语义映射
 

@@ -11,6 +11,17 @@ bool trimCharacter(QChar c)
     return c == QChar(' ') || c == QChar('\t') || c == QChar('\r') || c == QChar('\n');
 }
 
+bool identifierStart(QChar c)
+{
+    return (c >= QChar('A') && c <= QChar('Z')) || (c >= QChar('a') && c <= QChar('z'))
+        || c == QChar('_') || c.unicode() >= 128;
+}
+
+bool identifierPart(QChar c)
+{
+    return identifierStart(c) || (c >= QChar('0') && c <= QChar('9')) || c == QChar('$');
+}
+
 } // namespace
 
 QString trimDisplayName(const QString &name)
@@ -49,6 +60,26 @@ QString normalizeIdentifier(const QString &name)
 bool isReservedIdentifier(const QString &nameKey)
 {
     return findFunctionSignature(normalizeIdentifier(nameKey)) != nullptr;
+}
+
+QString quoteIdentifierIfNeeded(const QString &name)
+{
+    bool plain = !name.isEmpty() && identifierStart(name.front());
+    for (const QChar c : name)
+        plain = plain && identifierPart(c);
+    if (plain)
+        return name;
+    QString quoted = QStringLiteral("\"");
+    for (const QChar c : name) {
+        if (c == QChar('\\') || c == QChar('"'))
+            quoted.push_back(QChar('\\'));
+        if (c == QChar('\n'))
+            quoted += QStringLiteral("\\n");
+        else
+            quoted.push_back(c);
+    }
+    quoted.push_back(QChar('"'));
+    return quoted;
 }
 
 } // namespace qds::core

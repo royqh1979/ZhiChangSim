@@ -1482,7 +1482,12 @@ bool MdlFile::importText(const QString &text, Document &document, QString *error
             MacroDefinitionData macro;
             macro.displayName = name;
             for (const QString &argument : splitOutside(inputArguments, ',')) {
-                if (!argument.trimmed().isEmpty())
+                if (argument.trimmed().isEmpty())
+                    continue;
+                const int equals = findOutside(argument, '=');
+                if (equals >= 0)
+                    macro.parameters.push_back({unquote(argument.left(equals)), cleanExpression(argument.mid(equals + 1))});
+                else
                     macro.parameters.push_back({unquote(argument), {}});
             }
             for (const QString &argument : splitOutside(outputArguments, ',')) {

@@ -39,26 +39,6 @@ bool identifierPart(QChar c)
     return identifierStart(c) || (c >= QChar('0') && c <= QChar('9')) || c == QChar('$');
 }
 
-QString quotedIdentifier(const QString &name)
-{
-    bool plain = !name.isEmpty() && identifierStart(name.front());
-    for (QChar c : name)
-        plain = plain && identifierPart(c);
-    if (plain)
-        return name;
-    QString quoted = "\"";
-    for (QChar c : name) {
-        if (c == QChar('\\') || c == QChar('"'))
-            quoted.push_back(QChar('\\'));
-        if (c == QChar('\n'))
-            quoted += "\\n";
-        else
-            quoted.push_back(c);
-    }
-    quoted.push_back(QChar('"'));
-    return quoted;
-}
-
 QString unescapeIdentifier(const QString &name)
 {
     QString result;
@@ -94,7 +74,7 @@ QString replaceReference(const QString &equation, const QString &oldName, const 
                 }
             }
             if (closed && normalizeIdentifier(unescapeIdentifier(value)) == normalizeIdentifier(oldName))
-                result += quotedIdentifier(newName);
+                result += quoteIdentifierIfNeeded(newName);
             else
                 result += equation.mid(start, index - start);
             continue;
@@ -107,7 +87,7 @@ QString replaceReference(const QString &equation, const QString &oldName, const 
         while (index < equation.size() && identifierPart(equation[index]))
             ++index;
         const QString token = equation.mid(start, index - start);
-        result += normalizeIdentifier(token) == normalizeIdentifier(oldName) ? quotedIdentifier(newName) : token;
+        result += normalizeIdentifier(token) == normalizeIdentifier(oldName) ? quoteIdentifierIfNeeded(newName) : token;
     }
     return result;
 }

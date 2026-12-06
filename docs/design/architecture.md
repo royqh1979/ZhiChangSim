@@ -21,10 +21,11 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [SFD 核心模型与画布 Item 架构](sfd-item-architecture.md)：DocumentElement、统一 ID 与命名、Flow/Connector、ChangeSet 撤销、ChangeNotification 同步、生命周期及阀门几何。
 - [Model 定义入口与独立编辑器](model-definition-editors.md)：模拟定义分类、Lookup/Data 编辑、Macro 签名级更新与撤销、Data 原子写回及原始标量序列。
 - [UI 对象生命周期与指针规则](object-lifetime.md)：Qt 父子所有权、长期 QPointer 引用、Scene/Worker 析构通知及结果数据寿命。
-- [应用设置与通用设置对话框](app-settings.md)：图标目录页面注册、Appearance 值对象、QSettings 持久化、字体与图标即时应用及语言重启边界。
+- [应用设置与通用设置对话框](app-settings.md)：图标目录页面注册、Appearance 值对象、QSettings 持久化、字体与彩色 SVG 图标即时应用及语言重启边界。
 - [Vensim、XMILE 与本程序概念对应](vensim-xmile-mapping.md)：元素、Rate、Arrow、Cloud、Comment 的语义和重构边界。
 - [Vensim MDL 导入设计](vensim-mdl.md)：记录解析、多方程归并、名称引用转换、Sketch 映射及兼容边界。
-- [公式分析器设计](formula-analysis.md)：标量 AST、Pratt Parser、符号解析、依赖图、诊断及分阶段实施。
+- [公式分析器设计](formula-analysis.md)：Formula 用户/内部表示、标量 AST、Pratt Parser、符号解析、依赖图、诊断及分阶段实施。
+- [公式编辑、显示与转换设计](formula-editing.md)：共享文本转换器、SourceSpan 映射、语义高亮、引号名称、多词函数补全及 QDS 持久化边界。
 - [Array 访问与计算设计讨论](array-access-and-computation.md)：布局、句柄、下标/切片/重排、宏与 mapped 参数、归约、状态积分、历史采样及优化边界。
 - [仿真引擎设计](simulation.md)：仿真设置、编译与执行顺序、Euler/RK4、运行结果、状态函数边界及正确性验证。
 - [状态函数分类与节点设计](stateful-functions.md)：CachedValue、Delay、IntegratedState、ArrayShift、ActiveInitial、DataSeries、QueueState 及独立随机流。

@@ -98,8 +98,8 @@ DataSeries 转换             LookupDefinition 转换
 ```
 
 - 格式 Reader 不认识 DataVariable、Lookup、DocumentController 或 SimulationPlan。
-- DATA 与 LOOKUPS 只在目标转换和语义校验上分叉，不复制文件解码和区域定位。
-- UI 导入是一次明确的模型编辑：调用同一 Reader/转换器，成功后通过 DocumentController 写回 LookupDefinition 或 DataSeries，参与撤销/重做、simulationRevision 和 QDS 持久化。之后编译与运行不再访问来源文件。
+- DATA 与 LOOKUPS 只在目标转换和语义校验上分叉，不复制文件解码和区域定位。Lookup/Data 编辑器的 Save/Load、Data 文件表格预览和编译期 DIRECT 读取也复用同一分隔文本 Reader；预览不再维护 `QString::split()` 或第二套 CSV 解析。
+- UI 导入是一次明确的模型编辑：调用同一 Reader/转换器，成功后通过 DocumentController 写回 LookupDefinition 或 DataSeries，参与撤销/重做、simulationRevision 和 QDS 持久化。之后编译与运行不再访问来源文件。Data 文件来源页则只保存 GET DIRECT DATA 用户公式，文件内容仍由编译期 Loader 读取，两种操作不得混淆。
 - 编译期 GET 函数调用同一 Reader/转换器，但结果只进入 Plan，不写回 Document。
 - Reader 不拥有全局缓存；UI 导入只读一次，编译加载在同次编译内去重。
 - 读取复用不自动带来写入支持。外部格式 writer 按实际需求单独评审，尤其不能假定 VDFX 写出天然可用。
@@ -169,7 +169,7 @@ StringLiteralNode
 - 外部加载完成后，StringLiteral 不进入绑定执行 AST。
 - VDF 的 file/varname 和 DIRECT 的四个参数首版只接受字符串字面量；String Variable 尚未设计，遇到时明确拒绝。
 - VDF 的 start/slope 按官方要求只接受数值字面量，不接受变量或表达式。
-- 单引号内容、转义和 MDL/QDS 往返必须与现有解析器整体实现，不能靠预处理后丢失 SourceSpan。
+- 单引号内容、转义和 MDL/QDS 往返必须与现有解析器整体实现。共享文本转换器生成 parsedSource 时同步产生到用户 source 的位置映射，不能因多词函数压缩、路径转义或预处理丢失用户 SourceSpan。
 
 该协议只满足当前编译期配置参数，不顺势创建通用字符串变量系统。
 

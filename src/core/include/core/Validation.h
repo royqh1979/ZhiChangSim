@@ -19,6 +19,7 @@ struct ModelIssue {
     QString message;
     QString code;
     SourceSpan span;
+    QString symbolName;
 };
 
 QVector<ModelIssue> validateDocument(const Document &document);

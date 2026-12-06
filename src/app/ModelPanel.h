@@ -42,7 +42,7 @@ private:
     QString elementText(const qds::core::DocumentElement &element) const;
     void selectItem(QTreeWidgetItem *item);
     void activateItem(QTreeWidgetItem *item);
-    void addDefinitionAction(Category category, QTreeWidgetItem *parent);
+    void showContextMenu(const QPoint &position);
 
     QPointer<DocumentController> m_controller;
     QLineEdit *m_filterEdit;

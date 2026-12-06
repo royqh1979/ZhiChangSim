@@ -8,8 +8,10 @@
 class DocumentController;
 class EquationEditor;
 class QComboBox;
+class QLabel;
 class QLineEdit;
 class QTableWidget;
+class SeriesTable;
 class QTabWidget;
 
 class LookupEditorDialog : public QDialog
@@ -25,7 +27,7 @@ private:
     qds::core::EntityId m_id;
     QLineEdit *m_name;
     QComboBox *m_kind;
-    QTableWidget *m_points;
+    SeriesTable *m_points;
 };
 
 class DataEditorDialog : public QDialog
@@ -43,7 +45,16 @@ private:
     QComboBox *m_mode;
     QTabWidget *m_tabs;
     EquationEditor *m_equation;
-    QTableWidget *m_points;
+    SeriesTable *m_points;
+    QLineEdit *m_filePath;
+    QComboBox *m_delimiter;
+    QLineEdit *m_timeAxis;
+    QLineEdit *m_firstCell;
+    SeriesTable *m_preview;
+    QLabel *m_previewStatus;
+
+    QString fileEquation() const;
+    void updateFilePreview();
 };
 
 class MacroEditorDialog : public QDialog
@@ -53,14 +64,11 @@ class MacroEditorDialog : public QDialog
 public:
     MacroEditorDialog(DocumentController *controller, const qds::core::MacroSignature &signature, QWidget *parent = nullptr);
     void accept() override;
-    qds::core::MacroDefinitionData data() const;
+    std::optional<qds::core::MacroDefinitionData> data(QString *errorMessage = nullptr) const;
 
 private:
     QPointer<DocumentController> m_controller;
     qds::core::MacroSignature m_signature;
-    QLineEdit *m_name;
-    QTableWidget *m_parameters;
-    QTableWidget *m_outputs;
-    QTableWidget *m_equations;
-    QString m_previousName;
+    EquationEditor *m_header;
+    EquationEditor *m_body;
 };
