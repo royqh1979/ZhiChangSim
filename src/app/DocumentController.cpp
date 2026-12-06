@@ -467,6 +467,24 @@ bool DocumentController::setDataDefinition(EntityId id, const QString &equation,
     return true;
 }
 
+bool DocumentController::applyDefinition(const ElementData &data)
+{
+    const DocumentElement *element = m_document.find(data.id);
+    if (!element)
+        return false;
+    ChangeRecord record;
+    record.id = data.id;
+    record.kind = element->kind();
+    record.before = m_document.capture(data.id);
+    if (!m_document.apply(data))
+        return false;
+    record.after = m_document.capture(data.id);
+    if (*record.before == *record.after)
+        return true;
+    pushChanges(ChangeSet {{std::move(record)}}, true);
+    return true;
+}
+
 bool DocumentController::defineMacro(const MacroDefinitionData &macro)
 {
     if (!m_document.defineMacro(macro))

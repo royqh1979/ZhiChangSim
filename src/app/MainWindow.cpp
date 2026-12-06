@@ -601,7 +601,7 @@ void MainWindow::createDockWidgets()
 {
     QDockWidget *modelDock = new QDockWidget(tr("Model"), this);
     modelDock->setObjectName(QStringLiteral("modelDock"));
-    ModelPanel *modelPanel = new ModelPanel(m_controller, modelDock);
+    ModelPanel *modelPanel = new ModelPanel(m_controller, modelDock, m_lockAction);
     modelDock->setWidget(modelPanel);
     addDockWidget(Qt::LeftDockWidgetArea, modelDock);
     connect(modelPanel, &ModelPanel::elementActivated, this, [this](qds::core::EntityId id) {
@@ -620,6 +620,7 @@ void MainWindow::createDockWidgets()
         if (m_constantsTable)
             m_constantsTable->selectVariable(id);
     });
+    connect(modelPanel, &ModelPanel::formulaEditorRequested, this, &MainWindow::editFormula);
     connect(modelPanel, &ModelPanel::lookupActivated, this, &MainWindow::editLookup);
     connect(modelPanel, &ModelPanel::dataActivated, this, &MainWindow::editData);
     connect(modelPanel, &ModelPanel::macroActivated, this, &MainWindow::editMacro);
@@ -683,7 +684,7 @@ void MainWindow::editFormula(qds::core::EntityId id)
 {
     if (!dynamic_cast<const qds::core::ModelElement *>(m_controller->document().find(id)))
         return;
-    FormulaEditorDialog dialog(m_controller, id, this);
+    ModelElementEditorDialog dialog(m_controller, id, this);
     dialog.setReadOnly(m_editingLocked);
     dialog.exec();
 }
@@ -701,7 +702,7 @@ void MainWindow::editLookup(qds::core::EntityId id)
             m_controller->undoStack().endMacro();
         return;
     }
-    LookupEditorDialog dialog(m_controller, target, this);
+    ModelElementEditorDialog dialog(m_controller, target, this);
     const int result = dialog.exec();
     if (create) {
         m_controller->undoStack().endMacro();
@@ -723,7 +724,7 @@ void MainWindow::editData(qds::core::EntityId id)
             m_controller->undoStack().endMacro();
         return;
     }
-    DataEditorDialog dialog(m_controller, target, this);
+    ModelElementEditorDialog dialog(m_controller, target, this);
     const int result = dialog.exec();
     if (create) {
         m_controller->undoStack().endMacro();

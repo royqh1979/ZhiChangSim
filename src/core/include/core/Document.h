@@ -99,6 +99,7 @@ public:
     QVector<EntityId> cascade(EntityId id) const;
     QVector<EntityId> remove(EntityId id);
     bool restore(const ElementData &data);
+    bool replaceDefinition(const ElementData &data);
     bool apply(const ElementData &data);
     std::optional<ElementData> capture(EntityId id) const;
 
@@ -129,6 +130,7 @@ private:
     friend class DiagramDefinition;
 
     DocumentElement *findMutable(EntityId id);
+    std::unique_ptr<DocumentElement> makeElement(const ElementData &data, EntityId id, bool replacing);
 
     template <typename T>
     EntityId insert(std::unique_ptr<T> element, Vec2 position);

@@ -6,6 +6,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHeaderView>
+#include <QItemSelectionModel>
 #include <QKeyEvent>
 #include <QMenu>
 #include <QMessageBox>
@@ -140,6 +141,15 @@ SeriesTable::SeriesTable(QWidget *parent)
     setSelectionBehavior(QAbstractItemView::SelectItems);
     connect(this, &QTableWidget::itemChanged, this, &SeriesTable::handleItemChanged);
     connect(verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int) { fillVisibleRows(); });
+    verticalHeader()->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(verticalHeader(), &QHeaderView::customContextMenuRequested, this, [this](const QPoint &position) {
+        const int row = verticalHeader()->logicalIndexAt(position);
+        if (row < 0)
+            return;
+        setCurrentCell(row, qMax(0, currentColumn()));
+        selectRow(row);
+        showContextMenu(verticalHeader()->mapToGlobal(position));
+    });
     appendEmptyRow();
 }
 
@@ -306,6 +316,10 @@ void SeriesTable::deleteSelectedRows()
         selectedRows.insert(cell->row());
     if (selectedRows.isEmpty() && currentRow() >= 0)
         selectedRows.insert(currentRow());
+    if (selectedRows.isEmpty())
+        return;
+    const int firstDeletedRow = *std::min_element(selectedRows.constBegin(), selectedRows.constEnd());
+    const int column = qMax(0, currentColumn());
     QVector<int> ordered(selectedRows.begin(), selectedRows.end());
     std::sort(ordered.begin(), ordered.end(), std::greater<int>());
     for (int row : ordered) {
@@ -316,6 +330,8 @@ void SeriesTable::deleteSelectedRows()
     updateLastFilledRow();
     ensureTrailingRow();
     fillVisibleRows();
+    if (rowCount() > 0)
+        setCurrentCell(qMin(firstDeletedRow, rowCount() - 1), column, QItemSelectionModel::ClearAndSelect);
 }
 
 void SeriesTable::copySelection()
@@ -496,6 +512,11 @@ void SeriesTable::resizeEvent(QResizeEvent *event)
 
 void SeriesTable::contextMenuEvent(QContextMenuEvent *event)
 {
+    showContextMenu(event->globalPos());
+}
+
+void SeriesTable::showContextMenu(const QPoint &globalPosition)
+{
     QMenu menu(this);
     QAction *insert = menu.addAction(tr("Insert row"));
     QAction *remove = menu.addAction(tr("Delete rows"));
@@ -514,5 +535,5 @@ void SeriesTable::contextMenuEvent(QContextMenuEvent *event)
     connect(remove, &QAction::triggered, this, &SeriesTable::deleteSelectedRows);
     connect(copy, &QAction::triggered, this, &SeriesTable::copySelection);
     connect(paste, &QAction::triggered, this, &SeriesTable::pasteSelection);
-    menu.exec(event->globalPos());
+    menu.exec(globalPosition);
 }

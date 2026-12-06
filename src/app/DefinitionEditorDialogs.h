@@ -7,45 +7,53 @@
 
 class DocumentController;
 class EquationEditor;
+class NumericSpinBox;
 class QComboBox;
+class QDialogButtonBox;
 class QLabel;
 class QLineEdit;
-class QTableWidget;
 class SeriesTable;
+class QStackedWidget;
 class QTabWidget;
 
-class LookupEditorDialog : public QDialog
+class ModelElementEditorDialog : public QDialog
 {
     Q_OBJECT
 
 public:
-    LookupEditorDialog(DocumentController *controller, qds::core::EntityId id, QWidget *parent = nullptr);
+    ModelElementEditorDialog(DocumentController *controller, qds::core::EntityId id, QWidget *parent = nullptr);
+    void setReadOnly(bool readOnly);
     void accept() override;
 
 private:
+    qds::core::ElementKind currentKind() const;
+    void changeType(int index);
+    void updateRangeAvailability();
+    QString fileEquation() const;
+    void updateFilePreview();
+    bool discardsOriginalContent(const qds::core::ElementData &target) const;
+
     QPointer<DocumentController> m_controller;
     qds::core::EntityId m_id;
+    qds::core::ElementKind m_originalKind = qds::core::ElementKind::Variable;
     QLineEdit *m_name;
-    QComboBox *m_kind;
-    SeriesTable *m_points;
-};
+    QComboBox *m_type;
+    QStackedWidget *m_editors;
+    QDialogButtonBox *m_buttons;
 
-class DataEditorDialog : public QDialog
-{
-    Q_OBJECT
-
-public:
-    DataEditorDialog(DocumentController *controller, qds::core::EntityId id, QWidget *parent = nullptr);
-    void accept() override;
-
-private:
-    QPointer<DocumentController> m_controller;
-    qds::core::EntityId m_id;
-    QLineEdit *m_name;
-    QComboBox *m_mode;
-    QTabWidget *m_tabs;
+    QTabWidget *m_formulaTabs;
     EquationEditor *m_equation;
-    SeriesTable *m_points;
+    QLineEdit *m_flows;
+    QLineEdit *m_unit;
+    QLineEdit *m_comment;
+    NumericSpinBox *m_minimum;
+    NumericSpinBox *m_maximum;
+    NumericSpinBox *m_step;
+
+    QComboBox *m_dataMode;
+    QTabWidget *m_dataTabs;
+    EquationEditor *m_dataEquation;
+    SeriesTable *m_dataPoints;
     QLineEdit *m_filePath;
     QComboBox *m_delimiter;
     QLineEdit *m_timeAxis;
@@ -53,8 +61,10 @@ private:
     SeriesTable *m_preview;
     QLabel *m_previewStatus;
 
-    QString fileEquation() const;
-    void updateFilePreview();
+    QComboBox *m_lookupKind;
+    SeriesTable *m_lookupPoints;
+    bool m_readOnly = false;
+    bool m_syncingFormula = false;
 };
 
 class MacroEditorDialog : public QDialog

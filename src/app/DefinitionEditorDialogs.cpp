@@ -2,6 +2,7 @@
 
 #include "DocumentController.h"
 #include "EquationEditor.h"
+#include "NumericSpinBox.h"
 #include "SeriesTable.h"
 
 #include <io/MdlFile.h>
@@ -19,7 +20,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QTableWidget>
+#include <QStackedWidget>
 #include <QTabWidget>
 #include <QVBoxLayout>
 
@@ -70,18 +71,13 @@ QHBoxLayout *tableFileButtons(QWidget *dialog, SeriesTable *table)
     return layout;
 }
 
-void setCell(QTableWidget *table, int row, int column, const QString &text)
-{
-    table->setItem(row, column, new QTableWidgetItem(text));
-}
-
-QString cell(const QTableWidget *table, int row, int column)
+QString cell(const SeriesTable *table, int row, int column)
 {
     const QTableWidgetItem *item = table->item(row, column);
     return item ? item->text().trimmed() : QString();
 }
 
-bool numberCell(const QTableWidget *table, int row, int column, double &value)
+bool numberCell(const SeriesTable *table, int row, int column, double &value)
 {
     bool valid = false;
     value = cell(table, row, column).toDouble(&valid);
@@ -104,154 +100,185 @@ bool validName(DocumentController *controller, EntityId id, const QString &name,
     return false;
 }
 
+void configureEquation(EquationEditor *editor, DocumentController *controller)
+{
+    if (!controller)
+        return;
+    QStringList words;
+    for (const ModelElement &entry : controller->document().model().elements())
+        words.push_back(entry.displayName());
+    for (const MacroDefinition &macro : controller->document().macros())
+        words.push_back(macro.displayName());
+    editor->setCompletionWords(words);
+    editor->setDocument(controller->document());
+}
+
+QString typeName(ElementKind kind)
+{
+    switch (kind) {
+    case ElementKind::Stock: return QObject::tr("Stock");
+    case ElementKind::Flow: return QObject::tr("Flow");
+    case ElementKind::Data: return QObject::tr("Data");
+    case ElementKind::Lookup: return QObject::tr("Lookup");
+    default: return QObject::tr("Aux");
+    }
+}
+
+bool fileDataEquation(const QString &source)
+{
+    const Formula formula = analyzeFormula(source);
+    const auto *call = formula.root() && formula.root()->kind() == FormulaNodeKind::Call
+        ? static_cast<const CallNode *>(formula.root()) : nullptr;
+    return call && call->nameKey() == QStringLiteral("get_direct_data");
+}
+
 } // namespace
 
-LookupEditorDialog::LookupEditorDialog(DocumentController *controller, EntityId id, QWidget *parent)
+ModelElementEditorDialog::ModelElementEditorDialog(DocumentController *controller, EntityId id, QWidget *parent)
     : QDialog(parent)
     , m_controller(controller)
     , m_id(id)
     , m_name(new QLineEdit(this))
-    , m_kind(new QComboBox(this))
-    , m_points(definitionTable(this, QStringLiteral("lookupPoints"), {tr("X"), tr("Y")}))
-{
-    setObjectName(QStringLiteral("lookupEditorDialog"));
-    setWindowTitle(tr("Lookup Editor"));
-    m_name->setObjectName(QStringLiteral("nameEdit"));
-    m_kind->setObjectName(QStringLiteral("lookupKind"));
-    m_kind->addItem(tr("Continuous"));
-    m_kind->addItem(tr("Extrapolate"));
-    m_kind->addItem(tr("Discrete"));
-
-    const auto *model = m_controller ? dynamic_cast<const ModelElement *>(m_controller->document().find(id)) : nullptr;
-    m_name->setText(model ? model->displayName() : QString());
-    LookupKind initialKind = LookupKind::Continuous;
-    QVector<double> x {0.0, 1.0};
-    QVector<double> y {0.0, 1.0};
-    if (model && model->lookup()) {
-        initialKind = model->lookup()->kind();
-        x = model->lookup()->x();
-        y = model->lookup()->y();
-    }
-    m_kind->setCurrentIndex(initialKind == LookupKind::Extrapolate ? 1 : initialKind == LookupKind::Discrete ? 2 : 0);
-    QVector<QStringList> points;
-    for (int row = 0; row < x.size(); ++row)
-        points.push_back({QString::number(x[row], 'g', 15), QString::number(y[row], 'g', 15)});
-    m_points->setRows(points);
-
-    auto *form = new QFormLayout;
-    form->addRow(tr("Name"), m_name);
-    form->addRow(tr("Kind"), m_kind);
-    auto *layout = new QVBoxLayout(this);
-    layout->addLayout(form);
-    layout->addWidget(m_points, 1);
-    layout->addLayout(tableFileButtons(this, m_points));
-    layout->addWidget(dialogButtons(this));
-    resize(520, 480);
-}
-
-void LookupEditorDialog::accept()
-{
-    if (!m_controller || !validName(m_controller, m_id, m_name->text(), this))
-        return;
-    const QVector<QStringList> points = m_points->rows();
-    QVector<double> x;
-    QVector<double> y;
-    x.reserve(points.size());
-    y.reserve(points.size());
-    for (int row = 0; row < points.size(); ++row) {
-        if (cell(m_points, row, 0).isEmpty() && cell(m_points, row, 1).isEmpty())
-            continue;
-        double xv = 0.0;
-        double yv = 0.0;
-        if (!numberCell(m_points, row, 0, xv) || !numberCell(m_points, row, 1, yv)) {
-            QMessageBox::warning(this, tr("Invalid points"), tr("Every X and Y cell must contain a finite number."));
-            return;
-        }
-        x.push_back(xv);
-        y.push_back(yv);
-    }
-    const LookupKind kind = m_kind->currentIndex() == 1 ? LookupKind::Extrapolate
-        : m_kind->currentIndex() == 2 ? LookupKind::Discrete : LookupKind::Continuous;
-    const auto definition = LookupDefinition::create(std::move(x), std::move(y), kind);
-    if (!definition) {
-        QMessageBox::warning(this, tr("Invalid points"), tr("The lookup points are invalid."));
-        return;
-    }
-    m_controller->undoStack().beginMacro(tr("Edit lookup"));
-    m_controller->renameElement(m_id, m_name->text());
-    m_controller->setLookup(m_id, *definition);
-    m_controller->undoStack().endMacro();
-    QDialog::accept();
-}
-
-DataEditorDialog::DataEditorDialog(DocumentController *controller, EntityId id, QWidget *parent)
-    : QDialog(parent)
-    , m_controller(controller)
-    , m_id(id)
-    , m_name(new QLineEdit(this))
-    , m_mode(new QComboBox(this))
-    , m_tabs(new QTabWidget(this))
+    , m_type(new QComboBox(this))
+    , m_editors(new QStackedWidget(this))
+    , m_buttons(dialogButtons(this))
+    , m_formulaTabs(new QTabWidget(this))
     , m_equation(new EquationEditor(this))
-    , m_points(definitionTable(this, QStringLiteral("dataPoints"), {tr("Time"), tr("Value")}))
+    , m_flows(new QLineEdit(this))
+    , m_unit(new QLineEdit(this))
+    , m_comment(new QLineEdit(this))
+    , m_minimum(new NumericSpinBox(this))
+    , m_maximum(new NumericSpinBox(this))
+    , m_step(new NumericSpinBox(this))
+    , m_dataMode(new QComboBox(this))
+    , m_dataTabs(new QTabWidget(this))
+    , m_dataEquation(new EquationEditor(this))
+    , m_dataPoints(definitionTable(this, QStringLiteral("dataPoints"), {tr("Time"), tr("Value")}))
     , m_filePath(new QLineEdit(this))
     , m_delimiter(new QComboBox(this))
     , m_timeAxis(new QLineEdit(this))
     , m_firstCell(new QLineEdit(this))
     , m_preview(new SeriesTable(this))
     , m_previewStatus(new QLabel(this))
+    , m_lookupKind(new QComboBox(this))
+    , m_lookupPoints(definitionTable(this, QStringLiteral("lookupPoints"), {tr("X"), tr("Y")}))
 {
-    setObjectName(QStringLiteral("dataEditorDialog"));
-    setWindowTitle(tr("Data Editor"));
+    setObjectName(QStringLiteral("modelElementEditorDialog"));
+    setWindowTitle(tr("Definition Editor"));
     m_name->setObjectName(QStringLiteral("nameEdit"));
-    m_mode->setObjectName(QStringLiteral("dataMode"));
-    m_tabs->setObjectName(QStringLiteral("dataTabs"));
-    m_equation->setObjectName(QStringLiteral("dataEquation"));
-    m_mode->addItem(tr("Interpolate"));
-    m_mode->addItem(tr("Hold backward"));
-    m_mode->addItem(tr("Look forward"));
-    m_mode->addItem(tr("Raw"));
+    m_type->setObjectName(QStringLiteral("definitionType"));
+    m_editors->setObjectName(QStringLiteral("definitionEditors"));
+    m_editors->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    m_formulaTabs->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    m_formulaTabs->setObjectName(QStringLiteral("formulaTabs"));
+    m_equation->setObjectName(QStringLiteral("equationEdit"));
+    m_flows->setObjectName(QStringLiteral("flowsEdit"));
+    m_unit->setObjectName(QStringLiteral("unitEdit"));
+    m_comment->setObjectName(QStringLiteral("commentEdit"));
+    m_dataMode->setObjectName(QStringLiteral("dataMode"));
+    m_dataTabs->setObjectName(QStringLiteral("dataTabs"));
+    m_dataEquation->setObjectName(QStringLiteral("dataEquation"));
+    m_lookupKind->setObjectName(QStringLiteral("lookupKind"));
 
-    const auto *data = m_controller ? dynamic_cast<const DataVariable *>(m_controller->document().find(id)) : nullptr;
-    m_name->setText(data ? data->displayName() : QString());
-    m_mode->setCurrentIndex(data ? static_cast<int>(data->interpolationMode()) : 0);
-    m_equation->setText(data ? data->equation() : QString());
-    if (m_controller) {
-        QStringList words;
-        for (const ModelElement &entry : m_controller->document().model().elements())
-            words.push_back(entry.displayName());
-        for (const MacroDefinition &macro : m_controller->document().macros())
-            words.push_back(macro.displayName());
-        m_equation->setCompletionWords(words);
-        m_equation->setDocument(m_controller->document());
+    const ModelElement *model = m_controller ? dynamic_cast<const ModelElement *>(m_controller->document().find(id)) : nullptr;
+    if (model)
+        m_originalKind = model->kind();
+    const bool switchable = m_originalKind == ElementKind::Variable || m_originalKind == ElementKind::Data
+        || m_originalKind == ElementKind::Lookup;
+    if (switchable) {
+        for (const ElementKind kind : {ElementKind::Variable, ElementKind::Data, ElementKind::Lookup})
+            m_type->addItem(typeName(kind), static_cast<int>(kind));
+    } else {
+        m_type->addItem(typeName(m_originalKind), static_cast<int>(m_originalKind));
+        m_type->setEnabled(false);
     }
-    if (data) {
-        const DataSeries &series = data->rawSeries();
-        QVector<QStringList> points;
-        for (int row = 0; row < series.size(); ++row) {
-            QString value;
-            if (const double *scalar = std::get_if<double>(&series.values()[row]))
-                value = isMissingValue(*scalar) ? QStringLiteral(":NA:") : QString::number(*scalar, 'g', 15);
-            else
-                value = tr("<array>");
-            points.push_back({QString::number(series.times()[row], 'g', 15), value});
-        }
-        m_points->setRows(points);
-        for (int row = 0; row < series.size(); ++row) {
-            if (std::holds_alternative<ArrayValue>(series.values()[row]))
-                m_points->item(row, 1)->setFlags(m_points->item(row, 1)->flags() & ~Qt::ItemIsEditable);
-        }
-    }
+    m_type->setCurrentIndex(qMax(0, m_type->findData(static_cast<int>(m_originalKind))));
+    m_name->setText(model ? model->displayName() : QString());
 
-    auto *form = new QFormLayout;
-    form->addRow(tr("Name"), m_name);
-    form->addRow(tr("Interpolation"), m_mode);
+    const auto *stock = dynamic_cast<const Stock *>(model);
+    QLabel *equationLabel = new QLabel(stock ? tr("Initial value") : tr("Equation"), this);
+    equationLabel->setObjectName(QStringLiteral("equationLabel"));
+    QLabel *flowsLabel = new QLabel(tr("Connected flows"), this);
+    m_flows->setReadOnly(true);
+    m_flows->setVisible(stock != nullptr);
+    flowsLabel->setVisible(stock != nullptr);
+    if (stock) {
+        QStringList inflows;
+        QStringList outflows;
+        for (const ModelElement &entry : m_controller->document().model().elements()) {
+            if (entry.kind() != ElementKind::Flow)
+                continue;
+            const auto &flow = static_cast<const Flow &>(entry);
+            if (flow.endpoints().to == id)
+                inflows.push_back(flow.displayName());
+            if (flow.endpoints().from == id)
+                outflows.push_back(flow.displayName());
+        }
+        m_flows->setText(tr("In: %1  Out: %2").arg(inflows.join(", "), outflows.join(", ")));
+    }
+    const QString initialFormula = stock ? stock->initialEquation() : model ? model->equation() : QString();
+    m_equation->setText(initialFormula);
+    m_dataEquation->setText(model ? model->equation() : QString());
+    m_unit->setText(model ? model->unit() : QString());
+    m_comment->setText(model ? model->comment() : QString());
+    configureEquation(m_equation, m_controller);
+    configureEquation(m_dataEquation, m_controller);
+
+    auto *formulaForm = new QFormLayout;
+    formulaForm->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    formulaForm->addRow(equationLabel, m_equation);
+    formulaForm->addRow(flowsLabel, m_flows);
+    formulaForm->addRow(tr("Unit"), m_unit);
+    formulaForm->addRow(tr("Comment"), m_comment);
     auto *formulaPage = new QWidget(this);
     auto *formulaLayout = new QVBoxLayout(formulaPage);
-    formulaLayout->addWidget(m_equation);
+    formulaLayout->addLayout(formulaForm, 1);
+    m_formulaTabs->addTab(formulaPage, tr("Formula"));
+
+    const double currentValue = model ? numericLiteralValue(model->formula()).value_or(0.0) : 0.0;
+    const double span = std::max(1.0, std::abs(currentValue));
+    const SimulationRange range = model && model->simulationRange() ? *model->simulationRange()
+        : SimulationRange {currentValue - span, currentValue + span, span / 100.0};
+    for (NumericSpinBox *spin : {m_minimum, m_maximum, m_step}) {
+        spin->setDecimals(12);
+        spin->setRange(-1.0e12, 1.0e12);
+    }
+    m_step->setRange(1.0e-9, 1.0e12);
+    m_minimum->setObjectName(QStringLiteral("rangeMinimum"));
+    m_maximum->setObjectName(QStringLiteral("rangeMaximum"));
+    m_step->setObjectName(QStringLiteral("rangeStep"));
+    m_minimum->setValue(range.minimum);
+    m_maximum->setValue(range.maximum);
+    m_step->setValue(range.step);
+    auto *rangePage = new QWidget(this);
+    rangePage->setObjectName(QStringLiteral("simulationRangeTab"));
+    auto *rangeForm = new QFormLayout(rangePage);
+    rangeForm->addRow(tr("Minimum"), m_minimum);
+    rangeForm->addRow(tr("Maximum"), m_maximum);
+    rangeForm->addRow(tr("Step"), m_step);
+    m_formulaTabs->addTab(rangePage, tr("Simulation range"));
+
+    m_dataMode->addItem(tr("Interpolate"));
+    m_dataMode->addItem(tr("Hold backward"));
+    m_dataMode->addItem(tr("Look forward"));
+    m_dataMode->addItem(tr("Raw"));
+    const auto *data = dynamic_cast<const DataVariable *>(model);
+    m_dataMode->setCurrentIndex(data ? static_cast<int>(data->interpolationMode()) : 0);
+    auto *dataPage = new QWidget(this);
+    dataPage->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    auto *dataLayout = new QVBoxLayout(dataPage);
+    auto *dataForm = new QFormLayout;
+    dataForm->addRow(tr("Interpolation"), m_dataMode);
+    dataLayout->addLayout(dataForm);
+    dataLayout->addWidget(m_dataTabs, 1);
+
+    auto *derivedPage = new QWidget(this);
+    auto *derivedLayout = new QVBoxLayout(derivedPage);
+    derivedLayout->addWidget(m_dataEquation);
     auto *rawPage = new QWidget(this);
     auto *rawLayout = new QVBoxLayout(rawPage);
-    rawLayout->addWidget(m_points);
-    rawLayout->addLayout(tableFileButtons(this, m_points));
+    rawLayout->addWidget(m_dataPoints);
+    rawLayout->addLayout(tableFileButtons(this, m_dataPoints));
 
     auto *filePage = new QWidget(this);
     auto *fileLayout = new QVBoxLayout(filePage);
@@ -294,12 +321,29 @@ DataEditorDialog::DataEditorDialog(DocumentController *controller, EntityId id, 
             updateFilePreview();
         }
     });
-    connect(refreshPreview, &QPushButton::clicked, this, &DataEditorDialog::updateFilePreview);
+    connect(refreshPreview, &QPushButton::clicked, this, &ModelElementEditorDialog::updateFilePreview);
+    m_dataTabs->addTab(derivedPage, tr("Derived equation"));
+    m_dataTabs->addTab(rawPage, tr("Raw series"));
+    m_dataTabs->addTab(filePage, tr("File"));
 
-    m_tabs->addTab(formulaPage, tr("Derived equation"));
-    m_tabs->addTab(rawPage, tr("Raw series"));
-    m_tabs->addTab(filePage, tr("File"));
-    int initialTab = data && data->equation().trimmed().isEmpty() ? 1 : 0;
+    if (data) {
+        const DataSeries &series = data->rawSeries();
+        QVector<QStringList> points;
+        for (int row = 0; row < series.size(); ++row) {
+            QString value;
+            if (const double *scalar = std::get_if<double>(&series.values()[row]))
+                value = isMissingValue(*scalar) ? QStringLiteral(":NA:") : QString::number(*scalar, 'g', 15);
+            else
+                value = tr("<array>");
+            points.push_back({QString::number(series.times()[row], 'g', 15), value});
+        }
+        m_dataPoints->setRows(points);
+        for (int row = 0; row < series.size(); ++row) {
+            if (std::holds_alternative<ArrayValue>(series.values()[row]))
+                m_dataPoints->item(row, 1)->setFlags(m_dataPoints->item(row, 1)->flags() & ~Qt::ItemIsEditable);
+        }
+    }
+    int initialDataTab = data && data->equation().trimmed().isEmpty() ? 1 : 0;
     if (data) {
         const Formula formula = analyzeFormula(data->equation());
         if (const auto *call = formula.root() && formula.root()->kind() == FormulaNodeKind::Call
@@ -315,21 +359,134 @@ DataEditorDialog::DataEditorDialog(DocumentController *controller, EntityId id, 
                     m_delimiter->setCurrentIndex(delimiterIndex >= 0 ? delimiterIndex : 0);
                     m_timeAxis->setText(axis->value());
                     m_firstCell->setText(cellNode->value());
-                    initialTab = 2;
+                    initialDataTab = 2;
                 }
             }
         }
     }
-    m_tabs->setCurrentIndex(initialTab);
-    updateFilePreview();
+    m_dataTabs->setCurrentIndex(initialDataTab);
+
+    m_lookupKind->addItem(tr("Continuous"));
+    m_lookupKind->addItem(tr("Extrapolate"));
+    m_lookupKind->addItem(tr("Discrete"));
+    LookupKind initialLookupKind = model && model->lookup() ? model->lookup()->kind() : LookupKind::Continuous;
+    m_lookupKind->setCurrentIndex(initialLookupKind == LookupKind::Extrapolate ? 1
+        : initialLookupKind == LookupKind::Discrete ? 2 : 0);
+    QVector<double> x {0.0, 1.0};
+    QVector<double> y {0.0, 1.0};
+    if (model && model->lookup()) {
+        x = model->lookup()->x();
+        y = model->lookup()->y();
+    }
+    QVector<QStringList> lookupPoints;
+    for (int row = 0; row < x.size(); ++row)
+        lookupPoints.push_back({QString::number(x[row], 'g', 15), QString::number(y[row], 'g', 15)});
+    m_lookupPoints->setRows(lookupPoints);
+    auto *lookupPage = new QWidget(this);
+    lookupPage->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    auto *lookupLayout = new QVBoxLayout(lookupPage);
+    auto *lookupForm = new QFormLayout;
+    lookupForm->addRow(tr("Kind"), m_lookupKind);
+    lookupLayout->addLayout(lookupForm);
+    lookupLayout->addWidget(m_lookupPoints, 1);
+    lookupLayout->addLayout(tableFileButtons(this, m_lookupPoints));
+
+    m_editors->addWidget(m_formulaTabs);
+    m_editors->addWidget(dataPage);
+    m_editors->addWidget(lookupPage);
+    auto *commonForm = new QFormLayout;
+    commonForm->addRow(tr("Name"), m_name);
+    commonForm->addRow(tr("Type"), m_type);
     auto *layout = new QVBoxLayout(this);
-    layout->addLayout(form);
-    layout->addWidget(m_tabs, 1);
-    layout->addWidget(dialogButtons(this));
-    resize(560, 520);
+    layout->addLayout(commonForm);
+    layout->addWidget(m_editors, 1);
+    layout->addWidget(m_buttons);
+    resize(600, 560);
+    connect(m_type, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &ModelElementEditorDialog::changeType);
+    connect(m_equation, &QPlainTextEdit::textChanged, this, [this]() {
+        if (!m_syncingFormula && currentKind() == ElementKind::Variable) {
+            m_syncingFormula = true;
+            m_dataEquation->setText(m_equation->text());
+            m_syncingFormula = false;
+        }
+        updateRangeAvailability();
+    });
+    connect(m_dataEquation, &QPlainTextEdit::textChanged, this, [this]() {
+        if (!m_syncingFormula && currentKind() == ElementKind::Data && m_dataTabs->currentIndex() == 0) {
+            m_syncingFormula = true;
+            m_equation->setText(m_dataEquation->text());
+            m_syncingFormula = false;
+        }
+    });
+    changeType(m_type->currentIndex());
+    updateFilePreview();
 }
 
-QString DataEditorDialog::fileEquation() const
+ElementKind ModelElementEditorDialog::currentKind() const
+{
+    return static_cast<ElementKind>(m_type->currentData().toInt());
+}
+
+void ModelElementEditorDialog::changeType(int index)
+{
+    Q_UNUSED(index)
+    switch (currentKind()) {
+    case ElementKind::Data:
+        m_editors->setCurrentIndex(1);
+        break;
+    case ElementKind::Lookup:
+        m_editors->setCurrentIndex(2);
+        break;
+    default:
+        m_editors->setCurrentIndex(0);
+        break;
+    }
+    const QSize extra = size() - m_editors->size();
+    resize(size().expandedTo(m_editors->currentWidget()->minimumSizeHint() + extra));
+    updateRangeAvailability();
+}
+
+void ModelElementEditorDialog::updateRangeAvailability()
+{
+    const ModelElement *model = m_controller
+        ? dynamic_cast<const ModelElement *>(m_controller->document().find(m_id)) : nullptr;
+    const bool available = currentKind() == ElementKind::Variable && model && model->dimensions().isEmpty()
+        && isNumericLiteralFormula(analyzeFormula(m_equation->text()));
+    m_formulaTabs->setTabEnabled(1, available);
+    for (NumericSpinBox *spin : {m_minimum, m_maximum, m_step})
+        spin->setEnabled(!m_readOnly && available);
+}
+
+void ModelElementEditorDialog::setReadOnly(bool readOnly)
+{
+    m_readOnly = readOnly;
+    m_name->setReadOnly(readOnly);
+    m_equation->setReadOnly(readOnly);
+    m_dataEquation->setReadOnly(readOnly);
+    m_unit->setReadOnly(readOnly);
+    m_comment->setReadOnly(readOnly);
+    m_filePath->setReadOnly(readOnly);
+    m_timeAxis->setReadOnly(readOnly);
+    m_firstCell->setReadOnly(readOnly);
+    m_type->setEnabled(!readOnly && (m_originalKind == ElementKind::Variable || m_originalKind == ElementKind::Data
+        || m_originalKind == ElementKind::Lookup));
+    m_dataMode->setEnabled(!readOnly);
+    m_delimiter->setEnabled(!readOnly);
+    m_lookupKind->setEnabled(!readOnly);
+    for (SeriesTable *table : {m_dataPoints, m_lookupPoints}) {
+        table->setEditTriggers(readOnly ? QAbstractItemView::NoEditTriggers
+            : QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed | QAbstractItemView::AnyKeyPressed);
+    }
+    for (QPushButton *button : findChildren<QPushButton *>()) {
+        if (button->objectName() == QStringLiteral("loadTableButton")
+            || button->objectName() == QStringLiteral("browseDataFile"))
+            button->setEnabled(!readOnly);
+    }
+    m_buttons->button(QDialogButtonBox::Ok)->setEnabled(!readOnly);
+    updateRangeAvailability();
+}
+
+QString ModelElementEditorDialog::fileEquation() const
 {
     QStringList arguments {m_filePath->text(), m_delimiter->currentData().toString(),
         m_timeAxis->text().trimmed(), m_firstCell->text().trimmed()};
@@ -341,7 +498,7 @@ QString DataEditorDialog::fileEquation() const
     return QStringLiteral("GET DIRECT DATA(%1)").arg(arguments.join(QChar(',')));
 }
 
-void DataEditorDialog::updateFilePreview()
+void ModelElementEditorDialog::updateFilePreview()
 {
     m_preview->setColumnCount(0);
     m_preview->setRowCount(0);
@@ -366,66 +523,172 @@ void DataEditorDialog::updateFilePreview()
         m_previewStatus->setText(tr("Preview limited to the first 64 rows and 256 KiB."));
 }
 
-void DataEditorDialog::accept()
+bool ModelElementEditorDialog::discardsOriginalContent(const ElementData &target) const
 {
+    if (!m_controller)
+        return false;
+    const ModelElement *model = dynamic_cast<const ModelElement *>(m_controller->document().find(m_id));
+    if (!model)
+        return false;
+    const ElementData original = *m_controller->document().capture(m_id);
+    if (original.kind == target.kind)
+        return false;
+    if (original.lookup && target.kind != ElementKind::Lookup)
+        return true;
+    if (!original.rawSeries.isEmpty() && target.kind != ElementKind::Data)
+        return true;
+    if (original.kind == ElementKind::Lookup)
+        return false;
+    if (original.kind == ElementKind::Variable && target.kind == ElementKind::Data
+        && original.equation == target.equation && target.rawSeries.isEmpty())
+        return false;
+    if (original.kind == ElementKind::Data && target.kind == ElementKind::Variable
+        && !fileDataEquation(original.equation) && original.equation == target.equation)
+        return false;
+    return !original.equation.trimmed().isEmpty();
+}
+
+void ModelElementEditorDialog::accept()
+{
+    if (m_readOnly) {
+        QDialog::reject();
+        return;
+    }
     if (!m_controller || !validName(m_controller, m_id, m_name->text(), this))
         return;
-    const auto *data = dynamic_cast<const DataVariable *>(m_controller->document().find(m_id));
-    const int sourceTab = m_tabs->currentIndex();
-    const bool raw = sourceTab == 1;
-    if (sourceTab == 2) {
-        const QFileInfo file(m_filePath->text().trimmed());
-        if (!file.isFile() || !file.isReadable() || m_timeAxis->text().trimmed().isEmpty() || m_firstCell->text().trimmed().isEmpty()) {
-            QMessageBox::warning(this, tr("Invalid file source"),
-                tr("Select a readable file and specify the time axis and first data cell."));
-            return;
-        }
-    }
-    if (raw && data && !data->dimensions().isEmpty()) {
-        QMessageBox::warning(this, tr("Unsupported raw data"), tr("Array raw series cannot be edited in this table."));
+    const ModelElement *model = dynamic_cast<const ModelElement *>(m_controller->document().find(m_id));
+    if (!model)
         return;
-    }
-    DataSeries series;
-    if (raw) {
-        const QVector<QStringList> points = m_points->rows();
-        QVector<double> times;
-        QVector<Value> values;
-        times.reserve(points.size());
-        values.reserve(points.size());
-        for (int row = 0; row < points.size(); ++row) {
-            if (cell(m_points, row, 0).isEmpty() && cell(m_points, row, 1).isEmpty())
-                continue;
-            double time = 0.0;
-            if (!numberCell(m_points, row, 0, time)) {
-                QMessageBox::warning(this, tr("Invalid series"), tr("Every time cell must contain a finite number."));
+    ElementData target = *m_controller->document().capture(m_id);
+    target.displayName = m_name->text();
+    target.kind = currentKind();
+    target.unit = m_unit->text();
+    target.comment = m_comment->text();
+
+    if (target.kind == ElementKind::Variable || target.kind == ElementKind::Stock || target.kind == ElementKind::Flow) {
+        if (target.kind == ElementKind::Stock) {
+            target.initialEquation = m_equation->text();
+            target.equation.clear();
+        } else {
+            target.equation = m_equation->text();
+        }
+        if (target.kind != ElementKind::Variable || m_originalKind != target.kind) {
+            target.lookup.reset();
+            target.rawSeries = {};
+            target.dataInterpolation = DataInterpolationMode::Interpolate;
+        }
+        if (target.kind == ElementKind::Variable && isNumericLiteralFormula(analyzeFormula(target.equation))
+            && target.dimensions.isEmpty()) {
+            if (m_minimum->value() > m_maximum->value()) {
+                QMessageBox::warning(this, tr("Invalid range"), tr("The minimum cannot exceed the maximum."));
                 return;
             }
-            const QString text = cell(m_points, row, 1);
-            if (text.compare(QStringLiteral(":NA:"), Qt::CaseInsensitive) == 0) {
-                values.push_back(missingValue());
-            } else {
-                bool valid = false;
-                const double value = text.toDouble(&valid);
-                if (!valid || !std::isfinite(value)) {
-                    QMessageBox::warning(this, tr("Invalid series"), tr("Every value must be finite or :NA:."));
-                    return;
-                }
-                values.push_back(value);
-            }
-            times.push_back(time);
+            target.simulationRange = SimulationRange {m_minimum->value(), m_maximum->value(), m_step->value()};
+        } else {
+            target.simulationRange.reset();
         }
-        const auto created = DataSeries::create(std::move(times), std::move(values));
-        if (!created) {
-            QMessageBox::warning(this, tr("Invalid series"), tr("The raw series is invalid."));
+    } else if (target.kind == ElementKind::Lookup) {
+        const QVector<QStringList> points = m_lookupPoints->rows();
+        QVector<double> x;
+        QVector<double> y;
+        x.reserve(points.size());
+        y.reserve(points.size());
+        for (int row = 0; row < points.size(); ++row) {
+            if (cell(m_lookupPoints, row, 0).isEmpty() && cell(m_lookupPoints, row, 1).isEmpty())
+                continue;
+            double xv = 0.0;
+            double yv = 0.0;
+            if (!numberCell(m_lookupPoints, row, 0, xv) || !numberCell(m_lookupPoints, row, 1, yv)) {
+                QMessageBox::warning(this, tr("Invalid points"), tr("Every X and Y cell must contain a finite number."));
+                return;
+            }
+            x.push_back(xv);
+            y.push_back(yv);
+        }
+        const LookupKind kind = m_lookupKind->currentIndex() == 1 ? LookupKind::Extrapolate
+            : m_lookupKind->currentIndex() == 2 ? LookupKind::Discrete : LookupKind::Continuous;
+        const auto definition = LookupDefinition::create(std::move(x), std::move(y), kind);
+        if (!definition) {
+            QMessageBox::warning(this, tr("Invalid points"), tr("The lookup points are invalid."));
             return;
         }
-        series = *created;
+        target.lookup = *definition;
+        target.equation.clear();
+        target.rawSeries = {};
+        target.dataInterpolation = DataInterpolationMode::Interpolate;
+        target.simulationRange.reset();
+    } else {
+        const int sourceTab = m_dataTabs->currentIndex();
+        const bool raw = sourceTab == 1;
+        if (sourceTab == 2) {
+            const QFileInfo file(m_filePath->text().trimmed());
+            if (!file.isFile() || !file.isReadable() || m_timeAxis->text().trimmed().isEmpty()
+                || m_firstCell->text().trimmed().isEmpty()) {
+                QMessageBox::warning(this, tr("Invalid file source"),
+                    tr("Select a readable file and specify the time axis and first data cell."));
+                return;
+            }
+        }
+        if (raw && !model->dimensions().isEmpty()) {
+            QMessageBox::warning(this, tr("Unsupported raw data"), tr("Array raw series cannot be edited in this table."));
+            return;
+        }
+        DataSeries series;
+        if (raw) {
+            const QVector<QStringList> points = m_dataPoints->rows();
+            QVector<double> times;
+            QVector<Value> values;
+            times.reserve(points.size());
+            values.reserve(points.size());
+            for (int row = 0; row < points.size(); ++row) {
+                if (cell(m_dataPoints, row, 0).isEmpty() && cell(m_dataPoints, row, 1).isEmpty())
+                    continue;
+                double time = 0.0;
+                if (!numberCell(m_dataPoints, row, 0, time)) {
+                    QMessageBox::warning(this, tr("Invalid series"), tr("Every time cell must contain a finite number."));
+                    return;
+                }
+                const QString text = cell(m_dataPoints, row, 1);
+                if (text.compare(QStringLiteral(":NA:"), Qt::CaseInsensitive) == 0) {
+                    values.push_back(missingValue());
+                } else {
+                    bool valid = false;
+                    const double value = text.toDouble(&valid);
+                    if (!valid || !std::isfinite(value)) {
+                        QMessageBox::warning(this, tr("Invalid series"), tr("Every value must be finite or :NA:."));
+                        return;
+                    }
+                    values.push_back(value);
+                }
+                times.push_back(time);
+            }
+            const auto created = DataSeries::create(std::move(times), std::move(values));
+            if (!created) {
+                QMessageBox::warning(this, tr("Invalid series"), tr("The raw series is invalid."));
+                return;
+            }
+            series = *created;
+        }
+        target.equation = raw ? QString() : sourceTab == 2 ? fileEquation() : m_dataEquation->text().trimmed();
+        target.rawSeries = series;
+        target.dataInterpolation = static_cast<DataInterpolationMode>(m_dataMode->currentIndex());
+        target.lookup.reset();
+        target.simulationRange.reset();
     }
-    const QString equation = raw ? QString() : sourceTab == 2 ? fileEquation() : m_equation->text().trimmed();
-    m_controller->undoStack().beginMacro(tr("Edit data"));
-    m_controller->renameElement(m_id, m_name->text());
-    m_controller->setDataDefinition(m_id, equation, static_cast<DataInterpolationMode>(m_mode->currentIndex()), series);
-    m_controller->undoStack().endMacro();
+
+    if (discardsOriginalContent(target)) {
+        QMessageBox prompt(QMessageBox::Warning, tr("Discard original content?"),
+            tr("The new type cannot preserve all original content. Switch and discard it?"), QMessageBox::NoButton, this);
+        QPushButton *discard = prompt.addButton(tr("Switch and discard"), QMessageBox::AcceptRole);
+        prompt.addButton(QMessageBox::Cancel);
+        prompt.exec();
+        if (prompt.clickedButton() != discard)
+            return;
+    }
+    if (!m_controller->applyDefinition(target)) {
+        QMessageBox::warning(this, tr("Invalid definition"), tr("The definition cannot be applied."));
+        return;
+    }
     QDialog::accept();
 }
 
@@ -484,15 +747,8 @@ MacroEditorDialog::MacroEditorDialog(DocumentController *controller, const Macro
     m_header->setText(macro ? macroDeclaration(*macro) : QStringLiteral("Macro1()"));
     m_body->setText(macro ? macroBody(*macro) : QStringLiteral("Macro1 = 0\n"));
     if (m_controller) {
-        QStringList words;
-        for (const ModelElement &entry : m_controller->document().model().elements())
-            words.push_back(entry.displayName());
-        for (const MacroDefinition &entry : m_controller->document().macros())
-            words.push_back(entry.displayName());
-        for (EquationEditor *editor : {m_header, m_body}) {
-            editor->setCompletionWords(words);
-            editor->setDocument(m_controller->document());
-        }
+        configureEquation(m_header, m_controller);
+        configureEquation(m_body, m_controller);
     }
     auto *layout = new QVBoxLayout(this);
     layout->addWidget(new QLabel(tr("Declaration"), this));

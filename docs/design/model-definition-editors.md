@@ -2,14 +2,25 @@
 
 ## 1. 面板分类与入口
 
-Model 面板以是否属于可模拟定义为收录标准，按 Stocks、Variables、Flows、Lookups、Data、Macros 固定顺序列出，全部类别在实际元素数为 0 时也显示。Lookup、Macro 等即使未被公式引用也必须列出，不执行使用情况过滤。Cloud 由 Flow 工具自动创建和维护；Connector、Comment 对模拟没有影响，因此三者均不进入面板。后续新增类型按该语义判断，不以当前示例名单作为永久白名单。
+Model 面板以是否属于可模拟定义为收录标准，按 Stocks、Flows、Variables、Lookups、Data、Macros 固定顺序列出，全部类别在实际元素数为 0 时也显示。Lookup、Macro 等即使未被公式引用也必须列出，不执行使用情况过滤。Cloud 由 Flow 工具自动创建和维护；Connector、Comment 对模拟没有影响，因此三者均不进入面板。后续新增类型按该语义判断，不以当前示例名单作为永久白名单。
 
 - 组内按 displayName 本地化排序，使用 nameKey、EntityId 或 Macro 签名保证稳定次序；名称搜索只过滤实际定义，不匹配 Comment 正文或未收录类型。
-- Stock/Variable/Flow 双击选择并居中画布元素；Lookup/Data 双击打开独立编辑器。
-- Macro 按 nameKey、参数个数和输出签名列出，双击打开 Macro Editor；不同参数/输出个数的重载是不同条目，不按显示名称合并。
-- 分类右键菜单提供且只提供对应的 New Lookup/New Data/New Macro 等入口；实际元素右键提供 Delete。树中不显示 New XXX 伪元素，不为入口分配 EntityId。
+- 所有 Stock/Variable/Flow/Lookup/Data 双击都选择并居中画布元素；Macro 没有画布图元，双击不动作。任何实际定义都通过相同的 Edit... 菜单打开对应编辑器，双击不再按类型承担不同语义。
+- Macro 按 nameKey、参数个数和输出签名列出；不同参数/输出个数的重载是不同条目，不按显示名称合并。
+- 只有 Macro 分类右键提供 New Macro；其它分类不提供右键新建。Data/Lookup 可通过现有定义的统一编辑器切换类型获得。实际元素右键提供统一 Edit 入口和 Delete；分类、元素和空白区域菜单都共享 MainWindow 的 Lock/Unlock QAction。树中不显示 New XXX 伪元素，不为入口分配 EntityId。
 - Delete 通过 DocumentController 的既有级联删除与 ChangeSet 提交；Lookup/Data 删除其模型定义，Macro 按完整签名删除。取消新建对话框不留下空定义，undo/redo 恢复原分类、签名和画布。
 - 所有编辑器使用模态 QDialog，不新增 Dock，不建立第二套可写模型或长命编辑副本。OK 通过 DocumentController 写回，Cancel 不修改 Document。
+
+### 1.1 统一定义编辑器与类型切换（已评审，待实施）
+
+- FormulaEditorDialog、LookupEditorDialog、DataEditorDialog 合并为单一 ModelElementEditorDialog，删除旧平行对话框和入口；Macro Editor 保持独立。
+- Variables 等普通分类不增加右键新建项。实际元素右键只提供统一 Edit 入口，不提供直接修改 Document 的 Type 子菜单；MainWindow、画布和面板均打开同一 ModelElementEditorDialog。
+- 通用 Name 与 Type 位于全部 Tab 之上，而不是某个 Tab 内。选择 Aux/Data/Lookup 后立即切换整个编辑区域，分别显示公式、Data 来源或 Lookup 点表。隐藏页不抬高初始最小尺寸；切换后按当前页推荐尺寸自动扩大对话框，但不自动缩小。Stock/Flow 复用该对话框的公式编辑能力，但不得转换为其它类型，不提供这些目标选项。
+- Aux 与派生 Data 互转保留同一用户公式；其它方向先判断原有公式、Raw 序列、文件来源或 Lookup 点表能否在目标类型中继续表达。能保留的内容必须保留，Document 不保存未提交或隐藏的第二份可写定义。
+- 对话框可保留本次会话各页的临时内容，以便 Cancel 或切换回来；只有 OK 才提交。需要丢弃原有内容时明确询问“切换并丢弃”或取消，取消确认则保持对话框且不修改 Document。无内容损失不提示，同类型为 no-op。
+- 类型切换通过一个原子 Controller 命令提交；保留 EntityId、名称、公式引用和已有视图投影。undo/redo 完整恢复切换前类型及被丢弃内容。Lock 或运行中 Type 只读，普通编辑禁止。
+- Document 增加同 ID 的原子定义替换能力，复用 restore 的校验和对象工厂，但不在已有 ID 上套用 restore。先完整构建并校验目标 ElementData，再一次替换 unique_ptr、同步 named/invokable 索引和 Formula；失败保持原对象不变。不得用两个独立 remove/create 命令模拟切换，以免触发级联删除、产生中间空状态和丢失历史内容。
+- Controller 的 ChangeRecord 保存切换前后完整 ElementData；类型不同时走上述原子替换，仍产生 updated/diagramUpdated 和 Structural 编译修订。现有 AST、DataCompiler、Evaluator 和 QDS 格式不需要平行重写，下一次编译按新类型工作。
 
 ## 2. SeriesTable 通用表格
 
@@ -19,7 +30,7 @@ Lookup 点表和 Data Raw 表共用 SeriesTable，不各自实现一套编辑逻
 
 - 表格不需要 Add 按钮。最后一个空行可直接输入，出现内容后自动补充尾部空行。
 - 根据编辑视口高度预填充空行，向下滚动时继续增加；当前行为最后一行时按 Down 新增并移动到下一行，因此可持续向下，不受初始行数限制。
-- 右键提供 Insert row、Delete rows、Copy、Paste。Insert 在当前行前插入；Delete rows 删除所有包含选中单元格的行。Delete/Backspace 清空区域内容，不等价于删除整行。
+- 单元格区域和行号区使用同一个右键菜单，提供 Insert row、Delete rows、Copy、Paste；行号区右键先选中该行。Insert 在当前行前插入；Delete rows 删除所有包含选中单元格的行，完成后当前格位于原删除区域第一行，若已越界则使用最后一行。Delete/Backspace 清空区域内容，不等价于删除整行。
 - 支持单元格区域和扩展多选。Copy 将选中范围按 TAB 分隔放入系统剪贴板，字段中的 TAB、换行、回车和双引号使用标准双引号转义，可直接粘贴到 Excel。
 - Paste 从当前单元格写入完整区域，必要时增加行；列数超出固定表格、引号未闭合等错误不得写入部分区域。支持从 Excel 复制的 TAB 区域及带引号 CSV 文本。
 - 系统剪贴板的平台 COM 权限失败属于环境问题，不重试或伪造成功；可控单元测试仍覆盖文本内容和表格区域变化。
@@ -84,7 +95,7 @@ Data Editor 使用 Derived equation、Raw series、File 三个互斥来源页，
 
 - 六个类别为空仍显示，Arrow/Cloud/Comment 不出现；Flow 可搜索定位，未使用 Lookup/Macro 仍显示，Macro 重载可区分。
 - 分类/元素右键、取消新建、实际删除、级联和 undo/redo 均有测试；不再查找 New XXX 伪元素。
-- SeriesTable 覆盖直接追加、Down、视口/滚动增长、行标记、lastFilledRow、内部/尾部空行、Insert、区域 Delete rows、清空、复制粘贴、TAB/CSV 往返、非法文件和失败不覆盖。
+- SeriesTable 覆盖直接追加、Down、视口/滚动增长、行标记、lastFilledRow、内部/尾部空行、Insert、单元格/行号区右键、区域 Delete rows 后当前行、清空、复制粘贴、TAB/CSV 往返、非法文件和失败不覆盖。
 - Lookup/Data 文件按钮只改变临时表格，OK/Cancel、数值错误、undo/redo 和 QDS 适用往返均验证；数组 Raw 不被表格改写。
 - Data 文件页验证参数恢复、用户公式、表格预览、64 行/256 KiB 截断、分隔符、只读和文件错误。
 - Macro 验证 Declaration/Body、多行、行号、默认值、多输出、非法文本、名称/签名修改、Cancel 和 undo/redo。

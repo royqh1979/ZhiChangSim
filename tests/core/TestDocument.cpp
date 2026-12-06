@@ -33,6 +33,7 @@ private slots:
     void constantVariableClassification();
     void simulationRangeMetadata();
     void applyFailureIsAtomic();
+    void definitionTypeReplacement();
     void validation();
 };
 
@@ -591,6 +592,69 @@ void TestDocument::applyFailureIsAtomic()
     edit.equation = "1";
     QVERIFY(!document.apply(edit));
     QCOMPARE(*document.capture(stock), originalArray);
+}
+
+void TestDocument::definitionTypeReplacement()
+{
+    Document document;
+    const EntityId id = document.createVariable(ElementKind::Variable, {23.0, 37.0});
+    const EntityId output = document.createVariable(ElementKind::Variable);
+    QVERIFY(document.rename(id, "Input Value"));
+    QVERIFY(document.setEquation(id, "2 + 3"));
+    QVERIFY(document.setEquation(output, "Input Value * 2"));
+
+    ElementData data = *document.capture(id);
+    data.kind = ElementKind::Data;
+    data.dataInterpolation = DataInterpolationMode::HoldBackward;
+    QVERIFY(document.apply(data));
+    QVERIFY(dynamic_cast<const DataVariable *>(document.find(id)));
+    QCOMPARE(document.find(id)->id(), id);
+    QCOMPARE(document.findByName("Input Value")->id(), id);
+    QCOMPARE(document.diagram().position(id), Vec2({23.0, 37.0}));
+    QCOMPARE(static_cast<const ModelElement *>(document.find(id))->equation(), QStringLiteral("2 + 3"));
+    QCOMPARE(static_cast<const ModelElement *>(document.find(output))->equation(), QStringLiteral("Input Value * 2"));
+    QVERIFY(document.setDataDefinition(id, QString(), DataInterpolationMode::HoldBackward,
+        *DataSeries::create({0.0, 1.0}, {2.0, 3.0})));
+
+    ElementData lookup = *document.capture(id);
+    lookup.kind = ElementKind::Lookup;
+    lookup.equation.clear();
+    lookup.rawSeries = {};
+    lookup.dataInterpolation = DataInterpolationMode::Interpolate;
+    lookup.lookup = LookupDefinition::create({0.0, 1.0}, {0.0, 1.0}, LookupKind::Continuous);
+    QVERIFY(document.apply(lookup));
+    QVERIFY(dynamic_cast<const Lookup *>(document.find(id)));
+    QVERIFY(static_cast<const ModelElement *>(document.find(id))->lookup());
+    QCOMPARE(document.findByName("Input Value")->id(), id);
+
+    ElementData invalid = lookup;
+    invalid.kind = ElementKind::Data;
+    invalid.equation = QStringLiteral("1");
+    invalid.lookup.reset();
+    invalid.rawSeries = *DataSeries::create({0.0}, {1.0});
+    QVERIFY(!document.apply(invalid));
+    QCOMPARE(*document.capture(id), lookup);
+    invalid.kind = ElementKind::Stock;
+    QVERIFY(!document.apply(invalid));
+    QCOMPARE(*document.capture(id), lookup);
+
+    ElementData auxiliary = lookup;
+    auxiliary.kind = ElementKind::Variable;
+    auxiliary.lookup.reset();
+    auxiliary.equation = QStringLiteral("3");
+    QVERIFY(document.apply(auxiliary));
+    QVERIFY(dynamic_cast<const Variable *>(document.find(id)));
+    QVERIFY(!static_cast<const ModelElement *>(document.find(id))->lookup());
+    QCOMPARE(static_cast<const ModelElement *>(document.find(id))->equation(), QStringLiteral("3"));
+    const EntityId next = document.createVariable(ElementKind::Variable);
+    QVERIFY(next != id && next != output);
+
+    const EntityId stock = document.createVariable(ElementKind::Stock);
+    const ElementData originalStock = *document.capture(stock);
+    ElementData forbidden = originalStock;
+    forbidden.kind = ElementKind::Variable;
+    QVERIFY(!document.apply(forbidden));
+    QCOMPARE(*document.capture(stock), originalStock);
 }
 
 void TestDocument::validation()

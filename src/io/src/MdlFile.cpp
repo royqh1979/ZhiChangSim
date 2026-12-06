@@ -492,9 +492,16 @@ QVector<NetTerm> netTerms(const QString &expression)
     return result;
 }
 
+QPointF mdlGridPoint(const QPointF &point)
+{
+    constexpr double gridSize = 20.0;
+    return QPointF(qRound64(point.x() / gridSize) * gridSize, qRound64(point.y() / gridSize) * gridSize);
+}
+
 Vec2 corePoint(const QPointF &point)
 {
-    return {point.x(), point.y()};
+    const QPointF snapped = mdlGridPoint(point);
+    return {snapped.x(), snapped.y()};
 }
 
 QPointF normalFor(const QPointF &from, const QPointF &to)
@@ -1116,7 +1123,7 @@ bool importSketch(const QString &sketch, Document &document, const QHash<QString
         connector.kind = ElementKind::Connector;
         connector.from = from;
         connector.to = to;
-        if (!makeRoute(sourceObject->position, targetObject->position, arrow.points,
+        if (!makeRoute(mdlGridPoint(sourceObject->position), mdlGridPoint(targetObject->position), arrow.points,
                 connector.route, errorMessage))
             return false;
         if (!document.restore(connector))

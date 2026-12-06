@@ -25,9 +25,10 @@ QString macroEntryKey(const MacroSignature &signature)
 
 } // namespace
 
-ModelPanel::ModelPanel(DocumentController *controller, QWidget *parent)
+ModelPanel::ModelPanel(DocumentController *controller, QWidget *parent, QAction *lockAction)
     : QWidget(parent)
     , m_controller(controller)
+    , m_lockAction(lockAction)
     , m_filterEdit(new QLineEdit(this))
     , m_tree(new QTreeWidget(this))
 {
@@ -96,50 +97,42 @@ void ModelPanel::activateItem(QTreeWidgetItem *item)
 {
     if (!item || !(item->flags() & Qt::ItemIsSelectable))
         return;
-    const auto category = static_cast<Category>(item->data(0, categoryRankRole).toInt());
     const qulonglong id = item->data(0, Qt::UserRole).toULongLong();
-    if (category == Category::Lookups)
-        emit lookupActivated(static_cast<EntityId>(id));
-    else if (category == Category::Data)
-        emit dataActivated(static_cast<EntityId>(id));
-    else if (category == Category::Macros) {
-        const MacroSignature signature {item->data(0, macroNameRole).toString(),
-            item->data(0, macroParametersRole).toInt(), item->data(0, macroOutputsRole).toInt()};
-        emit macroActivated(signature);
-    } else if (id != 0) {
+    if (id != 0)
         emit elementActivated(static_cast<EntityId>(id));
-    }
 }
 
 void ModelPanel::showContextMenu(const QPoint &position)
 {
     QTreeWidgetItem *item = m_tree->itemAt(position);
-    if (!item)
-        return;
-    const auto category = static_cast<Category>(item->data(0, categoryRankRole).toInt());
     QMenu menu(this);
-    if (category == Category::Lookups) {
-        QAction *action = menu.addAction(tr("New Lookup..."));
-        action->setObjectName(QStringLiteral("newLookupAction"));
-        connect(action, &QAction::triggered, this, [this]() { emit lookupActivated(0); });
-    } else if (category == Category::Data) {
-        QAction *action = menu.addAction(tr("New Data..."));
-        action->setObjectName(QStringLiteral("newDataAction"));
-        connect(action, &QAction::triggered, this, [this]() { emit dataActivated(0); });
-    } else if (category == Category::Macros) {
+    const auto category = item ? static_cast<Category>(item->data(0, categoryRankRole).toInt()) : Category::Stocks;
+    const bool categoryItem = item && !item->parent();
+    if (categoryItem && category == Category::Macros) {
         QAction *action = menu.addAction(tr("New Macro..."));
         action->setObjectName(QStringLiteral("newMacroAction"));
         connect(action, &QAction::triggered, this, [this]() { emit macroActivated(MacroSignature {}); });
     }
-    const qulonglong id = item->data(0, Qt::UserRole).toULongLong();
-    const bool isMacro = category == Category::Macros && item->parent();
+    const qulonglong id = item && !categoryItem ? item->data(0, Qt::UserRole).toULongLong() : 0;
+    const bool isMacro = item && !categoryItem && category == Category::Macros;
     if (id != 0 || isMacro) {
-        if (!menu.isEmpty())
-            menu.addSeparator();
-        QAction *remove = menu.addAction(tr("Delete"));
-        remove->setObjectName(QStringLiteral("deleteElementAction"));
+        QAction *edit = menu.addAction(tr("Edit..."));
+        edit->setObjectName(QStringLiteral("editElementAction"));
         const MacroSignature signature {item->data(0, macroNameRole).toString(),
             item->data(0, macroParametersRole).toInt(), item->data(0, macroOutputsRole).toInt()};
+        connect(edit, &QAction::triggered, this, [this, id, category, isMacro, signature]() {
+            if (isMacro)
+                emit macroActivated(signature);
+            else if (category == Category::Lookups)
+                emit lookupActivated(static_cast<EntityId>(id));
+            else if (category == Category::Data)
+                emit dataActivated(static_cast<EntityId>(id));
+            else
+                emit formulaEditorRequested(static_cast<EntityId>(id));
+        });
+        QAction *remove = menu.addAction(tr("Delete"));
+        remove->setObjectName(QStringLiteral("deleteElementAction"));
+        remove->setEnabled(!m_lockAction || !m_lockAction->isChecked());
         connect(remove, &QAction::triggered, this, [this, id, isMacro, signature]() {
             if (!m_controller)
                 return;
@@ -148,6 +141,11 @@ void ModelPanel::showContextMenu(const QPoint &position)
             else
                 m_controller->removeElements({static_cast<EntityId>(id)});
         });
+    }
+    if (m_lockAction) {
+        if (!menu.isEmpty())
+            menu.addSeparator();
+        menu.addAction(m_lockAction);
     }
     if (!menu.isEmpty())
         menu.exec(m_tree->viewport()->mapToGlobal(position));
@@ -163,7 +161,7 @@ void ModelPanel::refresh()
         return;
     }
     const Category categories[] = {
-        Category::Stocks, Category::Variables, Category::Flows, Category::Lookups, Category::Data, Category::Macros};
+        Category::Stocks, Category::Flows, Category::Variables, Category::Lookups, Category::Data, Category::Macros};
     m_tree->setUpdatesEnabled(false);
     for (auto it = m_entries.begin(); it != m_entries.end();) {
         if (m_controller->document().find(it.key())) {

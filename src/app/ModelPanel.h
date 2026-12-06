@@ -8,6 +8,7 @@
 #include <QWidget>
 
 class DocumentController;
+class QAction;
 class QLineEdit;
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -17,13 +18,14 @@ class ModelPanel : public QWidget
     Q_OBJECT
 
 public:
-    explicit ModelPanel(DocumentController *controller, QWidget *parent = nullptr);
+    explicit ModelPanel(DocumentController *controller, QWidget *parent = nullptr, QAction *lockAction = nullptr);
     void refresh();
     void applyFilter();
 
 signals:
     void elementSelected(qds::core::EntityId id);
     void elementActivated(qds::core::EntityId id);
+    void formulaEditorRequested(qds::core::EntityId id);
     void lookupActivated(qds::core::EntityId id);
     void dataActivated(qds::core::EntityId id);
     void macroActivated(const qds::core::MacroSignature &signature);
@@ -31,8 +33,8 @@ signals:
 private:
     enum class Category {
         Stocks,
-        Variables,
         Flows,
+        Variables,
         Lookups,
         Data,
         Macros
@@ -45,6 +47,7 @@ private:
     void showContextMenu(const QPoint &position);
 
     QPointer<DocumentController> m_controller;
+    QPointer<QAction> m_lockAction;
     QLineEdit *m_filterEdit;
     QTreeWidget *m_tree;
     QMap<Category, QTreeWidgetItem *> m_categories;

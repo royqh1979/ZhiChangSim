@@ -71,6 +71,7 @@ private slots:
     void settingsPageChangePrompt();
     void settingsUndoRedo();
     void simulationRangeUndoRedo();
+    void definitionTypeUndoRedo();
     void namedRunsAndOverwrite();
     void scalarLiteralPlanReuse();
     void revisionsAndReset();
@@ -315,6 +316,54 @@ void TestSimulationController::simulationRangeUndoRedo()
     QVERIFY(model->simulationRange());
     QCOMPARE(*model->simulationRange(), range);
     QVERIFY(!document.setSimulationRange(rate, SimulationRange {0.0, 10.0, 0.0}));
+}
+
+void TestSimulationController::definitionTypeUndoRedo()
+{
+    DocumentController document;
+    const EntityId id = document.createVariable(ElementKind::Variable, QPointF(23.0, 37.0));
+    document.renameElement(id, "Definition");
+    document.setEquation(id, "2 + 3");
+    const int initialCommands = document.undoStack().count();
+    const quint64 simulationRevision = document.simulationRevision();
+    const quint64 compilationRevision = document.compilationRevision();
+
+    ElementData data = *document.document().capture(id);
+    data.kind = ElementKind::Data;
+    data.dataInterpolation = DataInterpolationMode::HoldBackward;
+    QVERIFY(document.applyDefinition(data));
+    QCOMPARE(document.undoStack().count(), initialCommands + 1);
+    QVERIFY(document.simulationRevision() > simulationRevision);
+    QVERIFY(document.compilationRevision() > compilationRevision);
+    QVERIFY(dynamic_cast<const DataVariable *>(document.document().find(id)));
+    document.undoStack().undo();
+    QVERIFY(dynamic_cast<const Variable *>(document.document().find(id)));
+    QCOMPARE(static_cast<const ModelElement *>(document.document().find(id))->equation(), QStringLiteral("2 + 3"));
+    document.undoStack().redo();
+    QVERIFY(dynamic_cast<const DataVariable *>(document.document().find(id)));
+    QCOMPARE(*document.document().capture(id), data);
+
+    const int beforeNoOp = document.undoStack().count();
+    const quint64 noOpRevision = document.simulationRevision();
+    QVERIFY(document.applyDefinition(data));
+    QCOMPARE(document.undoStack().count(), beforeNoOp);
+    QCOMPARE(document.simulationRevision(), noOpRevision);
+
+    ElementData raw = data;
+    raw.equation.clear();
+    raw.rawSeries = *DataSeries::create({0.0, 1.0}, {2.0, 3.0});
+    QVERIFY(document.applyDefinition(raw));
+    ElementData lookup = raw;
+    lookup.kind = ElementKind::Lookup;
+    lookup.dataInterpolation = DataInterpolationMode::Interpolate;
+    lookup.rawSeries = {};
+    lookup.lookup = LookupDefinition::create({0.0, 1.0}, {0.0, 1.0}, LookupKind::Continuous);
+    QVERIFY(document.applyDefinition(lookup));
+    QVERIFY(dynamic_cast<const Lookup *>(document.document().find(id)));
+    document.undoStack().undo();
+    QCOMPARE(*document.document().capture(id), raw);
+    document.undoStack().redo();
+    QCOMPARE(*document.document().capture(id), lookup);
 }
 
 void TestSimulationController::namedRunsAndOverwrite()

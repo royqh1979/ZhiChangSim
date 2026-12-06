@@ -52,6 +52,7 @@ public:
     bool setLookup(qds::core::EntityId id, const std::optional<qds::core::LookupDefinition> &lookup);
     bool setDataDefinition(qds::core::EntityId id, const QString &equation,
         qds::core::DataInterpolationMode mode, const qds::core::DataSeries &series);
+    bool applyDefinition(const qds::core::ElementData &data);
     bool defineMacro(const qds::core::MacroDefinitionData &macro);
     bool setMacro(const qds::core::MacroSignature &signature, const qds::core::MacroDefinitionData &macro);
     bool removeMacro(const qds::core::MacroSignature &signature);

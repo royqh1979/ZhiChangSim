@@ -4,7 +4,7 @@
 
 本文记录 QObject、QGraphicsObject 及结果数据指针的审查结论和当前约束。实现已按本文完成迁移，实施范围与验收步骤见 [UI 对象生命周期重构计划](../history/2026-11-27-qobject-lifetime-done.md)。
 
-范围包括 MainWindow、DocumentController、DiagramScene、FormulaEditorDialog、DisplayPropertiesDialog、ModelPanel、SimulationController、SimulationResultsWidget、画布图元和结果视图。核心 Document 的 `unique_ptr` 所有权、Worker 的不可变共享数据以及 Qt 父子所有权体系继续保留，不引入 `shared_ptr<QObject>`。SimulationController 是会话对象，由 MainWindow/session 直接拥有，而不是由它所引用的 DocumentController 拥有。
+范围包括 MainWindow、DocumentController、DiagramScene、ModelElementEditorDialog、DisplayPropertiesDialog、ModelPanel、SimulationController、SimulationResultsWidget、画布图元和结果视图。核心 Document 的 `unique_ptr` 所有权、Worker 的不可变共享数据以及 Qt 父子所有权体系继续保留，不引入 `shared_ptr<QObject>`。SimulationController 是会话对象，由 MainWindow/session 直接拥有，而不是由它所引用的 DocumentController 拥有。
 
 ## 2. 所有权分类
 
@@ -35,7 +35,7 @@ QGraphicsScene 通过 `addItem()` 拥有 DiagramItem、ControlPointHandle 和临
 
 | 引用 | 当前位置 | 空值行为 |
 | --- | --- | --- |
-| FormulaEditorDialog、DisplayPropertiesDialog、ModelPanel → DocumentController | 各自的 `m_controller` | 对话框不提交，模型面板清空；不访问已销毁对象 |
+| ModelElementEditorDialog、DisplayPropertiesDialog、ModelPanel → DocumentController | 各自的 `m_controller` | 对话框不提交，模型面板清空；不访问已销毁对象 |
 | SimulationResultsWidget → SimulationController | `SimulationResultsWidget::m_controller` | 清空结果视图，不再读取 Run 或修改 Workbench |
 | DiagramScene → DocumentController | `DiagramScene::m_controller` | 查询返回空结果，编辑操作不执行；不得在回调中继续访问 Document |
 | SimulationController → DocumentController | `SimulationController::m_documentController` | 不启动新 Run；已有结果按无法比较当前修订处理；清除失效的 Workbench 引用 |
@@ -93,7 +93,7 @@ MainWindow 关闭时可以显式 reset 以完成正常会话收尾，但内存�
 
 ## 4. 当前审查结论
 
-- 历史随机崩溃来自旧 PropertyPanel 在 DocumentController 销毁后遍历 Document；当前 FormulaEditorDialog、DisplayPropertiesDialog 和 ModelPanel 只使用 QPointer 保存 Controller，Scene 生命周期由 Scene 自身封闭。
+- 历史随机崩溃来自旧 PropertyPanel 在 DocumentController 销毁后遍历 Document；当前 ModelElementEditorDialog、DisplayPropertiesDialog 和 ModelPanel 只使用 QPointer 保存 Controller，Scene 生命周期由 Scene 自身封闭。
 - Scene、SimulationController、SimulationResultsWidget 和 RoutedItem 的长期非拥有引用仍须逐项保持失效语义。
 - `SimulationTableModel` 的每列直接保存值语义 times/values，不依赖其它 Run 节点的内部地址。
 - DiagramView 使用 QGraphicsView 自身的 Scene 关系，其安全依赖 Scene 析构期通知得到控制。

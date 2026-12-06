@@ -71,6 +71,7 @@
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QSpinBox>
+#include <QStackedWidget>
 #include <QStandardPaths>
 #include <QStyle>
 #include <QStyleOption>
@@ -106,6 +107,12 @@ public:
             region |= static_cast<QPaintEvent *>(event)->region();
         return QObject::eventFilter(watched, event);
     }
+};
+
+class SeriesTableTestHarness : public SeriesTable
+{
+public:
+    using SeriesTable::contextMenuEvent;
 };
 
 class TestSettingsScope
@@ -199,7 +206,7 @@ void clickScene(DiagramView &view, const QPointF &scenePosition)
 void editSelectedFormula(MainWindow &window, const QString &name, const QString &equation)
 {
     QTimer::singleShot(0, &window, [&window, name, equation]() {
-        auto *dialog = qobject_cast<FormulaEditorDialog *>(QApplication::activeModalWidget());
+        auto *dialog = qobject_cast<ModelElementEditorDialog *>(QApplication::activeModalWidget());
         if (!dialog)
             return;
         auto *nameEdit = dialog->findChild<QLineEdit *>(QStringLiteral("nameEdit"));
@@ -299,6 +306,8 @@ private slots:
     void commentContentEditing();
     void formulaEditorDialog();
     void definitionEditorDialogs();
+    void definitionTypeSwitching();
+    void seriesTableContextAndDeletion();
     void elementPropertyDialogActions();
     void modelPanelDestruction();
     void controllerBeforeSceneDestruction();
@@ -346,6 +355,7 @@ private slots:
     void semanticHighlighting();
     void clipboardOperations();
     void modelPanelSearchAndSorting();
+    void modelPanelContextActions();
     void modelPanelVariableSelection();
     void toolbarClickPreviewPlacement();
     void rubberConnectionAndSelection();
@@ -636,7 +646,7 @@ void TestEditor::namesAllowSpaces()
     QTest::keyClick(window.windowHandle(), Qt::Key_Return);
     QCOMPARE(controller->document().findByName("birth rate")->id(), stock);
 
-    FormulaEditorDialog dialog(controller, stock);
+    ModelElementEditorDialog dialog(controller, stock);
     auto *name = dialog.findChild<QLineEdit *>("nameEdit");
     QVERIFY(name);
     dialog.show();
@@ -699,7 +709,7 @@ void TestEditor::formulaEditorDialog()
     DocumentController controller;
     DiagramScene scene(&controller);
     const EntityId stock = controller.createVariable(ElementKind::Stock, QPointF());
-    FormulaEditorDialog dialog(&controller, stock);
+    ModelElementEditorDialog dialog(&controller, stock);
     auto *name = dialog.findChild<QLineEdit *>(QStringLiteral("nameEdit"));
     auto *equation = dialog.findChild<EquationEditor *>(QStringLiteral("equationEdit"));
     auto *unit = dialog.findChild<QLineEdit *>(QStringLiteral("unitEdit"));
@@ -732,7 +742,7 @@ void TestEditor::formulaEditorDialog()
     QCOMPARE(model->comment(), QString("Population stock"));
 
     const EntityId other = controller.createVariable(ElementKind::Variable, QPointF(200.0, 0.0));
-    FormulaEditorDialog invalid(&controller, other);
+    ModelElementEditorDialog invalid(&controller, other);
     invalid.findChild<QLineEdit *>(QStringLiteral("nameEdit"))->setText(QStringLiteral("Population"));
     const int beforeInvalid = controller.undoStack().count();
     QTimer::singleShot(0, &invalid, []() {
@@ -745,12 +755,12 @@ void TestEditor::formulaEditorDialog()
     QCOMPARE(static_cast<const ModelElement *>(controller.document().find(other))->displayName(), QString("Variable1"));
     QCOMPARE(controller.undoStack().count(), beforeInvalid);
 
-    FormulaEditorDialog cancelled(&controller, stock);
+    ModelElementEditorDialog cancelled(&controller, stock);
     cancelled.findChild<QLineEdit *>(QStringLiteral("nameEdit"))->setText(QStringLiteral("Cancelled"));
     cancelled.reject();
     QCOMPARE(model->displayName(), QString("Population"));
 
-    FormulaEditorDialog readOnly(&controller, stock);
+    ModelElementEditorDialog readOnly(&controller, stock);
     readOnly.setReadOnly(true);
     auto *buttons = readOnly.findChild<QDialogButtonBox *>();
     QVERIFY(buttons && !buttons->button(QDialogButtonBox::Ok)->isEnabled());
@@ -769,10 +779,10 @@ void TestEditor::formulaEditorDialog()
     DocumentController literalController;
     const EntityId literal = literalController.createVariable(ElementKind::Variable, QPointF());
     literalController.setEquation(literal, "2");
-    FormulaEditorDialog cancelledRange(&literalController, literal);
+    ModelElementEditorDialog cancelledRange(&literalController, literal);
     cancelledRange.reject();
     QVERIFY(!static_cast<const ModelElement *>(literalController.document().find(literal))->simulationRange());
-    FormulaEditorDialog rangeDialog(&literalController, literal);
+    ModelElementEditorDialog rangeDialog(&literalController, literal);
     auto *tabs = rangeDialog.findChild<QTabWidget *>(QStringLiteral("formulaTabs"));
     auto *minimum = rangeDialog.findChild<NumericSpinBox *>(QStringLiteral("rangeMinimum"));
     auto *maximum = rangeDialog.findChild<NumericSpinBox *>(QStringLiteral("rangeMaximum"));
@@ -810,7 +820,7 @@ void TestEditor::formulaEditorDialog()
     QVERIFY(completionDocument.defineMacro(scale));
     DocumentController completionController;
     completionController.replaceDocument(std::move(completionDocument));
-    FormulaEditorDialog completionDialog(&completionController, completionStock);
+    ModelElementEditorDialog completionDialog(&completionController, completionStock);
     auto *completionEditor = completionDialog.findChild<EquationEditor *>(QStringLiteral("equationEdit"));
     auto *completer = completionEditor ? completionEditor->findChild<QCompleter *>() : nullptr;
     QVERIFY(completer);
@@ -822,7 +832,7 @@ void TestEditor::formulaEditorDialog()
         QVERIFY2(found, qPrintable(expected));
     }
 
-    FormulaEditorDialog resized(&controller, stock);
+    ModelElementEditorDialog resized(&controller, stock);
     resized.resize(500, 300);
     resized.show();
     QApplication::processEvents();
@@ -847,7 +857,7 @@ void TestEditor::definitionEditorDialogs()
     const EntityId lookup = controller.createLookup(QPointF());
     controller.renameElement(lookup, "Demand");
     const int lookupCommands = controller.undoStack().count();
-    LookupEditorDialog lookupDialog(&controller, lookup);
+    ModelElementEditorDialog lookupDialog(&controller, lookup);
     lookupDialog.findChild<QLineEdit *>(QStringLiteral("nameEdit"))->setText(QStringLiteral("Demand Curve"));
     lookupDialog.findChild<QComboBox *>(QStringLiteral("lookupKind"))->setCurrentIndex(2);
     auto *lookupPoints = lookupDialog.findChild<QTableWidget *>(QStringLiteral("lookupPoints"));
@@ -864,7 +874,7 @@ void TestEditor::definitionEditorDialogs()
     QCOMPARE(controller.undoStack().count(), lookupCommands + 1);
     controller.undoStack().undo();
     QCOMPARE(static_cast<const ModelElement *>(controller.document().find(lookup))->displayName(), QStringLiteral("Demand"));
-    LookupEditorDialog invalidLookup(&controller, lookup);
+    ModelElementEditorDialog invalidLookup(&controller, lookup);
     invalidLookup.findChild<QComboBox *>(QStringLiteral("lookupKind"))->setCurrentIndex(2);
     QTimer::singleShot(0, &invalidLookup, []() {
         if (auto *warning = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
@@ -877,7 +887,7 @@ void TestEditor::definitionEditorDialogs()
     const EntityId data = controller.createVariable(ElementKind::Data, QPointF());
     controller.renameElement(data, "Observed");
     controller.setEquation(data, "1");
-    DataEditorDialog dataDialog(&controller, data);
+    ModelElementEditorDialog dataDialog(&controller, data);
     auto *dataTabs = dataDialog.findChild<QTabWidget *>(QStringLiteral("dataTabs"));
     dataTabs->setCurrentIndex(1);
     dataDialog.findChild<QComboBox *>(QStringLiteral("dataMode"))->setCurrentIndex(1);
@@ -901,7 +911,7 @@ void TestEditor::definitionEditorDialogs()
     controller.undoStack().redo();
     QCOMPARE(dataModel->rawSeries().size(), 2);
 
-    DataEditorDialog invalidData(&controller, data);
+    ModelElementEditorDialog invalidData(&controller, data);
     invalidData.findChild<QTabWidget *>(QStringLiteral("dataTabs"))->setCurrentIndex(1);
     auto *invalidPoints = invalidData.findChild<QTableWidget *>(QStringLiteral("dataPoints"));
     invalidPoints->setRowCount(1);
@@ -970,7 +980,7 @@ void TestEditor::definitionEditorDialogs()
     auto *panel = window.findChild<ModelPanel *>();
     QVERIFY(windowController && panel);
     QTimer::singleShot(0, &window, []() {
-        if (auto *dialog = qobject_cast<LookupEditorDialog *>(QApplication::activeModalWidget())) {
+        if (auto *dialog = qobject_cast<ModelElementEditorDialog *>(QApplication::activeModalWidget())) {
             dialog->findChild<QLineEdit *>(QStringLiteral("nameEdit"))->setText(QStringLiteral("Created Lookup"));
             dialog->accept();
         }
@@ -983,7 +993,7 @@ void TestEditor::definitionEditorDialogs()
     QCOMPARE(windowController->undoStack().index(), createdLookupIndex - 1);
 
     QTimer::singleShot(0, &window, []() {
-        if (auto *dialog = qobject_cast<DataEditorDialog *>(QApplication::activeModalWidget()))
+        if (auto *dialog = qobject_cast<ModelElementEditorDialog *>(QApplication::activeModalWidget()))
             dialog->reject();
     });
     emit panel->dataActivated(0);
@@ -995,6 +1005,162 @@ void TestEditor::definitionEditorDialogs()
     });
     emit panel->macroActivated(MacroSignature {});
     QVERIFY(windowController->document().findMacro("Macro1", 0));
+}
+
+void TestEditor::definitionTypeSwitching()
+{
+    DocumentController controller;
+    const EntityId id = controller.createVariable(ElementKind::Variable, QPointF(23.0, 37.0));
+    controller.renameElement(id, "Definition");
+    controller.setEquation(id, "2 + 3");
+
+    ModelElementEditorDialog dialog(&controller, id);
+    dialog.resize(500, 300);
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    auto *type = dialog.findChild<QComboBox *>(QStringLiteral("definitionType"));
+    auto *editors = dialog.findChild<QStackedWidget *>(QStringLiteral("definitionEditors"));
+    QVERIFY(type && editors);
+    QCOMPARE(type->count(), 3);
+    const QSize initialSize = dialog.size();
+    type->setCurrentIndex(type->findData(static_cast<int>(ElementKind::Data)));
+    QApplication::processEvents();
+    QVERIFY(editors->currentWidget()->findChild<QTabWidget *>(QStringLiteral("dataTabs")));
+    const QSize editorExtra = dialog.size() - editors->size();
+    const QSize dataRecommended = editors->currentWidget()->minimumSizeHint() + editorExtra;
+    QVERIFY(dialog.width() >= dataRecommended.width());
+    QVERIFY(dialog.height() >= dataRecommended.height());
+    QVERIFY(dialog.height() > initialSize.height());
+    dialog.accept();
+    QCOMPARE(dialog.result(), QDialog::Accepted);
+    QVERIFY(dynamic_cast<const DataVariable *>(controller.document().find(id)));
+    QCOMPARE(static_cast<const ModelElement *>(controller.document().find(id))->equation(), QStringLiteral("2 + 3"));
+    QCOMPARE(controller.document().diagram().position(id), Vec2({23.0, 37.0}));
+
+    ModelElementEditorDialog lookupDialog(&controller, id);
+    lookupDialog.show();
+    type = lookupDialog.findChild<QComboBox *>(QStringLiteral("definitionType"));
+    type->setCurrentIndex(type->findData(static_cast<int>(ElementKind::Lookup)));
+    QApplication::processEvents();
+    QVERIFY(lookupDialog.findChild<QComboBox *>(QStringLiteral("lookupKind")));
+    QTimer::singleShot(0, &lookupDialog, []() {
+        auto *prompt = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        if (!prompt)
+            return;
+        for (QAbstractButton *button : prompt->buttons()) {
+            if (button->text().contains(QStringLiteral("Switch and discard"))) {
+                button->click();
+                return;
+            }
+        }
+    });
+    lookupDialog.accept();
+    QCOMPARE(lookupDialog.result(), QDialog::Accepted);
+    QVERIFY(dynamic_cast<const Lookup *>(controller.document().find(id)));
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("definition.qds"));
+    QString error;
+    QVERIFY(qds::io::DocumentFile::save(path, controller.document(), qds::io::Workspace {}, &error));
+    Document loaded;
+    qds::io::Workspace workspace;
+    QVERIFY(qds::io::DocumentFile::open(path, loaded, workspace, &error));
+    QVERIFY(dynamic_cast<const Lookup *>(loaded.find(id)));
+    QCOMPARE(loaded.diagram().position(id), Vec2({23.0, 37.0}));
+
+    ModelElementEditorDialog cancelDialog(&controller, id);
+    cancelDialog.show();
+    type = cancelDialog.findChild<QComboBox *>(QStringLiteral("definitionType"));
+    type->setCurrentIndex(type->findData(static_cast<int>(ElementKind::Variable)));
+    QTimer::singleShot(0, &cancelDialog, []() {
+        auto *prompt = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        if (prompt)
+            prompt->button(QMessageBox::Cancel)->click();
+    });
+    cancelDialog.accept();
+    QVERIFY(cancelDialog.result() != QDialog::Accepted);
+    QVERIFY(dynamic_cast<const Lookup *>(controller.document().find(id)));
+    cancelDialog.reject();
+
+    const EntityId stock = controller.createVariable(ElementKind::Stock, QPointF());
+    ModelElementEditorDialog stockDialog(&controller, stock);
+    type = stockDialog.findChild<QComboBox *>(QStringLiteral("definitionType"));
+    QCOMPARE(type->count(), 1);
+    QVERIFY(!type->isEnabled());
+
+    ModelElementEditorDialog readOnly(&controller, id);
+    readOnly.setReadOnly(true);
+    type = readOnly.findChild<QComboBox *>(QStringLiteral("definitionType"));
+    QVERIFY(!type->isEnabled());
+    QVERIFY(!readOnly.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->isEnabled());
+}
+
+void TestEditor::seriesTableContextAndDeletion()
+{
+    SeriesTableTestHarness table;
+    table.setColumnCount(2);
+    table.resize(500, 300);
+    const auto reset = [&table]() {
+        table.setRows({{"0a", "0b"}, {"1a", "1b"}, {"2a", "2b"}, {"3a", "3b"}});
+    };
+    reset();
+    table.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&table));
+    QTimer::singleShot(1000, &table, []() {
+        if (auto *menu = QApplication::activePopupWidget())
+            menu->close();
+    });
+    const auto deleteFromMenu = [&table](const QPoint &position) {
+        bool menuSeen = false;
+        QTimer::singleShot(0, &table, [&table, &menuSeen]() {
+            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            if (!menu)
+                return;
+            menuSeen = true;
+            QVERIFY(menu->findChild<QAction *>(QStringLiteral("insertRowAction")));
+            QVERIFY(menu->findChild<QAction *>(QStringLiteral("copyRangeAction")));
+            QVERIFY(menu->findChild<QAction *>(QStringLiteral("pasteRangeAction")));
+            QAction *remove = menu->findChild<QAction *>(QStringLiteral("deleteRowsAction"));
+            QVERIFY(remove);
+            remove->trigger();
+        });
+        QContextMenuEvent context(QContextMenuEvent::Mouse, position, table.mapToGlobal(position));
+        table.contextMenuEvent(&context);
+        QVERIFY(menuSeen);
+    };
+
+    QHeaderView *header = table.verticalHeader();
+    const int headerY = header->sectionViewportPosition(1) + header->sectionSize(1) / 2;
+    const QPoint headerPosition(header->viewport()->width() / 2, headerY);
+    QTimer::singleShot(0, &table, [&table]() {
+        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        if (!menu)
+            return;
+        QVERIFY(menu->findChild<QAction *>(QStringLiteral("insertRowAction")));
+        QVERIFY(menu->findChild<QAction *>(QStringLiteral("copyRangeAction")));
+        QVERIFY(menu->findChild<QAction *>(QStringLiteral("pasteRangeAction")));
+        QAction *remove = menu->findChild<QAction *>(QStringLiteral("deleteRowsAction"));
+        QVERIFY(remove);
+        remove->trigger();
+    });
+    emit header->customContextMenuRequested(headerPosition);
+    QCOMPARE(table.rows(), (QVector<QStringList> {{"0a", "0b"}, {"2a", "2b"}, {"3a", "3b"}}));
+    QCOMPARE(table.currentRow(), 1);
+    QCOMPARE(table.currentColumn(), 0);
+    QVERIFY(table.currentItem());
+    QCOMPARE(table.currentItem()->text(), QStringLiteral("2a"));
+
+    reset();
+    table.selectionModel()->select(QItemSelection(table.model()->index(1, 0), table.model()->index(2, 1)),
+        QItemSelectionModel::ClearAndSelect);
+    table.setCurrentCell(1, 0, QItemSelectionModel::NoUpdate);
+    deleteFromMenu(table.visualRect(table.model()->index(1, 0)).center());
+    QCOMPARE(table.rows(), (QVector<QStringList> {{"0a", "0b"}, {"3a", "3b"}}));
+    QCOMPARE(table.currentRow(), 1);
+    QCOMPARE(table.currentColumn(), 0);
+    QVERIFY(table.currentItem());
+    QCOMPARE(table.currentItem()->text(), QStringLiteral("3a"));
 }
 
 void TestEditor::elementPropertyDialogActions()
@@ -1013,7 +1179,7 @@ void TestEditor::elementPropertyDialogActions()
     QVERIFY(formulaAction && formulaAction->isEnabled());
     bool formulaShown = false;
     QTimer::singleShot(0, &window, [&window, &formulaShown]() {
-        auto *dialog = qobject_cast<FormulaEditorDialog *>(QApplication::activeModalWidget());
+        auto *dialog = qobject_cast<ModelElementEditorDialog *>(QApplication::activeModalWidget());
         if (!dialog)
             return;
         formulaShown = true;
@@ -1088,7 +1254,7 @@ void TestEditor::controllerBeforeSceneDestruction()
     const EntityId stock = controller->createVariable(ElementKind::Stock, QPointF());
     const EntityId cloud = controller->createCloud(QPointF(300.0, 0.0));
     controller->createFlow(cloud, stock);
-    auto *dialog = new FormulaEditorDialog(controller, stock);
+    auto *dialog = new ModelElementEditorDialog(controller, stock);
     auto *panel = new ModelPanel(controller);
     scene->item(stock)->setSelected(true);
 
@@ -1741,6 +1907,19 @@ void TestEditor::variableRectangleAndFlowLabelHit()
         }
     }
     QVERIFY(transitions > 2);
+    int maximumVerticalSelection = 0;
+    for (int x = border.left(); x <= border.right(); ++x) {
+        int run = 0;
+        for (int y = border.top() - 2; y <= border.top() + 3; ++y) {
+            if (selectedImage.pixelColor(x, y) == diagram_palette::SelectionColor) {
+                ++run;
+                maximumVerticalSelection = std::max(maximumVerticalSelection, run);
+            } else {
+                run = 0;
+            }
+        }
+    }
+    QVERIFY(maximumVerticalSelection >= 2);
     scene.clearSelection();
     QTest::mouseClick(view.viewport(), Qt::LeftButton, Qt::NoModifier, view.mapFromScene(labelCenter));
     QVERIFY(flowItem->isSelected());
@@ -3189,6 +3368,10 @@ void TestEditor::modelPanelSearchAndSorting()
     QLineEdit *filter = panel.findChild<QLineEdit *>(QStringLiteral("modelFilter"));
     QVERIFY(tree && filter);
     QCOMPARE(tree->topLevelItemCount(), 6);
+    const QStringList expectedCategories {QStringLiteral("Stocks"), QStringLiteral("Flows"), QStringLiteral("Variables"),
+        QStringLiteral("Lookups"), QStringLiteral("Data"), QStringLiteral("Macros")};
+    for (int index = 0; index < expectedCategories.size(); ++index)
+        QVERIFY(tree->topLevelItem(index)->text(0).startsWith(expectedCategories[index]));
     QTreeWidgetItem *stocks = nullptr;
     int stocksRow = -1;
     for (int index = 0; index < tree->topLevelItemCount(); ++index) {
@@ -3231,6 +3414,39 @@ void TestEditor::modelPanelSearchAndSorting()
     QCOMPARE(activated.size(), 1);
     QCOMPARE(activated.front(), alpha);
 
+    int editorActivations = 0;
+    connect(&panel, &ModelPanel::formulaEditorRequested, &panel, [&editorActivations](EntityId) { ++editorActivations; });
+    connect(&panel, &ModelPanel::lookupActivated, &panel, [&editorActivations](EntityId) { ++editorActivations; });
+    connect(&panel, &ModelPanel::dataActivated, &panel, [&editorActivations](EntityId) { ++editorActivations; });
+    connect(&panel, &ModelPanel::macroActivated, &panel, [&editorActivations](const MacroSignature &) { ++editorActivations; });
+    const auto doubleClickElement = [&tree](const DocumentElement *element) {
+        const auto *model = dynamic_cast<const ModelElement *>(element);
+        const QList<QTreeWidgetItem *> matches = tree->findItems(model->displayName(),
+            Qt::MatchExactly | Qt::MatchRecursive, 0);
+        QVERIFY(matches.size() == 1);
+        tree->scrollToItem(matches.front());
+        QApplication::processEvents();
+        const QModelIndex index = tree->model()->index(matches.front()->parent()->indexOfChild(matches.front()), 0,
+            tree->model()->index(tree->indexOfTopLevelItem(matches.front()->parent()), 0));
+        QVERIFY(index.isValid());
+        const QPoint center = tree->visualRect(index).center();
+        QVERIFY(tree->visualRect(index).isValid());
+        QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, center);
+        QTest::mouseDClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, center);
+    };
+    doubleClickElement(controller.document().find(lookup));
+    doubleClickElement(controller.document().find(data));
+    QCOMPARE(activated, (QVector<EntityId> {alpha, lookup, data}));
+    QCOMPARE(editorActivations, 0);
+    tree->scrollToItem(macros.front());
+    QApplication::processEvents();
+    const QModelIndex macroIndex = tree->model()->index(macros.front()->parent()->indexOfChild(macros.front()), 0,
+        tree->model()->index(tree->indexOfTopLevelItem(macros.front()->parent()), 0));
+    QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, tree->visualRect(macroIndex).center());
+    QTest::mouseDClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, tree->visualRect(macroIndex).center());
+    QCOMPARE(activated.size(), 3);
+    QCOMPARE(editorActivations, 0);
+
     const auto visibleCategories = [&tree]() {
         QVector<QTreeWidgetItem *> result;
         for (int index = 0; index < tree->topLevelItemCount(); ++index) {
@@ -3258,6 +3474,124 @@ void TestEditor::modelPanelSearchAndSorting()
     QCOMPARE(emptyTree->topLevelItemCount(), 6);
     for (int index = 0; index < emptyTree->topLevelItemCount(); ++index)
         QVERIFY(!emptyTree->topLevelItem(index)->isHidden());
+}
+
+void TestEditor::modelPanelContextActions()
+{
+    MainWindow window;
+    window.resize(1000, 800);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto *controller = window.findChild<DocumentController *>();
+    auto *scene = window.findChild<DiagramScene *>();
+    auto *tree = window.findChild<QTreeWidget *>(QStringLiteral("modelTree"));
+    auto *lockAction = window.findChild<QAction *>(QStringLiteral("lockAction"));
+    QVERIFY(controller && scene && tree && lockAction);
+    const EntityId stock = controller->createVariable(ElementKind::Stock, QPointF());
+    const EntityId lookup = controller->createLookup(QPointF(200.0, 0.0));
+    const EntityId data = controller->createVariable(ElementKind::Data, QPointF(400.0, 0.0));
+    MacroDefinitionData macro;
+    macro.displayName = "Menu Macro";
+    macro.equations = {{"Menu Macro", "1"}};
+    QVERIFY(controller->defineMacro(macro));
+
+    const auto itemFor = [tree](EntityId id) -> QTreeWidgetItem * {
+        for (int category = 0; category < tree->topLevelItemCount(); ++category) {
+            QTreeWidgetItem *parent = tree->topLevelItem(category);
+            for (int row = 0; row < parent->childCount(); ++row) {
+                QTreeWidgetItem *item = parent->child(row);
+                if (item->data(0, Qt::UserRole).toULongLong() == id)
+                    return item;
+            }
+        }
+        return nullptr;
+    };
+    const auto checkMenu = [&window, tree, lockAction](QTreeWidgetItem *item, bool editor, bool remove,
+                               bool newLookup = false) {
+        bool checked = false;
+        QTimer::singleShot(0, &window, [&, item, editor, remove, newLookup]() {
+            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            if (!menu)
+                return;
+            checked = true;
+            QCOMPARE(menu->findChild<QAction *>(QStringLiteral("editElementAction")) != nullptr, editor);
+            QCOMPARE(menu->findChild<QAction *>(QStringLiteral("deleteElementAction")) != nullptr, remove);
+            QCOMPARE(menu->findChild<QAction *>(QStringLiteral("newLookupAction")) != nullptr, newLookup);
+            QVERIFY(menu->actions().contains(lockAction));
+            menu->close();
+        });
+        const QPoint position = item ? tree->visualItemRect(item).center()
+            : QPoint(tree->viewport()->width() - 3, tree->viewport()->height() - 3);
+        QContextMenuEvent context(QContextMenuEvent::Mouse, position,
+            tree->viewport()->mapToGlobal(position));
+        QApplication::sendEvent(tree->viewport(), &context);
+        QVERIFY(checked);
+    };
+    QTreeWidgetItem *lookupCategory = nullptr;
+    for (int index = 0; index < tree->topLevelItemCount(); ++index) {
+        if (tree->topLevelItem(index)->text(0).startsWith(QStringLiteral("Lookups")))
+            lookupCategory = tree->topLevelItem(index);
+    }
+    QVERIFY(lookupCategory);
+    checkMenu(lookupCategory, false, false);
+    checkMenu(itemFor(stock), true, true);
+    checkMenu(itemFor(lookup), true, true);
+    checkMenu(itemFor(data), true, true);
+    const QList<QTreeWidgetItem *> macroItems = tree->findItems(QStringLiteral("Menu Macro (0/1)"),
+        Qt::MatchExactly | Qt::MatchRecursive, 0);
+    QCOMPARE(macroItems.size(), 1);
+    checkMenu(macroItems.front(), true, true);
+    checkMenu(nullptr, false, false);
+
+    bool formulaShown = false;
+    QTimer::singleShot(0, &window, [&window]() {
+        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        if (QAction *edit = menu ? menu->findChild<QAction *>(QStringLiteral("editElementAction")) : nullptr)
+            edit->trigger();
+    });
+    QTimer::singleShot(0, &window, [&formulaShown]() {
+        auto *dialog = qobject_cast<ModelElementEditorDialog *>(QApplication::activeModalWidget());
+        if (!dialog)
+            return;
+        formulaShown = true;
+        dialog->reject();
+    });
+    const QPoint stockPosition = tree->visualItemRect(itemFor(stock)).center();
+    QContextMenuEvent stockContext(QContextMenuEvent::Mouse, stockPosition,
+        tree->viewport()->mapToGlobal(stockPosition));
+    QApplication::sendEvent(tree->viewport(), &stockContext);
+    QVERIFY(formulaShown);
+
+    bool lookupShown = false;
+    QTimer::singleShot(0, &window, [&window]() {
+        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        if (QAction *edit = menu ? menu->findChild<QAction *>(QStringLiteral("editElementAction")) : nullptr)
+            edit->trigger();
+    });
+    QTimer::singleShot(0, &window, [&lookupShown]() {
+        auto *dialog = qobject_cast<ModelElementEditorDialog *>(QApplication::activeModalWidget());
+        if (!dialog)
+            return;
+        lookupShown = true;
+        dialog->reject();
+    });
+    const QPoint lookupPosition = tree->visualItemRect(itemFor(lookup)).center();
+    QContextMenuEvent lookupContext(QContextMenuEvent::Mouse, lookupPosition,
+        tree->viewport()->mapToGlobal(lookupPosition));
+    QApplication::sendEvent(tree->viewport(), &lookupContext);
+    QVERIFY(lookupShown);
+
+    QTimer::singleShot(0, &window, [lockAction]() {
+        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        if (menu && menu->actions().contains(lockAction))
+            lockAction->trigger();
+    });
+    const QPoint blank(tree->viewport()->width() - 3, tree->viewport()->height() - 3);
+    QContextMenuEvent lockContext(QContextMenuEvent::Mouse, blank, tree->viewport()->mapToGlobal(blank));
+    QApplication::sendEvent(tree->viewport(), &lockContext);
+    QVERIFY(scene->editingLocked());
+    QVERIFY(lockAction->isChecked());
+    QCOMPARE(lockAction->text(), QStringLiteral("Unlock model"));
 }
 
 void TestEditor::modelPanelVariableSelection()
@@ -4437,7 +4771,7 @@ void TestEditor::lockAndScalarLiteralSlider()
     const EntityId literal = controller->createVariable(ElementKind::Variable, QPointF());
     controller->renameElement(literal, "rate");
     controller->setEquation(literal, "2");
-    FormulaEditorDialog literalRange(controller, literal);
+    ModelElementEditorDialog literalRange(controller, literal);
     literalRange.accept();
     const EntityId array = controller->createVariable(ElementKind::Variable, QPointF(200.0, 0.0));
     controller->setEquation(array, "1, 2");
@@ -4589,9 +4923,18 @@ void TestEditor::wfinvLiteralSliderDrag()
     auto *controller = window.findChild<DocumentController *>();
     auto *simulation = window.findChild<SimulationController *>();
     auto *scene = window.findChild<DiagramScene *>();
-    QVERIFY(controller && simulation && scene);
+    auto *view = window.findChild<DiagramView *>();
+    QVERIFY(controller && simulation && scene && view);
     const ModelElement *productivity = controller->document().findByName("productivity");
     QVERIFY(productivity);
+    const Vec2 importedPosition = controller->document().diagram().position(productivity->id());
+    QCOMPARE(importedPosition, Vec2({480.0, 120.0}));
+    const int importCommandCount = controller->undoStack().count();
+    QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier,
+        view->mapFromScene(scene->item(productivity->id())->center()));
+    QCOMPARE(controller->document().diagram().position(productivity->id()), importedPosition);
+    QCOMPARE(scene->item(productivity->id())->pos(), QPointF(480.0, 120.0));
+    QCOMPARE(controller->undoStack().count(), importCommandCount);
     scene->item(productivity->id())->setSelected(true);
     QAction *lockAction = window.findChild<QAction *>(QStringLiteral("lockAction"));
     QVERIFY(lockAction);
@@ -4599,7 +4942,7 @@ void TestEditor::wfinvLiteralSliderDrag()
     QVERIFY(scene->editingLocked());
     QVERIFY(!literalEditorWidget(*scene));
     lockAction->trigger();
-    FormulaEditorDialog rangeDialog(controller, productivity->id());
+    ModelElementEditorDialog rangeDialog(controller, productivity->id());
     rangeDialog.accept();
     QVERIFY(productivity->simulationRange());
     QCOMPARE(*productivity->simulationRange(), (SimulationRange {0.0, 2.0, 0.01}));
@@ -5260,7 +5603,7 @@ void TestEditor::stockInitialValuePresentation()
     controller.renameElement(births, "births");
     controller.renameElement(deaths, "deaths");
     controller.setInitialEquation(stock, "1000");
-    FormulaEditorDialog stockDialog(&controller, stock);
+    ModelElementEditorDialog stockDialog(&controller, stock);
     auto *label = stockDialog.findChild<QLabel *>("equationLabel");
     auto *equation = stockDialog.findChild<EquationEditor *>("equationEdit");
     auto *flows = stockDialog.findChild<QLineEdit *>("flowsEdit");
@@ -5271,7 +5614,7 @@ void TestEditor::stockInitialValuePresentation()
     QVERIFY(flows->text().contains("births"));
     QVERIFY(flows->text().contains("deaths"));
 
-    FormulaEditorDialog flowDialog(&controller, births);
+    ModelElementEditorDialog flowDialog(&controller, births);
     QCOMPARE(flowDialog.findChild<QLabel *>("equationLabel")->text(), QStringLiteral("Equation"));
     QVERIFY(!flowDialog.findChild<QLineEdit *>("flowsEdit")->isVisibleTo(&flowDialog));
     QVERIFY(scene.item(stock));

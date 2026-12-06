@@ -693,33 +693,31 @@ std::optional<ElementData> Document::capture(EntityId id) const
     return data;
 }
 
-bool Document::restore(const ElementData &data)
+std::unique_ptr<DocumentElement> Document::makeElement(const ElementData &data, EntityId id, bool replacing)
 {
-    const EntityId id = data.id == 0 ? m_nextId++ : data.id;
-    if (find(id))
-        return false;
     const QString normalized = normalizeIdentifier(data.displayName);
     if (data.kind <= ElementKind::Lookup && (hasExplicitLineBreak(data.displayName)
-            || normalized.isEmpty() || hasName(normalized) || !validArrayData(data.dimensions, data.elementEquations,
+            || normalized.isEmpty() || (replacing ? !validRename(id, data.displayName) : hasName(normalized))
+            || !validArrayData(data.dimensions, data.elementEquations,
                 data.kind == ElementKind::Stock ? data.initialEquation : data.equation)))
-        return false;
+        return nullptr;
     if (!validFontData(data.kind, data.font) || !validLookupData(data.kind, data.lookup)
         || !validSimulationRangeData(data)
         || !validDataDefinition(*this, data.kind, data.equation, data.dimensions, data.rawSeries))
-        return false;
+        return nullptr;
     if ((data.kind == ElementKind::Flow || data.kind == ElementKind::Connector)
         && !validRouteData(data.kind, data.route))
-        return false;
+        return nullptr;
     std::unique_ptr<DocumentElement> element;
     if (data.kind == ElementKind::Flow) {
         if (!validFlowConnection(id, data.flowEndpoints.from, data.flowEndpoints.to))
-            return false;
+            return nullptr;
         auto flow = std::make_unique<Flow>(id);
         flow->setEndpoints(data.flowEndpoints);
         element = std::move(flow);
     } else if (data.kind == ElementKind::Connector) {
         if (!validConnectorConnection(id, data.from, data.to))
-            return false;
+            return nullptr;
         auto connector = std::make_unique<Connector>(id);
         connector->setEndpoints(data.from, data.to);
         element = std::move(connector);
@@ -736,7 +734,7 @@ bool Document::restore(const ElementData &data)
     } else if (data.kind <= ElementKind::Lookup) {
         element = std::make_unique<Variable>(id, data.kind);
     } else {
-        return false;
+        return nullptr;
     }
     if (auto *model = dynamic_cast<ModelElement *>(element.get())) {
         const QString displayName = trimDisplayName(data.displayName);
@@ -759,6 +757,17 @@ bool Document::restore(const ElementData &data)
     }
     if (auto *comment = dynamic_cast<Comment *>(element.get()))
         comment->setContent(data.content);
+    return element;
+}
+
+bool Document::restore(const ElementData &data)
+{
+    const EntityId id = data.id == 0 ? m_nextId++ : data.id;
+    if (find(id))
+        return false;
+    std::unique_ptr<DocumentElement> element = makeElement(data, id, false);
+    if (!element)
+        return false;
     Route route = data.route;
     if (data.kind == ElementKind::Connector && !route.manual && route.mode == RouteMode::Bezier) {
         const bool locked = route.locked;
@@ -773,12 +782,44 @@ bool Document::restore(const ElementData &data)
     return true;
 }
 
+bool Document::replaceDefinition(const ElementData &data)
+{
+    const auto replaceable = [](ElementKind kind) {
+        return kind == ElementKind::Variable || kind == ElementKind::Data || kind == ElementKind::Lookup;
+    };
+    const ModelElement *current = dynamic_cast<const ModelElement *>(find(data.id));
+    if (!current || !replaceable(current->kind()) || !replaceable(data.kind) || current->kind() == data.kind)
+        return false;
+    std::unique_ptr<DocumentElement> replacement = makeElement(data, data.id, true);
+    if (!replacement)
+        return false;
+    const QString oldName = current->displayName();
+    const QString oldKey = current->nameKey();
+    if (current->kind() == ElementKind::Lookup)
+        m_invokableIndex.remove(oldKey);
+    else
+        m_namedIndex.remove(oldKey);
+    m_elements[data.id] = std::move(replacement);
+    const auto *model = dynamic_cast<const ModelElement *>(find(data.id));
+    if (data.kind == ElementKind::Lookup)
+        m_invokableIndex.insert(model->nameKey(), {InvokableKind::Lookup, data.id});
+    else
+        m_namedIndex.insert(model->nameKey(), {NamedKind::ModelElement, data.id, -1});
+    m_diagram.m_positions[data.id] = data.position;
+    setFontStyle(data.id, data.font);
+    if (oldName != model->displayName())
+        updateReferences(data.id, oldName, model->displayName());
+    return true;
+}
+
 bool Document::apply(const ElementData &data)
 {
     DocumentElement *element = findMutable(data.id);
     if (!element)
         return restore(data);
-    if (element->kind() != data.kind || !validFontData(data.kind, data.font)
+    if (element->kind() != data.kind)
+        return replaceDefinition(data);
+    if (!validFontData(data.kind, data.font)
         || !validLookupData(data.kind, data.lookup) || !validSimulationRangeData(data))
         return false;
     if ((data.kind == ElementKind::Flow || data.kind == ElementKind::Connector)

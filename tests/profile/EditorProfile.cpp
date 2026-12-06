@@ -1210,9 +1210,9 @@ int main(int argc, char **argv)
     timer.restart();
     int definitionDialogCount = 0;
     for (int index = 0; index < count; ++index) {
-        LookupEditorDialog lookupDialog(&definitionController, definitionLookup);
+        ModelElementEditorDialog lookupDialog(&definitionController, definitionLookup);
         lookupDialog.accept();
-        DataEditorDialog dataDialog(&definitionController, definitionData);
+        ModelElementEditorDialog dataDialog(&definitionController, definitionData);
         dataDialog.accept();
         MacroEditorDialog macroDialog(&definitionController, MacroSignature {"macro1", 0, 1});
         macroDialog.accept();
@@ -1394,7 +1394,7 @@ int main(int argc, char **argv)
         auto *lifetimeScene = new DiagramScene(lifetimeController);
         const EntityId stock = lifetimeController->createVariable(ElementKind::Stock, QPointF());
         auto *lifetimePanel = new ModelPanel(lifetimeController);
-        auto *lifetimeDialog = new FormulaEditorDialog(lifetimeController, stock);
+        auto *lifetimeDialog = new ModelElementEditorDialog(lifetimeController, stock);
         lifetimeScene->item(stock)->setSelected(true);
         if (index % 2 == 0) {
             delete lifetimeController;

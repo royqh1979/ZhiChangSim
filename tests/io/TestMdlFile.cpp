@@ -230,8 +230,8 @@ void TestMdlFile::teacupModel()
     QCOMPARE(heatLoss->equation(), QString("(Teacup Temperature - Room Temperature) / Characteristic Time"));
     QCOMPARE(document.find(heatLoss->endpoints().from)->id(), stock->id());
     QCOMPARE(document.find(heatLoss->endpoints().to)->kind(), ElementKind::Cloud);
-    QCOMPARE(document.diagram().position(stock->id()).x, 307.0);
-    QCOMPARE(document.diagram().position(heatLoss->endpoints().to).x, 479.0);
+    QCOMPARE(document.diagram().position(stock->id()).x, 300.0);
+    QCOMPARE(document.diagram().position(heatLoss->endpoints().to).x, 480.0);
     const ModelElement *room = document.findByName("Room Temperature");
     const ModelElement *characteristic = document.findByName("Characteristic Time");
     QVERIFY(connector(document, stock->id(), heatLoss->id()));
@@ -292,8 +292,8 @@ void TestMdlFile::rabbitModel()
     QCOMPARE(connectorCount(document), 4);
     QCOMPARE(cloudCount(document), 2);
     QCOMPARE(unconnectedCloudCount(document), 0);
-    QCOMPARE(document.diagram().position(births->endpoints().from).x, 91.0);
-    QCOMPARE(document.diagram().position(deaths->endpoints().to).x, 487.0);
+    QCOMPARE(document.diagram().position(births->endpoints().from).x, 100.0);
+    QCOMPARE(document.diagram().position(deaths->endpoints().to).x, 480.0);
     int comments = 0;
     for (const ViewElement &element : document.diagram().elements()) {
         if (element.kind() == ElementKind::Comment) {

@@ -255,7 +255,7 @@ QGraphicsObject
 - RoutedItem 通过统一 `updateLayout()` 声明旧/新几何失效；端点预览状态虽然不修改 Route，也必须在写入 `m_previewEndpoint/m_previewPosition` **之前**调用 `prepareGeometryChange()`，再更新状态并调用 `update()`，禁止先改状态再由 updateLayout 查询旧轮廓。boundingRect 必须联合 `geometryPath().boundingRect()` 与 `controlPointRect()`，并覆盖阀门、文字和辅助线，确保远离曲线实际控制点的手柄也纳入失效区域。创建连接与端点拖动使用不同预览对象，取消、重连和文档重置时按各自生命周期清理，避免残影。
 - 根据文档变化刷新显示缓存。
 
-子类只实现真正不同的外形、端口和交互。VariableItem 对普通 Variable 使用默认无边框矩形，Stock 保留矩形边框，不再提供椭圆或 Constant/Data 专用外观；普通 Variable 按当前字体完整名称和文本高度各增加 4px 内边距，文本宽度向上取整以避免绘制阶段省略名称，不再保留固定最小半宽或额外高度，选中时使用 1px 细虚线边框，与 Stock 的实线选择区分。Item 的 shape、labelRect、连接边界和包围矩形统一从同一 bodyRect 派生。
+子类只实现真正不同的外形、端口和交互。VariableItem 对普通 Variable 使用默认无边框矩形，Stock 保留矩形边框，不再提供椭圆或 Constant/Data 专用外观；普通 Variable 按当前字体完整名称和文本高度各增加 4px 内边距，文本宽度向上取整以避免绘制阶段省略名称，不再保留固定最小半宽或额外高度，选中时使用 2px 虚线边框，与 Stock 的实线选择区分，并在高 DPI 下保持清晰可见。Item 的 shape、labelRect、连接边界和包围矩形统一从同一 bodyRect 派生。
 
 不采用“DiagramItem 包含一个 QGraphicsItem 属性”的适配方式，因为这仍需转发场景坐标、选择、事件、绘制、所有权和变换，没有实际收益。
 
@@ -285,7 +285,7 @@ Connector 的端点合法性由 Document 聚合层统一校验，create、restor
 
 画布连接工具与端点句柄共用 `connectionEndpointAt()` 命中规则：按场景叠放顺序选择普通实体或 FlowItem，排除 ArrowItem 和控制句柄；普通实体拖动仍使用独立的 `nodeAt()`，不因 Flow 可连接而改变 RoutedItem 的选择/框选行为。命中只产生候选 EntityId，具体组合仍交由 Document 校验，Cloud、Comment→Comment、重复连接等非法操作不会创建命令。橡皮线和路径布局都以端点的 `center()` 为参考，因此 Flow 作为源或目标时使用阀门中心而不是 Item 的 `pos()`。
 
-连接创建和端点重连拖动期间，Scene 用独立 `m_endpointTarget` 跟踪当前命中项。DiagramItem 的 endpoint-target 状态与 `isSelected()` 无关：选中保持蓝色（普通 Variable 为细虚线，其它实体按各自实线样式），命中提示使用橙色虚线，Flow 的管线和阀门采用同一提示。未选中的 Flow 与其它实体共用 `EntityOutlineColor`，不再使用接近选中蓝的独立默认色，因此蓝色只表达选中或编辑状态。Cloud 的权威 `cloudOutline()` 统一按 0.4 缩放，绘制、命中、边界交点和 `boundingRect()` 均由缩放后的路径派生，不保留旧尺寸命中区域。命中变化只调用 Item `update()`，不修改选择集合或 Document；移到空白、切换目标、释放、右键/工具切换取消及文档重置时清除。`DiagramPalette.h` 集中保存选中、命中、实体、路径、文字、句柄和画布颜色常量，后续引入参数化主题时只替换这一入口，不在各绘制函数散布颜色字面值。
+连接创建和端点重连拖动期间，Scene 用独立 `m_endpointTarget` 跟踪当前命中项。DiagramItem 的 endpoint-target 状态与 `isSelected()` 无关：选中保持蓝色（普通 Variable 为 2px 虚线，其它实体按各自实线样式），命中提示使用橙色虚线，Flow 的管线和阀门采用同一提示。未选中的 Flow 与其它实体共用 `EntityOutlineColor`，不再使用接近选中蓝的独立默认色，因此蓝色只表达选中或编辑状态。Cloud 的权威 `cloudOutline()` 统一按 0.4 缩放，绘制、命中、边界交点和 `boundingRect()` 均由缩放后的路径派生，不保留旧尺寸命中区域。命中变化只调用 Item `update()`，不修改选择集合或 Document；移到空白、切换目标、释放、右键/工具切换取消及文档重置时清除。`DiagramPalette.h` 集中保存选中、命中、实体、路径、文字、句柄和画布颜色常量，后续引入参数化主题时只替换这一入口，不在各绘制函数散布颜色字面值。
 
 ### 4.2.1 Flow 实体与路径
 
@@ -678,7 +678,7 @@ ControlPointHandle
 
 控制器与算法：
   DocumentController
-  ModelPanel / FormulaEditorDialog / DisplayPropertiesDialog（按 EntityId 访问，不拥有 Document）
+  ModelPanel / ModelElementEditorDialog / DisplayPropertiesDialog（按 EntityId 访问，不拥有 Document）
   DiagramController
   ArrowEditor
   SnapService

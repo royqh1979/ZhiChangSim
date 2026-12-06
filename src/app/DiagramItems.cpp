@@ -326,7 +326,7 @@ void VariableItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *, QW
             ? outlinePen(diagram_palette::EntityOutlineColor, 1.4, 2.0) : QPen(Qt::NoPen);
         if (isSelected()) {
             border.setStyle(Qt::DashLine);
-            border.setWidthF(1.0);
+            border.setWidthF(2.0);
             border.setCosmetic(true);
         }
         painter->setPen(border);

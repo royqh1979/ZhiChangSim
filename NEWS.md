@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Aux、Data、Lookup 合并为统一 ModelElementEditorDialog，公共 Name/Type 位于编辑页上方；切换类型即切换编辑器并按当前页推荐尺寸扩大，支持内容保留、丢弃确认和完整撤销。
+- Model 面板分类顺序调整为 Stocks、Flows、Variables、Lookups、Data、Macros；已有元素双击统一定位画布，右键统一提供 Edit/Delete 和 Lock/Unlock，仅 Macro 分类提供新建入口。
+- MDL 导入在 I/O 边界按 20 单位网格吸附元素和 Flow 阀门位置，避免首次点击才移动；Variable 选中虚线加宽至 2px。
+- SeriesTable 行号区支持同一右键菜单，区域删除后当前格位于原删除区域第一行。
+
 - 公式编辑器与 QDS 保留 MDL 风格用户公式，空格名称无需引号，特殊字符按官方规则自动转义；XMILE/MDL 导入与 AST 编译共用名称转换，支持完整内置函数别名和正确诊断位置。
 - Simulation Settings 新增 Random 页，可显式设置 RANDOM SEED；未启用固定种子时每次 Run 从当前时间生成种子。时间配置接口统一使用 initialTime/finalTime/timeStep/savePeriod，配置名称保留，禁止作为普通变量使用。
 - 模型检查与编译诊断将 Error/Warning 置于最前，函数调用错误显示实际函数名，不再误标为“模型”。

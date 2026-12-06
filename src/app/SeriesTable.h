@@ -28,6 +28,7 @@ private:
     void appendEmptyRow();
     void insertRow();
     void deleteSelectedRows();
+    void showContextMenu(const QPoint &globalPosition);
     void copySelection();
     void pasteSelection();
     void ensureTrailingRow();
