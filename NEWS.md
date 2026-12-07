@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 右键“重置自动布线”和“锁定路径”移入“布线类型”子菜单，减少顶层菜单重复层级。
 - 新增 CLD Connector 标注：工具栏 Connector/Connector+/Connector− 下拉组、右键极性与 Delay 记号、撤销和复制；QDS 保存全部标注，XMILE/MDL 保留极性。
 - 新增 CLD Loop Identifier：工具栏 L/R/B 环标记组、顺/逆时针、持久化连续序号和多行名称，支持右键编辑、复制及整组撤销重排；MDL 导入保留环标记，wfinv.mdl 中央负反馈环正确显示为 B1，不再变成空 Comment。
 - 新增画布元素隐藏层级：Edit 菜单与元素右键提供 Hide to Level / Only Appear on Level（含精确层级），View 菜单与状态栏指示器调节 View Level；MDL 导入保留 hid（含隐藏箭头），wfinv.mdl 不再多显示 target workforce→Workforce 箭头。状态栏改为 Zoom/Level 可点击指示器（弹出数值输入），移除光标与视口位置显示。

@@ -4459,11 +4459,26 @@ void TestEditor::connectionContextMenu()
         if (!routeMenu)
             return;
         const QList<QAction *> actions = routeMenu->actions();
-        state->valid = actions.size() == 3;
+        state->valid = actions.size() == 5;
         QActionGroup *group = routeMenu->actions().front()->actionGroup();
         state->valid = state->valid && group && group->isExclusive();
         QAction *straightAction = nullptr;
+        QAction *resetAction = nullptr;
+        QAction *lockAction = nullptr;
+        for (QAction *action : menu->actions()) {
+            state->valid = state->valid && action->text() != QStringLiteral("Reset automatic route")
+                && action->text() != QStringLiteral("Lock route");
+        }
+        for (QAction *action : routeMenu->actions()) {
+            if (action->text() == QStringLiteral("Reset automatic route"))
+                resetAction = action;
+            if (action->text() == QStringLiteral("Lock route"))
+                lockAction = action;
+        }
+        state->valid = state->valid && resetAction && lockAction;
         for (QAction *action : actions) {
+            if (action == resetAction)
+                continue;
             state->valid = state->valid && action->isCheckable() && !action->icon().isNull();
             if (action->text() == QStringLiteral("Bezier"))
                 state->valid = state->valid && action->isChecked();

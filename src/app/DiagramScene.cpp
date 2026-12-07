@@ -922,10 +922,10 @@ void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
             });
         }
 
-        QAction *reset = menu.addAction(QIcon(QStringLiteral(":/icons/route-reset.svg")), tr("Reset automatic route"));
+        QAction *reset = routeMenu->addAction(QIcon(QStringLiteral(":/icons/route-reset.svg")), tr("Reset automatic route"));
         reset->setEnabled(!m_editingLocked);
         connect(reset, &QAction::triggered, this, &DiagramScene::resetSelectedRoute);
-        QAction *locked = menu.addAction(QIcon(QStringLiteral(":/icons/route-lock.svg")), tr("Lock route"));
+        QAction *locked = routeMenu->addAction(QIcon(QStringLiteral(":/icons/route-lock.svg")), tr("Lock route"));
         locked->setEnabled(!m_editingLocked);
         locked->setCheckable(true);
         locked->setChecked(current.locked);
