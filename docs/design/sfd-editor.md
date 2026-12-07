@@ -2,7 +2,7 @@
 
 ## 1. 范围
 
-本文列出 SFD 查看、编辑、连接线和模型文件管理所需的完整功能，并给出实施顺序。范围不包含仿真、结果图表、CLD、Vensim 导入和敏感性分析。
+本文列出 SFD 查看、编辑、连接线和模型文件管理所需的完整功能，并给出实施顺序。范围不包含仿真、结果图表、Vensim 导入和敏感性分析；CLD 标注（极性、Delay 记号、Loop Identifier 及工具栏下拉组）见 [模型分析与验证工具设计](model-analysis.md) 第 3 节。
 
 当前阶段只要求单文档、单视图。多文档标签页和 XMILE 多视图均暂缓；XMILE 多视图是同一模型的多个布局，不是多文档。
 
@@ -10,7 +10,7 @@
 
 概念以 [Vensim、XMILE 与本程序概念对应](vensim-xmile-mapping.md) 为准；原始依据保存在 `docs/references/`。
 
-- 不设置左侧“绘图元素”面板。工具栏和 Edit 菜单依次提供 Select、Variable、Stock、Flow、Arrow、Comment；不提供独立 Cloud 按钮，Cloud 仅在创建 Flow 的空白端时自动生成。常量/数据角色由公式决定，不提供并列元素类型。
+- 不设置左侧“绘图元素”面板。工具栏和 Edit 菜单依次提供 Select、Variable、Stock、Flow、Arrow、Comment；不提供独立 Cloud 按钮，Cloud 仅在创建 Flow 的空白端时自动生成。常量/数据角色由公式决定，不提供并列元素类型。Arrow 改为下拉组（Connector/Connector+/Connector−），Loop 标记工具组（环标记/R/B）随 CLD 标注功能加入，交互细节见 [模型分析与验证工具设计](model-analysis.md) §3.1。
 - 创建工具激活后，画布在鼠标移动时显示对应正式 Item 的半透明预览，Variable/Stock 使用同类型占位名称，避免空文本导致不可见；占位名称不读取或推进 Document 的真实命名序列，位置使用与最终放置相同的网格吸附。预览由 DiagramScene 临时拥有，禁用选择、移动和鼠标命中，不进入 Document、`m_items`、撤销栈、持久化或内容边界；离开画布时隐藏，重新移动时恢复。
 - 左键点击画布通过现有 DocumentController 命令放置并选中实际元素。Variable/Stock 保持各自创建工具，可连续放置；Comment 放置后回到选择状态。Esc、右键、切换工具、文档重置和 Scene 析构取消并清除预览；取消不得修改文档。PNG 导出和复制时临时隐藏预览。
 - Select、Flow 和 Arrow 在同一互斥勾选组中显示当前工具。工具按钮和菜单项使用彩色 SVG 图标，顶层主菜单只显示文字，不设置图标。
