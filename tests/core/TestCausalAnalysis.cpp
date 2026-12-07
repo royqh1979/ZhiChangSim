@@ -13,6 +13,8 @@ class TestCausalAnalysis : public QObject
 private slots:
     void treesAndShortestChain();
     void cyclesAndEmptyStates();
+    void depthLimit();
+    void stockFlowDependencies();
     void macroAndArrayDependencies();
 };
 
@@ -46,7 +48,12 @@ void TestCausalAnalysis::treesAndShortestChain()
     QCOMPARE(uses.children[0].children[0].id, d);
     QCOMPARE(uses.children[0].children[0].children[0].id, e);
     QCOMPARE(causalChain(document, a, e), (QVector<EntityId> {a, b, d, e}));
+    const auto chains = causalChains(document, a, e);
+    QCOMPARE(chains.size(), 2);
+    QCOMPARE(chains[0], (QVector<EntityId> {a, b, d, e}));
+    QCOMPARE(chains[1], (QVector<EntityId> {a, c, d, e}));
     QCOMPARE(causalChain(document, e, a), QVector<EntityId> {});
+    QVERIFY(causalChains(document, e, a).isEmpty());
     QCOMPARE(causalChain(document, a, a), QVector<EntityId> {a});
     QCOMPARE(causalTree(document, 9999, CausalDirection::Causes).id, EntityId(0));
     QCOMPARE(causalChain(document, a, 9999), QVector<EntityId> {});
@@ -71,6 +78,55 @@ void TestCausalAnalysis::cyclesAndEmptyStates()
     const EntityId isolated = document.createVariable(ElementKind::Variable);
     QVERIFY(causalTree(document, isolated, CausalDirection::Causes).children.isEmpty());
     QVERIFY(causalTree(document, isolated, CausalDirection::Uses).children.isEmpty());
+}
+
+void TestCausalAnalysis::depthLimit()
+{
+    Document document;
+    const EntityId a = document.createVariable(ElementKind::Variable);
+    const EntityId b = document.createVariable(ElementKind::Variable);
+    const EntityId c = document.createVariable(ElementKind::Variable);
+    const EntityId d = document.createVariable(ElementKind::Variable);
+    document.setEquation(a, "1");
+    document.setEquation(b, "Variable1");
+    document.setEquation(c, "Variable2");
+    document.setEquation(d, "Variable3");
+    QCOMPARE(causalTree(document, d, CausalDirection::Causes, 0).children.size(), 0);
+    QCOMPARE(causalTree(document, d, CausalDirection::Causes, 1).children.size(), 1);
+    QCOMPARE(causalTree(document, d, CausalDirection::Causes, 1).children[0].children.size(), 0);
+    QCOMPARE(causalTree(document, d, CausalDirection::Causes, 2).children[0].children.size(), 1);
+    QCOMPARE(causalTree(document, d, CausalDirection::Causes, 2).children[0].children[0].children.size(), 0);
+    QCOMPARE(causalTree(document, d, CausalDirection::Causes, 2).children[0].children[0].children.size(), 0);
+    QCOMPARE(causalTree(document, d, CausalDirection::Causes, 16).children[0].children[0].children.size(), 1);
+    QCOMPARE(causalTree(document, d, CausalDirection::Causes).children[0].children[0].children.size(), 1);
+}
+
+void TestCausalAnalysis::stockFlowDependencies()
+{
+    Document document;
+    const EntityId inventory = document.createVariable(ElementKind::Stock);
+    const EntityId cloud = document.createCloud();
+    const EntityId production = document.createFlow(cloud, inventory);
+    const EntityId sales = document.createFlow(inventory, cloud);
+    document.setInitialEquation(inventory, "300");
+    document.setEquation(production, "1");
+    document.setEquation(sales, "1");
+    const CausalNode causes = causalTree(document, inventory, CausalDirection::Causes);
+    QCOMPARE(causes.children.size(), 2);
+    QCOMPARE(causes.children[0].id, production);
+    QCOMPARE(causes.children[1].id, sales);
+    QCOMPARE(causalChain(document, production, inventory), (QVector<EntityId> {production, inventory}));
+    const CausalNode uses = causalTree(document, production, CausalDirection::Uses);
+    QCOMPARE(uses.children.size(), 1);
+    QCOMPARE(uses.children[0].id, inventory);
+
+    Document initialOnly;
+    const EntityId initialValue = initialOnly.createVariable(ElementKind::Variable);
+    const EntityId stock = initialOnly.createVariable(ElementKind::Stock);
+    initialOnly.setEquation(initialValue, "1");
+    initialOnly.setInitialEquation(stock, "Variable1");
+    QVERIFY(causalTree(initialOnly, stock, CausalDirection::Causes).children.isEmpty());
+    QVERIFY(causalChains(initialOnly, initialValue, stock).isEmpty());
 }
 
 void TestCausalAnalysis::macroAndArrayDependencies()

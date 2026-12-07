@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Model 菜单新增 Causes Tree、Uses Tree 和 Causal Chain：复用公式依赖图，支持环截断、BFS 最短路径、空路径提示和节点双击定位。
+- Model 菜单新增 Causes Tree、Uses Tree 和 Causal Chain：复用公式依赖并补充 Flow→Stock 动态关系，支持环截断、全部简单因果链（可设显示条数）和节点定位；Causes/Uses 共用双向图形画布，独立深度默认 2/0 与 0/2，支持缩放、Fit to Window、复制图形和保存 PNG。
 - Check Model 新增图-方程一致性检查：Connector 未被目标公式引用时给 Warning，公式引用缺少 Connector 时给 Note；空公式、Comment 虚线和 Flow 不参与，支持数组/宏引用及双击定位。
 - 右键“重置自动布线”和“锁定路径”移入“布线类型”子菜单，减少顶层菜单重复层级。
 - 新增 CLD Connector 标注：工具栏 Connector/Connector+/Connector− 下拉组、右键极性与 Delay 记号、撤销和复制；QDS 保存全部标注，XMILE/MDL 保留极性。

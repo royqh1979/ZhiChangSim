@@ -23,6 +23,7 @@ class DiagramView;
 class DocumentController;
 class ConstantsTable;
 class CausalAnalysisDialog;
+class CausalChainDialog;
 class SimulationController;
 class SimulationResultsWidget;
 class SensitivityDialog;
@@ -101,6 +102,7 @@ private:
     void showUsesTree();
     void showCausalChain();
     void showCausalAnalysisDialog(CausalAnalysisDialog *dialog);
+    void showCausalChainDialog(CausalChainDialog *dialog);
     void openAppSettings();
     void applyAppearanceSettings(const AppearanceSettings &settings);
     void updateSimulationControls();
@@ -118,6 +120,7 @@ private:
     SimulationResultsWidget *m_results = nullptr;
     QPointer<SensitivityDialog> m_sensitivityDialog;
     QPointer<CausalAnalysisDialog> m_causalAnalysisDialog;
+    QPointer<CausalChainDialog> m_causalChainDialog;
     QDockWidget *m_resultsDock = nullptr;
     DiagramScene *m_scene;
     DiagramView *m_view;

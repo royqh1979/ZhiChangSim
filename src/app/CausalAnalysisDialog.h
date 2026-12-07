@@ -5,13 +5,11 @@
 #include <QDialog>
 #include <QPointer>
 
+class CausalGraphView;
 class DocumentController;
-class QComboBox;
-class QLabel;
-class QListWidget;
-class QTabWidget;
-class QTreeWidget;
-class QTreeWidgetItem;
+class QGraphicsRectItem;
+class QGraphicsScene;
+class QSpinBox;
 
 class CausalAnalysisDialog : public QDialog
 {
@@ -20,28 +18,34 @@ class CausalAnalysisDialog : public QDialog
 public:
     enum class Mode {
         Causes,
-        Uses,
-        Chain
+        Uses
     };
 
     CausalAnalysisDialog(DocumentController *controller, Mode mode, qds::core::EntityId root, QWidget *parent = nullptr);
 
+    QImage graphImage() const;
+    bool saveGraph(const QString &fileName) const;
+    void copyGraph() const;
+    void fitGraph();
+
 signals:
     void entityActivated(qds::core::EntityId id);
 
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 private:
-    void populateTree(QTreeWidget *tree, qds::core::CausalDirection direction);
-    void populateTreeItem(QTreeWidgetItem *item, const qds::core::CausalNode &node);
-    void refreshChain();
+    void rebuildGraph();
+    double treeHeight(const qds::core::CausalNode &node) const;
+    double layoutTree(const qds::core::CausalNode &node, QGraphicsRectItem *parent,
+        int direction, int depth, double top);
+    QGraphicsRectItem *addNode(qds::core::EntityId id, const QPointF &center, bool cycle);
     void activateItem(qds::core::EntityId id);
 
     QPointer<DocumentController> m_controller;
     qds::core::EntityId m_root;
-    QTabWidget *m_tabs;
-    QTreeWidget *m_causesTree;
-    QTreeWidget *m_usesTree;
-    QComboBox *m_source;
-    QComboBox *m_target;
-    QListWidget *m_chain;
-    QLabel *m_emptyChain;
+    QGraphicsScene *m_graphScene;
+    CausalGraphView *m_graphView;
+    QSpinBox *m_causesDepth;
+    QSpinBox *m_usesDepth;
 };

@@ -20,6 +20,8 @@
 #include "SimulationController.h"
 #include "CausesStripWidget.h"
 #include "CausalAnalysisDialog.h"
+#include "CausalChainDialog.h"
+#include "CausalGraphView.h"
 #include "RunsCompareModel.h"
 #include "SimulationResultsWidget.h"
 #include "SimulationTimeBoundsPage.h"
@@ -32,6 +34,7 @@
 
 #include <QAbstractButton>
 #include <QChart>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
 #include <QCompleter>
@@ -48,9 +51,11 @@
 #include <QFontComboBox>
 #include <QFrame>
 #include <QGraphicsLineItem>
+#include <QGraphicsPolygonItem>
 #include <QGraphicsProxyWidget>
 #include <QGraphicsSceneContextMenuEvent>
 #include <QHeaderView>
+#include <QHBoxLayout>
 #include <QGraphicsSceneMouseEvent>
 #include <QImageReader>
 #include <QLabel>
@@ -5607,57 +5612,163 @@ void TestEditor::causalAnalysisDialog()
     QVERIFY(causesAction->isEnabled());
     QVERIFY(usesAction->isEnabled());
 
+    const auto nodeCount = [](QGraphicsScene *graph) {
+        int count = 0;
+        for (QGraphicsItem *item : graph->items())
+            count += item->data(1).toString() == QStringLiteral("causalNode") ? 1 : 0;
+        return count;
+    };
     causesAction->trigger();
     QPointer<CausalAnalysisDialog> causesDialog = window.findChild<CausalAnalysisDialog *>();
     QVERIFY(causesDialog);
-    auto *tabs = causesDialog->findChild<QTabWidget *>(QStringLiteral("causalAnalysisTabs"));
-    auto *causesTree = causesDialog->findChild<QTreeWidget *>(QStringLiteral("causesTree"));
-    QVERIFY(tabs && causesTree);
-    QCOMPARE(tabs->currentIndex(), 0);
-    QCOMPARE(causesTree->topLevelItemCount(), 1);
-    QTreeWidgetItem *root = causesTree->topLevelItem(0);
-    QCOMPARE(root->childCount(), 2);
-    QTreeWidgetItem *sourceItem = root->child(0)->child(0);
-    QCOMPARE(sourceItem->data(0, Qt::UserRole).toULongLong(), a);
-    emit causesTree->itemDoubleClicked(sourceItem, 0);
+    auto *graph = causesDialog->findChild<QGraphicsScene *>(QStringLiteral("causalGraphScene"));
+    auto *graphView = causesDialog->findChild<CausalGraphView *>(QStringLiteral("causalGraphView"));
+    auto *causesDepth = causesDialog->findChild<QSpinBox *>(QStringLiteral("causesDepth"));
+    auto *usesDepth = causesDialog->findChild<QSpinBox *>(QStringLiteral("usesDepth"));
+    QVERIFY(graph && graphView && causesDepth && usesDepth);
+    QCOMPARE(causesDepth->value(), 2);
+    QCOMPARE(usesDepth->value(), 0);
+    QCOMPARE(nodeCount(graph), 5);
+    QVERIFY(graphView->fitToWindowEnabled());
+    auto *fitCheck = causesDialog->findChild<QCheckBox *>(QStringLiteral("fitGraphCheckBox"));
+    QVERIFY(fitCheck && fitCheck->isChecked());
+    int arrowHeads = 0;
+    for (QGraphicsItem *item : graph->items()) {
+        if (auto *rect = dynamic_cast<QGraphicsRectItem *>(item))
+            QCOMPARE(rect->pen().style(), Qt::NoPen);
+        if (item->type() == QGraphicsPolygonItem::Type)
+            ++arrowHeads;
+    }
+    QCOMPARE(arrowHeads, 4);
+    QGraphicsItem *sourceNode = nullptr;
+    for (QGraphicsItem *item : graph->items()) {
+        if (item->data(1).toString() == QStringLiteral("causalNode") && item->data(0).toULongLong() == a)
+            sourceNode = item;
+    }
+    QVERIFY(sourceNode);
+    QVERIFY(sourceNode->pos().x() < 0.0);
+    QCOMPARE(dynamic_cast<QGraphicsRectItem *>(sourceNode)->rect().width(),
+        QFontMetricsF(causesDialog->font()).horizontalAdvance("Variable1") + 12.0);
+    QGraphicsSceneMouseEvent doubleClick(QEvent::GraphicsSceneMouseDoubleClick);
+    doubleClick.setButton(Qt::LeftButton);
+    doubleClick.setButtons(Qt::LeftButton);
+    doubleClick.setScenePos(sourceNode->pos());
+    QApplication::sendEvent(graph, &doubleClick);
     QCOMPARE(scene->selectedElementIds(), QVector<EntityId> {a});
+
+    causesDialog->copyGraph();
+    QVERIFY(!QApplication::clipboard()->image().isNull());
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString graphPath = directory.filePath(QStringLiteral("causes.png"));
+    QVERIFY(causesDialog->saveGraph(graphPath));
+    QVERIFY(!QImage(graphPath).isNull());
+    QWheelEvent zoom(graphView->viewport()->rect().center(), graphView->viewport()->mapToGlobal(QPoint(10, 10)),
+        QPoint(), QPoint(0, 120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+    QApplication::sendEvent(graphView->viewport(), &zoom);
+    QVERIFY(!graphView->fitToWindowEnabled());
+    causesDialog->fitGraph();
+    QVERIFY(graphView->fitToWindowEnabled());
 
     usesAction->trigger();
     QTRY_VERIFY(!causesDialog);
     QPointer<CausalAnalysisDialog> usesDialog = window.findChild<CausalAnalysisDialog *>();
     QVERIFY(usesDialog);
-    auto *usesTree = usesDialog->findChild<QTreeWidget *>(QStringLiteral("usesTree"));
-    QVERIFY(usesTree);
-    QCOMPARE(usesTree->topLevelItem(0)->childCount(), 2);
-    QCOMPARE(usesTree->topLevelItem(0)->child(0)->child(0)->child(0)->data(0, Qt::UserRole).toULongLong(), e);
+    graph = usesDialog->findChild<QGraphicsScene *>(QStringLiteral("causalGraphScene"));
+    causesDepth = usesDialog->findChild<QSpinBox *>(QStringLiteral("causesDepth"));
+    usesDepth = usesDialog->findChild<QSpinBox *>(QStringLiteral("usesDepth"));
+    QVERIFY(graph && causesDepth && usesDepth);
+    QCOMPARE(causesDepth->value(), 0);
+    QCOMPARE(usesDepth->value(), 2);
+    QCOMPARE(nodeCount(graph), 5);
+    usesDepth->setValue(1);
+    QCOMPARE(nodeCount(graph), 3);
 
     chainAction->trigger();
-    QTRY_VERIFY(!usesDialog);
-    QPointer<CausalAnalysisDialog> chainDialog = window.findChild<CausalAnalysisDialog *>();
+    QVERIFY(usesDialog);
+    QPointer<CausalChainDialog> chainDialog = window.findChild<CausalChainDialog *>();
     QVERIFY(chainDialog);
     auto *source = chainDialog->findChild<QComboBox *>(QStringLiteral("chainSource"));
     auto *target = chainDialog->findChild<QComboBox *>(QStringLiteral("chainTarget"));
-    auto *chain = chainDialog->findChild<QListWidget *>(QStringLiteral("chainList"));
+    auto *chain = chainDialog->findChild<QTreeWidget *>(QStringLiteral("chainList"));
     auto *empty = chainDialog->findChild<QLabel *>(QStringLiteral("emptyChainLabel"));
     QVERIFY(source && target && chain && empty);
     source->setCurrentIndex(source->findData(static_cast<qulonglong>(a)));
     target->setCurrentIndex(target->findData(static_cast<qulonglong>(e)));
-    QCOMPARE(chain->count(), 4);
-    QCOMPARE(chain->item(0)->data(Qt::UserRole).toULongLong(), a);
-    QCOMPARE(chain->item(1)->data(Qt::UserRole).toULongLong(), b);
-    QCOMPARE(chain->item(2)->data(Qt::UserRole).toULongLong(), d);
-    QCOMPARE(chain->item(3)->data(Qt::UserRole).toULongLong(), e);
+    QCOMPARE(chain->topLevelItemCount(), 2);
+    QTreeWidgetItem *firstChain = chain->topLevelItem(0);
+    QCOMPARE(firstChain->childCount(), 4);
+    QCOMPARE(firstChain->child(0)->data(1, Qt::UserRole).toULongLong(), a);
+    QCOMPARE(firstChain->child(1)->data(1, Qt::UserRole).toULongLong(), b);
+    QCOMPARE(firstChain->child(2)->data(1, Qt::UserRole).toULongLong(), d);
+    QCOMPARE(firstChain->child(3)->data(1, Qt::UserRole).toULongLong(), e);
+    auto *chainLimit = chainDialog->findChild<QSpinBox *>(QStringLiteral("chainLimit"));
+    QVERIFY(chainLimit);
+    chainLimit->setValue(1);
+    QCOMPARE(chain->topLevelItemCount(), 1);
+    chainLimit->setValue(50);
+    QCOMPARE(chain->topLevelItemCount(), 2);
     source->setCurrentIndex(source->findData(static_cast<qulonglong>(e)));
     target->setCurrentIndex(target->findData(static_cast<qulonglong>(a)));
-    QCOMPARE(chain->count(), 0);
+    QCOMPARE(chain->topLevelItemCount(), 0);
     QVERIFY(!empty->isHidden());
     controller->replaceDocument(Document {});
+    QTRY_VERIFY(!usesDialog);
     QTRY_VERIFY(!chainDialog);
 
     auto *shortLivedController = new DocumentController;
-    auto *shortLivedDialog = new CausalAnalysisDialog(shortLivedController, CausalAnalysisDialog::Mode::Chain, 0);
+    auto *shortLivedDialog = new CausalChainDialog(shortLivedController, 0);
     delete shortLivedController;
     delete shortLivedDialog;
+
+    MainWindow wfinvWindow;
+    QVERIFY(wfinvWindow.openFile(QStringLiteral(QDS_WFINV_MDL_PATH)));
+    auto *wfinvController = wfinvWindow.findChild<DocumentController *>();
+    auto *wfinvScene = wfinvWindow.findChild<DiagramScene *>();
+    const ModelElement *inventory = wfinvController->document().findByName("Inventory");
+    QVERIFY(inventory);
+    wfinvScene->item(inventory->id())->setSelected(true);
+    wfinvWindow.findChild<QAction *>(QStringLiteral("causesTreeAction"))->trigger();
+    auto *wfinvDialog = wfinvWindow.findChild<CausalAnalysisDialog *>();
+    auto *wfinvGraph = wfinvDialog->findChild<QGraphicsScene *>(QStringLiteral("causalGraphScene"));
+    QVERIFY(wfinvGraph);
+    const ModelElement *production = wfinvController->document().findByName("production");
+    const ModelElement *sales = wfinvController->document().findByName("sales");
+    QVERIFY(production && sales);
+    bool hasProduction = false;
+    bool hasSales = false;
+    for (QGraphicsItem *item : wfinvGraph->items()) {
+        hasProduction = hasProduction || item->data(0).toULongLong() == production->id();
+        hasSales = hasSales || item->data(0).toULongLong() == sales->id();
+    }
+    QVERIFY(hasProduction);
+    QVERIFY(hasSales);
+
+    wfinvWindow.findChild<QAction *>(QStringLiteral("causalChainAction"))->trigger();
+    auto *wfinvChainDialog = wfinvWindow.findChild<CausalChainDialog *>();
+    QVERIFY(wfinvChainDialog);
+    QVERIFY(wfinvChainDialog->findChild<QHBoxLayout *>(QStringLiteral("chainEndpoints")));
+    auto *chainSource = wfinvChainDialog->findChild<QComboBox *>(QStringLiteral("chainSource"));
+    auto *chainTarget = wfinvChainDialog->findChild<QComboBox *>(QStringLiteral("chainTarget"));
+    auto *wfinvChain = wfinvChainDialog->findChild<QTreeWidget *>(QStringLiteral("chainList"));
+    const ModelElement *productivity = wfinvController->document().findByName("productivity");
+    chainSource->setCurrentIndex(chainSource->findData(static_cast<qulonglong>(productivity->id())));
+    chainTarget->setCurrentIndex(chainTarget->findData(static_cast<qulonglong>(inventory->id())));
+    QCOMPARE(wfinvChain->topLevelItemCount(), 2);
+    QTreeWidgetItem *shortest = wfinvChain->topLevelItem(0);
+    QCOMPARE(shortest->childCount(), 3);
+    QCOMPARE(shortest->child(0)->data(1, Qt::UserRole).toULongLong(), productivity->id());
+    QCOMPARE(shortest->child(1)->data(1, Qt::UserRole).toULongLong(), production->id());
+    QCOMPARE(shortest->child(2)->data(1, Qt::UserRole).toULongLong(), inventory->id());
+    QTreeWidgetItem *longer = wfinvChain->topLevelItem(1);
+    QCOMPARE(longer->childCount(), 6);
+    QCOMPARE(longer->child(1)->data(1, Qt::UserRole).toULongLong(),
+        wfinvController->document().findByName("target workforce")->id());
+    QCOMPARE(longer->child(2)->data(1, Qt::UserRole).toULongLong(),
+        wfinvController->document().findByName("net hire rate")->id());
+    QCOMPARE(longer->child(3)->data(1, Qt::UserRole).toULongLong(),
+        wfinvController->document().findByName("Workforce")->id());
+    QCOMPARE(longer->child(4)->data(1, Qt::UserRole).toULongLong(), production->id());
 }
 
 void TestEditor::resultsDock()

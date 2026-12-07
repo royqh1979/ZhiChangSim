@@ -62,10 +62,20 @@ int main(int argc, char **argv)
         pathLength = causalChain(document, first, last).size();
     const qint64 chainTime = timer.nsecsElapsed();
 
+    timer.start();
+    int chainCount = 0;
+    for (int index = 0; index < iterations; ++index) {
+        const auto chains = causalChains(document, first, last);
+        chainCount = chains.size();
+        pathLength = chains.isEmpty() ? 0 : chains.front().size();
+    }
+    const qint64 allChainsTime = timer.nsecsElapsed();
+
     QTextStream output(stdout);
     output << "operation,count,total_ms,per_operation_us,result_nodes,path_length\n";
     printResult(output, "causes_tree", iterations, causesTime, causesNodes, 0);
     printResult(output, "uses_tree", iterations, usesTime, usesNodes, 0);
     printResult(output, "causal_chain", iterations, chainTime, 0, pathLength);
-    return causesNodes == levels && usesNodes == levels && pathLength == levels ? 0 : 2;
+    printResult(output, "all_causal_chains", iterations, allChainsTime, chainCount, pathLength);
+    return causesNodes == levels && usesNodes == levels && chainCount == 1 && pathLength == levels ? 0 : 2;
 }

@@ -12,6 +12,7 @@ cmake --build <RELEASE_BUILD_DIR> --target all-profile-targets --parallel
 <RELEASE_BUILD_DIR>/tests/profile/profile-route-context-menu.exe 100
 <RELEASE_BUILD_DIR>/tests/profile/profile-consistency.exe 50
 <RELEASE_BUILD_DIR>/tests/profile/profile-causal-analysis.exe 50
+<RELEASE_BUILD_DIR>/tests/profile/profile-causal-graph.exe 20
 <RELEASE_BUILD_DIR>/tests/profile/profile-formula.exe 1000
 <RELEASE_BUILD_DIR>/tests/profile/profile-simulation.exe 1000
 <RELEASE_BUILD_DIR>/tests/profile/profile-sensitivity.exe 10 1000 8 1

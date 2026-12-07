@@ -10,6 +10,7 @@
 #include "ModelPanel.h"
 #include "ConstantsTable.h"
 #include "CausalAnalysisDialog.h"
+#include "CausalChainDialog.h"
 #include "SimulationController.h"
 #include "SimulationResultsWidget.h"
 #include "SimulationIntegrationPage.h"
@@ -155,8 +156,12 @@ MainWindow::MainWindow(QWidget *parent)
     });
     connect(m_controller, &DocumentController::documentChanged, this, &MainWindow::refreshValidation);
     connect(m_controller, &DocumentController::documentChanged, this, [this](const qds::core::ChangeNotification &notification) {
-        if (notification.documentReset && m_causalAnalysisDialog)
-            m_causalAnalysisDialog->close();
+        if (notification.documentReset) {
+            if (m_causalAnalysisDialog)
+                m_causalAnalysisDialog->close();
+            if (m_causalChainDialog)
+                m_causalChainDialog->close();
+        }
         m_causalChainAction->setEnabled(std::distance(m_controller->document().model().elements().begin(),
             m_controller->document().model().elements().end()) >= 2);
     });
@@ -1129,8 +1134,7 @@ void MainWindow::showUsesTree()
 void MainWindow::showCausalChain()
 {
     const qds::core::ModelElement *element = m_scene->selectedModelElement();
-    showCausalAnalysisDialog(new CausalAnalysisDialog(m_controller, CausalAnalysisDialog::Mode::Chain,
-        element ? element->id() : qds::core::EntityId(0), this));
+    showCausalChainDialog(new CausalChainDialog(m_controller, element ? element->id() : qds::core::EntityId(0), this));
 }
 
 void MainWindow::showCausalAnalysisDialog(CausalAnalysisDialog *dialog)
@@ -1139,6 +1143,23 @@ void MainWindow::showCausalAnalysisDialog(CausalAnalysisDialog *dialog)
         m_causalAnalysisDialog->close();
     m_causalAnalysisDialog = dialog;
     connect(dialog, &CausalAnalysisDialog::entityActivated, this, [this](qds::core::EntityId id) {
+        if (DiagramItem *item = m_scene->item(id)) {
+            m_scene->clearSelection();
+            item->setSelected(true);
+            m_view->centerOn(item);
+        }
+    });
+    dialog->show();
+    dialog->raise();
+    dialog->activateWindow();
+}
+
+void MainWindow::showCausalChainDialog(CausalChainDialog *dialog)
+{
+    if (m_causalChainDialog)
+        m_causalChainDialog->close();
+    m_causalChainDialog = dialog;
+    connect(dialog, &CausalChainDialog::entityActivated, this, [this](qds::core::EntityId id) {
         if (DiagramItem *item = m_scene->item(id)) {
             m_scene->clearSelection();
             item->setSelected(true);
