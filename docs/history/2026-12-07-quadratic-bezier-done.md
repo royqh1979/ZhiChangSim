@@ -2,7 +2,16 @@
 
 创建时间：2026-12-07 11:42 +0800
 
-状态：进行中（设计同步阶段）。
+状态：实施完成，待验收（全部步骤已完成；Release 35/35，Debug 34/35 含既有无关失败）。
+
+## 实施结果记录
+
+- Core：`defaultConnectorRoute()` 单自动点 {0.5, −50}；`validRouteData` 校验 Bezier 至多一个控制点（旧两点手动路由文件明确报错，自动路由在 restore 重建为单点默认值，旧文件正常打开）；`restore` 先规范化路由再校验，避免旧自动两点文件被误拒。
+- 几何：`bezierPoint`/`bezierPath`/`clippedBezierPath` 只保留二次路径；`splitBezier` 次数无关保持不变。
+- 交互：曲线上句柄经 `curveHandlePosition`/`curveHandleToRoutePoint` 映射（Q↔C），辅助线连到曲线上句柄；`setSelectedRouteMode` 切 Bezier 时补单点；`controlGuides` 两条（端点→句柄）。
+- 测试改写：routeModesAndGeometry、bezierControlGeometry（含句柄在曲线上、Q↔C 往返、两点拒绝）、bezierControlGuideRendering（句柄数 4→3、框选采样避让句柄）、controlPointMouseRepaint、automaticControlPointMouseEdit（单自动点拖动与映射校验）、endpointHandleReconnect（恢复句柄数 2→1）、connectorDragSelectionRepaint、automaticAndRelativeRoutePoints、nativeRoundTrip、restoreWithStableIds、routeAndPositionState（两点拒绝）。
+- profile 同机对比：见 [贝塞尔原始路径与可见子曲线](../profile/sfd-item-architecture.md) 末节，全部场景小幅改进、无回归；退出码 0。
+- 过程中的真实场景发现：曲线上句柄与 t=0.5 处线体重叠属于预期（Vensim 同），相关测试的拖拽起点改到 t=0.25；`bezierControlGuideRendering` 的框选像素采样改用带边距的 sceneBoundingRect 防护并以强制重绘稳定时序。
 
 ## 1. 目标与动机
 

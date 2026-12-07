@@ -280,7 +280,7 @@
         <translation>锁定模型</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1304"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1308"/>
         <source>The name cannot be empty or duplicate another variable.</source>
         <translation>名称不能为空或与其他变量重名。</translation>
     </message>

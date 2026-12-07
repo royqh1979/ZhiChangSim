@@ -263,7 +263,7 @@ void TestDocument::restoreWithStableIds()
     Route route;
     route.mode = RouteMode::Bezier;
     route.manual = true;
-    route.controlPoints = {{0.25, 25.0}, {0.75, 50.0}};
+    route.controlPoints = {{0.5, 25.0}};
     QVERIFY(document.setRoute(flow, route));
     std::unordered_map<EntityId, ElementData> records;
     for (EntityId id : {stock, flow, connector})
@@ -294,10 +294,14 @@ void TestDocument::routeAndPositionState()
     route.mode = RouteMode::Bezier;
     route.manual = true;
     route.locked = true;
-    route.controlPoints = {{0.25, 2.0}, {0.75, 4.0}};
+    route.controlPoints = {{0.5, 2.0}};
     QVERIFY(document.setPosition(stock, {99.0, 100.0}));
     QCOMPARE(document.diagram().position(flow), Vec2({149.5, 50.0}));
     QVERIFY(document.setRoute(flow, route));
+    QCOMPARE(document.diagram().route(flow), route);
+    Route twoPoints = route;
+    twoPoints.controlPoints.push_back({0.75, 4.0});
+    QVERIFY(!document.setRoute(flow, twoPoints));
     QCOMPARE(document.diagram().route(flow), route);
     Route orthogonal = route;
     orthogonal.mode = RouteMode::Orthogonal;

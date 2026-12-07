@@ -114,9 +114,6 @@ void splitBezier(const QVector<QPointF> &points, double t, QVector<QPointF> &lef
 QPointF bezierPoint(const QVector<QPointF> &points, double t)
 {
     const double u = 1.0 - t;
-    if (points.size() == 4)
-        return points[0] * (u * u * u) + points[1] * (3.0 * u * u * t)
-            + points[2] * (3.0 * u * t * t) + points[3] * (t * t * t);
     return points[0] * (u * u) + points[1] * (2.0 * u * t) + points[2] * (t * t);
 }
 
@@ -159,10 +156,7 @@ QPainterPath bezierPath(const QVector<QPointF> &points)
 {
     QPainterPath path;
     path.moveTo(points.front());
-    if (points.size() == 4)
-        path.cubicTo(points[1], points[2], points[3]);
-    else
-        path.quadTo(points[1], points[2]);
+    path.quadTo(points[1], points[2]);
     return path;
 }
 
@@ -170,9 +164,7 @@ QPainterPath clippedBezierPath(const QVector<QPointF> &points, DiagramItem *from
 {
     if (points.size() < 3)
         return {};
-    const QVector<QPointF> curve = points.size() >= 4
-        ? QVector<QPointF> {points.front(), points[1], points[2], points.back()}
-        : points;
+    const QVector<QPointF> &curve = points;
     const double start = bezierBoundary(curve, from ? from->clipSceneShape() : QPainterPath(), true);
     const double end = bezierBoundary(curve, to ? to->clipSceneShape() : QPainterPath(), false);
     if (end <= start)
@@ -616,10 +608,8 @@ QVector<QLineF> RoutedItem::controlGuides() const
     const QVector<QPointF> pathPoints = points(false);
     if (pathPoints.size() < 3)
         return {};
-    QVector<QLineF> guides {QLineF(pathPoints.front(), pathPoints[1])};
-    const QPointF finalControl = pathPoints.size() >= 4 ? pathPoints[2] : pathPoints[1];
-    guides.append(QLineF(finalControl, pathPoints.back()));
-    return guides;
+    const QPointF handle = (pathPoints.front() + 2.0 * pathPoints[1] + pathPoints.back()) / 4.0;
+    return {QLineF(pathPoints.front(), handle), QLineF(handle, pathPoints.back())};
 }
 
 void RoutedItem::setControlGuidesVisible(bool visible)
@@ -697,6 +687,25 @@ QPointF RoutedItem::scenePoint(const qds::core::RoutePoint &point) const
     QPointF normal;
     routeFrame(from, delta, normal);
     return from + delta * point.relative.x + normal * point.relative.y;
+}
+
+QPointF RoutedItem::curveHandlePosition(const qds::core::RoutePoint &point) const
+{
+    QPointF from;
+    QPointF delta;
+    QPointF normal;
+    routeFrame(from, delta, normal);
+    const QPointF control = from + delta * point.relative.x + normal * point.relative.y;
+    return (from + 2.0 * control + from + delta) / 4.0;
+}
+
+qds::core::RoutePoint RoutedItem::curveHandleToRoutePoint(const QPointF &position) const
+{
+    QPointF from;
+    QPointF delta;
+    QPointF normal;
+    routeFrame(from, delta, normal);
+    return routePointFromScene(2.0 * position - from - delta / 2.0);
 }
 
 qds::core::RoutePoint RoutedItem::routePointFromScene(const QPointF &position) const
