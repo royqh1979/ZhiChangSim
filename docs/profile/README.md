@@ -13,6 +13,7 @@ cmake --build <RELEASE_BUILD_DIR> --target all-profile-targets --parallel
 <RELEASE_BUILD_DIR>/tests/profile/profile-consistency.exe 50
 <RELEASE_BUILD_DIR>/tests/profile/profile-causal-analysis.exe 50
 <RELEASE_BUILD_DIR>/tests/profile/profile-causal-graph.exe 20
+<RELEASE_BUILD_DIR>/tests/profile/profile-recovery-layout.exe 100
 <RELEASE_BUILD_DIR>/tests/profile/profile-formula.exe 1000
 <RELEASE_BUILD_DIR>/tests/profile/profile-simulation.exe 1000
 <RELEASE_BUILD_DIR>/tests/profile/profile-sensitivity.exe 10 1000 8 1
@@ -57,6 +58,7 @@ python tests/profile/check_random_samples.py random-samples.csv
 - [布线右键菜单性能](route-context-menu.md)：100 次真实菜单打开/关闭及顶层、子菜单项数校验。
 - [图-方程一致性检查性能](diagram-equation-consistency.md)：500 变量、750 依赖边和 500 Connector 的完整分析与诊断计数。
 - [因果树、使用树与因果链性能](causal-analysis.md)：500 个分层变量、25 节点树和 BFS 最短链。
+- [会话恢复与布局性能](recovery-layout.md)：100 次真实打开、中心恢复和结果面板显隐检查。
 - [Vensim MDL 导入性能](vensim-mdl.md)。
 - [UI 对象生命周期性能与压力验证](object-lifetime.md)。
 - [仿真计算热点审查](simulation-hotspots.md)。
