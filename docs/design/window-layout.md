@@ -40,7 +40,7 @@ Tools       Settings...
 ## 4. 已决事项
 
 - Routing 并入 Edit 子菜单（已定）。
-- Model 菜单随本功能建立：Check Model 触发刷新校验并显示 Model validation 面板；Units Check 禁用占位，待单位语义实现后启用（不提供虚假通过）。
+- Model 菜单随本功能建立：Check Model 触发刷新校验并显示 Model validation 面板；Units Check 按 [单位分析详细设计](unit-analysis.md) 执行量纲检查并显示诊断。
 - 窗口布局跨会话持久化本期不做，单列后续；现有 saveState 恢复窗口几何/布局的应用设置部分不受影响。
 
 ## 5. 自动副本与会话恢复

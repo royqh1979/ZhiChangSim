@@ -29,6 +29,8 @@
 #include "SimulationTableModel.h"
 #include "TimeSeriesChartWidget.h"
 #include <core/Identifier.h>
+#include <core/UnitAnalysis.h>
+#include <core/UnitCatalog.h>
 #include <core/simulation/Simulation.h>
 #include <io/DocumentFile.h>
 #include <io/XmileFile.h>
@@ -85,6 +87,7 @@
 #include <QStandardPaths>
 #include <QStyle>
 #include <QStyleOption>
+#include <QStatusBar>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QToolBar>
@@ -416,6 +419,8 @@ private slots:
     void lockDuringSimulation();
     void stockDiagnosticPresentation();
     void diagramConsistencyPresentation();
+    void unitsCheckPresentation();
+    void validationEmptyFeedback();
     void causalAnalysisDialog();
     void resultsDock();
     void causesStripGraph();
@@ -1024,6 +1029,8 @@ void TestEditor::formulaEditorDialog()
     auto *unit = dialog.findChild<QLineEdit *>(QStringLiteral("unitEdit"));
     auto *comment = dialog.findChild<QLineEdit *>(QStringLiteral("commentEdit"));
     QVERIFY(name && equation && unit && comment);
+    QCOMPARE(equation->minimumSizeHint().height(), 96);
+    QCOMPARE(dialog.size(), QSize(600, 360).expandedTo(dialog.minimumSizeHint()));
     name->setText(QStringLiteral("Population"));
     equation->setText(QStringLiteral("100"));
     unit->setText(QStringLiteral("people"));
@@ -5584,6 +5591,68 @@ void TestEditor::diagramConsistencyPresentation()
     QCOMPARE(scene->selectedElementIds(), QVector<EntityId> {target});
 }
 
+void TestEditor::unitsCheckPresentation()
+{
+    MainWindow window;
+    auto *controller = window.findChild<DocumentController *>();
+    auto *scene = window.findChild<DiagramScene *>();
+    auto *action = window.findChild<QAction *>(QStringLiteral("unitsCheckAction"));
+    auto *dock = window.findChild<QDockWidget *>(QStringLiteral("issuesDock"));
+    QVERIFY(controller && scene && action && dock);
+    QVERIFY(action->isEnabled());
+    const EntityId base = controller->createVariable(ElementKind::Variable, QPointF());
+    const EntityId mismatch = controller->createVariable(ElementKind::Variable, QPointF(240.0, 0.0));
+    controller->renameElement(base, "base");
+    controller->setUnit(base, "kg*m/s^2");
+    controller->setEquation(base, "1");
+    controller->renameElement(mismatch, "mismatch");
+    controller->setUnit(mismatch, "kg");
+    controller->setEquation(mismatch, "base + base");
+    action->trigger();
+    auto *list = dock->findChild<QListWidget *>();
+    QVERIFY(list && !dock->isHidden());
+    bool found = false;
+    QListWidgetItem *foundItem = nullptr;
+    for (int index = 0; index < list->count(); ++index) {
+        if (list->item(index)->text().contains(QStringLiteral("Unit mismatch"))) {
+            found = true;
+            foundItem = list->item(index);
+        }
+    }
+    QVERIFY(found && foundItem);
+    emit list->itemDoubleClicked(foundItem);
+    QCOMPARE(scene->selectedElementIds(), QVector<EntityId> {mismatch});
+    const SimulationCompileResult compiled = compileSimulation(controller->document());
+    QVERIFY(compiled.plan);
+}
+
+void TestEditor::validationEmptyFeedback()
+{
+    MainWindow window;
+    auto *checkModel = window.findChild<QAction *>(QStringLiteral("checkModelAction"));
+    auto *unitsCheck = window.findChild<QAction *>(QStringLiteral("unitsCheckAction"));
+    auto *dock = window.findChild<QDockWidget *>(QStringLiteral("issuesDock"));
+    QVERIFY(checkModel && unitsCheck && dock);
+    auto *list = dock->findChild<QListWidget *>();
+    QVERIFY(list);
+
+    dock->hide();
+    checkModel->trigger();
+    QVERIFY(!dock->isHidden());
+    QCOMPARE(list->count(), 1);
+    QCOMPARE(list->item(0)->text(), QStringLiteral("Model check completed: no issues found."));
+    QVERIFY(!(list->item(0)->flags() & Qt::ItemIsSelectable));
+    QCOMPARE(window.statusBar()->currentMessage(), QStringLiteral("Model check completed: no issues found."));
+
+    dock->hide();
+    unitsCheck->trigger();
+    QVERIFY(!dock->isHidden());
+    QCOMPARE(list->count(), 1);
+    QCOMPARE(list->item(0)->text(), QStringLiteral("Units check completed: no issues found."));
+    QVERIFY(!(list->item(0)->flags() & Qt::ItemIsSelectable));
+    QCOMPARE(window.statusBar()->currentMessage(), QStringLiteral("Units check completed: no issues found."));
+}
+
 void TestEditor::causalAnalysisDialog()
 {
     MainWindow window;
@@ -6635,7 +6704,7 @@ void TestEditor::menuOrganization()
     auto *issuesDock = window.findChild<QDockWidget *>(QStringLiteral("issuesDock"));
     QVERIFY(checkModel && unitsCheck && issuesDock);
     QVERIFY(checkModel->isEnabled());
-    QVERIFY(!unitsCheck->isEnabled());
+    QVERIFY(unitsCheck->isEnabled());
     issuesDock->hide();
     checkModel->trigger();
     QVERIFY(!issuesDock->isHidden());
@@ -6729,6 +6798,14 @@ void TestEditor::simplifiedChineseTranslation()
     QCOMPARE(settingsDialog.windowTitle(), QStringLiteral("\u8BBE\u7F6E"));
     QCOMPARE(settingsDialog.findChild<QListWidget *>(QStringLiteral("settingsPageList"))->item(0)->text(),
         QStringLiteral("\u5916\u89C2"));
+    QCOMPARE(UnitCatalog::displayName("N"), QStringLiteral("\u725b\u987f"));
+    QCOMPARE(UnitCatalog::displayName("J"), QStringLiteral("\u7126\u8033"));
+    window.findChild<QAction *>(QStringLiteral("checkModelAction"))->trigger();
+    QCOMPARE(window.statusBar()->currentMessage(),
+        QStringLiteral("\u6A21\u578B\u68C0\u67E5\u5B8C\u6210\uFF1A\u672A\u53D1\u73B0\u95EE\u9898\u3002"));
+    window.findChild<QAction *>(QStringLiteral("unitsCheckAction"))->trigger();
+    QCOMPARE(window.statusBar()->currentMessage(),
+        QStringLiteral("\u5355\u4F4D\u68C0\u67E5\u5B8C\u6210\uFF1A\u672A\u53D1\u73B0\u95EE\u9898\u3002"));
     QApplication::removeTranslator(&translator);
 
     QFile source(QStringLiteral(QDS_ZH_CN_TS_PATH));

@@ -31,3 +31,5 @@ cmake --build <RELEASE_BUILD_DIR> --target profile-editor --parallel
 该轮完整编辑器 profile 综合校验通过。Release 的其它测试通过，但系统剪贴板被占用导致 `pngExportAndClipboard` 的图像读取断言失败；这是环境失败，不改变编辑器功能结论。Debug 全量 31/31 通过。
 
 Formula 双表示实现后的前台 `profile-editor 1000` 综合校验通过：`definition_editor_dialogs=31086.8 ms`、`simulation_settings_dialog=6470.98 ms`、`stock_diagnostic_compile=50.2742 ms`。真实从零 UI 建模、设置、运行和保存重开场景通过；Random 设置页创建/删除及 undo/redo 也通过。最终 Release 串行与 Debug 均为 32/32。最后转置修复后的编辑器 profile 复测因工具自动转后台而停止，未产生或采用后台计时结果；上述数值来自此前完整前台轮次。
+
+公式页默认尺寸与类型切换余量修复后的前台 `profile-editor 1000` 综合校验通过：`definition_editor_dialogs=98535.4 ms`、`simulation_settings_dialog=6251.0 ms`、`stock_diagnostic_compile=51.7348 ms`。本次只改变尺寸提示读取和初始请求尺寸，没有增加公式解析、模型遍历或分配路径；定义编辑器耗时高于上述历史轮次，但这些数字不是同版本紧邻基线，不据此归因或实施优化。若后续立项分析，应先固定同版本修改前后基线并检查对话框构造热点。

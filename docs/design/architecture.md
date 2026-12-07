@@ -61,5 +61,6 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [CLD Loop Identifier 详细设计](cld-loop-identifiers.md)：L/R/B 环标记、持久化连续序号、编辑撤销、QDS 与 MDL 导入映射；已实现。
 - [图-方程一致性检查详细设计](diagram-equation-consistency.md)：Connector 与公式依赖集合对照、Warning/Note 诊断、排序与 Check Model 集成；已实现。
 - [因果树、使用树与因果链详细设计](causal-analysis.md)：依赖树、环截断、BFS 最短链和只读定位界面；已实现。
+- [单位分析详细设计](unit-analysis.md)：量纲代数、公式/Stock/Flow 检查、Units Check 和诊断定位；已实现。
 - [窗口布局与菜单组织设计](window-layout.md)：Panels/Toolbars 显隐子菜单、Routing 并入 Edit 子菜单、菜单目标结构；已实现待验收。
 - [隐藏层级设计](hide-depth.md)：全元素隐藏层号、Hide to Level/Only Appear on Level 子菜单、View Level 与状态栏指示器、MDL hid 映射；已实现待验收。

@@ -401,7 +401,7 @@ ModelElementEditorDialog::ModelElementEditorDialog(DocumentController *controlle
     layout->addLayout(commonForm);
     layout->addWidget(m_editors, 1);
     layout->addWidget(m_buttons);
-    resize(600, 560);
+    resize(600, 360);
     connect(m_type, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &ModelElementEditorDialog::changeType);
     connect(m_equation, &QPlainTextEdit::textChanged, this, [this]() {
         if (!m_syncingFormula && currentKind() == ElementKind::Variable) {
@@ -441,7 +441,7 @@ void ModelElementEditorDialog::changeType(int index)
         m_editors->setCurrentIndex(0);
         break;
     }
-    const QSize extra = size() - m_editors->size();
+    const QSize extra = layout()->minimumSize() - m_editors->minimumSizeHint();
     resize(size().expandedTo(m_editors->currentWidget()->minimumSizeHint() + extra));
     updateRangeAvailability();
 }
