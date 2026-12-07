@@ -910,7 +910,7 @@
     <message>
         <location filename="../src/app/MainWindow.cpp" line="670"/>
         <source>View Level</source>
-        <translation>视图层级</translation>
+        <translation>显示层级</translation>
     </message>
     <message>
         <location filename="../src/app/MainWindow.cpp" line="910"/>
@@ -1664,9 +1664,13 @@
         <translation>搜索元素</translation>
     </message>
     <message>
-        <location filename="../src/app/ModelPanel.cpp" line="39"/>
         <source>Name</source>
-        <translation>名称</translation>
+        <translation type="vanished">名称</translation>
+    </message>
+    <message>
+        <location filename="../src/app/ModelPanel.cpp" line="39"/>
+        <source>Model</source>
+        <translation>模型</translation>
     </message>
     <message>
         <location filename="../src/app/ModelPanel.cpp" line="65"/>
