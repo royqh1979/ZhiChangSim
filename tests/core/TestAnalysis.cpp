@@ -36,6 +36,7 @@ private slots:
     void functionSignatures();
     void dependencyCycles();
     void structuralUse();
+    void diagramEquationConsistency();
 };
 
 void TestAnalysis::symbolResolution()
@@ -170,6 +171,83 @@ void TestAnalysis::structuralUse()
     QVERIFY(hasWarning(document, analysis, second));
     QVERIFY(!hasWarning(document, analysis, flowedStock));
     QVERIFY(!hasWarning(document, analysis, flow));
+}
+
+void TestAnalysis::diagramEquationConsistency()
+{
+    Document document;
+    const EntityId a = document.createVariable(ElementKind::Variable);
+    const EntityId b = document.createVariable(ElementKind::Variable);
+    const EntityId c = document.createVariable(ElementKind::Variable);
+    const EntityId empty1 = document.createVariable(ElementKind::Variable);
+    const EntityId empty2 = document.createVariable(ElementKind::Variable);
+    const EntityId comment = document.createComment("Note");
+    document.setEquation(a, "1");
+    document.setEquation(b, "Variable1 + Variable3");
+    document.setEquation(c, "1");
+    document.createConnector(a, b);
+    document.createConnector(empty1, b);
+    document.createConnector(empty1, b);
+    document.createConnector(empty1, empty2);
+    document.createConnector(comment, b);
+    const AnalysisReport analysis = analyzeDocument(document);
+    int warnings = 0;
+    int notes = 0;
+    for (const ModelIssue &issue : analysis.issues()) {
+        if (issue.code == QStringLiteral("connector-not-in-equation")) {
+            ++warnings;
+            QCOMPARE(issue.severity, IssueSeverity::Warning);
+            QCOMPARE(issue.elementNameKey, static_cast<const ModelElement *>(document.find(b))->nameKey());
+            QVERIFY(issue.message.contains("Variable2"));
+            QVERIFY(issue.message.contains("Variable4"));
+        }
+        if (issue.code == QStringLiteral("equation-reference-not-connected")) {
+            ++notes;
+            QCOMPARE(issue.severity, IssueSeverity::Note);
+            QCOMPARE(issue.elementNameKey, static_cast<const ModelElement *>(document.find(b))->nameKey());
+            QVERIFY(issue.message.contains("Variable3"));
+        }
+    }
+    QCOMPARE(warnings, 1);
+    QCOMPARE(notes, 1);
+
+    Document arrays;
+    QVERIFY(arrays.defineDimension("D", 2));
+    const EntityId source = arrays.createVariable(ElementKind::Variable);
+    const EntityId target = arrays.createVariable(ElementKind::Variable);
+    arrays.setEquation(source, "1");
+    QVERIFY(arrays.setDimensions(target, {"D"}));
+    QVERIFY(arrays.setElementEquation(target, {0}, "Variable1"));
+    QVERIFY(arrays.setElementEquation(target, {1}, "1"));
+    const auto arrayIssues = analyzeDocument(arrays).issues();
+    QVERIFY(std::any_of(arrayIssues.begin(), arrayIssues.end(), [](const ModelIssue &issue) {
+        return issue.code == QStringLiteral("equation-reference-not-connected");
+    }));
+
+    Document macros;
+    const EntityId macroSource = macros.createVariable(ElementKind::Variable);
+    const EntityId macroTarget = macros.createVariable(ElementKind::Variable);
+    macros.setEquation(macroSource, "1");
+    MacroDefinitionData macro;
+    macro.displayName = "scale";
+    macro.parameters.push_back({"x", {}});
+    macro.equations.push_back({"scale", "Variable1"});
+    QVERIFY(macros.defineMacro(macro));
+    macros.setEquation(macroTarget, "scale(2)");
+    const auto macroIssues = analyzeDocument(macros).issues();
+    QVERIFY(std::any_of(macroIssues.begin(), macroIssues.end(), [](const ModelIssue &issue) {
+        return issue.code == QStringLiteral("equation-reference-not-connected");
+    }));
+
+    Document ordered;
+    const EntityId first = ordered.createVariable(ElementKind::Variable);
+    const EntityId second = ordered.createVariable(ElementKind::Variable);
+    ordered.setEquation(first, "Missing");
+    ordered.setEquation(second, "Variable1");
+    const auto orderedIssues = analyzeDocument(ordered).issues();
+    QVERIFY(orderedIssues.size() >= 3);
+    QCOMPARE(orderedIssues.front().severity, IssueSeverity::Error);
+    QCOMPARE(orderedIssues.back().severity, IssueSeverity::Note);
 }
 
 } // namespace

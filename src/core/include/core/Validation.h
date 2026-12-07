@@ -9,6 +9,7 @@
 namespace qds::core {
 
 enum class IssueSeverity {
+    Note,
     Warning,
     Error
 };

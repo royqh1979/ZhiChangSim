@@ -183,6 +183,12 @@ target_compile_definitions(profile-editor PRIVATE QDS_SIR_XMILE_PATH="${CMAKE_SO
 target_compile_definitions(profile-editor PRIVATE QDS_MOVE_UNDO_QDS_PATH="${CMAKE_SOURCE_DIR}/tests/data/move-undo.qds")
 add_dependencies(all-profile-targets profile-editor)
 
+add_executable(profile-consistency
+    ConsistencyProfile.cpp
+)
+target_link_libraries(profile-consistency PRIVATE QDS::Core Qt5::Core)
+add_dependencies(all-profile-targets profile-consistency)
+
 add_executable(profile-route-context-menu
     RouteContextMenuProfile.cpp
 )

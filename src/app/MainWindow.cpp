@@ -92,7 +92,9 @@ QString issueText(const qds::core::Document &document, const qds::core::ModelIss
     const QString name = !issue.symbolName.isEmpty() ? issue.symbolName
         : element ? element->displayName() : QCoreApplication::translate("MainWindow", "Model");
     const QString severity = issue.severity == qds::core::IssueSeverity::Error
-        ? QCoreApplication::translate("MainWindow", "Error") : QCoreApplication::translate("MainWindow", "Warning");
+        ? QCoreApplication::translate("MainWindow", "Error")
+        : issue.severity == qds::core::IssueSeverity::Warning
+            ? QCoreApplication::translate("MainWindow", "Warning") : QCoreApplication::translate("MainWindow", "Note");
     return QCoreApplication::translate("MainWindow", "[%1] %2: %3")
         .arg(severity, name, diagnosticSentence(issue.message));
 }

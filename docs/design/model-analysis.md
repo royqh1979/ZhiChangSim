@@ -45,6 +45,8 @@
 
 ## 5. 图-方程一致性检查
 
+状态：详细设计见 [图-方程一致性检查详细设计](diagram-equation-consistency.md)，已实现。
+
 双向对照 DependencyGraph（方程权威）与 Connector 集合（图面标注）：
 
 - 画了 Connector A→B 但 B 的公式未引用 A：**Warning**——用户明确画过，更可能是重构残留或画错。

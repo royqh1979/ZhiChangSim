@@ -25,6 +25,7 @@
 #include "SimulationTableModel.h"
 #include "TimeSeriesChartWidget.h"
 #include <core/Identifier.h>
+#include <core/simulation/Simulation.h>
 #include <io/DocumentFile.h>
 #include <io/XmileFile.h>
 
@@ -407,6 +408,7 @@ private slots:
     void wfinvLiteralSliderDrag();
     void lockDuringSimulation();
     void stockDiagnosticPresentation();
+    void diagramConsistencyPresentation();
     void resultsDock();
     void causesStripGraph();
     void runsCompare();
@@ -5531,6 +5533,49 @@ void TestEditor::stockDiagnosticPresentation()
     }
     QVERIFY(tabs);
     QCOMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("Model validation"));
+}
+
+void TestEditor::diagramConsistencyPresentation()
+{
+    MainWindow window;
+    auto *controller = window.findChild<DocumentController *>();
+    auto *scene = window.findChild<DiagramScene *>();
+    QVERIFY(controller && scene);
+    const EntityId source = controller->createVariable(ElementKind::Variable, QPointF());
+    const EntityId target = controller->createVariable(ElementKind::Variable, QPointF(240.0, 0.0));
+    const EntityId other = controller->createVariable(ElementKind::Variable, QPointF(-240.0, 0.0));
+    QVERIFY(controller->renameElement(source, "Source"));
+    QVERIFY(controller->renameElement(target, "Target"));
+    QVERIFY(controller->renameElement(other, "Other"));
+    controller->setEquation(source, "1");
+    controller->setEquation(target, "Source");
+    controller->setEquation(other, "1");
+    controller->createConnector(other, target);
+    const SimulationCompileResult compiled = compileSimulation(controller->document());
+    QVERIFY(compiled.plan);
+
+    QAction *check = window.findChild<QAction *>(QStringLiteral("checkModelAction"));
+    auto *dock = window.findChild<QDockWidget *>(QStringLiteral("issuesDock"));
+    QVERIFY(check && dock);
+    check->trigger();
+    auto *list = dock->findChild<QListWidget *>();
+    QVERIFY(list);
+    bool warningFound = false;
+    QListWidgetItem *noteItem = nullptr;
+    for (int index = 0; index < list->count(); ++index) {
+        QListWidgetItem *item = list->item(index);
+        const QString text = item->text();
+        if (text.contains(QStringLiteral("[Warning]")) && text.contains(QStringLiteral("Other"))
+            && text.contains(QStringLiteral("Target")))
+            warningFound = true;
+        if (text.contains(QStringLiteral("[Note]")) && text.contains(QStringLiteral("Source"))
+            && text.contains(QStringLiteral("Target")))
+            noteItem = item;
+    }
+    QVERIFY(warningFound);
+    QVERIFY(noteItem);
+    emit list->itemDoubleClicked(noteItem);
+    QCOMPARE(scene->selectedElementIds(), QVector<EntityId> {target});
 }
 
 void TestEditor::resultsDock()

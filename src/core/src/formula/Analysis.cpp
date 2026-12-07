@@ -104,6 +104,7 @@ public:
     AnalysisReport finish();
 
 private:
+    void addDiagramConsistencyIssues();
     void collectMacroDependencies(const MacroCall &call, QSet<MacroCall> &visited, QSet<EntityId> &references) const;
 
     const Document &m_document;
@@ -288,6 +289,27 @@ void visitDependencyCycle(EntityId id, const Document &document, AnalysisBuilder
     state[id] = 2;
 }
 
+bool hasFormula(const ModelElement &element)
+{
+    const QString equation = element.kind() == ElementKind::Stock
+        ? static_cast<const Stock &>(element).initialEquation() : element.equation();
+    if (!equation.trimmed().isEmpty())
+        return true;
+    const auto &entries = element.elementEquations();
+    return std::any_of(entries.begin(), entries.end(), [](const ArrayElementFormula &entry) {
+        return !entry.equation().trimmed().isEmpty();
+    });
+}
+
+int severityRank(IssueSeverity severity)
+{
+    if (severity == IssueSeverity::Error)
+        return 0;
+    if (severity == IssueSeverity::Warning)
+        return 1;
+    return 2;
+}
+
 void reportCycles(const Document &document, AnalysisBuilder &result)
 {
     QHash<EntityId, int> state;
@@ -338,10 +360,65 @@ void AnalysisBuilder::resolveMacroDependencies()
     }
 }
 
+void AnalysisBuilder::addDiagramConsistencyIssues()
+{
+    QSet<QPair<EntityId, EntityId>> connectors;
+    for (const ViewElement &element : m_document.diagram().elements()) {
+        if (element.kind() != ElementKind::Connector)
+            continue;
+        const Connector &connector = static_cast<const Connector &>(element);
+        const auto *source = dynamic_cast<const ModelElement *>(m_document.find(connector.from()));
+        const auto *target = dynamic_cast<const ModelElement *>(m_document.find(connector.to()));
+        if (!source || !target || !hasFormula(*target))
+            continue;
+        connectors.insert({source->id(), target->id()});
+    }
+
+    QHash<EntityId, QSet<EntityId>> references;
+    for (auto edge = m_dependencies.m_edges.constBegin(); edge != m_dependencies.m_edges.constEnd(); ++edge) {
+        for (EntityId dependent : edge.value())
+            references[dependent].insert(edge.key());
+    }
+    QSet<QPair<EntityId, EntityId>> reportedWarnings;
+    for (const ViewElement &element : m_document.diagram().elements()) {
+        if (element.kind() != ElementKind::Connector)
+            continue;
+        const Connector &connector = static_cast<const Connector &>(element);
+        const auto *source = dynamic_cast<const ModelElement *>(m_document.find(connector.from()));
+        const auto *target = dynamic_cast<const ModelElement *>(m_document.find(connector.to()));
+        if (!source || !target || !hasFormula(*target) || references[target->id()].contains(source->id())
+            || reportedWarnings.contains({source->id(), target->id()}))
+            continue;
+        reportedWarnings.insert({source->id(), target->id()});
+        addIssue(target->id(), IssueSeverity::Warning,
+            QStringLiteral("Connector from %1 to %2 is not referenced by the target equation")
+                .arg(source->displayName(), target->displayName()),
+            QStringLiteral("connector-not-in-equation"), {});
+    }
+    for (const ModelElement &target : m_document.model().elements()) {
+        if (!hasFormula(target))
+            continue;
+        for (EntityId sourceId : references[target.id()]) {
+            if (connectors.contains({sourceId, target.id()}))
+                continue;
+            const auto *source = dynamic_cast<const ModelElement *>(m_document.find(sourceId));
+            if (!source)
+                continue;
+            addIssue(target.id(), IssueSeverity::Note,
+                QStringLiteral("Equation reference from %1 to %2 has no connector")
+                    .arg(source->displayName(), target.displayName()),
+                QStringLiteral("equation-reference-not-connected"), {});
+        }
+    }
+}
+
 AnalysisReport AnalysisBuilder::finish()
 {
     resolveMacroDependencies();
+    addDiagramConsistencyIssues();
     std::sort(m_issues.begin(), m_issues.end(), [](const ModelIssue &left, const ModelIssue &right) {
+        if (left.severity != right.severity)
+            return severityRank(left.severity) < severityRank(right.severity);
         if (left.elementNameKey != right.elementNameKey)
             return left.elementNameKey < right.elementNameKey;
         if (left.code != right.code)
