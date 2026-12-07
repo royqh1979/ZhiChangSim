@@ -68,6 +68,7 @@ bool AppearanceSettingsPage::apply()
     settings.fontPixelSize = m_fontSize->value();
     settings.iconSizeScale = m_iconScale->value();
     settings.language = m_language->currentData().toString();
+    settings.autoSaveEnabled = loadAppearanceSettings().autoSaveEnabled;
     saveAppearanceSettings(settings);
     emit applied(settings);
     return true;

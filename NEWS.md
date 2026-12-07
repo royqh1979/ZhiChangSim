@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 会话恢复以保存的视口中心为准，避免自动副本打开后模型偏离视野；打开文档或清空 Run 列表不再自动隐藏用户已反隐藏的结果面板。Settings 的 Session 页新增 Enable session auto-save 开关，关闭立即停止自动副本写入并保留已有副本。
 - Model 菜单新增 Causes Tree、Uses Tree 和 Causal Chain：复用公式依赖并补充 Flow→Stock 动态关系，支持环截断、全部简单因果链（可设显示条数）和节点定位；Causes/Uses 共用双向图形画布，独立深度默认 2/0 与 0/2，支持缩放、Fit to Window、复制图形和保存 PNG。
 - Check Model 新增图-方程一致性检查：Connector 未被目标公式引用时给 Warning，公式引用缺少 Connector 时给 Note；空公式、Comment 虚线和 Flow 不参与，支持数组/宏引用及双击定位。
 - 右键“重置自动布线”和“锁定路径”移入“布线类型”子菜单，减少顶层菜单重复层级。

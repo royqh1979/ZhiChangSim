@@ -40,6 +40,7 @@ AppearanceSettings loadAppearanceSettings()
     settings.fontPixelSize = store.value(QStringLiteral("appearance/fontPixelSize"), defaults.fontPixelSize).toInt();
     settings.iconSizeScale = store.value(QStringLiteral("appearance/iconSizeScale"), defaults.iconSizeScale).toDouble();
     settings.language = store.value(QStringLiteral("appearance/language"), defaults.language).toString();
+    settings.autoSaveEnabled = store.value(QStringLiteral("session/autoSaveEnabled"), true).toBool();
     if (settings.fontFamily.isEmpty())
         settings.fontFamily = defaults.fontFamily;
     if (settings.fontPixelSize < 6 || settings.fontPixelSize > 96)
@@ -59,4 +60,5 @@ void saveAppearanceSettings(const AppearanceSettings &settings)
     store.setValue(QStringLiteral("appearance/fontPixelSize"), settings.fontPixelSize);
     store.setValue(QStringLiteral("appearance/iconSizeScale"), settings.iconSizeScale);
     store.setValue(QStringLiteral("appearance/language"), settings.language);
+    store.setValue(QStringLiteral("session/autoSaveEnabled"), settings.autoSaveEnabled);
 }

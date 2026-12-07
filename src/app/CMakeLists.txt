@@ -45,6 +45,8 @@ add_library(qds-editor STATIC
     SeriesTable.h
     SensitivityDialog.cpp
     SensitivityDialog.h
+    SessionSettingsPage.cpp
+    SessionSettingsPage.h
     SettingsDialog.cpp
     SettingsDialog.h
     SimulationController.cpp

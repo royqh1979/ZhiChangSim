@@ -17,6 +17,7 @@
 #include "SimulationRandomPage.h"
 #include "SimulationTimeBoundsPage.h"
 #include "SensitivityDialog.h"
+#include "SessionSettingsPage.h"
 #include "TimeSeriesChartWidget.h"
 #include <io/DocumentFile.h>
 #include <io/XmileFile.h>
@@ -219,9 +220,12 @@ MainWindow::MainWindow(QWidget *parent)
     for (int index = recent.size() - 1; index >= 0; --index)
         m_recentFiles.add(recent[index]);
     updateRecentFiles();
+    m_autoSaveEnabled = loadAppearanceSettings().autoSaveEnabled;
     m_autoSaveTimer = new QTimer(this);
+    m_autoSaveTimer->setObjectName(QStringLiteral("autoSaveTimer"));
     connect(m_autoSaveTimer, &QTimer::timeout, this, &MainWindow::autoSave);
-    m_autoSaveTimer->start(10000);
+    if (m_autoSaveEnabled)
+        m_autoSaveTimer->start(10000);
 
     setCurrentFile(QString(), nextUntitledTitle());
     statusBar()->showMessage(tr("Drag elements with Select; zoom with the mouse wheel"), 5000);
@@ -880,10 +884,8 @@ void MainWindow::createDockWidgets()
         });
     connect(m_simulation, &SimulationController::namedRunsChanged, this, [this]() {
         updateRunNameChoices();
-        if (m_simulation->runs().isEmpty()) {
+        if (m_simulation->runs().isEmpty())
             m_runName->setCurrentText(nextAvailableRunName());
-            m_resultsDock->hide();
-        }
     });
     for (QDockWidget *dock : findChildren<QDockWidget *>())
         m_panelsMenu->addAction(dock->toggleViewAction());
@@ -1033,12 +1035,7 @@ void MainWindow::applyWorkspace(const qds::io::Workspace &workspace)
 {
     if (workspace.hasViewport) {
         m_view->setTransform(QTransform::fromScale(workspace.zoom, workspace.zoom));
-        if (workspace.hasScrollValues) {
-            m_view->horizontalScrollBar()->setValue(workspace.scrollX);
-            m_view->verticalScrollBar()->setValue(workspace.scrollY);
-        } else {
-            m_view->centerOn(QPointF(workspace.center.x, workspace.center.y));
-        }
+        m_view->centerOn(QPointF(workspace.center.x, workspace.center.y));
     } else if (!m_scene->items().isEmpty()) {
         m_view->centerOn(m_scene->itemsBoundingRect().center());
     }
@@ -1177,7 +1174,21 @@ void MainWindow::openAppSettings()
     auto *appearance = new AppearanceSettingsPage;
     connect(appearance, &AppearanceSettingsPage::applied, this, &MainWindow::applyAppearanceSettings);
     dialog.addPage(appearance);
+    auto *session = new SessionSettingsPage;
+    connect(session, &SessionSettingsPage::autoSaveChanged, this, &MainWindow::setAutoSaveEnabled);
+    dialog.addPage(session);
     dialog.exec();
+}
+
+void MainWindow::setAutoSaveEnabled(bool enabled)
+{
+    m_autoSaveEnabled = enabled;
+    if (m_autoSaveTimer) {
+        if (m_autoSaveEnabled)
+            m_autoSaveTimer->start(10000);
+        else
+            m_autoSaveTimer->stop();
+    }
 }
 
 void MainWindow::applyAppearanceSettings(const AppearanceSettings &settings)
@@ -1497,7 +1508,7 @@ QString MainWindow::recoveryFileName() const
 
 void MainWindow::autoSave()
 {
-    if (!m_dirty)
+    if (!m_autoSaveEnabled || !m_dirty)
         return;
     const QString path = recoveryFileName();
     if (!QDir().mkpath(QFileInfo(path).absolutePath()))

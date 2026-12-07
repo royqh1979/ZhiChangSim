@@ -8,6 +8,7 @@ struct AppearanceSettings {
     int fontPixelSize = 12;
     double iconSizeScale = 2.0;
     QString language;
+    bool autoSaveEnabled = true;
 
     QSize iconSize() const;
 };

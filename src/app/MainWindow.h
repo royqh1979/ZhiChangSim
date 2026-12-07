@@ -105,6 +105,7 @@ private:
     void showCausalChainDialog(CausalChainDialog *dialog);
     void openAppSettings();
     void applyAppearanceSettings(const AppearanceSettings &settings);
+    void setAutoSaveEnabled(bool enabled);
     void updateSimulationControls();
     void updateRunNameChoices();
     QString nextAvailableRunName() const;
@@ -154,4 +155,5 @@ private:
     QString m_documentTitle;
     bool m_dirty = false;
     bool m_editingLocked = false;
+    bool m_autoSaveEnabled = true;
 };
