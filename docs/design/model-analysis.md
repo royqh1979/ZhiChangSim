@@ -39,6 +39,8 @@
 
 ## 4. 因果树 / 使用树 / 因果链
 
+状态：详细设计见 [因果树、使用树与因果链详细设计](causal-analysis.md)，已实现。
+
 - Causes Tree：从选中变量沿 DependencyGraph 上游递归展开；Uses Tree：沿反转邻接下游展开；Causal Chain：两变量间在依赖图上的路径（BFS）。
 - 纯结构分析，不运行仿真；数组元素的逐元素依赖首版按变量级展示。
 - UI：树形/链式只读展示，节点可定位画布元素；与 Causes Strip 共享 causes 数据源，不复制依赖计算。

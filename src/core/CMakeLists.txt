@@ -3,6 +3,7 @@ find_package(Qt5 5.12 REQUIRED COMPONENTS Core)
 add_library(qds-core STATIC
     include/core/ArrayStorage.h
     include/core/ChangeSet.h
+    include/core/CausalAnalysis.h
     include/core/Data.h
     include/core/Diagram.h
     include/core/Dimension.h
@@ -26,6 +27,7 @@ add_library(qds-core STATIC
     include/core/simulation/Simulation.h
     include/core/Validation.h
     include/core/Value.h
+    src/CausalAnalysis.cpp
     src/Data.cpp
     src/DataCompiler.cpp
     src/DataCompiler.h

@@ -19,6 +19,7 @@
 #include "NumericSpinBox.h"
 #include "SimulationController.h"
 #include "CausesStripWidget.h"
+#include "CausalAnalysisDialog.h"
 #include "RunsCompareModel.h"
 #include "SimulationResultsWidget.h"
 #include "SimulationTimeBoundsPage.h"
@@ -409,6 +410,7 @@ private slots:
     void lockDuringSimulation();
     void stockDiagnosticPresentation();
     void diagramConsistencyPresentation();
+    void causalAnalysisDialog();
     void resultsDock();
     void causesStripGraph();
     void runsCompare();
@@ -5576,6 +5578,86 @@ void TestEditor::diagramConsistencyPresentation()
     QVERIFY(noteItem);
     emit list->itemDoubleClicked(noteItem);
     QCOMPARE(scene->selectedElementIds(), QVector<EntityId> {target});
+}
+
+void TestEditor::causalAnalysisDialog()
+{
+    MainWindow window;
+    auto *controller = window.findChild<DocumentController *>();
+    auto *scene = window.findChild<DiagramScene *>();
+    QVERIFY(controller && scene);
+    const EntityId a = controller->createVariable(ElementKind::Variable, QPointF());
+    const EntityId b = controller->createVariable(ElementKind::Variable, QPointF(200.0, 0.0));
+    const EntityId c = controller->createVariable(ElementKind::Variable, QPointF(0.0, 200.0));
+    const EntityId d = controller->createVariable(ElementKind::Variable, QPointF(200.0, 200.0));
+    const EntityId e = controller->createVariable(ElementKind::Variable, QPointF(400.0, 200.0));
+    controller->setEquation(a, "1");
+    controller->setEquation(b, "Variable1");
+    controller->setEquation(c, "Variable1");
+    controller->setEquation(d, "Variable2 + Variable3");
+    controller->setEquation(e, "Variable4");
+    auto *causesAction = window.findChild<QAction *>(QStringLiteral("causesTreeAction"));
+    auto *usesAction = window.findChild<QAction *>(QStringLiteral("usesTreeAction"));
+    auto *chainAction = window.findChild<QAction *>(QStringLiteral("causalChainAction"));
+    QVERIFY(causesAction && usesAction && chainAction);
+    QVERIFY(!causesAction->isEnabled());
+    QVERIFY(!usesAction->isEnabled());
+    QVERIFY(chainAction->isEnabled());
+    scene->item(d)->setSelected(true);
+    QVERIFY(causesAction->isEnabled());
+    QVERIFY(usesAction->isEnabled());
+
+    causesAction->trigger();
+    QPointer<CausalAnalysisDialog> causesDialog = window.findChild<CausalAnalysisDialog *>();
+    QVERIFY(causesDialog);
+    auto *tabs = causesDialog->findChild<QTabWidget *>(QStringLiteral("causalAnalysisTabs"));
+    auto *causesTree = causesDialog->findChild<QTreeWidget *>(QStringLiteral("causesTree"));
+    QVERIFY(tabs && causesTree);
+    QCOMPARE(tabs->currentIndex(), 0);
+    QCOMPARE(causesTree->topLevelItemCount(), 1);
+    QTreeWidgetItem *root = causesTree->topLevelItem(0);
+    QCOMPARE(root->childCount(), 2);
+    QTreeWidgetItem *sourceItem = root->child(0)->child(0);
+    QCOMPARE(sourceItem->data(0, Qt::UserRole).toULongLong(), a);
+    emit causesTree->itemDoubleClicked(sourceItem, 0);
+    QCOMPARE(scene->selectedElementIds(), QVector<EntityId> {a});
+
+    usesAction->trigger();
+    QTRY_VERIFY(!causesDialog);
+    QPointer<CausalAnalysisDialog> usesDialog = window.findChild<CausalAnalysisDialog *>();
+    QVERIFY(usesDialog);
+    auto *usesTree = usesDialog->findChild<QTreeWidget *>(QStringLiteral("usesTree"));
+    QVERIFY(usesTree);
+    QCOMPARE(usesTree->topLevelItem(0)->childCount(), 2);
+    QCOMPARE(usesTree->topLevelItem(0)->child(0)->child(0)->child(0)->data(0, Qt::UserRole).toULongLong(), e);
+
+    chainAction->trigger();
+    QTRY_VERIFY(!usesDialog);
+    QPointer<CausalAnalysisDialog> chainDialog = window.findChild<CausalAnalysisDialog *>();
+    QVERIFY(chainDialog);
+    auto *source = chainDialog->findChild<QComboBox *>(QStringLiteral("chainSource"));
+    auto *target = chainDialog->findChild<QComboBox *>(QStringLiteral("chainTarget"));
+    auto *chain = chainDialog->findChild<QListWidget *>(QStringLiteral("chainList"));
+    auto *empty = chainDialog->findChild<QLabel *>(QStringLiteral("emptyChainLabel"));
+    QVERIFY(source && target && chain && empty);
+    source->setCurrentIndex(source->findData(static_cast<qulonglong>(a)));
+    target->setCurrentIndex(target->findData(static_cast<qulonglong>(e)));
+    QCOMPARE(chain->count(), 4);
+    QCOMPARE(chain->item(0)->data(Qt::UserRole).toULongLong(), a);
+    QCOMPARE(chain->item(1)->data(Qt::UserRole).toULongLong(), b);
+    QCOMPARE(chain->item(2)->data(Qt::UserRole).toULongLong(), d);
+    QCOMPARE(chain->item(3)->data(Qt::UserRole).toULongLong(), e);
+    source->setCurrentIndex(source->findData(static_cast<qulonglong>(e)));
+    target->setCurrentIndex(target->findData(static_cast<qulonglong>(a)));
+    QCOMPARE(chain->count(), 0);
+    QVERIFY(!empty->isHidden());
+    controller->replaceDocument(Document {});
+    QTRY_VERIFY(!chainDialog);
+
+    auto *shortLivedController = new DocumentController;
+    auto *shortLivedDialog = new CausalAnalysisDialog(shortLivedController, CausalAnalysisDialog::Mode::Chain, 0);
+    delete shortLivedController;
+    delete shortLivedDialog;
 }
 
 void TestEditor::resultsDock()

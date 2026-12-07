@@ -9,6 +9,7 @@
 #include "ElementPropertyDialogs.h"
 #include "ModelPanel.h"
 #include "ConstantsTable.h"
+#include "CausalAnalysisDialog.h"
 #include "SimulationController.h"
 #include "SimulationResultsWidget.h"
 #include "SimulationIntegrationPage.h"
@@ -153,6 +154,12 @@ MainWindow::MainWindow(QWidget *parent)
         updateEditingControls();
     });
     connect(m_controller, &DocumentController::documentChanged, this, &MainWindow::refreshValidation);
+    connect(m_controller, &DocumentController::documentChanged, this, [this](const qds::core::ChangeNotification &notification) {
+        if (notification.documentReset && m_causalAnalysisDialog)
+            m_causalAnalysisDialog->close();
+        m_causalChainAction->setEnabled(std::distance(m_controller->document().model().elements().begin(),
+            m_controller->document().model().elements().end()) >= 2);
+    });
     connect(m_simulation, &SimulationController::statusChanged, this,
         [this](SimulationSessionStatus status) {
             QString text;
@@ -556,6 +563,8 @@ void MainWindow::createActions()
     connect(m_scene, &QGraphicsScene::selectionChanged, this, [this, formulaAction, displayAction]() {
         const qds::core::ModelElement *element = m_scene->selectedModelElement();
         formulaAction->setEnabled(element != nullptr);
+        m_causesTreeAction->setEnabled(element != nullptr);
+        m_usesTreeAction->setEnabled(element != nullptr);
         const QVector<qds::core::EntityId> selection = m_scene->selectedElementIds();
         displayAction->setEnabled(!m_editingLocked && selection.size() == 1
             && !dynamic_cast<RoutedItem *>(m_scene->item(selection.front())));
@@ -771,6 +780,22 @@ void MainWindow::createActions()
     unitsCheck->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_U));
     unitsCheck->setEnabled(false);
     modelMenu->addAction(unitsCheck);
+    modelMenu->addSeparator();
+    m_causesTreeAction = new QAction(tr("Causes Tree"), this);
+    m_causesTreeAction->setObjectName(QStringLiteral("causesTreeAction"));
+    m_causesTreeAction->setEnabled(false);
+    modelMenu->addAction(m_causesTreeAction);
+    connect(m_causesTreeAction, &QAction::triggered, this, &MainWindow::showCausesTree);
+    m_usesTreeAction = new QAction(tr("Uses Tree"), this);
+    m_usesTreeAction->setObjectName(QStringLiteral("usesTreeAction"));
+    m_usesTreeAction->setEnabled(false);
+    modelMenu->addAction(m_usesTreeAction);
+    connect(m_usesTreeAction, &QAction::triggered, this, &MainWindow::showUsesTree);
+    m_causalChainAction = new QAction(tr("Causal Chain"), this);
+    m_causalChainAction->setObjectName(QStringLiteral("causalChainAction"));
+    m_causalChainAction->setEnabled(false);
+    modelMenu->addAction(m_causalChainAction);
+    connect(m_causalChainAction, &QAction::triggered, this, &MainWindow::showCausalChain);
     menuBar()->insertMenu(simulationMenu->menuAction(), viewMenu);
     menuBar()->insertMenu(simulationMenu->menuAction(), modelMenu);
 }
@@ -1087,6 +1112,42 @@ void MainWindow::showSensitivity()
     if (!m_simulation->startSensitivity(targets,
             m_fileName.isEmpty() ? QString() : QFileInfo(m_fileName).absolutePath()))
         m_sensitivityDialog->close();
+}
+
+void MainWindow::showCausesTree()
+{
+    if (const qds::core::ModelElement *element = m_scene->selectedModelElement())
+        showCausalAnalysisDialog(new CausalAnalysisDialog(m_controller, CausalAnalysisDialog::Mode::Causes, element->id(), this));
+}
+
+void MainWindow::showUsesTree()
+{
+    if (const qds::core::ModelElement *element = m_scene->selectedModelElement())
+        showCausalAnalysisDialog(new CausalAnalysisDialog(m_controller, CausalAnalysisDialog::Mode::Uses, element->id(), this));
+}
+
+void MainWindow::showCausalChain()
+{
+    const qds::core::ModelElement *element = m_scene->selectedModelElement();
+    showCausalAnalysisDialog(new CausalAnalysisDialog(m_controller, CausalAnalysisDialog::Mode::Chain,
+        element ? element->id() : qds::core::EntityId(0), this));
+}
+
+void MainWindow::showCausalAnalysisDialog(CausalAnalysisDialog *dialog)
+{
+    if (m_causalAnalysisDialog)
+        m_causalAnalysisDialog->close();
+    m_causalAnalysisDialog = dialog;
+    connect(dialog, &CausalAnalysisDialog::entityActivated, this, [this](qds::core::EntityId id) {
+        if (DiagramItem *item = m_scene->item(id)) {
+            m_scene->clearSelection();
+            item->setSelected(true);
+            m_view->centerOn(item);
+        }
+    });
+    dialog->show();
+    dialog->raise();
+    dialog->activateWindow();
 }
 
 void MainWindow::openAppSettings()

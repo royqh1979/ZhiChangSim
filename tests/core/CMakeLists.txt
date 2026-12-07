@@ -12,6 +12,7 @@ add_executable(test-formula
     TestFormulaMain.cpp
     TestFormula.cpp
     TestAnalysis.cpp
+    TestCausalAnalysis.cpp
     TestEvaluation.cpp
     TestArrayEvaluation.cpp
     TestMacros.cpp
@@ -23,6 +24,7 @@ target_link_libraries(test-formula PRIVATE QDS::Core Qt5::Test)
 qds_configure_test_target(test-formula)
 qds_add_suite_test(core-formula test-formula TestFormula)
 qds_add_suite_test(core-analysis test-formula TestAnalysis)
+qds_add_suite_test(core-causal-analysis test-formula TestCausalAnalysis)
 qds_add_suite_test(core-evaluation test-formula TestEvaluation)
 qds_add_suite_test(core-array-evaluation test-formula TestArrayEvaluation)
 qds_add_suite_test(core-macros test-formula TestMacros)
