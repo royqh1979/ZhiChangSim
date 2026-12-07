@@ -183,6 +183,12 @@ target_compile_definitions(profile-editor PRIVATE QDS_SIR_XMILE_PATH="${CMAKE_SO
 target_compile_definitions(profile-editor PRIVATE QDS_MOVE_UNDO_QDS_PATH="${CMAKE_SOURCE_DIR}/tests/data/move-undo.qds")
 add_dependencies(all-profile-targets profile-editor)
 
+add_executable(profile-loop-identifiers
+    LoopIdentifierProfile.cpp
+)
+target_link_libraries(profile-loop-identifiers PRIVATE QDS::Editor Qt5::Widgets)
+add_dependencies(all-profile-targets profile-loop-identifiers)
+
 add_executable(profile-icons
     IconProfile.cpp
     ../../src/app/resources/icons.qrc

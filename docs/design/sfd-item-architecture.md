@@ -47,6 +47,7 @@ core::Document
     ├── Connector                Vensim Arrow / XMILE connector，保存 from/to
     ├── Cloud                    流量源/汇 / XMILE view cloud，可作为 Flow 端点
     ├── Comment                  Vensim Sketch Comment / XMILE text_box，保存正文
+    ├── LoopIdentifier           CLD 环标记，保存 L/R/B、方向、名称和连续显示序号
     ├── Route                    Flow 与 Connector 的路径
     └── 位置、字体和其他持久视图状态
 
@@ -60,11 +61,12 @@ MainWindow / DiagramView
 | Arrow / Connector | 是 | 否 | 是 | 保存 from/to 和 Route；不是可计算变量 |
 | Cloud | 是 | 否 | 是 | 只表示流量的源/汇 |
 | Comment / Annotation | 是 | 否 | 是 | 保存正文；作为 Arrow Junction 时可接 Connector |
+| LoopIdentifier | 是 | 否 | 是 | 纯 CLD 视图标记；显示序号不是 EntityId，增删改型保持同组连续 |
 | Dimension | 是 | 否 | 否 | Document 级数组定义，不是 ModelElement |
 | MacroDefinition | 是 | 否 | 否 | Document 级自定义函数定义，不分配 EntityId |
 | Workspace | 否 | 否 | 否 | 由 DiagramView 持有，不是模型语义 |
 
-因此，“不属于 Model”不等于“不属于 Document”。Arrow、Cloud、Comment 都由 Document 持有，参与统一 ID、撤销/重做和持久化，但不进入仿真变量索引。Dimensions 和 Macros 同样属于 Document；XMILE 中 macro 与 model 是根级并列定义。宏体、默认参数及其它定义的用户 source、内部 parsedSource、位置映射和不可变 AST 统一封装为 Formula，由对应 Document 定义持有；QDS 只持久化 source，AnalysisReport 不复制这些 AST。
+因此，“不属于 Model”不等于“不属于 Document”。Arrow、Cloud、Comment、LoopIdentifier 都由 Document 持有，参与统一 ID、撤销/重做和持久化，但不进入仿真变量索引。Dimensions 和 Macros 同样属于 Document；XMILE 中 macro 与 model 是根级并列定义。宏体、默认参数及其它定义的用户 source、内部 parsedSource、位置映射和不可变 AST 统一封装为 Formula，由对应 Document 定义持有；QDS 只持久化 source，AnalysisReport 不复制这些 AST。
 
 - 当前 `core::Model` 只是模型变量集合的只读门面，不是脱离 Document 即可独立求值的完整语义模型；公式分析和求值使用 Document 级上下文，同时访问变量、Dimensions 和 Macros。
 - `DiagramDefinition` 描述 SFD 对象及持久布局；位置、Route 和 FontStyle 继续与对象身份一同参与 ChangeSet、复制粘贴和级联删除，不建立平行 Layout 模型。
@@ -116,7 +118,7 @@ ChangeSet 不需要 UUID，也不经过 XMILE save/load。EntityId 保持 uint64
 enum class ElementKind {
     Stock, Flow, Variable, Lookup,
     Data,
-    Connector, Cloud, Comment
+    Connector, Cloud, Comment, LoopIdentifier
 };
 
 class DocumentElement {
@@ -131,7 +133,7 @@ class ModelElement : public DocumentElement {
 };
 
 class ViewElement : public DocumentElement {
-    // Cloud、Comment、Connector 等视图对象。
+    // Cloud、Comment、Connector、LoopIdentifier 等视图对象。
 };
 
 class Flow final : public ModelElement {
@@ -144,7 +146,7 @@ class Connector final : public ViewElement {
 };
 ```
 
-普通仿真变量统一为 `ElementKind::Variable` 和 `Variable : ModelElement`，不按 Auxiliary/Constant/Initial 拆分；常量等显示角色由公式决定。目标扩展将 Data 作为独立 `ElementKind::Data` 和 `DataVariable : ModelElement`，因为原始序列、取数策略和 Data-only 求值不同于普通 Variable；界面仍可共用 Variable 工具和图形。Flow 因具有端点和独立路径语义而拆分。Cloud 和 Comment 继承 ViewElement，不是 Variable，也不进入仿真变量集合。
+普通仿真变量统一为 `ElementKind::Variable` 和 `Variable : ModelElement`，不按 Auxiliary/Constant/Initial 拆分；常量等显示角色由公式决定。目标扩展将 Data 作为独立 `ElementKind::Data` 和 `DataVariable : ModelElement`，因为原始序列、取数策略和 Data-only 求值不同于普通 Variable；界面仍可共用 Variable 工具和图形。Flow 因具有端点和独立路径语义而拆分。Cloud、Comment 和 LoopIdentifier 继承 ViewElement，不是 Variable，也不进入仿真变量集合。
 
 `Route`、`Vec2`、`Endpoint` 和 `PortGeometry` 仍是值对象，不需要继承 DocumentElement。选中状态和控制句柄也不是 DocumentElement。
 
@@ -238,7 +240,7 @@ XMILE `uid` 只是文件内显示对象的引用标识，不替代内部 EntityI
 QGraphicsObject
 └── DiagramItem
     ├── VariableItem           Model 中非路由语义变量的投影
-    ├── ViewObjectItem         Cloud / Comment 的投影
+    ├── ViewObjectItem         Cloud / Comment / LoopIdentifier 的投影
     └── RoutedItem
         ├── ArrowItem          DiagramDefinition::Connector 的投影
         └── FlowItem           Model::Flow 的投影
@@ -350,7 +352,7 @@ FlowItem 的名称使用独立 `labelRect()` 计算，`shape()` 由路径描边�
 
 I/O 职责按格式拆分为独立类和源码文件：`DocumentFile` 负责 QDS/ZIP，`XmileFile` 只负责未压缩 XMILE 导入/导出，不共享格式兼容层。原生文件使用 `.qds` 后缀，ZIP 容器中只有一个 `document.xml`。XML 根元素为 `<qds-document version="1">`，内部以 `<model>`、`<diagram>` 和可选 `<workspace>` 分区；代码模型与视图分层不要求拆成多个文件。开发阶段不读取旧版 model.xmile/workspace.xml ZIP，也不为其设置兼容层。
 
-`model` 保存 Stock、Flow、Variable 及方程、单位、说明和 Flow 端点；通用变量使用单一 `<variable>` 标签，不读取旧类型标签；Stock 初值使用独立 `<initial>`，不写入普通 `<eqn>`；`diagram` 保存 Cloud、Comment、Connector、位置和 Route。所有对象使用文件内 uid 引用，加载时重新分配 EntityId 并建立 uid→EntityId 映射。displayName 持久化，nameKey 加载时派生；Comment 保存 content，Cloud 不使用名称。
+`model` 保存 Stock、Flow、Variable 及方程、单位、说明和 Flow 端点；通用变量使用单一 `<variable>` 标签，不读取旧类型标签；Stock 初值使用独立 `<initial>`，不写入普通 `<eqn>`；`diagram` 保存 Cloud、Comment、Connector、LoopIdentifier、位置和 Route。所有对象使用文件内 uid 引用，加载时重新分配 EntityId 并建立 uid→EntityId 映射。displayName 持久化，nameKey 加载时派生；Comment 保存 content，Cloud 不使用名称；LoopIdentifier 保存类型、方向、用户名称和同组连续显示序号。
 
 原生读取采用两阶段构建：先建立非路由对象，再按映射建立 Flow、Connector。原生往返必须完整保留 ElementKind、重复 Comment、Cloud、端点、路径模式、控制点和锁定状态。ZIP 中缺少 document.xml、XML 损坏或引用无效时加载失败并保留原 Document。XMILE 导入通道遇到 ZIP 直接报错，不尝试猜测旧格式。
 
@@ -474,7 +476,7 @@ struct ChangeNotification {
 };
 ```
 
-上述字段只表示通知的逻辑内容。正式接口在发布前允许受控组装，发布后只提供 const 访问，不允许 Scene 或其它接收方修改通知。`updated` 保留已有对象任意模型或显示属性变化的完整语义；`diagramUpdated` 是它的子集，由 Controller 根据 ChangeRecord 的 before/after 统一分类。只有 `kind`、`displayName`、`content`、`flowEndpoints`、`from/to`、`position`、`route`、`font` 和隐藏层级（`hideLevel`/`exactHideLevel`）的变化进入画布子集；公式、单位、SimulationRange 和 Data 等纯模型变化不得触发 Item 刷新。后续新增画布投影时必须先扩展这一权威分类，不能由 Scene 自行猜测。
+上述字段只表示通知的逻辑内容。正式接口在发布前允许受控组装，发布后只提供 const 访问，不允许 Scene 或其它接收方修改通知。`updated` 保留已有对象任意模型或显示属性变化的完整语义；`diagramUpdated` 是它的子集，由 Controller 根据 ChangeRecord 的 before/after 统一分类。只有 `kind`、`displayName`、`content`、LoopIdentifier 的类型/方向/名称/显示序号、`flowEndpoints`、`from/to`、`position`、`route`、`font` 和隐藏层级（`hideLevel`/`exactHideLevel`）的变化进入画布子集；公式、单位、SimulationRange 和 Data 等纯模型变化不得触发 Item 刷新。后续新增画布投影时必须先扩展这一权威分类，不能由 Scene 自行猜测。
 
 `DiagramScene::apply(ChangeNotification)` 不再按对象类别使用平行通道：
 

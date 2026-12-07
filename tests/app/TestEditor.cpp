@@ -64,6 +64,7 @@
 #include <QPaintEvent>
 #include <QPainter>
 #include <QPointer>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScreen>
 #include <QScrollBar>
@@ -320,6 +321,8 @@ class TestEditor : public QObject
 
 private slots:
     void createUndoRedo();
+    void loopIdentifierUndoRedo();
+    void loopIdentifierToolsAndEditing();
     void dataVariableProjection();
     void renameAndEquationUndo();
     void diagramChangeNotifications();
@@ -431,6 +434,147 @@ void TestEditor::createUndoRedo()
     controller.undoStack().redo();
     QVERIFY(scene.item(id));
     QCOMPARE(controller.document().find(id)->id(), id);
+}
+
+void TestEditor::loopIdentifierUndoRedo()
+{
+    DocumentController controller;
+    DiagramScene scene(&controller);
+    const EntityId b1 = controller.createLoopIdentifier(LoopKind::Balancing, LoopDirection::Clockwise, {}, QPointF());
+    const EntityId b2 = controller.createLoopIdentifier(LoopKind::Balancing, LoopDirection::Clockwise, {}, QPointF(100.0, 0.0));
+    const EntityId r1 = controller.createLoopIdentifier(LoopKind::Reinforcing, LoopDirection::Clockwise, {}, QPointF(200.0, 0.0));
+    ChangeNotification last;
+    connect(&controller, &DocumentController::documentChanged, this, [&last](const ChangeNotification &notification) {
+        last = notification;
+    });
+    QVERIFY(controller.setLoopIdentifier(b1, LoopKind::Reinforcing, LoopDirection::CounterClockwise, "Growth"));
+    QCOMPARE(dynamic_cast<ViewObjectItem *>(scene.item(b1))->loopLabel(), QString("R2"));
+    QCOMPARE(dynamic_cast<ViewObjectItem *>(scene.item(b2))->loopLabel(), QString("B1"));
+    QCOMPARE(dynamic_cast<ViewObjectItem *>(scene.item(r1))->loopLabel(), QString("R1"));
+    QVERIFY(last.diagramUpdated.contains(b1));
+    QVERIFY(last.diagramUpdated.contains(b2));
+
+    controller.undoStack().undo();
+    QCOMPARE(dynamic_cast<ViewObjectItem *>(scene.item(b1))->loopLabel(), QString("B1"));
+    QCOMPARE(dynamic_cast<ViewObjectItem *>(scene.item(b2))->loopLabel(), QString("B2"));
+    QCOMPARE(dynamic_cast<ViewObjectItem *>(scene.item(b1))->loopDirection(), LoopDirection::Clockwise);
+    controller.undoStack().redo();
+    QCOMPARE(dynamic_cast<ViewObjectItem *>(scene.item(b1))->loopLabel(), QString("R2"));
+    QCOMPARE(dynamic_cast<ViewObjectItem *>(scene.item(b2))->loopLabel(), QString("B1"));
+
+    const ClipboardData clipboard = controller.copyElements({b1, b2});
+    const QVector<EntityId> pasted = controller.pasteClipboard(clipboard, QPointF(20.0, 20.0));
+    QCOMPARE(pasted.size(), 2);
+    QCOMPARE(dynamic_cast<ViewObjectItem *>(scene.item(pasted[0]))->loopLabel(), QString("R3"));
+    QCOMPARE(dynamic_cast<ViewObjectItem *>(scene.item(pasted[1]))->loopLabel(), QString("B2"));
+    QCOMPARE(dynamic_cast<ViewObjectItem *>(scene.item(pasted[0]))->text(), QString("Growth"));
+    controller.undoStack().undo();
+    QVERIFY(!scene.item(pasted[0]));
+    QVERIFY(!scene.item(pasted[1]));
+
+    controller.removeElements({r1});
+    QCOMPARE(dynamic_cast<ViewObjectItem *>(scene.item(b1))->loopLabel(), QString("R1"));
+    controller.undoStack().undo();
+    QVERIFY(scene.item(r1));
+    QCOMPARE(dynamic_cast<ViewObjectItem *>(scene.item(b1))->loopLabel(), QString("R2"));
+    QCOMPARE(dynamic_cast<ViewObjectItem *>(scene.item(r1))->loopLabel(), QString("R1"));
+    controller.undoStack().redo();
+    QVERIFY(!scene.item(r1));
+    QCOMPARE(dynamic_cast<ViewObjectItem *>(scene.item(b1))->loopLabel(), QString("R1"));
+}
+
+void TestEditor::loopIdentifierToolsAndEditing()
+{
+    MainWindow window;
+    auto *scene = window.findChild<DiagramScene *>();
+    auto *controller = window.findChild<DocumentController *>();
+    auto *loopButton = window.findChild<QToolButton *>(QStringLiteral("loopToolButton"));
+    auto *reinforcing = window.findChild<QAction *>(QStringLiteral("reinforcingLoopAction"));
+    auto *balancing = window.findChild<QAction *>(QStringLiteral("balancingLoopAction"));
+    QVERIFY(scene && controller && loopButton && reinforcing && balancing);
+    reinforcing->trigger();
+    QCOMPARE(loopButton->defaultAction(), reinforcing);
+    QCOMPARE(scene->tool(), DiagramScene::Tool::AddLoop);
+    QCOMPARE(scene->loopCreationKind(), LoopKind::Reinforcing);
+    const EntityId loop = scene->createElementAt(ElementKind::LoopIdentifier, QPointF(23.0, 37.0));
+    QVERIFY(loop != 0);
+    QCOMPARE(scene->tool(), DiagramScene::Tool::AddLoop);
+    auto *item = dynamic_cast<ViewObjectItem *>(scene->item(loop));
+    QVERIFY(item);
+    QCOMPARE(item->loopLabel(), QString("R1"));
+    QCOMPARE(item->pos(), QPointF(20.0, 40.0));
+    QVERIFY(item->labelRect().contains(QPointF(0.0, 40.0)));
+
+    DisplayPropertiesDialog dialog(controller, loop);
+    auto *nameEdit = dialog.findChild<QPlainTextEdit *>(QStringLiteral("loopNameEdit"));
+    QVERIFY(nameEdit);
+    nameEdit->setPlainText(QStringLiteral("Growth\nEngine"));
+    dialog.accept();
+    QCOMPARE(item->text(), QStringLiteral("Growth\nEngine"));
+
+    struct MenuState {
+        bool executed = false;
+        bool valid = false;
+    };
+    auto state = std::make_shared<MenuState>();
+    QTimer::singleShot(0, scene, [state]() {
+        state->executed = true;
+        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        if (!menu)
+            return;
+        QMenu *types = menu->findChild<QMenu *>(QStringLiteral("loopTypeMenu"));
+        QMenu *directions = menu->findChild<QMenu *>(QStringLiteral("loopDirectionMenu"));
+        if (!types || !directions)
+            return;
+        state->valid = types->actions().size() == 3 && directions->actions().size() == 2;
+        for (QAction *action : types->actions()) {
+            if (action->text() == QStringLiteral("Balancing loop"))
+                action->trigger();
+        }
+        directions->actions().back()->trigger();
+        menu->close();
+    });
+    QGraphicsSceneContextMenuEvent context(QEvent::GraphicsSceneContextMenu);
+    context.setReason(QGraphicsSceneContextMenuEvent::Mouse);
+    context.setScenePos(item->pos());
+    context.setScreenPos(QPoint(100, 100));
+    QApplication::sendEvent(scene, &context);
+    QVERIFY(state->executed);
+    QVERIFY(state->valid);
+    QCOMPARE(item->loopLabel(), QString("B1"));
+    QCOMPARE(item->loopDirection(), LoopDirection::CounterClockwise);
+
+    scene->setEditingLocked(true);
+    auto lockedState = std::make_shared<MenuState>();
+    QTimer::singleShot(0, scene, [lockedState]() {
+        lockedState->executed = true;
+        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        QMenu *types = menu ? menu->findChild<QMenu *>(QStringLiteral("loopTypeMenu")) : nullptr;
+        QMenu *directions = menu ? menu->findChild<QMenu *>(QStringLiteral("loopDirectionMenu")) : nullptr;
+        lockedState->valid = types && directions && !types->isEnabled() && !directions->isEnabled();
+        if (menu)
+            menu->close();
+    });
+    QApplication::sendEvent(scene, &context);
+    QVERIFY(lockedState->executed);
+    QVERIFY(lockedState->valid);
+
+    MainWindow importedWindow;
+    QVERIFY(importedWindow.openFile(QStringLiteral(QDS_WFINV_MDL_PATH)));
+    auto *importedController = importedWindow.findChild<DocumentController *>();
+    auto *importedScene = importedWindow.findChild<DiagramScene *>();
+    QVERIFY(importedController && importedScene);
+    int importedLoops = 0;
+    for (const ViewElement &element : importedController->document().diagram().elements()) {
+        if (element.kind() != ElementKind::LoopIdentifier)
+            continue;
+        ++importedLoops;
+        auto *importedItem = dynamic_cast<ViewObjectItem *>(importedScene->item(element.id()));
+        QVERIFY(importedItem);
+        QCOMPARE(importedItem->loopLabel(), QString("B1"));
+        QCOMPARE(importedItem->loopDirection(), LoopDirection::Clockwise);
+    }
+    QCOMPARE(importedLoops, 1);
 }
 
 void TestEditor::dataVariableProjection()

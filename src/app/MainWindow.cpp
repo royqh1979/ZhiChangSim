@@ -189,7 +189,8 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_scene, &DiagramScene::editingFinished, this, [this]() {
         const DiagramScene::Tool tool = m_scene->tool();
         if (tool == DiagramScene::Tool::AddFlow || tool == DiagramScene::Tool::Connect
-            || tool == DiagramScene::Tool::AddVariable || tool == DiagramScene::Tool::AddStock)
+            || tool == DiagramScene::Tool::AddVariable || tool == DiagramScene::Tool::AddStock
+            || tool == DiagramScene::Tool::AddLoop)
             return;
         setTool(DiagramScene::Tool::Select);
         m_selectAction->setChecked(true);
@@ -450,6 +451,36 @@ void MainWindow::createActions()
     connectAction->setShortcut(QKeySequence(Qt::Key_4));
     QAction *annotationAction = addToolAction(toolGroup, nullptr, editToolBar, tr("Comment"), DiagramScene::Tool::AddComment, "annotation");
     annotationAction->setShortcut(QKeySequence(Qt::Key_8));
+    auto *loopToolButton = new QToolButton(editToolBar);
+    loopToolButton->setObjectName(QStringLiteral("loopToolButton"));
+    loopToolButton->setPopupMode(QToolButton::MenuButtonPopup);
+    auto *loopMenu = new QMenu(loopToolButton);
+    const struct {
+        QString text;
+        qds::core::LoopKind kind;
+        const char *iconName;
+        const char *objectName;
+    } loopDefinitions[] = {
+        {tr("Loop Identifier"), qds::core::LoopKind::Generic, "loop", "loopAction"},
+        {tr("Reinforcing Loop"), qds::core::LoopKind::Reinforcing, "loop-reinforcing", "reinforcingLoopAction"},
+        {tr("Balancing Loop"), qds::core::LoopKind::Balancing, "loop-balancing", "balancingLoopAction"}};
+    for (const auto &definition : loopDefinitions) {
+        QAction *action = new QAction(actionIcon(definition.iconName), definition.text, this);
+        action->setObjectName(QLatin1String(definition.objectName));
+        action->setCheckable(true);
+        toolGroup->addAction(action);
+        loopMenu->addAction(action);
+        m_creationToolActions.push_back(action);
+        connect(action, &QAction::triggered, this, [this, loopToolButton, action, kind = definition.kind]() {
+            loopToolButton->setDefaultAction(action);
+            m_scene->setLoopCreationKind(kind);
+            setTool(DiagramScene::Tool::AddLoop);
+        });
+        if (definition.kind == qds::core::LoopKind::Generic)
+            loopToolButton->setDefaultAction(action);
+    }
+    loopToolButton->setMenu(loopMenu);
+    editToolBar->addWidget(loopToolButton);
 
     QAction *formulaAction = new QAction(tr("Formula editor..."), this);
     formulaAction->setObjectName(QStringLiteral("formulaEditorAction"));
@@ -1316,6 +1347,9 @@ void MainWindow::setTool(DiagramScene::Tool tool)
         break;
     case DiagramScene::Tool::AddComment:
         statusBar()->showMessage(tr("Click on the canvas to create a comment"));
+        break;
+    case DiagramScene::Tool::AddLoop:
+        statusBar()->showMessage(tr("Click on the canvas to create a loop identifier"));
         break;
     case DiagramScene::Tool::Connect:
         statusBar()->showMessage(tr("Drag from source to target to create an arrow; right-click to cancel"));

@@ -22,6 +22,7 @@ private slots:
     void generatedNamesUseNameKeyIndex();
     void rejectInvalidOperations();
     void removeCascades();
+    void loopIdentifierLifecycle();
     void restoreWithStableIds();
     void routeAndPositionState();
     void fontStyleState();
@@ -250,6 +251,51 @@ void TestDocument::removeCascades()
     QCOMPARE(removed.front(), connector);
     QVERIFY(document.diagram().routes().empty());
     QVERIFY(document.remove(stock).empty());
+}
+
+void TestDocument::loopIdentifierLifecycle()
+{
+    Document document;
+    const EntityId b1 = document.createLoopIdentifier(LoopKind::Balancing, LoopDirection::Clockwise, "Workforce", {10.0, 20.0});
+    const EntityId b2 = document.createLoopIdentifier(LoopKind::Balancing, LoopDirection::CounterClockwise);
+    const EntityId r1 = document.createLoopIdentifier(LoopKind::Reinforcing, LoopDirection::Clockwise);
+    const EntityId l1 = document.createLoopIdentifier(LoopKind::Generic, LoopDirection::CounterClockwise);
+    QVERIFY(b1 != 0 && b2 != 0 && r1 != 0 && l1 != 0);
+    const auto *balancing1 = dynamic_cast<const LoopIdentifier *>(document.find(b1));
+    const auto *balancing2 = dynamic_cast<const LoopIdentifier *>(document.find(b2));
+    const auto *reinforcing1 = dynamic_cast<const LoopIdentifier *>(document.find(r1));
+    QVERIFY(balancing1 && balancing2 && reinforcing1);
+    QCOMPARE(balancing1->serial(), 1);
+    QCOMPARE(balancing2->serial(), 2);
+    QCOMPARE(reinforcing1->serial(), 1);
+    QCOMPARE(balancing1->name(), QString("Workforce"));
+    QCOMPARE(balancing1->direction(), LoopDirection::Clockwise);
+    QCOMPARE(document.diagram().position(b1), Vec2({10.0, 20.0}));
+
+    QVERIFY(document.setLoopIdentifier(b1, LoopKind::Reinforcing, LoopDirection::CounterClockwise, "Growth"));
+    QCOMPARE(balancing2->serial(), 1);
+    QCOMPARE(balancing1->serial(), 2);
+    QCOMPARE(balancing1->kind(), ElementKind::LoopIdentifier);
+    QCOMPARE(balancing1->loopKind(), LoopKind::Reinforcing);
+    QCOMPARE(balancing1->direction(), LoopDirection::CounterClockwise);
+    QCOMPARE(balancing1->name(), QString("Growth"));
+    QVERIFY(document.remove(r1).contains(r1));
+    QCOMPARE(balancing1->serial(), 1);
+
+    const ElementData snapshot = *document.capture(b1);
+    Document restored;
+    QVERIFY(restored.restore(snapshot));
+    const auto *copy = dynamic_cast<const LoopIdentifier *>(restored.find(b1));
+    QVERIFY(copy);
+    QCOMPARE(copy->loopKind(), LoopKind::Reinforcing);
+    QCOMPARE(copy->direction(), LoopDirection::CounterClockwise);
+    QCOMPARE(copy->name(), QString("Growth"));
+    QCOMPARE(copy->serial(), 1);
+    ElementData invalid = snapshot;
+    invalid.id = 0;
+    invalid.loopSerial = 0;
+    QVERIFY(!restored.restore(invalid));
+    QVERIFY(!document.setLoopIdentifier(l1 + 100, LoopKind::Generic, LoopDirection::Clockwise, {}));
 }
 
 void TestDocument::restoreWithStableIds()

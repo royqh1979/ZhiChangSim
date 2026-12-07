@@ -25,6 +25,8 @@ private slots:
     void absModel();
     void teacupModel();
     void rabbitModel();
+    void loopIdentifiers();
+    void loopIdentifierDocumentRoundTrip();
     void additionalSketchViewIgnored();
     void unicodeAndQuotedNames();
     void assignmentFormsAndContinuation();
@@ -308,6 +310,96 @@ void TestMdlFile::rabbitModel()
     const SimulationRun run = SimulationRunner(*compiled.plan).run();
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     QCOMPARE(run.series("population").front(), 100.0);
+}
+
+void TestMdlFile::loopIdentifiers()
+{
+    Document document = import(QStringLiteral(
+        "x=1~~|\n"
+        "\\\\\\---/// Sketch\nV300\n*View 1\n"
+        "12,4,0,10,20,23,23,4,0,0,0,0,0,0,0\n"
+        "12,2,1,30,40,23,23,4,0,0,0,0,0,0,0\n"
+        "12,1,2,50,60,23,23,5,0,0,0,0,0,0,0\n"
+        "12,3,3,70,80,23,23,4,0,0,0,0,0,0,0\n"
+        "12,5,0,90,100,37,9,8,4,0,0,0,0,0,0\n"
+        "Ordinary comment\n"
+        "///---\\\\\\\n"));
+    QVector<const LoopIdentifier *> loops;
+    int comments = 0;
+    for (const ViewElement &element : document.diagram().elements()) {
+        if (element.kind() == ElementKind::LoopIdentifier)
+            loops.push_back(static_cast<const LoopIdentifier *>(&element));
+        if (element.kind() == ElementKind::Comment) {
+            ++comments;
+            QCOMPARE(static_cast<const Comment &>(element).content(), QString("Ordinary comment"));
+        }
+    }
+    QCOMPARE(loops.size(), 4);
+    QCOMPARE(comments, 1);
+    std::sort(loops.begin(), loops.end(), [](const LoopIdentifier *left, const LoopIdentifier *right) {
+        return left->id() < right->id();
+    });
+    QCOMPARE(loops[0]->loopKind(), LoopKind::Reinforcing);
+    QCOMPARE(loops[0]->direction(), LoopDirection::CounterClockwise);
+    QCOMPARE(loops[0]->serial(), 1);
+    QCOMPARE(loops[1]->loopKind(), LoopKind::Balancing);
+    QCOMPARE(loops[1]->serial(), 1);
+    QCOMPARE(loops[2]->loopKind(), LoopKind::Balancing);
+    QCOMPARE(loops[2]->serial(), 2);
+    QCOMPARE(loops[3]->loopKind(), LoopKind::Generic);
+    QCOMPARE(loops[3]->serial(), 1);
+    QCOMPARE(loops[1]->direction(), LoopDirection::Clockwise);
+    QCOMPARE(document.diagram().position(loops[1]->id()), Vec2({40.0, 40.0}));
+    QVERIFY(loops[0]->name().isEmpty());
+
+    Document wfinv = importFile(QStringLiteral(QDS_WFINV_MDL_PATH));
+    int wfinvLoops = 0;
+    int emptyComments = 0;
+    for (const ViewElement &element : wfinv.diagram().elements()) {
+        if (element.kind() == ElementKind::Comment && static_cast<const Comment &>(element).content().isEmpty())
+            ++emptyComments;
+        const auto *loop = dynamic_cast<const LoopIdentifier *>(&element);
+        if (!loop)
+            continue;
+        ++wfinvLoops;
+        QCOMPARE(loop->loopKind(), LoopKind::Balancing);
+        QCOMPARE(loop->serial(), 1);
+        QCOMPARE(loop->direction(), LoopDirection::Clockwise);
+        QCOMPARE(wfinv.diagram().position(loop->id()), Vec2({600.0, 160.0}));
+    }
+    QCOMPARE(wfinvLoops, 1);
+    QCOMPARE(emptyComments, 0);
+}
+
+void TestMdlFile::loopIdentifierDocumentRoundTrip()
+{
+    Document document;
+    const EntityId loop = document.createLoopIdentifier(
+        LoopKind::Reinforcing, LoopDirection::CounterClockwise, "Growth\nEngine", {12.0, 34.0});
+    QVERIFY(loop != 0);
+    QVERIFY(document.setFontStyle(loop, {"Arial", 16}));
+    QVERIFY(document.setHideLevel(loop, 3, true));
+    const QByteArray xml = qds::io::DocumentFile::toXml(document, {}, nullptr);
+    QVERIFY(!xml.isEmpty());
+    Document loaded;
+    qds::io::Workspace workspace;
+    QString error;
+    QVERIFY2(qds::io::DocumentFile::fromXml(xml, loaded, workspace, &error), qPrintable(error));
+    const auto *restored = dynamic_cast<const LoopIdentifier *>(loaded.find(loop));
+    QVERIFY(restored);
+    QCOMPARE(restored->loopKind(), LoopKind::Reinforcing);
+    QCOMPARE(restored->direction(), LoopDirection::CounterClockwise);
+    QCOMPARE(restored->serial(), 1);
+    QCOMPARE(restored->name(), QString("Growth\nEngine"));
+    QCOMPARE(loaded.diagram().position(loop), Vec2({12.0, 34.0}));
+    QCOMPARE(loaded.diagram().fontStyle(loop), FontStyle({"Arial", 16}));
+    QCOMPARE(loaded.diagram().hideLevel(loop), quint8(3));
+    QVERIFY(loaded.diagram().hideLevelExact(loop));
+
+    QByteArray invalid = xml;
+    invalid.replace("serial=\"1\"", "serial=\"2\"");
+    Document rejected;
+    QVERIFY(!qds::io::DocumentFile::fromXml(invalid, rejected, workspace, &error));
 }
 
 void TestMdlFile::additionalSketchViewIgnored()

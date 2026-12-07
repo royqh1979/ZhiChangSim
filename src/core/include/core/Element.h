@@ -15,7 +15,8 @@ enum class ElementKind {
     Lookup,
     Connector,
     Cloud,
-    Comment
+    Comment,
+    LoopIdentifier
 };
 
 class DocumentElement

@@ -613,6 +613,34 @@ EntityId Document::createComment(const QString &text, Vec2 position)
     return insert(std::move(comment), position);
 }
 
+EntityId Document::createLoopIdentifier(LoopKind kind, LoopDirection direction, QString name, Vec2 position)
+{
+    int serial = 1;
+    for (const DocumentElement &element : elements()) {
+        const auto *loop = dynamic_cast<const LoopIdentifier *>(&element);
+        if (loop && loop->loopKind() == kind)
+            serial = std::max(serial, loop->serial() + 1);
+    }
+    auto loop = std::make_unique<LoopIdentifier>(m_nextId++);
+    loop->setData(kind, direction, std::move(name), serial);
+    return insert(std::move(loop), position);
+}
+
+void Document::renumberLoops(LoopKind kind)
+{
+    QVector<LoopIdentifier *> loops;
+    for (const DocumentElement &element : elements()) {
+        auto *loop = dynamic_cast<LoopIdentifier *>(findMutable(element.id()));
+        if (loop && loop->loopKind() == kind)
+            loops.push_back(loop);
+    }
+    std::sort(loops.begin(), loops.end(), [](const LoopIdentifier *left, const LoopIdentifier *right) {
+        return left->serial() != right->serial() ? left->serial() < right->serial() : left->id() < right->id();
+    });
+    for (int index = 0; index < loops.size(); ++index)
+        loops[index]->setSerial(index + 1);
+}
+
 QVector<EntityId> Document::cascade(EntityId id) const
 {
     if (!find(id))
@@ -647,6 +675,12 @@ QVector<EntityId> Document::cascade(EntityId id) const
 QVector<EntityId> Document::remove(EntityId id)
 {
     const QVector<EntityId> removed = cascade(id);
+    QVector<LoopKind> affectedLoopKinds;
+    for (EntityId removedId : removed) {
+        const auto *loop = dynamic_cast<const LoopIdentifier *>(find(removedId));
+        if (loop && !affectedLoopKinds.contains(loop->loopKind()))
+            affectedLoopKinds.push_back(loop->loopKind());
+    }
     for (EntityId removedId : removed) {
         if (auto *model = dynamic_cast<ModelElement *>(findMutable(removedId))) {
             if (model->kind() == ElementKind::Lookup)
@@ -660,6 +694,8 @@ QVector<EntityId> Document::remove(EntityId id)
         m_diagram.m_fontStyles.erase(removedId);
         m_diagram.m_hideLevels.erase(removedId);
     }
+    for (LoopKind kind : affectedLoopKinds)
+        renumberLoops(kind);
     return removed;
 }
 
@@ -694,6 +730,12 @@ std::optional<ElementData> Document::capture(EntityId id) const
         data.initialEquation = stock->initialEquation();
     if (auto *comment = dynamic_cast<const Comment *>(element))
         data.content = comment->content();
+    if (const auto *loop = dynamic_cast<const LoopIdentifier *>(element)) {
+        data.loopKind = loop->loopKind();
+        data.loopDirection = loop->direction();
+        data.loopName = loop->name();
+        data.loopSerial = loop->serial();
+    }
     if (auto *flow = dynamic_cast<const Flow *>(element))
         data.flowEndpoints = flow->endpoints();
     if (auto *connector = dynamic_cast<const Connector *>(element)) {
@@ -710,6 +752,9 @@ std::unique_ptr<DocumentElement> Document::makeElement(const ElementData &data, 
             || normalized.isEmpty() || (replacing ? !validRename(id, data.displayName) : hasName(normalized))
             || !validArrayData(data.dimensions, data.elementEquations,
                 data.kind == ElementKind::Stock ? data.initialEquation : data.equation)))
+        return nullptr;
+    if ((data.kind == ElementKind::LoopIdentifier && data.loopSerial <= 0)
+        || (data.kind != ElementKind::LoopIdentifier && data.loopSerial != 0))
         return nullptr;
     if (!validFontData(data.kind, data.font) || !validLookupData(data.kind, data.lookup)
         || !validSimulationRangeData(data)
@@ -735,6 +780,10 @@ std::unique_ptr<DocumentElement> Document::makeElement(const ElementData &data, 
         element = std::make_unique<Cloud>(id);
     } else if (data.kind == ElementKind::Comment) {
         element = std::make_unique<Comment>(id);
+    } else if (data.kind == ElementKind::LoopIdentifier) {
+        auto loop = std::make_unique<LoopIdentifier>(id);
+        loop->setData(data.loopKind, data.loopDirection, data.loopName, data.loopSerial);
+        element = std::move(loop);
     } else if (data.kind == ElementKind::Stock) {
         element = std::make_unique<Stock>(id);
     } else if (data.kind == ElementKind::Data) {
@@ -831,6 +880,9 @@ bool Document::apply(const ElementData &data)
         return restore(data);
     if (element->kind() != data.kind)
         return replaceDefinition(data);
+    if ((data.kind == ElementKind::LoopIdentifier && data.loopSerial <= 0)
+        || (data.kind != ElementKind::LoopIdentifier && data.loopSerial != 0))
+        return false;
     if (!validFontData(data.kind, data.font)
         || !validLookupData(data.kind, data.lookup) || !validSimulationRangeData(data))
         return false;
@@ -869,6 +921,8 @@ bool Document::apply(const ElementData &data)
     }
     if (auto *comment = dynamic_cast<Comment *>(element))
         comment->setContent(data.content);
+    if (auto *loop = dynamic_cast<LoopIdentifier *>(element))
+        loop->setData(data.loopKind, data.loopDirection, data.loopName, data.loopSerial);
     if (auto *flow = dynamic_cast<Flow *>(element)) {
         if (flow->endpoints() != data.flowEndpoints)
             reconnectFlow(data.id, data.flowEndpoints.from, data.flowEndpoints.to);
@@ -1052,6 +1106,28 @@ bool Document::setCommentContent(EntityId id, const QString &content)
     return true;
 }
 
+bool Document::setLoopIdentifier(EntityId id, LoopKind kind, LoopDirection direction, const QString &name)
+{
+    auto *loop = dynamic_cast<LoopIdentifier *>(findMutable(id));
+    if (!loop)
+        return false;
+    const LoopKind previousKind = loop->loopKind();
+    int serial = loop->serial();
+    if (kind != previousKind) {
+        serial = 1;
+        for (const DocumentElement &element : elements()) {
+            const auto *candidate = dynamic_cast<const LoopIdentifier *>(&element);
+            if (candidate && candidate->id() != id && candidate->loopKind() == kind)
+                serial = std::max(serial, candidate->serial() + 1);
+        }
+    }
+    loop->setData(kind, direction, name, serial);
+    renumberLoops(previousKind);
+    if (kind != previousKind)
+        renumberLoops(kind);
+    return true;
+}
+
 bool Document::setLookup(EntityId id, const std::optional<LookupDefinition> &lookup)
 {
     auto *model = dynamic_cast<ModelElement *>(findMutable(id));
@@ -1192,7 +1268,8 @@ bool Document::validFontData(ElementKind kind, const FontStyle &font)
 {
     if (font.pointSize < 0)
         return false;
-    return kind <= ElementKind::Lookup || kind == ElementKind::Comment || font == FontStyle {};
+    return kind <= ElementKind::Lookup || kind == ElementKind::Comment || kind == ElementKind::LoopIdentifier
+        || font == FontStyle {};
 }
 
 bool Document::validRouteData(ElementKind kind, const Route &route)

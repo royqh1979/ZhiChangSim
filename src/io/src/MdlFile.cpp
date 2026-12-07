@@ -982,6 +982,7 @@ bool parseSketchObject(const QString &line, LayoutDef &layout, QString *errorMes
         return false;
     layout.name = unquote(parts[2]);
     layout.position = QPointF(parts[3].toDouble(), parts[4].toDouble());
+    layout.shape = parts[7].toInt();
     layout.bits = parts[8].toInt();
     if (parts.size() > 9)
         layout.hid = parts[9].toInt();
@@ -1004,6 +1005,22 @@ void applyHideLevel(Document &document, EntityId id, int rawHid)
     const auto [level, exact] = parseHideLevel(rawHid);
     if (level > 0 || exact)
         document.setHideLevel(id, level, exact);
+}
+
+bool mdlLoopData(const LayoutDef &layout, LoopKind &kind, LoopDirection &direction)
+{
+    if (layout.type != 12 || (layout.shape != 4 && layout.shape != 5))
+        return false;
+    if (layout.name == QStringLiteral("0"))
+        kind = LoopKind::Generic;
+    else if (layout.name == QStringLiteral("1") || layout.name == QStringLiteral("3"))
+        kind = LoopKind::Balancing;
+    else if (layout.name == QStringLiteral("2"))
+        kind = LoopKind::Reinforcing;
+    else
+        return false;
+    direction = layout.shape == 4 ? LoopDirection::Clockwise : LoopDirection::CounterClockwise;
+    return true;
 }
 
 bool importSketch(const QString &sketch, Document &document, const QHash<QString, EntityId> &ids,
@@ -1049,7 +1066,16 @@ bool importSketch(const QString &sketch, Document &document, const QHash<QString
         objects.insert(layout.objectId, layout);
     }
 
-    for (LayoutDef &layout : objects) {
+    QVector<LayoutDef *> orderedObjects;
+    orderedObjects.reserve(objects.size());
+    for (LayoutDef &layout : objects)
+        orderedObjects.push_back(&layout);
+    std::sort(orderedObjects.begin(), orderedObjects.end(), [](const LayoutDef *left, const LayoutDef *right) {
+        return left->objectId < right->objectId;
+    });
+
+    for (LayoutDef *object : orderedObjects) {
+        LayoutDef &layout = *object;
         if (layout.type == 10) {
             const EntityId id = ids.value(normalizeIdentifier(layout.name));
             layout.entityId = id;
@@ -1058,7 +1084,12 @@ bool importSketch(const QString &sketch, Document &document, const QHash<QString
                 document.setPosition(id, corePoint(layout.position));
             applyHideLevel(document, id, layout.hid);
         } else if (layout.type == 12) {
-            if ((layout.bits & 8) != 0) {
+            LoopKind loopKind = LoopKind::Generic;
+            LoopDirection loopDirection = LoopDirection::Clockwise;
+            if (mdlLoopData(layout, loopKind, loopDirection)) {
+                layout.entityId = document.createLoopIdentifier(loopKind, loopDirection, {}, corePoint(layout.position));
+                applyHideLevel(document, layout.entityId, layout.hid);
+            } else if ((layout.bits & 8) != 0) {
                 addWarning(warnings, QStringLiteral("mdl-io-object-ignored"),
                     QStringLiteral("Sketch I/O objects are not imported"));
             } else if (layout.name != QStringLiteral("48")) {

@@ -318,6 +318,8 @@ QString nativeKindTag(core::ElementKind kind)
         return QStringLiteral("comment");
     case core::ElementKind::Connector:
         return QStringLiteral("connector");
+    case core::ElementKind::LoopIdentifier:
+        return QStringLiteral("loop");
     }
     return {};
 }
@@ -341,6 +343,8 @@ core::ElementKind nativeKind(const QString &tag, bool &valid)
         return core::ElementKind::Comment;
     if (tag == QStringLiteral("connector"))
         return core::ElementKind::Connector;
+    if (tag == QStringLiteral("loop"))
+        return core::ElementKind::LoopIdentifier;
     valid = false;
     return core::ElementKind::Stock;
 }
@@ -710,6 +714,16 @@ QByteArray writeNativeXml(const core::Document &document, const Workspace &works
             writeNativeRoute(writer, document.diagram().route(element.id()));
         } else if (element.kind() == core::ElementKind::Comment) {
             writer.writeCharacters((static_cast<const core::Comment &>(element).content()));
+        } else if (element.kind() == core::ElementKind::LoopIdentifier) {
+            const auto &loop = static_cast<const core::LoopIdentifier &>(element);
+            const QString kind = loop.loopKind() == core::LoopKind::Reinforcing ? QStringLiteral("reinforcing")
+                : loop.loopKind() == core::LoopKind::Balancing ? QStringLiteral("balancing") : QStringLiteral("generic");
+            writer.writeAttribute(QStringLiteral("kind"), kind);
+            writer.writeAttribute(QStringLiteral("direction"),
+                loop.direction() == core::LoopDirection::CounterClockwise ? QStringLiteral("counter-clockwise")
+                                                                          : QStringLiteral("clockwise"));
+            writer.writeAttribute(QStringLiteral("serial"), QString::number(loop.serial()));
+            writer.writeCharacters(loop.name());
         }
         writer.writeEndElement();
     }
@@ -928,6 +942,30 @@ bool parseNativeElement(QXmlStreamReader &reader, NativeRecord &record, const co
         record.data.route.mode = core::RouteMode::Bezier;
     record.data.route.manual = attributes.value(QStringLiteral("manual")).toInt() != 0;
     record.data.route.locked = attributes.value(QStringLiteral("locked")).toInt() != 0;
+    if (record.data.kind == core::ElementKind::LoopIdentifier) {
+        const QString kind = attributes.value(QStringLiteral("kind")).toString();
+        if (kind == QStringLiteral("generic"))
+            record.data.loopKind = core::LoopKind::Generic;
+        else if (kind == QStringLiteral("reinforcing"))
+            record.data.loopKind = core::LoopKind::Reinforcing;
+        else if (kind == QStringLiteral("balancing"))
+            record.data.loopKind = core::LoopKind::Balancing;
+        else
+            return false;
+        const QString direction = attributes.value(QStringLiteral("direction")).toString();
+        if (direction == QStringLiteral("clockwise"))
+            record.data.loopDirection = core::LoopDirection::Clockwise;
+        else if (direction == QStringLiteral("counter-clockwise"))
+            record.data.loopDirection = core::LoopDirection::CounterClockwise;
+        else
+            return false;
+        bool serialOk = false;
+        record.data.loopSerial = attributes.value(QStringLiteral("serial")).toInt(&serialOk);
+        if (!serialOk || record.data.loopSerial <= 0)
+            return false;
+        record.data.loopName = reader.readElementText(QXmlStreamReader::IncludeChildElements);
+        return !reader.hasError();
+    }
     if (record.data.kind == core::ElementKind::Comment) {
         record.data.content = reader.readElementText(QXmlStreamReader::IncludeChildElements);
         return !reader.hasError();
@@ -1117,6 +1155,21 @@ bool parseNativeXml(const QByteArray &xml, core::Document &document, Workspace &
     if (reader.hasError() || !foundRoot) {
         setError(errorMessage, translate("The document is not a supported QDS file."));
         return false;
+    }
+
+    QHash<int, QVector<int>> loopSerials;
+    for (const NativeRecord &record : records) {
+        if (record.data.kind == core::ElementKind::LoopIdentifier)
+            loopSerials[static_cast<int>(record.data.loopKind)].push_back(record.data.loopSerial);
+    }
+    for (QVector<int> &serials : loopSerials) {
+        std::sort(serials.begin(), serials.end());
+        for (int index = 0; index < serials.size(); ++index) {
+            if (serials[index] != index + 1) {
+                setError(errorMessage, translate("The QDS loop identifier sequence is invalid."));
+                return false;
+            }
+        }
     }
 
     UidMap uids;

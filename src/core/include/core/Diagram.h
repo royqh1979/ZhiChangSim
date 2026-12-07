@@ -118,6 +118,52 @@ private:
     QString m_content;
 };
 
+enum class LoopKind {
+    Generic,
+    Reinforcing,
+    Balancing
+};
+
+enum class LoopDirection {
+    Clockwise,
+    CounterClockwise
+};
+
+class LoopIdentifier final : public ViewElement
+{
+public:
+    explicit LoopIdentifier(EntityId id, LoopKind kind = LoopKind::Generic,
+        LoopDirection direction = LoopDirection::Clockwise, QString name = {}, int serial = 1)
+        : ViewElement(id, ElementKind::LoopIdentifier)
+        , m_loopKind(kind)
+        , m_direction(direction)
+        , m_name(std::move(name))
+        , m_serial(serial)
+    {
+    }
+
+    LoopKind loopKind() const { return m_loopKind; }
+    LoopDirection direction() const { return m_direction; }
+    const QString &name() const { return m_name; }
+    int serial() const { return m_serial; }
+
+private:
+    friend class Document;
+    void setData(LoopKind kind, LoopDirection direction, QString name, int serial)
+    {
+        m_loopKind = kind;
+        m_direction = direction;
+        m_name = std::move(name);
+        m_serial = serial;
+    }
+    void setSerial(int serial) { m_serial = serial; }
+
+    LoopKind m_loopKind = LoopKind::Generic;
+    LoopDirection m_direction = LoopDirection::Clockwise;
+    QString m_name;
+    int m_serial = 0;
+};
+
 class Document;
 using ViewRange = ElementRange<ViewElement>;
 
