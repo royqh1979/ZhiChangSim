@@ -25,7 +25,7 @@
 - Rate 工具一次创建完整 Flow 实体，直接连接 Stock/Cloud；不得用“流量节点 + 两条物料连接”拼装，也不存在独立 MaterialFlow 工具。
 - Arrow 对应 DiagramDefinition 中唯一的 Connector 类型，表示因果/信息关系；接入 Comment Junction 时仍只是展示对象。
 - XMILE 中 Flow 保存为 `<flow>` 和 `<eqn>`，Stock 的 `<inflow>`/`<outflow>` 引用 Flow；Arrow 保存为 view `<connector>`，不得写成存量流入/流出。
-- Flow 仅支持 Straight/Bezier，默认 Straight；Arrow 支持 Straight/Orthogonal/Bezier，默认 Bezier。
+- Flow 仅支持 Straight/Bezier，默认 Straight；Arrow 支持 Straight/Orthogonal/Bezier，默认 Bezier。Bezier 为二次曲线（单个控制点），句柄是曲线上 t=0.5 的经过点；当前实现仍是三次两控制点，向二次曲线的简化见 [二次贝塞尔曲线简化重构计划](../history/2026-12-07-quadratic-bezier.md)。
 
 ## 2. 当前基础与待修正问题
 
