@@ -15,6 +15,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QPainter>
+#include <QDebug>
 #include <QSignalBlocker>
 #include <QStyleOptionGraphicsItem>
 #include <QToolTip>
@@ -652,15 +653,24 @@ void DiagramScene::mousePressEvent(QGraphicsSceneMouseEvent *event)
         return;
     }
 
-    if (event->button() == Qt::LeftButton && m_tool == Tool::Select && nodeAt(*this, event->scenePos())) {
+    DiagramItem *pressedNode = event->button() == Qt::LeftButton && m_tool == Tool::Select
+        ? nodeAt(*this, event->scenePos()) : nullptr;
+    if (pressedNode) {
         QGraphicsScene::mousePressEvent(event);
         m_variableDragging = true;
         m_dragStart = event->scenePos();
         m_dragOrigins.clear();
+        bool pressedInSelection = false;
         for (QGraphicsItem *selected : selectedItems()) {
             auto *item = dynamic_cast<DiagramItem *>(selected);
-            if (item && (item->flags() & QGraphicsItem::ItemIsMovable))
+            if (item && (item->flags() & QGraphicsItem::ItemIsMovable)) {
                 m_dragOrigins.insert(item->id(), item->pos());
+                pressedInSelection = pressedInSelection || item == pressedNode;
+            }
+        }
+        if (!pressedInSelection && (pressedNode->flags() & QGraphicsItem::ItemIsMovable)) {
+            m_dragOrigins.clear();
+            m_dragOrigins.insert(pressedNode->id(), pressedNode->pos());
         }
         return;
     }
@@ -690,6 +700,37 @@ void DiagramScene::mouseMoveEvent(QGraphicsSceneMouseEvent *event)
         event->accept();
         return;
     }
+    if (m_variableDragging && (m_copyDragDriven || (event->modifiers() & Qt::ControlModifier))) {
+        QPointF delta = event->scenePos() - m_dragStart;
+        if (event->modifiers() & Qt::ShiftModifier) {
+            if (std::abs(delta.x()) >= std::abs(delta.y()))
+                delta.setY(0.0);
+            else
+                delta.setX(0.0);
+        }
+        if (event->modifiers() & Qt::ControlModifier) {
+            if (m_copyGhosts.isEmpty()) {
+                for (auto it = m_dragOrigins.constBegin(); it != m_dragOrigins.constEnd(); ++it) {
+                    if (DiagramItem *item = m_items.value(it.key()))
+                        item->setPos(it.value());
+                }
+                createCopyGhosts();
+            }
+            m_copyDragDriven = true;
+            for (auto it = m_dragOrigins.constBegin(); it != m_dragOrigins.constEnd(); ++it) {
+                if (DiagramItem *ghost = m_copyGhosts.value(it.key()))
+                    ghost->setPos(it.value() + delta);
+            }
+        } else {
+            clearCopyGhosts();
+            for (auto it = m_dragOrigins.constBegin(); it != m_dragOrigins.constEnd(); ++it) {
+                if (DiagramItem *item = m_items.value(it.key()))
+                    item->setPos(it.value() + delta);
+            }
+        }
+        event->accept();
+        return;
+    }
     QGraphicsScene::mouseMoveEvent(event);
     if (m_variableDragging && (event->modifiers() & Qt::ShiftModifier)) {
         QPointF delta = event->scenePos() - m_dragStart;
@@ -708,11 +749,49 @@ void DiagramScene::mouseReleaseEvent(QGraphicsSceneMouseEvent *event)
 {
     QGraphicsScene::mouseReleaseEvent(event);
     m_variableDragging = false;
+    m_copyDragDriven = false;
     m_dragOrigins.clear();
+    clearCopyGhosts();
     if (m_areaSelecting) {
         m_areaSelecting = false;
         syncControlPoints();
     }
+}
+
+void DiagramScene::createCopyGhosts()
+{
+    if (!m_controller)
+        return;
+    for (auto it = m_dragOrigins.constBegin(); it != m_dragOrigins.constEnd(); ++it) {
+        const DiagramItem *source = m_items.value(it.key());
+        const DocumentElement *element = m_controller->document().find(it.key());
+        if (!source || !element)
+            continue;
+        DiagramItem *ghost = nullptr;
+        if (const auto *model = dynamic_cast<const ModelElement *>(element))
+            ghost = new VariableItem(*model, it.value());
+        else if (const auto *viewObject = dynamic_cast<const ViewElement *>(element))
+            ghost = new ViewObjectItem(*viewObject, it.value());
+        if (!ghost)
+            continue;
+        ghost->setEnabled(false);
+        ghost->setOpacity(0.45);
+        ghost->setZValue(24.0);
+        ghost->setObjectName(QStringLiteral("copyDragPreview"));
+        addItem(ghost);
+        m_copyGhosts.insert(it.key(), ghost);
+    }
+}
+
+void DiagramScene::clearCopyGhosts()
+{
+    for (auto it = m_copyGhosts.begin(); it != m_copyGhosts.end(); ++it) {
+        if (it.value()) {
+            removeItem(it.value());
+            delete it.value();
+        }
+    }
+    m_copyGhosts.clear();
 }
 
 void DiagramScene::addEditingLockAction(QMenu &menu)
@@ -870,6 +949,7 @@ void DiagramScene::applyChangeNotification(const ChangeNotification &notificatio
         m_endpointPreviewItem.clear();
         m_endpointTarget.clear();
         clearCreationPreview();
+        clearCopyGhosts();
         m_items.clear();
         clear();
         m_bulkClear = false;
@@ -1393,15 +1473,15 @@ void DiagramScene::finishMove(EntityId id, const QPointF &position, Qt::Keyboard
     const QList<QGraphicsItem *> selection = selectedItems();
     if (modifiers & Qt::ControlModifier) {
         const Vec2 origin = m_controller->document().diagram().position(id);
-        const QPointF offset = snapPoint(position) - QPointF(origin.x, origin.y);
+        const QPointF anchor = m_copyGhosts.value(id) ? m_copyGhosts.value(id)->pos() : position;
+        const QPointF offset = snapPoint(anchor) - QPointF(origin.x, origin.y);
         if (offset.isNull())
             return;
         QVector<EntityId> ids;
-        for (QGraphicsItem *selected : selection) {
-            auto *item = dynamic_cast<DiagramItem *>(selected);
-            if (item && (item->flags() & QGraphicsItem::ItemIsMovable))
-                ids.push_back(item->id());
-        }
+        for (auto it = m_dragOrigins.constBegin(); it != m_dragOrigins.constEnd(); ++it)
+            ids.push_back(it.key());
+        if (ids.isEmpty())
+            return;
         const ClipboardData clipboard = m_controller->copyElements(ids);
         const QVector<EntityId> copies = m_controller->pasteClipboard(clipboard, offset);
         for (EntityId original : ids) {

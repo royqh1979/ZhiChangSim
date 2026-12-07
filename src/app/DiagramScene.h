@@ -99,6 +99,8 @@ private:
     void updateDependentRoutes(qds::core::EntityId id);
     void updateSceneRect();
     void finishMove(qds::core::EntityId id, const QPointF &position, Qt::KeyboardModifiers modifiers);
+    void createCopyGhosts();
+    void clearCopyGhosts();
     void syncControlPoints();
     void updateControlHandle(int handleIndex, qds::core::EntityId id, int pointIndex,
         ControlPointHandle::Role role, const QPointF &position);
@@ -147,5 +149,7 @@ private:
     bool m_bulkClear = false;
     QPointF m_dragStart;
     QHash<qds::core::EntityId, QPointF> m_dragOrigins;
+    QHash<qds::core::EntityId, QPointer<DiagramItem>> m_copyGhosts;
+    bool m_copyDragDriven = false;
     double m_gridSize = 20.0;
 };
