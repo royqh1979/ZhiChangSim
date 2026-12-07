@@ -188,17 +188,20 @@
 
 回归使用 MainWindow 中央 View 和显式 button/buttons 鼠标事件，检查反向缩小、完整旧选区 Paint（Windows 插件）、帧图像与全量重绘一致以及释放后隐藏。offscreen 对子 Widget 的 Paint 区域合成方式不同，因此仅对 Windows 插件断言完整区域，offscreen 仍执行同一几何和像素场景。
 
-## 光标与视口状态显示
+## 状态栏指示器与隐藏层级
 
-运行 `profile-editor 1000`，使用同上述静态 Release 环境。`cursor_status_update` 通过真实 View 鼠标移动更新状态栏，逐轮校验光标场景坐标文本，覆盖坐标换算和 QLabel 刷新；视口原点及 zoom/scrollbar 更新由单元测试覆盖。
+运行 `profile-editor 1000`，使用同上述静态 Release 环境。`status_indicator_update` 在真实 MainWindow 中交替设置缩放因子与视图层级，逐轮校验 Zoom/Level 指示器文本，覆盖视口信号、状态栏刷新和层级自旋框链路。`hide_level_cycles` 在 1000 元素文档上循环"全元素 Hide to Level 1 → View Level 1 显现 → 回到 0 → 撤销"，覆盖批量命令、ChangeNotification 和可见性刷新。
 
 | 操作 | 数量 | 总耗时 ms | 每操作 μs |
 | --- | ---: | ---: | ---: |
-| cursor_status_update | 1000 | 2.1131 | 2.1131 |
+| status_indicator_update | 1000 | 26.2851 | 26.2851 |
+| hide_level_cycles | 10 | 2979.75 | 297975.0 |
+
+`hide_level_cycles` 的每轮含两个千元素批量命令（设置 + 撤销）和两次可见性切换，折合每批量命令约 150ms/1000 元素，与既有 `editor_align`（625ms/1000，含重布线）同量级；批量成本来自 ChangeRecord 捕获与通知的既有机制，本功能未引入新的数量级。光标位置与视口原点显示已移除，由 Zoom/Level 指示器取代。
 
 ## Undo 真实屏幕重绘
 
-运行 `profile-editor 1000`，使用同上述静态 Release 环境。`move_undo_repaint` 使用 `tests/data/move-undo.qds` 中同时连接 succumbing 的多个 Connector，在 66% 缩放下将 contact_infectivity 纵向移动 400 场景单位后 undo；每轮通过 `QScreen::grabWindow()` 比较恢复帧与初始帧，覆盖 FullViewportUpdate、Scene 依赖刷新和真实屏幕捕获。
+运行 `profile-editor 1000`，使用同上述静态 Release 环境。`move_undo_repaint` 使用 `tests/data/move-undo.qds` 中同时连接 succumbing 的多个 Connector，在 66% 缩放下将 contact_infectivity 纵向移动 400 场景单位后 undo；每轮通过 `QScreen::grabWindow()` 比较恢复帧与初始帧，覆盖 FullViewportUpdate、Scene 依赖刷新和真实屏幕捕获。初始帧在一次预热移动/撤销并额外等待后捕获，避免窗口 chrome（状态栏指示器）布局沉降造成 1 像素视口尺寸差。
 
 | 操作 | 数量 | 总耗时 ms | 每操作 μs |
 | --- | ---: | ---: | ---: |

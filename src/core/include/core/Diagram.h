@@ -48,6 +48,10 @@ struct Route {
 
 Route defaultConnectorRoute();
 
+inline constexpr quint8 kMaxHideLevel = 16;
+inline constexpr quint8 kHideLevelMask = 0x1F;
+inline constexpr quint8 kHideLevelExactBit = 32;
+
 struct FontStyle {
     QString family;
     int pointSize = 0;
@@ -129,6 +133,9 @@ public:
     Vec2 position(EntityId id) const;
     Route route(EntityId id) const;
     FontStyle fontStyle(EntityId id) const;
+    quint8 hideLevel(EntityId id) const;
+    bool hideLevelExact(EntityId id) const;
+    quint8 hideLevelValue(EntityId id) const;
     const std::unordered_map<EntityId, Vec2> &positions() const { return m_positions; }
     const std::unordered_map<EntityId, Route> &routes() const { return m_routes; }
     const std::unordered_map<EntityId, FontStyle> &fontStyles() const { return m_fontStyles; }
@@ -139,6 +146,7 @@ private:
     std::unordered_map<EntityId, Vec2> m_positions;
     std::unordered_map<EntityId, Route> m_routes;
     std::unordered_map<EntityId, FontStyle> m_fontStyles;
+    std::unordered_map<EntityId, quint8> m_hideLevels;
 };
 
 } // namespace qds::core

@@ -127,7 +127,6 @@ void DiagramView::mousePressEvent(QMouseEvent *event)
 
 void DiagramView::mouseMoveEvent(QMouseEvent *event)
 {
-    emit cursorScenePositionChanged(mapToScene(event->pos()));
     if (m_panning) {
         const QPoint delta = event->pos() - m_lastPanPosition;
         horizontalScrollBar()->setValue(horizontalScrollBar()->value() - delta.x());
@@ -233,6 +232,20 @@ void DiagramView::zoomBy(double factor)
     const double targetScale = transform().m11() * factor;
     if (targetScale < 0.1 || targetScale > 5.0)
         return;
+    scale(factor, factor);
+    emit viewportChanged();
+}
+
+double DiagramView::zoomFactor() const
+{
+    return transform().m11();
+}
+
+void DiagramView::setZoomFactor(double factor)
+{
+    if (factor < 0.1 || factor > 5.0)
+        return;
+    resetTransform();
     scale(factor, factor);
     emit viewportChanged();
 }

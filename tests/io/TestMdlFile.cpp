@@ -37,6 +37,7 @@ private slots:
     void specialCharacterModel();
     void complexNetRate();
     void openCloudLifecycle();
+    void hideLevels();
     void invalidInput_data();
     void invalidInput();
     void lookupDefinitionsAndWithLookup();
@@ -509,6 +510,47 @@ void TestMdlFile::complexNetRate()
     QCOMPARE(run.series("stock").front(), 10.0);
 }
 
+void TestMdlFile::hideLevels()
+{
+    Document document;
+    QString error;
+    QVector<ModelIssue> warnings;
+    QVERIFY2(MdlFile::importText(QStringLiteral(
+        "a=1~~|\n"
+        "b=a~~|\n"
+        "c=a~~|\n"
+        "\\\\\\---/// Sketch\nV300\n*View 1\n"
+        "10,1,a,100,100,20,8,8,3,0,0,0,0,0,0\n"
+        "10,2,b,300,100,20,8,8,3,5,0,0,0,0,0\n"
+        "10,3,c,500,100,20,8,8,3,0,0,0,0,0,0\n"
+        "1,4,1,2,1,0,0,22,0,0,0,-1--1--1,,0|\n"
+        "1,5,1,3,1,1,0,22,0,0,0,-1--1--1,,0|\n"
+        "1,6,3,2,1,33,0,22,0,0,0,-1--1--1,,0|\n"
+        "1,7,2,3,1,63,0,22,0,0,0,-1--1--1,,0|\n"
+        "///---\\\\\\\n"), document, &error, &warnings), qPrintable(error));
+    const ModelElement *a = document.findByName("a");
+    const ModelElement *b = document.findByName("b");
+    const ModelElement *c = document.findByName("c");
+    QVERIFY(a && b && c);
+    QCOMPARE(document.diagram().hideLevel(a->id()), 0);
+    QCOMPARE(document.diagram().hideLevel(b->id()), 5);
+    QVERIFY(!document.diagram().hideLevelExact(b->id()));
+    QCOMPARE(document.diagram().hideLevel(c->id()), 0);
+
+    const Connector *visible = connector(document, a->id(), b->id());
+    const Connector *hidden = connector(document, a->id(), c->id());
+    const Connector *exact = connector(document, c->id(), b->id());
+    const Connector *clamped = connector(document, b->id(), c->id());
+    QVERIFY(visible && hidden && exact && clamped);
+    QCOMPARE(document.diagram().hideLevel(visible->id()), 0);
+    QCOMPARE(document.diagram().hideLevel(hidden->id()), 1);
+    QVERIFY(!document.diagram().hideLevelExact(hidden->id()));
+    QCOMPARE(document.diagram().hideLevel(exact->id()), 1);
+    QVERIFY(document.diagram().hideLevelExact(exact->id()));
+    QCOMPARE(document.diagram().hideLevel(clamped->id()), 16);
+    QVERIFY(document.diagram().hideLevelExact(clamped->id()));
+}
+
 void TestMdlFile::openCloudLifecycle()
 {
     Document document;
@@ -552,6 +594,12 @@ void TestMdlFile::openCloudLifecycle()
     }
     QCOMPARE(straightArrows, 3);
     QCOMPARE(bezierArrows, 12);
+
+    const Connector *initialLink = connector(document, document.findByName("target workforce")->id(), workforce->id());
+    QVERIFY(initialLink);
+    QCOMPARE(document.diagram().hideLevel(initialLink->id()), 1);
+    QVERIFY(!document.diagram().hideLevelExact(initialLink->id()));
+    QCOMPARE(document.diagram().hideLevel(workforce->id()), 0);
     QCOMPARE(warnings.size(), 1);
 }
 

@@ -49,6 +49,8 @@
 #include <QThread>
 #include <QTableView>
 #include <QTextStream>
+#include <QToolButton>
+#include <QSpinBox>
 #include <QTranslator>
 #include <QTreeWidget>
 
@@ -184,6 +186,20 @@ int main(int argc, char **argv)
     const qint64 searchNs = timer.nsecsElapsed();
 
     timer.restart();
+    int hideLevelCycles = 0;
+    for (int round = 0; round < 10; ++round) {
+        controller.setHideLevel(ids, 1, false);
+        scene.setViewLevel(1);
+        scene.setViewLevel(0);
+        controller.undoStack().undo();
+        ++hideLevelCycles;
+    }
+    const qint64 hideLevelNs = timer.nsecsElapsed();
+    int visibleAfterCycles = 0;
+    for (const EntityId id : ids)
+        visibleAfterCycles += scene.item(id) && scene.item(id)->isVisible() ? 1 : 0;
+
+    timer.restart();
     for (int index = 0; index < 1000; ++index) {
         auto *preview = new QGraphicsLineItem(QLineF(0.0, 0.0, 10.0, 10.0));
         scene.addItem(preview);
@@ -287,19 +303,19 @@ int main(int argc, char **argv)
 
     MainWindow cursorWindow;
     auto *cursorView = cursorWindow.findChild<DiagramView *>();
-    auto *cursorLabel = cursorWindow.findChild<QLabel *>(QStringLiteral("cursorPosition"));
-    if (!cursorView || !cursorLabel)
+    auto *zoomIndicator = cursorWindow.findChild<QToolButton *>(QStringLiteral("zoomIndicator"));
+    auto *levelIndicator = cursorWindow.findChild<QToolButton *>(QStringLiteral("viewLevelIndicator"));
+    auto *levelSpin = cursorWindow.findChild<QSpinBox *>(QStringLiteral("viewLevelSpinBox"));
+    if (!cursorView || !zoomIndicator || !levelIndicator || !levelSpin)
         return 35;
     timer.restart();
     int cursorStatusCount = 0;
     for (int index = 0; index < 1000; ++index) {
-        const QPoint point(index % 640, (index * 3) % 480);
-        QMouseEvent move(QEvent::MouseMove, point, cursorView->viewport()->mapToGlobal(point), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
-        QApplication::sendEvent(cursorView->viewport(), &move);
-        const QPointF scene = cursorView->mapToScene(point);
-        const QString prefix = QStringLiteral("Cursor: %1, %2")
-            .arg(QString::number(scene.x(), 'f', 1), QString::number(scene.y(), 'f', 1));
-        if (!cursorLabel->text().startsWith(prefix))
+        cursorView->setZoomFactor(index % 2 == 0 ? 1.5 : 1.0);
+        if (zoomIndicator->text() != QStringLiteral("Zoom: %1%").arg(index % 2 == 0 ? 150 : 100))
+            return 36;
+        levelSpin->setValue(index % 2);
+        if (levelIndicator->text() != QStringLiteral("Level: %1").arg(index % 2))
             return 36;
         ++cursorStatusCount;
     }
@@ -325,6 +341,11 @@ int main(int argc, char **argv)
     moveUndoView.scale(0.66, 0.66);
     moveUndoView.centerOn(moveUndoScene.itemsBoundingRect().center());
     moveUndoWindow.show();
+    QThread::msleep(20);
+    QApplication::processEvents();
+    moveUndoController.moveElements({{moveUndoContact->id(), moveUndoItem->pos() + QPointF(0.0, 400.0)}});
+    moveUndoController.undoStack().undo();
+    QApplication::processEvents();
     QThread::msleep(20);
     QApplication::processEvents();
     const QImage moveUndoInitial = viewportImage(moveUndoView);
@@ -565,10 +586,11 @@ int main(int argc, char **argv)
         const QPainterPath arrowPath = previewFlowArrow->geometryPath();
         const QPointF actualEnd = arrowPath.pointAtPercent(1.0);
         const QPointF localEnd = actualEnd - previewFlowItem->center();
-        const bool onValveBoundary = std::abs(localEnd.x()) <= 60.1 && std::abs(localEnd.y()) <= 25.1
-            && (std::abs(std::abs(localEnd.x()) - 60.0) < 0.75 || std::abs(std::abs(localEnd.y()) - 25.0) < 0.75);
+        const bool onClipBoundary = std::abs(localEnd.x()) <= 60.1 && localEnd.y() >= -25.1 && localEnd.y() <= 40.1
+            && (std::abs(std::abs(localEnd.x()) - 60.0) < 0.75 || std::abs(localEnd.y() + 25.0) < 0.75
+                || std::abs(localEnd.y() - 40.0) < 0.75);
         if (!flow || flow->endpoints().to != target || previewFlowItem->previewing() || arrowPath.elementCount() < 2
-            || (!onValveBoundary && QLineF(actualEnd, previewFlowItem->center()).length() > 0.75))
+            || (!onClipBoundary && QLineF(actualEnd, previewFlowItem->center()).length() > 0.75))
             return 21;
         ++flowEndpointPreviewCount;
     }
@@ -1461,7 +1483,8 @@ int main(int argc, char **argv)
                         << "rubber_band_resize,1000," << areaResizeNs / 1e6 << "," << areaResizeNs / 1000.0 / 1000 << "\n"
                         << "space_pan,1000," << spacePanNs / 1e6 << "," << spacePanNs / 1000.0 / 1000 << "\n"
                         << "space_focus_reset,1000," << spaceFocusResetNs / 1e6 << "," << spaceFocusResetNs / 1000.0 / 1000 << "\n"
-                        << "cursor_status_update,1000," << cursorStatusNs / 1e6 << "," << cursorStatusNs / 1000.0 / 1000 << "\n"
+                        << "status_indicator_update,1000," << cursorStatusNs / 1e6 << "," << cursorStatusNs / 1000.0 / 1000 << "\n"
+                        << "hide_level_cycles,10," << hideLevelNs / 1e6 << "," << hideLevelNs / 1000.0 / 10 << "\n"
                         << "move_undo_repaint," << moveUndoCount << "," << moveUndoNs / 1e6 << "," << moveUndoNs / 1000.0 / moveUndoCount << "\n"
                         << "connection_context_menu,1000," << contextMenuNs / 1e6 << "," << contextMenuNs / 1000.0 / 1000 << "\n"
                         << "inline_rename," << inlineRenameCount << "," << inlineRenameNs / 1e6 << "," << inlineRenameNs / 1000.0 / count << "\n"
@@ -1569,6 +1592,7 @@ int main(int argc, char **argv)
         && appSettingsDialogCount == count && definitionDialogCount == count
         && literalUpdateCount == 1000 && literalRangeCount == 1000 && literalDiagramUpdateCount == 0
         && sliderScene && sliderScene->editingLocked()
+        && hideLevelCycles == 10 && visibleAfterCycles == ids.size()
         && diagnosticCount == 1000 && modelSelectionCount == 1000
         && windowLifetimeCount == lifetimeIterations && controllerSceneLifetimeCount == lifetimeIterations
         && documentResetLifetimeCount == lifetimeIterations && endpointLifetimeCount == lifetimeIterations

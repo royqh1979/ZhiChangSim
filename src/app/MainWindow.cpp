@@ -48,6 +48,9 @@
 #include <QSignalBlocker>
 #include <QStandardPaths>
 #include <QStatusBar>
+#include <QSpinBox>
+#include <QToolButton>
+#include <QWidgetAction>
 #include <QTimer>
 #include <QToolBar>
 #include <QVBoxLayout>
@@ -207,17 +210,50 @@ MainWindow::MainWindow(QWidget *parent)
 
     setCurrentFile(QString(), nextUntitledTitle());
     statusBar()->showMessage(tr("Drag elements with Select; zoom with the mouse wheel"), 5000);
-    m_cursorPosition = new QLabel(this);
-    m_cursorPosition->setObjectName(QStringLiteral("cursorPosition"));
-    statusBar()->addPermanentWidget(m_cursorPosition);
-    connect(m_view, &DiagramView::cursorScenePositionChanged, this, [this](const QPointF &position) {
-        m_cursorScenePosition = position;
-        updateCursorStatus();
+
+    m_zoomIndicator = new QToolButton(this);
+    m_zoomIndicator->setObjectName(QStringLiteral("zoomIndicator"));
+    m_zoomIndicator->setAutoRaise(true);
+    m_zoomIndicator->setPopupMode(QToolButton::InstantPopup);
+    auto *zoomMenu = new QMenu(m_zoomIndicator);
+    auto *zoomSpin = new QSpinBox(zoomMenu);
+    zoomSpin->setObjectName(QStringLiteral("zoomSpinBox"));
+    zoomSpin->setRange(10, 500);
+    zoomSpin->setSuffix(QStringLiteral("%"));
+    auto *zoomSpinAction = new QWidgetAction(zoomMenu);
+    zoomSpinAction->setDefaultWidget(zoomSpin);
+    zoomMenu->addAction(zoomSpinAction);
+    m_zoomIndicator->setMenu(zoomMenu);
+    connect(zoomMenu, &QMenu::aboutToShow, this, [this, zoomSpin]() {
+        const QSignalBlocker blocker(zoomSpin);
+        zoomSpin->setValue(qRound(m_view->zoomFactor() * 100.0));
     });
-    connect(m_view, &DiagramView::viewportChanged, this, &MainWindow::updateCursorStatus);
-    connect(m_view->horizontalScrollBar(), &QScrollBar::valueChanged, this, &MainWindow::updateCursorStatus);
-    connect(m_view->verticalScrollBar(), &QScrollBar::valueChanged, this, &MainWindow::updateCursorStatus);
-    updateCursorStatus();
+    connect(zoomSpin, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int percent) {
+        m_view->setZoomFactor(percent / 100.0);
+    });
+    statusBar()->addPermanentWidget(m_zoomIndicator);
+
+    m_levelIndicator = new QToolButton(this);
+    m_levelIndicator->setObjectName(QStringLiteral("viewLevelIndicator"));
+    m_levelIndicator->setAutoRaise(true);
+    m_levelIndicator->setPopupMode(QToolButton::InstantPopup);
+    auto *levelMenu = new QMenu(m_levelIndicator);
+    auto *levelSpin = new QSpinBox(levelMenu);
+    levelSpin->setObjectName(QStringLiteral("viewLevelSpinBox"));
+    levelSpin->setRange(0, qds::core::kMaxHideLevel);
+    auto *levelSpinAction = new QWidgetAction(levelMenu);
+    levelSpinAction->setDefaultWidget(levelSpin);
+    levelMenu->addAction(levelSpinAction);
+    m_levelIndicator->setMenu(levelMenu);
+    connect(levelMenu, &QMenu::aboutToShow, this, [this, levelSpin]() {
+        const QSignalBlocker blocker(levelSpin);
+        levelSpin->setValue(m_scene->viewLevel());
+    });
+    connect(levelSpin, QOverload<int>::of(&QSpinBox::valueChanged), this, &MainWindow::setViewLevel);
+    statusBar()->addPermanentWidget(m_levelIndicator);
+
+    connect(m_view, &DiagramView::viewportChanged, this, &MainWindow::updateStatusIndicators);
+    updateStatusIndicators();
     resize(1200, 800);
     restoreWindowLayout();
 }
@@ -254,7 +290,7 @@ bool MainWindow::openFile(const QString &fileName)
     updateRecentFiles();
     QFile::remove(recoveryFileName());
     applyWorkspace(workspace);
-    updateCursorStatus();
+    updateStatusIndicators();
     return true;
 }
 
@@ -445,6 +481,30 @@ void MainWindow::createActions()
         if (selection.size() == 1 && !dynamic_cast<RoutedItem *>(m_scene->item(selection.front())))
             editDisplayProperties(selection.front());
     });
+
+    m_hideLevelMenu = new QMenu(tr("Hide to Level"), this);
+    m_hideLevelMenu->setObjectName(QStringLiteral("hideLevelMenu"));
+    {
+        QAction *unhidden = m_hideLevelMenu->addAction(tr("Unhidden"));
+        connect(unhidden, &QAction::triggered, this, [this]() { applyHideLevel(0, false); });
+        for (quint8 level = 1; level <= qds::core::kMaxHideLevel; ++level) {
+            QAction *action = m_hideLevelMenu->addAction(tr("Level %1").arg(level));
+            connect(action, &QAction::triggered, this, [this, level]() { applyHideLevel(level, false); });
+        }
+    }
+    m_exactLevelMenu = new QMenu(tr("Only Appear on Level"), this);
+    m_exactLevelMenu->setObjectName(QStringLiteral("exactLevelMenu"));
+    {
+        QAction *allLevels = m_exactLevelMenu->addAction(tr("All levels"));
+        connect(allLevels, &QAction::triggered, this, &MainWindow::clearExactHideLevel);
+        for (quint8 level = 1; level <= qds::core::kMaxHideLevel; ++level) {
+            QAction *action = m_exactLevelMenu->addAction(tr("Level %1").arg(level));
+            connect(action, &QAction::triggered, this, [this, level]() { applyHideLevel(level, true); });
+        }
+    }
+    editMenu->addMenu(m_hideLevelMenu);
+    editMenu->addMenu(m_exactLevelMenu);
+    m_scene->setHideLevelMenus(m_hideLevelMenu, m_exactLevelMenu);
     connect(m_scene, &QGraphicsScene::selectionChanged, this, [this, formulaAction, displayAction]() {
         const qds::core::ModelElement *element = m_scene->selectedModelElement();
         formulaAction->setEnabled(element != nullptr);
@@ -453,6 +513,9 @@ void MainWindow::createActions()
             && !dynamic_cast<RoutedItem *>(m_scene->item(selection.front())));
         m_sensitivityAction->setEnabled(!m_simulation->isBusy()
             && hasSensitivitySelection(*m_scene, m_controller->document()));
+        const bool canHide = !m_editingLocked && !selection.isEmpty();
+        m_hideLevelMenu->menuAction()->setEnabled(canHide);
+        m_exactLevelMenu->menuAction()->setEnabled(canHide);
     });
 
     editToolBar->addSeparator();
@@ -603,6 +666,19 @@ void MainWindow::createActions()
     snapAction->setChecked(true);
     connect(snapAction, &QAction::toggled, m_scene, &DiagramScene::setSnapEnabled);
     viewMenu->addAction(snapAction);
+
+    QMenu *viewLevelMenu = viewMenu->addMenu(tr("View Level"));
+    viewLevelMenu->setObjectName(QStringLiteral("viewLevelMenu"));
+    m_viewLevelGroup = new QActionGroup(this);
+    m_viewLevelGroup->setExclusive(true);
+    for (int level = 0; level <= qds::core::kMaxHideLevel; ++level) {
+        QAction *action = viewLevelMenu->addAction(tr("Level %1").arg(level));
+        action->setCheckable(true);
+        action->setData(level);
+        action->setChecked(level == 0);
+        m_viewLevelGroup->addAction(action);
+        connect(action, &QAction::triggered, this, [this, level]() { setViewLevel(level); });
+    }
 
     QMenu *routeMenu = menuBar()->addMenu(tr("&Routing"));
     addRouteMode(routeMenu, tr("Straight"), qds::core::RouteMode::Straight, "route-straight");
@@ -809,13 +885,30 @@ void MainWindow::updateSelectionLinks()
         m_constantsTable->selectVariable(item->id());
 }
 
-void MainWindow::updateCursorStatus()
+void MainWindow::setViewLevel(int level)
 {
-    const QPointF viewOrigin = m_view->mapToScene(0, 0);
-    m_cursorPosition->setText(tr("Cursor: %1, %2  View: %3, %4  Zoom: %5%")
-        .arg(QString::number(m_cursorScenePosition.x(), 'f', 1), QString::number(m_cursorScenePosition.y(), 'f', 1),
-             QString::number(viewOrigin.x(), 'f', 1), QString::number(viewOrigin.y(), 'f', 1))
-        .arg(qRound(m_view->transform().m11() * 100.0)));
+    m_scene->setViewLevel(level);
+    if (m_viewLevelGroup) {
+        for (QAction *action : m_viewLevelGroup->actions())
+            action->setChecked(action->data().toInt() == m_scene->viewLevel());
+    }
+    updateStatusIndicators();
+}
+
+void MainWindow::applyHideLevel(quint8 level, bool exactLevel)
+{
+    m_controller->setHideLevel(m_scene->selectedElementIds(), level, exactLevel);
+}
+
+void MainWindow::clearExactHideLevel()
+{
+    m_controller->setHideLevelExact(m_scene->selectedElementIds(), false);
+}
+
+void MainWindow::updateStatusIndicators()
+{
+    m_zoomIndicator->setText(tr("Zoom: %1%").arg(qRound(m_view->zoomFactor() * 100.0)));
+    m_levelIndicator->setText(tr("Level: %1").arg(m_scene->viewLevel()));
 }
 
 qds::io::Workspace MainWindow::currentWorkspace() const
@@ -987,6 +1080,11 @@ void MainWindow::updateEditingControls()
     if (QAction *display = findChild<QAction *>(QStringLiteral("displayPropertiesAction"))) {
         display->setEnabled(!m_editingLocked && selection.size() == 1
             && !dynamic_cast<RoutedItem *>(m_scene->item(selection.front())));
+    }
+    if (m_hideLevelMenu && m_exactLevelMenu) {
+        const bool canHide = !m_editingLocked && !selection.isEmpty();
+        m_hideLevelMenu->menuAction()->setEnabled(canHide);
+        m_exactLevelMenu->menuAction()->setEnabled(canHide);
     }
     if (m_lockAction) {
         const QSignalBlocker blocker(m_lockAction);

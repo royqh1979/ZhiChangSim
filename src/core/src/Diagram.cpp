@@ -31,6 +31,24 @@ FontStyle DiagramDefinition::fontStyle(EntityId id) const
     return it == m_fontStyles.end() ? FontStyle {} : it->second;
 }
 
+quint8 DiagramDefinition::hideLevel(EntityId id) const
+{
+    const auto it = m_hideLevels.find(id);
+    return it == m_hideLevels.end() ? 0 : it->second & kHideLevelMask;
+}
+
+bool DiagramDefinition::hideLevelExact(EntityId id) const
+{
+    const auto it = m_hideLevels.find(id);
+    return it != m_hideLevels.end() && (it->second & kHideLevelExactBit) != 0;
+}
+
+quint8 DiagramDefinition::hideLevelValue(EntityId id) const
+{
+    const auto it = m_hideLevels.find(id);
+    return it == m_hideLevels.end() ? 0 : it->second;
+}
+
 Route defaultConnectorRoute()
 {
     Route route;

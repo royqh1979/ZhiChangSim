@@ -474,7 +474,7 @@ struct ChangeNotification {
 };
 ```
 
-上述字段只表示通知的逻辑内容。正式接口在发布前允许受控组装，发布后只提供 const 访问，不允许 Scene 或其它接收方修改通知。`updated` 保留已有对象任意模型或显示属性变化的完整语义；`diagramUpdated` 是它的子集，由 Controller 根据 ChangeRecord 的 before/after 统一分类。只有 `kind`、`displayName`、`content`、`flowEndpoints`、`from/to`、`position`、`route`、`font` 的变化进入画布子集；公式、单位、SimulationRange 和 Data 等纯模型变化不得触发 Item 刷新。后续新增画布投影时必须先扩展这一权威分类，不能由 Scene 自行猜测。
+上述字段只表示通知的逻辑内容。正式接口在发布前允许受控组装，发布后只提供 const 访问，不允许 Scene 或其它接收方修改通知。`updated` 保留已有对象任意模型或显示属性变化的完整语义；`diagramUpdated` 是它的子集，由 Controller 根据 ChangeRecord 的 before/after 统一分类。只有 `kind`、`displayName`、`content`、`flowEndpoints`、`from/to`、`position`、`route`、`font` 和隐藏层级（`hideLevel`/`exactHideLevel`）的变化进入画布子集；公式、单位、SimulationRange 和 Data 等纯模型变化不得触发 Item 刷新。后续新增画布投影时必须先扩展这一权威分类，不能由 Scene 自行猜测。
 
 `DiagramScene::apply(ChangeNotification)` 不再按对象类别使用平行通道：
 

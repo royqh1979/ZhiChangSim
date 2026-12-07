@@ -108,7 +108,8 @@ bool diagramChanged(const ElementData &before, const ElementData &after)
     return before.kind != after.kind || before.displayName != after.displayName
         || before.content != after.content || before.flowEndpoints != after.flowEndpoints
         || before.from != after.from || before.to != after.to || before.position != after.position
-        || before.route != after.route || before.font != after.font;
+        || before.route != after.route || before.font != after.font
+        || before.hideLevel != after.hideLevel || before.exactHideLevel != after.exactHideLevel;
 }
 
 void appendUpdatedNotification(const ChangeRecord &record, ChangeNotification &notification)
@@ -696,6 +697,47 @@ void DocumentController::setRoute(EntityId id, const Route &route)
         return;
     record.after = m_document.capture(id);
     pushChanges(ChangeSet {{std::move(record)}}, true);
+}
+
+void DocumentController::setHideLevel(const QVector<EntityId> &ids, quint8 level, bool exactLevel)
+{
+    ChangeSet changes;
+    for (const EntityId id : ids) {
+        if (!m_document.find(id))
+            continue;
+        if (m_document.diagram().hideLevel(id) == level
+            && m_document.diagram().hideLevelExact(id) == exactLevel)
+            continue;
+        ChangeRecord record;
+        record.id = id;
+        record.kind = m_document.find(id)->kind();
+        record.before = m_document.capture(id);
+        if (!m_document.setHideLevel(id, level, exactLevel))
+            continue;
+        record.after = m_document.capture(id);
+        changes.records.push_back(std::move(record));
+    }
+    if (!changes.records.empty())
+        pushChanges(changes, true);
+}
+
+void DocumentController::setHideLevelExact(const QVector<EntityId> &ids, bool exactLevel)
+{
+    ChangeSet changes;
+    for (const EntityId id : ids) {
+        if (!m_document.find(id) || m_document.diagram().hideLevelExact(id) == exactLevel)
+            continue;
+        ChangeRecord record;
+        record.id = id;
+        record.kind = m_document.find(id)->kind();
+        record.before = m_document.capture(id);
+        if (!m_document.setHideLevel(id, m_document.diagram().hideLevel(id), exactLevel))
+            continue;
+        record.after = m_document.capture(id);
+        changes.records.push_back(std::move(record));
+    }
+    if (!changes.records.empty())
+        pushChanges(changes, true);
 }
 
 void DocumentController::replaceDocument(Document document)
