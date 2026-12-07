@@ -4,6 +4,7 @@
 
 - 新增画布元素隐藏层级：Edit 菜单与元素右键提供 Hide to Level / Only Appear on Level（含精确层级），View 菜单与状态栏指示器调节 View Level；MDL 导入保留 hid（含隐藏箭头），wfinv.mdl 不再多显示 target workforce→Workforce 箭头。状态栏改为 Zoom/Level 可点击指示器（弹出数值输入），移除光标与视口位置显示。
 - Bezier 连接线简化为二次曲线：单个控制点、曲线上句柄（拖动线经过的点）、不再显示控制连线；自动控制点默认 {0.5, −50}；含两个控制点的旧文件明确报错。Model 面板树表头改为“模型”。
+- 菜单整理：Routing 并入 Edit 子菜单；新增 Model 菜单（Check Model Ctrl+T 显示校验面板，Units Check 禁用占位）；View 菜单顶部新增 Panels/Toolbars 子菜单，关闭的面板和工具栏可从这里恢复；顶层菜单顺序固定为 File/Edit/View/Model/Simulation/Tools。Edit 菜单只保留撤销/恢复、剪贴板与选择组、Layout/Routing 子菜单，绘图元素工具与对象级操作（公式编辑器、显示属性、隐藏层级）不在 Edit 菜单，后者入口在元素右键菜单；状态栏显示层级指示器直接弹出层级菜单。
 - 修复连接线端点裁剪未包含名称区导致的压盖问题：Connector 接入 Flow 时不再穿过 Flow 名称，Flow 接入 Cloud 时不再穿过 Cloud 名称；命中与框选语义不变。
 - 新增 Sensitive2All 风格多目标敏感度分析：Ctrl+点击多选 Stock/Variable/Flow，所有目标共享每个标量 Literal 的双向扰动 Run；提供五种时间序列指标、可取消的表格龙卷风图、目标切换及可粘贴到 Word 的 HTML/TAB 报告。
 - 新增参数实验 Core 执行器：支持 Independent/Cartesian 确定性扫描及 Monte Carlo/Latin Hypercube 采样，复用 Plan、分离设计/Run 种子，提供不可变 Case、摘要、失败隔离、取消和分阶段 profile；参数编辑与结果 UI 留待后续阶段。

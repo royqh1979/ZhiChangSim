@@ -61,9 +61,13 @@ add_library(qds-editor STATIC
 )
 add_library(QDS::Editor ALIAS qds-editor)
 
-qt5_create_translation(QDS_QM_FILES ${CMAKE_SOURCE_DIR}/src/app ${CMAKE_SOURCE_DIR}/translations/qds_zh_CN.ts)
+qt5_add_translation(QDS_QM_FILES ${CMAKE_SOURCE_DIR}/translations/ZhiChangSim_zh_CN.ts)
+add_custom_target(update-translations
+    COMMAND Qt5::lupdate -locations absolute ${CMAKE_SOURCE_DIR}/src/app -ts ${CMAKE_SOURCE_DIR}/translations/ZhiChangSim_zh_CN.ts
+    COMMENT "Update ZhiChangSim_zh_CN.ts from source strings"
+    VERBATIM)
 set(QDS_I18N_QRC ${CMAKE_CURRENT_BINARY_DIR}/i18n.qrc)
-file(WRITE ${QDS_I18N_QRC} "<RCC><qresource prefix=\"/i18n\"><file alias=\"qds_zh_CN.qm\">${CMAKE_CURRENT_BINARY_DIR}/qds_zh_CN.qm</file></qresource></RCC>")
+file(WRITE ${QDS_I18N_QRC} "<RCC><qresource prefix=\"/i18n\"><file alias=\"ZhiChangSim_zh_CN.qm\">${CMAKE_CURRENT_BINARY_DIR}/ZhiChangSim_zh_CN.qm</file></qresource></RCC>")
 qt5_add_resources(QDS_I18N_RCC ${QDS_I18N_QRC})
 set_property(SOURCE ${QDS_I18N_RCC} PROPERTY OBJECT_DEPENDS ${QDS_QM_FILES})
 target_sources(qds-editor PRIVATE ${QDS_I18N_RCC})

@@ -42,7 +42,7 @@
 - 容器优先使用语义合适的 Qt 容器（如 QVector、QHash、QMap、QSet）；std::unique_ptr、std::optional、std::variant 等非容器能力不作机械替换。既有 STL 容器只在相关重构中逐步迁移，不单独进行无收益的全量替换。
 - 文本统一使用 QString，禁止 `std::string` 和 `std::string_view`。QByteArray 只允许用于 I/O 的原始字节和编码转换，不得进入 Core 或业务逻辑；公式、词法位置和 SourceSpan 直接使用 QString 的字符位置，不做 UTF-8 字节映射。
 - 源代码和测试源码不得直接包含中文字符；用户可见源字符串使用英文，中文兼容性测试数据使用 Unicode 转义，设计文档不受此限制。
-- `translations/` 保存 Qt Linguist TS 源文件，构建通过 `qt5_create_translation` 生成并内嵌 QM；中文翻译只修改 TS，不在 C++ 源码中直接写入中文界面文本。
+- `translations/` 保存 Qt Linguist TS 源文件（`ZhiChangSim_zh_CN.ts`，与应用同名），构建通过 `qt5_add_translation` 生成并内嵌 QM，TS 变更即触发重建；新增/变更源字符串后运行 `update-translations` 目标同步 TS。中文翻译只修改 TS，不在 C++ 源码中直接写入中文界面文本。
 - 不提交密钥、凭据或本机专有配置；执行外部工具和不可信代码前必须进行参数与转义检查。
 
 ### 函数辅助逻辑与 Lambda

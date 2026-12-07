@@ -11,7 +11,7 @@ target_link_libraries(test-app PRIVATE QDS::Editor Qt5::Test Qt5::Svg)
 target_compile_definitions(test-app PRIVATE
     QDS_SIR_XMILE_PATH="${CMAKE_SOURCE_DIR}/3rdparty/test-models/samples/SIR/SIR.xmile"
     QDS_MOVE_UNDO_QDS_PATH="${CMAKE_SOURCE_DIR}/tests/data/move-undo.qds"
-    QDS_ZH_CN_TS_PATH="${CMAKE_SOURCE_DIR}/translations/qds_zh_CN.ts"
+    QDS_ZH_CN_TS_PATH="${CMAKE_SOURCE_DIR}/translations/ZhiChangSim_zh_CN.ts"
     QDS_TEACUP_MDL_PATH="${CMAKE_SOURCE_DIR}/3rdparty/test-models/samples/teacup/teacup.mdl"
     QDS_WFINV_MDL_PATH="${CMAKE_SOURCE_DIR}/tests/data/wfinv.mdl"
 )
