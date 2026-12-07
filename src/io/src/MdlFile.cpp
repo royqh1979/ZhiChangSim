@@ -38,6 +38,7 @@ struct LayoutDef {
     int shape = 0;
     int pointCount = 0;
     int bits = 0;
+    int hid = 0;
     EntityId entityId = 0;
     QString name;
     QString text;
@@ -963,7 +964,11 @@ bool parseSketchObject(const QString &line, LayoutDef &layout, QString *errorMes
         layout.toId = parts[3].toInt();
         bool shapeOk = false;
         bool countOk = false;
+        bool hidOk = false;
         layout.shape = parts[4].toInt(&shapeOk);
+        layout.hid = parts[5].toInt(&hidOk);
+        if (!hidOk || layout.hid < 0)
+            return fail(errorMessage, QStringLiteral("Invalid MDL arrow hide level: %1").arg(layout.objectId));
         const int countDelimiter = parts[13].indexOf('|');
         const QString countText = countDelimiter >= 0 ? parts[13].left(countDelimiter) : parts[13];
         layout.pointCount = countText.toInt(&countOk);
@@ -978,7 +983,27 @@ bool parseSketchObject(const QString &line, LayoutDef &layout, QString *errorMes
     layout.name = unquote(parts[2]);
     layout.position = QPointF(parts[3].toDouble(), parts[4].toDouble());
     layout.bits = parts[8].toInt();
+    if (parts.size() > 9)
+        layout.hid = parts[9].toInt();
     return true;
+}
+
+std::pair<quint8, bool> parseHideLevel(int rawHid)
+{
+    const bool exact = (rawHid & kHideLevelExactBit) != 0;
+    int level = rawHid & kHideLevelMask;
+    if (level > kMaxHideLevel)
+        level = kMaxHideLevel;
+    return {static_cast<quint8>(level), exact};
+}
+
+void applyHideLevel(Document &document, EntityId id, int rawHid)
+{
+    if (id == 0 || rawHid <= 0)
+        return;
+    const auto [level, exact] = parseHideLevel(rawHid);
+    if (level > 0 || exact)
+        document.setHideLevel(id, level, exact);
 }
 
 bool importSketch(const QString &sketch, Document &document, const QHash<QString, EntityId> &ids,
@@ -1031,12 +1056,14 @@ bool importSketch(const QString &sketch, Document &document, const QHash<QString
             const DocumentElement *element = document.find(id);
             if (element && element->kind() != ElementKind::Flow)
                 document.setPosition(id, corePoint(layout.position));
+            applyHideLevel(document, id, layout.hid);
         } else if (layout.type == 12) {
             if ((layout.bits & 8) != 0) {
                 addWarning(warnings, QStringLiteral("mdl-io-object-ignored"),
                     QStringLiteral("Sketch I/O objects are not imported"));
             } else if (layout.name != QStringLiteral("48")) {
                 layout.entityId = document.createComment(layout.text, corePoint(layout.position));
+                applyHideLevel(document, layout.entityId, layout.hid);
             }
         } else if (layout.type != 1 && layout.type != 11) {
             addWarning(warnings, QStringLiteral("mdl-sketch-object-ignored"),
@@ -1061,6 +1088,7 @@ bool importSketch(const QString &sketch, Document &document, const QHash<QString
                 valve.entityId = label.entityId;
             }
         }
+        applyHideLevel(document, valve.entityId, valve.hid);
     }
     for (const LayoutDef &arrow : objects) {
         if (arrow.type != 1)
@@ -1085,6 +1113,8 @@ bool importSketch(const QString &sketch, Document &document, const QHash<QString
     for (LayoutDef &layout : objects) {
         if (layout.type == 12 && layout.name == QStringLiteral("48") && layout.entityId == 0)
             layout.entityId = document.createCloud(corePoint(layout.position));
+        if (layout.type == 12 && layout.name == QStringLiteral("48"))
+            applyHideLevel(document, layout.entityId, layout.hid);
         if (layout.type == 11 && layout.entityId != 0)
             document.setPosition(layout.entityId, corePoint(layout.position));
     }
@@ -1123,6 +1153,9 @@ bool importSketch(const QString &sketch, Document &document, const QHash<QString
         connector.kind = ElementKind::Connector;
         connector.from = from;
         connector.to = to;
+        const auto [hideLevel, hideExact] = parseHideLevel(arrow.hid);
+        connector.hideLevel = hideLevel;
+        connector.exactHideLevel = hideExact;
         if (!makeRoute(mdlGridPoint(sourceObject->position), mdlGridPoint(targetObject->position), arrow.points,
                 connector.route, errorMessage))
             return false;

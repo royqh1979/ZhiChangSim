@@ -148,6 +148,7 @@ Document::Document(Document &&other) noexcept
     m_diagram.m_positions = std::move(other.m_diagram.m_positions);
     m_diagram.m_routes = std::move(other.m_diagram.m_routes);
     m_diagram.m_fontStyles = std::move(other.m_diagram.m_fontStyles);
+    m_diagram.m_hideLevels = std::move(other.m_diagram.m_hideLevels);
 }
 
 Document &Document::operator=(Document &&other) noexcept
@@ -164,6 +165,7 @@ Document &Document::operator=(Document &&other) noexcept
     m_diagram.m_positions = std::move(other.m_diagram.m_positions);
     m_diagram.m_routes = std::move(other.m_diagram.m_routes);
     m_diagram.m_fontStyles = std::move(other.m_diagram.m_fontStyles);
+    m_diagram.m_hideLevels = std::move(other.m_diagram.m_hideLevels);
     m_simulationSettings = other.m_simulationSettings;
     return *this;
 }
@@ -656,6 +658,7 @@ QVector<EntityId> Document::remove(EntityId id)
         m_diagram.m_positions.erase(removedId);
         m_diagram.m_routes.erase(removedId);
         m_diagram.m_fontStyles.erase(removedId);
+        m_diagram.m_hideLevels.erase(removedId);
     }
     return removed;
 }
@@ -671,6 +674,8 @@ std::optional<ElementData> Document::capture(EntityId id) const
     data.position = diagram().position(id);
     data.route = diagram().route(id);
     data.font = diagram().fontStyle(id);
+    data.hideLevel = diagram().hideLevel(id);
+    data.exactHideLevel = diagram().hideLevelExact(id);
     if (auto *model = dynamic_cast<const ModelElement *>(element)) {
         data.displayName = model->displayName();
         data.equation = model->equation();
@@ -782,6 +787,7 @@ bool Document::restore(const ElementData &data)
     if (insert(std::move(element), data.position) == 0)
         return false;
     setFontStyle(id, data.font);
+    setHideLevel(id, data.hideLevel, data.exactHideLevel);
     if (data.kind == ElementKind::Flow || data.kind == ElementKind::Connector)
         m_diagram.m_routes[id] = route;
     return true;
@@ -810,6 +816,7 @@ bool Document::replaceDefinition(const ElementData &data)
         m_namedIndex.insert(model->nameKey(), {NamedKind::ModelElement, data.id, -1});
     m_diagram.m_positions[data.id] = data.position;
     setFontStyle(data.id, data.font);
+    setHideLevel(data.id, data.hideLevel, data.exactHideLevel);
     if (oldName != model->displayName())
         updateReferences(data.id, oldName, model->displayName());
     return true;
@@ -870,6 +877,7 @@ bool Document::apply(const ElementData &data)
     }
     setPosition(data.id, data.position);
     setFontStyle(data.id, data.font);
+    setHideLevel(data.id, data.hideLevel, data.exactHideLevel);
     if (data.kind == ElementKind::Flow || data.kind == ElementKind::Connector)
         setRoute(data.id, data.route);
     return true;
@@ -1090,6 +1098,18 @@ bool Document::setFontStyle(EntityId id, const FontStyle &font)
     return true;
 }
 
+bool Document::setHideLevel(EntityId id, quint8 level, bool exactLevel)
+{
+    if (!find(id) || level > kMaxHideLevel)
+        return false;
+    const quint8 value = level | (exactLevel ? kHideLevelExactBit : quint8(0));
+    if (value == 0)
+        m_diagram.m_hideLevels.erase(id);
+    else
+        m_diagram.m_hideLevels[id] = value;
+    return true;
+}
+
 bool Document::reconnectFlow(EntityId id, EntityId from, EntityId to)
 {
     auto *flow = dynamic_cast<Flow *>(findMutable(id));
@@ -1137,6 +1157,7 @@ void Document::clear()
     m_macros.clear();
     m_nextNameSuffix.clear();
     m_diagram.m_positions.clear();
+    m_diagram.m_hideLevels.clear();
     m_diagram.m_routes.clear();
     m_diagram.m_fontStyles.clear();
     m_simulationSettings = {};

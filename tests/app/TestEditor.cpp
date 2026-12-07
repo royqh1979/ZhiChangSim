@@ -71,6 +71,7 @@
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QSpinBox>
+#include <QToolButton>
 #include <QStackedWidget>
 #include <QStandardPaths>
 #include <QStyle>
@@ -408,7 +409,9 @@ private slots:
     void appSettingsDialog();
     void stockInitialValuePresentation();
     void recoveryRestoresWorkspace();
-    void cursorPositionStatus();
+    void statusIndicators();
+    void hideLevelVisibility();
+    void hideLevelMenus();
     void windowLayoutPersistence();
     void simplifiedChineseTranslation();
 };
@@ -5733,31 +5736,160 @@ void TestEditor::recoveryRestoresWorkspace()
     QStandardPaths::setTestModeEnabled(false);
 }
 
-void TestEditor::cursorPositionStatus()
+void TestEditor::statusIndicators()
 {
     MainWindow window;
     auto *view = window.findChild<DiagramView *>();
-    auto *label = window.findChild<QLabel *>(QStringLiteral("cursorPosition"));
-    QVERIFY(view && label);
-    QVERIFY(label->text().contains(QStringLiteral("Zoom: 100%")));
-    auto expectedText = [&view](const QPointF &cursor) {
-        const QPointF origin = view->mapToScene(0, 0);
-        return QStringLiteral("Cursor: %1, %2  View: %3, %4  Zoom: %5%")
-            .arg(QString::number(cursor.x(), 'f', 1), QString::number(cursor.y(), 'f', 1),
-                 QString::number(origin.x(), 'f', 1), QString::number(origin.y(), 'f', 1))
-            .arg(qRound(view->transform().m11() * 100.0));
-    };
-    const QPoint point(123, 234);
-    QMouseEvent move(QEvent::MouseMove, point, view->viewport()->mapToGlobal(point), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
-    QApplication::sendEvent(view->viewport(), &move);
-    const QPointF sceneCursor = view->mapToScene(point);
-    QCOMPARE(label->text(), expectedText(sceneCursor));
+    auto *zoom = window.findChild<QToolButton *>(QStringLiteral("zoomIndicator"));
+    auto *level = window.findChild<QToolButton *>(QStringLiteral("viewLevelIndicator"));
+    QVERIFY(view && zoom && level);
+    QCOMPARE(zoom->text(), QStringLiteral("Zoom: 100%"));
+    QCOMPARE(level->text(), QStringLiteral("Level: 0"));
+
     view->zoomIn();
-    QCOMPARE(label->text(), expectedText(sceneCursor));
+    QCOMPARE(zoom->text(), QStringLiteral("Zoom: %1%").arg(qRound(view->zoomFactor() * 100.0)));
     view->resetZoom();
-    QCOMPARE(label->text(), expectedText(sceneCursor));
-    view->horizontalScrollBar()->setValue(view->horizontalScrollBar()->value() + 20);
-    QCOMPARE(label->text(), expectedText(sceneCursor));
+    QCOMPARE(zoom->text(), QStringLiteral("Zoom: 100%"));
+
+    auto *zoomSpin = window.findChild<QSpinBox *>(QStringLiteral("zoomSpinBox"));
+    QVERIFY(zoomSpin);
+    zoomSpin->setValue(200);
+    QCOMPARE(qRound(view->zoomFactor() * 100.0), 200);
+    QCOMPARE(zoom->text(), QStringLiteral("Zoom: 200%"));
+    view->setZoomFactor(0.5);
+    QCOMPARE(zoom->text(), QStringLiteral("Zoom: 50%"));
+
+    auto *levelSpin = window.findChild<QSpinBox *>(QStringLiteral("viewLevelSpinBox"));
+    QVERIFY(levelSpin);
+    levelSpin->setValue(3);
+    QCOMPARE(level->text(), QStringLiteral("Level: 3"));
+
+    auto *viewLevelMenu = window.findChild<QMenu *>(QStringLiteral("viewLevelMenu"));
+    QVERIFY(viewLevelMenu);
+    QAction *level0 = nullptr;
+    QAction *level5 = nullptr;
+    for (QAction *action : viewLevelMenu->actions()) {
+        if (action->data().toInt() == 0)
+            level0 = action;
+        if (action->data().toInt() == 5)
+            level5 = action;
+    }
+    QVERIFY(level0 && level5);
+    level5->trigger();
+    QCOMPARE(level->text(), QStringLiteral("Level: 5"));
+    QVERIFY(level5->isChecked());
+    level0->trigger();
+    QCOMPARE(level->text(), QStringLiteral("Level: 0"));
+    QVERIFY(level0->isChecked());
+    QVERIFY(!level5->isChecked());
+}
+
+void TestEditor::hideLevelVisibility()
+{
+    DocumentController controller;
+    DiagramScene scene(&controller);
+    const EntityId stock = controller.createVariable(ElementKind::Stock, QPointF(0.0, 0.0));
+    const EntityId auxiliary = controller.createVariable(ElementKind::Variable, QPointF(300.0, 0.0));
+    const EntityId connector = controller.createConnector(stock, auxiliary);
+    QVERIFY(connector != 0);
+    DiagramItem *stockItem = scene.item(stock);
+    DiagramItem *auxItem = scene.item(auxiliary);
+    DiagramItem *arrowItem = scene.item(connector);
+    QVERIFY(stockItem && auxItem && arrowItem);
+    QVERIFY(stockItem->isVisible() && auxItem->isVisible() && arrowItem->isVisible());
+
+    controller.setHideLevel({auxiliary}, 2, false);
+    QCOMPARE(controller.document().diagram().hideLevel(auxiliary), 2);
+    QVERIFY(!controller.document().diagram().hideLevelExact(auxiliary));
+    QVERIFY(stockItem->isVisible());
+    QVERIFY(!auxItem->isVisible());
+    QVERIFY(!arrowItem->isVisible());
+
+    scene.setViewLevel(2);
+    QVERIFY(auxItem->isVisible());
+    QVERIFY(arrowItem->isVisible());
+
+    controller.setHideLevel({stock}, 1, true);
+    QVERIFY(!stockItem->isVisible());
+    QVERIFY(!arrowItem->isVisible());
+    scene.setViewLevel(1);
+    QVERIFY(stockItem->isVisible());
+    QVERIFY(!auxItem->isVisible());
+    QVERIFY(!arrowItem->isVisible());
+    scene.setViewLevel(2);
+    QVERIFY(!stockItem->isVisible());
+    QVERIFY(auxItem->isVisible());
+
+    scene.setViewLevel(1);
+    stockItem->setSelected(true);
+    controller.setHideLevel({stock}, 4, false);
+    QVERIFY(!stockItem->isVisible());
+    QVERIFY(!stockItem->isSelected());
+
+    QVERIFY(controller.undoStack().canUndo());
+    controller.undoStack().undo();
+    QCOMPARE(controller.document().diagram().hideLevel(stock), 1);
+    QVERIFY(controller.document().diagram().hideLevelExact(stock));
+    controller.undoStack().undo();
+    QCOMPARE(controller.document().diagram().hideLevel(stock), 0);
+    QVERIFY(stockItem->isVisible());
+    controller.undoStack().redo();
+    QCOMPARE(controller.document().diagram().hideLevel(stock), 1);
+    QVERIFY(controller.document().diagram().hideLevelExact(stock));
+    QVERIFY(stockItem->isVisible());
+}
+
+void TestEditor::hideLevelMenus()
+{
+    MainWindow window;
+    auto *scene = window.findChild<DiagramScene *>();
+    auto *hideMenu = window.findChild<QMenu *>(QStringLiteral("hideLevelMenu"));
+    auto *exactMenu = window.findChild<QMenu *>(QStringLiteral("exactLevelMenu"));
+    auto *lockAction = window.findChild<QAction *>(QStringLiteral("lockAction"));
+    QVERIFY(scene && hideMenu && exactMenu && lockAction);
+    QVERIFY(!hideMenu->menuAction()->isEnabled());
+    QVERIFY(!exactMenu->menuAction()->isEnabled());
+
+    const EntityId variable = scene->createElementAt(ElementKind::Variable, QPointF());
+    DiagramItem *item = scene->item(variable);
+    QVERIFY(item);
+    item->setSelected(true);
+    QVERIFY(hideMenu->menuAction()->isEnabled());
+
+    hideMenu->actions().at(2)->trigger();
+    QVERIFY(!item->isVisible());
+    QVERIFY(!item->isSelected());
+    QVERIFY(!hideMenu->menuAction()->isEnabled());
+
+    auto *levelSpin = window.findChild<QSpinBox *>(QStringLiteral("viewLevelSpinBox"));
+    QVERIFY(levelSpin);
+    levelSpin->setValue(2);
+    QVERIFY(item->isVisible());
+    item->setSelected(true);
+
+    exactMenu->actions().at(1)->trigger();
+    QVERIFY(!item->isVisible());
+    levelSpin->setValue(1);
+    QVERIFY(item->isVisible());
+    item->setSelected(true);
+
+    exactMenu->actions().at(0)->trigger();
+    QVERIFY(item->isVisible());
+    item->setSelected(true);
+
+    hideMenu->actions().at(0)->trigger();
+    QVERIFY(item->isVisible());
+    item->setSelected(true);
+    hideMenu->actions().at(3)->trigger();
+    QVERIFY(!item->isVisible());
+    levelSpin->setValue(3);
+    item->setSelected(true);
+    QVERIFY(item->isVisible());
+
+    lockAction->trigger();
+    QVERIFY(!hideMenu->menuAction()->isEnabled());
+    lockAction->trigger();
+    QVERIFY(hideMenu->menuAction()->isEnabled());
 }
 
 void TestEditor::windowLayoutPersistence()

@@ -38,6 +38,8 @@ struct ElementData {
     Vec2 position;
     Route route;
     FontStyle font;
+    quint8 hideLevel = 0;
+    bool exactHideLevel = false;
 
     bool operator==(const ElementData &other) const
     {
@@ -47,7 +49,8 @@ struct ElementData {
             && dataInterpolation == other.dataInterpolation && rawSeries == other.rawSeries && content == other.content
             && simulationRange == other.simulationRange && flowEndpoints == other.flowEndpoints
             && from == other.from && to == other.to
-            && position == other.position && route == other.route && font == other.font;
+            && position == other.position && route == other.route && font == other.font
+            && hideLevel == other.hideLevel && exactHideLevel == other.exactHideLevel;
     }
     bool operator!=(const ElementData &other) const { return !(*this == other); }
 };
@@ -119,6 +122,7 @@ public:
     bool setSimulationRange(EntityId id, const std::optional<SimulationRange> &range);
     bool setPosition(EntityId id, Vec2 position);
     bool setFontStyle(EntityId id, const FontStyle &font);
+    bool setHideLevel(EntityId id, quint8 level, bool exactLevel);
     bool reconnectFlow(EntityId id, EntityId from, EntityId to);
     bool reconnectConnector(EntityId id, EntityId from, EntityId to);
     bool setRoute(EntityId id, const Route &route);

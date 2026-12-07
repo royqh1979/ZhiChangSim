@@ -16,10 +16,11 @@ public:
     void resetZoom();
     void fitAll();
     void fitSelection();
+    double zoomFactor() const;
+    void setZoomFactor(double factor);
 
 signals:
     void fileOpenRequested(const QString &fileName);
-    void cursorScenePositionChanged(const QPointF &position);
     void viewportChanged();
 
 protected:

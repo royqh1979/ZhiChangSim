@@ -63,6 +63,9 @@ public:
     void distributeSelected(bool horizontal);
     void setGridVisible(bool visible);
     bool gridVisible() const { return m_gridVisible; }
+    void setViewLevel(int level);
+    int viewLevel() const { return m_viewLevel; }
+    void setHideLevelMenus(QMenu *hideLevelMenu, QMenu *exactLevelMenu);
     QRectF documentItemsBoundingRect() const;
     QRectF contentRect(bool selectionOnly = false) const;
     QImage renderImage(bool selectionOnly = false);
@@ -88,6 +91,8 @@ protected:
 
 private:
     void applyChangeNotification(const qds::core::ChangeNotification &notification);
+    void refreshVisibility();
+    bool elementVisible(qds::core::EntityId id) const;
     DiagramItem *createCanvasItem(qds::core::EntityId id);
     void createCanvasItems(QVector<qds::core::EntityId> ids);
     RoutedItem *selectedRoutedItem() const;
@@ -130,6 +135,9 @@ private:
     ObstacleIndex m_obstacles;
     OrthogonalRouter m_router;
     bool m_gridVisible = true;
+    int m_viewLevel = 0;
+    QPointer<QMenu> m_hideLevelMenu;
+    QPointer<QMenu> m_exactLevelMenu;
     bool m_snapEnabled = true;
     bool m_spacePressed = false;
     bool m_editingLocked = false;

@@ -369,6 +369,15 @@ void writeNativeFont(QXmlStreamWriter &writer, const core::FontStyle &font)
         writer.writeAttribute(QStringLiteral("font-size"), QString::number(font.pointSize));
 }
 
+void writeNativeHideLevel(QXmlStreamWriter &writer, const core::Document &document, core::EntityId id)
+{
+    const quint8 level = document.diagram().hideLevel(id);
+    if (level != 0)
+        writer.writeAttribute(QStringLiteral("hide-level"), QString::number(level));
+    if (document.diagram().hideLevelExact(id))
+        writer.writeAttribute(QStringLiteral("hide-exact"), QStringLiteral("1"));
+}
+
 QString numberList(const QVector<double> &values)
 {
     QStringList parts;
@@ -640,6 +649,7 @@ QByteArray writeNativeXml(const core::Document &document, const Workspace &works
                     QString::number(range->maximum, 'g', 17), QString::number(range->step, 'g', 17)));
         }
         writeNativeFont(writer, document.diagram().fontStyle(element.id()));
+        writeNativeHideLevel(writer, document, element.id());
         const core::Vec2 position = document.diagram().position(element.id());
         writer.writeAttribute(QStringLiteral("x"), QString::number(position.x, 'g', 15));
         writer.writeAttribute(QStringLiteral("y"), QString::number(position.y, 'g', 15));
@@ -689,6 +699,7 @@ QByteArray writeNativeXml(const core::Document &document, const Workspace &works
         writer.writeStartElement(nativeKindTag(element.kind()));
         writer.writeAttribute(QStringLiteral("uid"), QString::number(element.id()));
         writeNativeFont(writer, document.diagram().fontStyle(element.id()));
+        writeNativeHideLevel(writer, document, element.id());
         const core::Vec2 position = document.diagram().position(element.id());
         writer.writeAttribute(QStringLiteral("x"), QString::number(position.x, 'g', 15));
         writer.writeAttribute(QStringLiteral("y"), QString::number(position.y, 'g', 15));
@@ -880,6 +891,19 @@ bool parseNativeElement(QXmlStreamReader &reader, NativeRecord &record, const co
         record.data.font.pointSize = attributes.value(QStringLiteral("font-size")).toInt(&fontSizeOk);
         if (!fontSizeOk || record.data.font.pointSize <= 0)
             return false;
+    }
+    if (attributes.hasAttribute(QStringLiteral("hide-level"))) {
+        bool levelOk = false;
+        const int level = attributes.value(QStringLiteral("hide-level")).toInt(&levelOk);
+        if (!levelOk || level < 1 || level > core::kMaxHideLevel)
+            return false;
+        record.data.hideLevel = static_cast<quint8>(level);
+    }
+    if (attributes.hasAttribute(QStringLiteral("hide-exact"))) {
+        const QString exact = attributes.value(QStringLiteral("hide-exact")).toString();
+        if (exact != QStringLiteral("0") && exact != QStringLiteral("1"))
+            return false;
+        record.data.exactHideLevel = exact == QStringLiteral("1");
     }
     if (attributes.hasAttribute(QStringLiteral("interpolation"))) {
         if (record.data.kind != core::ElementKind::Data)

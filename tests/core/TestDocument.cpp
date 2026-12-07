@@ -25,6 +25,7 @@ private slots:
     void restoreWithStableIds();
     void routeAndPositionState();
     void fontStyleState();
+    void hideLevelState();
     void clearDocument();
     void nameIndexAcrossInvokables();
     void entityAndConnectorTypes();
@@ -329,6 +330,39 @@ void TestDocument::fontStyleState()
     QCOMPARE(document.diagram().fontStyle(stock), stockFont);
     QVERIFY(document.setFontStyle(stock, FontStyle {}));
     QCOMPARE(document.diagram().fontStyle(stock), FontStyle {});
+}
+
+void TestDocument::hideLevelState()
+{
+    Document document;
+    const EntityId stock = document.createVariable(ElementKind::Stock);
+    const EntityId cloud = document.createCloud();
+    QCOMPARE(document.diagram().hideLevel(stock), 0);
+    QVERIFY(!document.diagram().hideLevelExact(stock));
+
+    QVERIFY(document.setHideLevel(stock, 3, false));
+    QCOMPARE(document.diagram().hideLevel(stock), 3);
+    QVERIFY(!document.diagram().hideLevelExact(stock));
+    QVERIFY(document.setHideLevel(stock, 3, true));
+    QCOMPARE(document.diagram().hideLevel(stock), 3);
+    QVERIFY(document.diagram().hideLevelExact(stock));
+    QCOMPARE(document.diagram().hideLevelValue(stock), quint8(3 | kHideLevelExactBit));
+    QVERIFY(document.setHideLevel(cloud, kMaxHideLevel, false));
+    QCOMPARE(document.diagram().hideLevel(cloud), kMaxHideLevel);
+    QVERIFY(!document.setHideLevel(stock, kMaxHideLevel + 1, false));
+    QVERIFY(!document.setHideLevel(9999, 1, false));
+
+    const ElementData captured = *document.capture(stock);
+    QCOMPARE(captured.hideLevel, 3);
+    QVERIFY(captured.exactHideLevel);
+    document.remove(stock);
+    QCOMPARE(document.diagram().hideLevel(stock), 0);
+    QVERIFY(document.restore(captured));
+    QCOMPARE(document.diagram().hideLevel(stock), 3);
+    QVERIFY(document.diagram().hideLevelExact(stock));
+    QVERIFY(document.setHideLevel(stock, 0, false));
+    QCOMPARE(document.diagram().hideLevel(stock), 0);
+    QVERIFY(!document.diagram().hideLevelExact(stock));
 }
 
 void TestDocument::clearDocument()

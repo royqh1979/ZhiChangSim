@@ -64,6 +64,8 @@ public:
     bool reconnectFlow(qds::core::EntityId id, qds::core::EntityId from, qds::core::EntityId to);
     bool reconnectConnector(qds::core::EntityId id, qds::core::EntityId from, qds::core::EntityId to);
     void setRoute(qds::core::EntityId id, const qds::core::Route &route);
+    void setHideLevel(const QVector<qds::core::EntityId> &ids, quint8 level, bool exactLevel);
+    void setHideLevelExact(const QVector<qds::core::EntityId> &ids, bool exactLevel);
     void replaceDocument(qds::core::Document document);
     ClipboardData copyElements(const QVector<qds::core::EntityId> &ids) const;
     QVector<qds::core::EntityId> pasteClipboard(const ClipboardData &clipboard, const QPointF &offset);

@@ -106,6 +106,7 @@ class TestXmileFile : public QObject
 private slots:
     void nativeRoundTrip();
     void lookupRoundTrip();
+    void nativeHideLevels();
     void plainXmlOpen();
     void userFormulaImport();
     void settingMirrorValidation();
@@ -296,6 +297,45 @@ void TestXmileFile::nativeRoundTrip()
     QCOMPARE(commentConnectorCount, 2);
     QCOMPARE(cloudCount, 2);
     QVERIFY(standaloneCloudFound);
+}
+
+void TestXmileFile::nativeHideLevels()
+{
+    Document document;
+    const EntityId stock = document.createVariable(ElementKind::Stock, {100.0, 100.0});
+    const EntityId auxiliary = document.createVariable(ElementKind::Variable, {300.0, 100.0});
+    const EntityId connector = document.createConnector(stock, auxiliary);
+    QVERIFY(connector != 0);
+    QVERIFY(document.setHideLevel(stock, 3, false));
+    QVERIFY(document.setHideLevel(auxiliary, 2, true));
+
+    QString error;
+    const QByteArray xml = qds::io::DocumentFile::toXml(document, {}, &error);
+    QVERIFY2(!xml.isEmpty(), qPrintable(error));
+    QVERIFY(xml.contains("hide-level=\"3\""));
+    QVERIFY(xml.contains("hide-exact=\"1\""));
+    Document native;
+    qds::io::Workspace workspace;
+    QVERIFY2(qds::io::DocumentFile::fromXml(xml, native, workspace, &error), qPrintable(error));
+    const ModelElement *nativeStock = native.findByName("Stock1");
+    const ModelElement *nativeAuxiliary = native.findByName("Variable1");
+    QVERIFY(nativeStock && nativeAuxiliary);
+    QCOMPARE(native.diagram().hideLevel(nativeStock->id()), 3);
+    QVERIFY(!native.diagram().hideLevelExact(nativeStock->id()));
+    QCOMPARE(native.diagram().hideLevel(nativeAuxiliary->id()), 2);
+    QVERIFY(native.diagram().hideLevelExact(nativeAuxiliary->id()));
+    const Connector *nativeConnector = nullptr;
+    for (const ViewElement &element : native.diagram().elements()) {
+        if (element.kind() == ElementKind::Connector)
+            nativeConnector = static_cast<const Connector *>(&element);
+    }
+    QVERIFY(nativeConnector);
+    QCOMPARE(native.diagram().hideLevel(nativeConnector->id()), 0);
+
+    QByteArray invalidXml = xml;
+    invalidXml.replace("hide-level=\"3\"", "hide-level=\"17\"");
+    Document invalid;
+    QVERIFY(!qds::io::DocumentFile::fromXml(invalidXml, invalid, workspace, &error));
 }
 
 void TestXmileFile::lookupRoundTrip()

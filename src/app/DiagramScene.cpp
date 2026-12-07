@@ -324,7 +324,7 @@ void DiagramScene::selectAllItems()
 {
     const QList<QGraphicsItem *> allItems = items();
     for (QGraphicsItem *item : allItems) {
-        if (item->flags() & QGraphicsItem::ItemIsSelectable)
+        if ((item->flags() & QGraphicsItem::ItemIsSelectable) && item->isVisible())
             item->setSelected(true);
     }
 }
@@ -801,6 +801,13 @@ void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
         });
         menu.addSeparator();
     }
+    if (m_hideLevelMenu && m_exactLevelMenu) {
+        m_hideLevelMenu->menuAction()->setEnabled(!m_editingLocked);
+        m_exactLevelMenu->menuAction()->setEnabled(!m_editingLocked);
+        menu.addMenu(m_hideLevelMenu);
+        menu.addMenu(m_exactLevelMenu);
+        menu.addSeparator();
+    }
     QAction *remove = menu.addAction(QIcon(QStringLiteral(":/icons/delete.svg")), tr("Delete"));
     remove->setEnabled(!m_editingLocked);
     connect(remove, &QAction::triggered, this, &DiagramScene::removeSelected);
@@ -871,6 +878,7 @@ void DiagramScene::applyChangeNotification(const ChangeNotification &notificatio
         for (const DocumentElement &element : m_controller->document().elements())
             ids.push_back(element.id());
         createCanvasItems(std::move(ids));
+        refreshVisibility();
         updateSceneRect();
         syncLiteralEditor();
         return;
@@ -912,8 +920,52 @@ void DiagramScene::applyChangeNotification(const ChangeNotification &notificatio
         item->setFontStyle(m_controller->document().diagram().fontStyle(id));
         updateDependentRoutes(id);
     }
+    refreshVisibility();
     syncControlPoints();
     updateSceneRect();
+}
+
+bool DiagramScene::elementVisible(EntityId id) const
+{
+    const quint8 level = m_controller->document().diagram().hideLevel(id);
+    if (level == 0)
+        return true;
+    if (m_controller->document().diagram().hideLevelExact(id))
+        return m_viewLevel == level;
+    return level <= m_viewLevel;
+}
+
+void DiagramScene::refreshVisibility()
+{
+    if (!m_controller)
+        return;
+    for (auto it = m_items.begin(); it != m_items.end(); ++it) {
+        DiagramItem *item = it.value();
+        bool visible = elementVisible(it.key());
+        if (auto *routed = dynamic_cast<RoutedItem *>(item)) {
+            if (routed->from())
+                visible = visible && elementVisible(routed->from()->id());
+            if (routed->to())
+                visible = visible && elementVisible(routed->to()->id());
+        }
+        item->setVisible(visible);
+        if (!visible && item->isSelected())
+            item->setSelected(false);
+    }
+}
+
+void DiagramScene::setViewLevel(int level)
+{
+    if (level < 0 || level > qds::core::kMaxHideLevel || level == m_viewLevel)
+        return;
+    m_viewLevel = level;
+    refreshVisibility();
+}
+
+void DiagramScene::setHideLevelMenus(QMenu *hideLevelMenu, QMenu *exactLevelMenu)
+{
+    m_hideLevelMenu = hideLevelMenu;
+    m_exactLevelMenu = exactLevelMenu;
 }
 
 DiagramItem *DiagramScene::createCanvasItem(EntityId id)

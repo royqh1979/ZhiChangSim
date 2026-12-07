@@ -18,6 +18,7 @@ class QListWidget;
 class QMenu;
 class QTimer;
 class QToolBar;
+class QToolButton;
 class DiagramView;
 class DocumentController;
 class ConstantsTable;
@@ -80,7 +81,10 @@ private:
     void updateSelectionLinks();
     void refreshValidation();
     void updateRecentFiles();
-    void updateCursorStatus();
+    void setViewLevel(int level);
+    void applyHideLevel(quint8 level, bool exactLevel);
+    void clearExactHideLevel();
+    void updateStatusIndicators();
     enum class SimulationResultView {
         Graph,
         Table,
@@ -117,7 +121,11 @@ private:
     QAction *m_undoAction = nullptr;
     QAction *m_redoAction = nullptr;
     QTimer *m_autoSaveTimer = nullptr;
-    QLabel *m_cursorPosition = nullptr;
+    QToolButton *m_zoomIndicator = nullptr;
+    QToolButton *m_levelIndicator = nullptr;
+    QMenu *m_hideLevelMenu = nullptr;
+    QMenu *m_exactLevelMenu = nullptr;
+    QActionGroup *m_viewLevelGroup = nullptr;
     QAction *m_runAction = nullptr;
     QAction *m_cancelAction = nullptr;
     QAction *m_simulationSettingsAction = nullptr;
@@ -126,7 +134,6 @@ private:
     QVector<QAction *> m_editingActions;
     QVector<QAction *> m_creationToolActions;
     QComboBox *m_runName = nullptr;
-    QPointF m_cursorScenePosition;
     RecentFiles m_recentFiles;
     QString m_fileName;
     QString m_documentTitle;
