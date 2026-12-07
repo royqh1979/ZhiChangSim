@@ -82,6 +82,8 @@ private:
     void updateEditingControls();
     void updateSelectionLinks();
     void refreshValidation();
+    void updateIssueList(const QVector<qds::core::ModelIssue> &issues, const QString &emptyMessage = QString());
+    void presentIssues(const QVector<qds::core::ModelIssue> &issues, const QString &emptyMessage = QString());
     void updateRecentFiles();
     void setViewLevel(int level);
     void applyHideLevel(quint8 level, bool exactLevel);

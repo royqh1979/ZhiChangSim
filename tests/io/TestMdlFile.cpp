@@ -1,4 +1,5 @@
 #include <core/Identifier.h>
+#include <core/UnitAnalysis.h>
 #include <core/formula/Analysis.h>
 #include <core/formula/Evaluation.h>
 #include <core/simulation/Simulation.h>
@@ -51,6 +52,7 @@ private slots:
     void noiseSeedSetting();
     void simulationRanges();
     void documentFileRoundTrip();
+    void unitAnalysis();
 };
 
 Document import(const QString &text)
@@ -996,6 +998,13 @@ void TestMdlFile::documentFileRoundTrip()
     QVERIFY(loaded.findByName("Heat Loss to Room"));
     QCOMPARE(loaded.findByName("Heat Loss to Room")->equation(), heatLoss->equation());
     QCOMPARE(loaded.simulationSettings(), document.simulationSettings());
+}
+
+void TestMdlFile::unitAnalysis()
+{
+    Document document = importFile(QStringLiteral(QDS_WFINV_MDL_PATH));
+    const QVector<ModelIssue> issues = validateUnits(document);
+    QVERIFY(issues.isEmpty());
 }
 
 } // namespace

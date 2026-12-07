@@ -41,6 +41,7 @@ class EquationEditor : public QPlainTextEdit
 
 public:
     explicit EquationEditor(QWidget *parent = nullptr);
+    QSize minimumSizeHint() const override;
     QString text() const;
     void setText(const QString &text);
     void setCompletionWords(const QStringList &words);

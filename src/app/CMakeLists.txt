@@ -71,7 +71,7 @@ add_library(QDS::Editor ALIAS qds-editor)
 
 qt5_add_translation(QDS_QM_FILES ${CMAKE_SOURCE_DIR}/translations/ZhiChangSim_zh_CN.ts)
 add_custom_target(update-translations
-    COMMAND Qt5::lupdate -locations absolute ${CMAKE_SOURCE_DIR}/src/app -ts ${CMAKE_SOURCE_DIR}/translations/ZhiChangSim_zh_CN.ts
+    COMMAND Qt5::lupdate -locations absolute ${CMAKE_SOURCE_DIR}/src/app ${CMAKE_SOURCE_DIR}/src/core -ts ${CMAKE_SOURCE_DIR}/translations/ZhiChangSim_zh_CN.ts
     COMMENT "Update ZhiChangSim_zh_CN.ts from source strings"
     VERBATIM)
 set(QDS_I18N_QRC ${CMAKE_CURRENT_BINARY_DIR}/i18n.qrc)

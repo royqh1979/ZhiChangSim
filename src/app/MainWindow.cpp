@@ -22,6 +22,7 @@
 #include <io/DocumentFile.h>
 #include <io/XmileFile.h>
 #include <core/Validation.h>
+#include <core/UnitAnalysis.h>
 
 #include <QAction>
 #include <QActionGroup>
@@ -778,17 +779,17 @@ void MainWindow::createActions()
     checkModel->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_T));
     modelMenu->addAction(checkModel);
     connect(checkModel, &QAction::triggered, this, [this]() {
-        refreshValidation();
-        if (QDockWidget *dock = findChild<QDockWidget *>(QStringLiteral("issuesDock"))) {
-            dock->show();
-            dock->raise();
-        }
+        presentIssues(qds::core::validateDocument(m_controller->document()),
+            tr("Model check completed: no issues found."));
     });
     QAction *unitsCheck = new QAction(tr("Units Check"), this);
     unitsCheck->setObjectName(QStringLiteral("unitsCheckAction"));
     unitsCheck->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_U));
-    unitsCheck->setEnabled(false);
     modelMenu->addAction(unitsCheck);
+    connect(unitsCheck, &QAction::triggered, this, [this]() {
+        presentIssues(qds::core::validateUnits(m_controller->document()),
+            tr("Units check completed: no issues found."));
+    });
     modelMenu->addSeparator();
     m_causesTreeAction = new QAction(tr("Causes Tree"), this);
     m_causesTreeAction->setObjectName(QStringLiteral("causesTreeAction"));
@@ -1280,7 +1281,7 @@ QString MainWindow::nextAvailableRunName() const
     return QStringLiteral("Run%1").arg(number);
 }
 
-void MainWindow::showCompilationIssues(const QVector<qds::core::ModelIssue> &issues)
+void MainWindow::updateIssueList(const QVector<qds::core::ModelIssue> &issues, const QString &emptyMessage)
 {
     if (!m_issueList)
         return;
@@ -1289,13 +1290,32 @@ void MainWindow::showCompilationIssues(const QVector<qds::core::ModelIssue> &iss
         auto *item = new QListWidgetItem(issueText(m_controller->document(), issue), m_issueList);
         item->setData(Qt::UserRole, static_cast<qulonglong>(issueEntityId(m_controller->document(), issue)));
     }
+    if (issues.isEmpty() && !emptyMessage.isEmpty()) {
+        auto *item = new QListWidgetItem(emptyMessage, m_issueList);
+        item->setFlags(Qt::ItemIsEnabled);
+    }
+}
+
+void MainWindow::presentIssues(const QVector<qds::core::ModelIssue> &issues, const QString &emptyMessage)
+{
+    updateIssueList(issues, emptyMessage);
+    if (!m_issueList)
+        return;
     if (!issues.isEmpty()) {
         m_issueList->setCurrentRow(0);
-        if (QDockWidget *dock = qobject_cast<QDockWidget *>(m_issueList->parentWidget())) {
-            dock->show();
-            dock->raise();
-        }
+        statusBar()->clearMessage();
+    } else if (!emptyMessage.isEmpty()) {
+        statusBar()->showMessage(emptyMessage, 5000);
     }
+    if (QDockWidget *dock = qobject_cast<QDockWidget *>(m_issueList->parentWidget())) {
+        dock->show();
+        dock->raise();
+    }
+}
+
+void MainWindow::showCompilationIssues(const QVector<qds::core::ModelIssue> &issues)
+{
+    presentIssues(issues);
     statusBar()->showMessage(tr("Simulation compilation failed"), 10000);
 }
 
@@ -1545,12 +1565,5 @@ void MainWindow::offerRecovery()
 
 void MainWindow::refreshValidation()
 {
-    if (!m_issueList)
-        return;
-    m_issueList->clear();
-    const auto issues = qds::core::validateDocument(m_controller->document());
-    for (const auto &issue : issues) {
-        QListWidgetItem *item = new QListWidgetItem(issueText(m_controller->document(), issue), m_issueList);
-        item->setData(Qt::UserRole, static_cast<qulonglong>(issueEntityId(m_controller->document(), issue)));
-    }
+    updateIssueList(qds::core::validateDocument(m_controller->document()));
 }

@@ -26,6 +26,8 @@ add_library(qds-core STATIC
     include/core/sensitivity/Sensitivity.h
     include/core/simulation/Simulation.h
     include/core/Validation.h
+    include/core/UnitAnalysis.h
+    include/core/UnitCatalog.h
     include/core/Value.h
     src/CausalAnalysis.cpp
     src/Data.cpp
@@ -65,6 +67,8 @@ add_library(qds-core STATIC
     src/simulation/SimulationIssue.h
     src/simulation/SimulationPlans.h
     src/Validation.cpp
+    src/UnitAnalysis.cpp
+    src/UnitCatalog.cpp
 )
 add_library(QDS::Core ALIAS qds-core)
 

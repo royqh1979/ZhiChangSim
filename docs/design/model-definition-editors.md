@@ -15,7 +15,7 @@ Model 面板以是否属于可模拟定义为收录标准，按 Stocks、Flows�
 
 - FormulaEditorDialog、LookupEditorDialog、DataEditorDialog 合并为单一 ModelElementEditorDialog，删除旧平行对话框和入口；Macro Editor 保持独立。
 - Variables 等普通分类不增加右键新建项。实际元素右键只提供统一 Edit 入口，不提供直接修改 Document 的 Type 子菜单；MainWindow、画布和面板均打开同一 ModelElementEditorDialog。
-- 通用 Name 与 Type 位于全部 Tab 之上，而不是某个 Tab 内。选择 Aux/Data/Lookup 后立即切换整个编辑区域，分别显示公式、Data 来源或 Lookup 点表。隐藏页不抬高初始最小尺寸；切换后按当前页推荐尺寸自动扩大对话框，但不自动缩小。Stock/Flow 复用该对话框的公式编辑能力，但不得转换为其它类型，不提供这些目标选项。
+- 通用 Name 与 Type 位于全部 Tab 之上，而不是某个 Tab 内。选择 Aux/Data/Lookup 后立即切换整个编辑区域，分别显示公式、Data 来源或 Lookup 点表。公式页初始请求尺寸为 600×360，实际尺寸取该请求与当前布局可用最小尺寸的较大者；EquationEditor 的 minimumSizeHint 高度为 96，仍可随对话框扩大。隐藏页不抬高初始最小尺寸，切换后以“当前页 minimumSizeHint + 固定余量”为推荐尺寸自动扩大但不自动缩小；固定余量由整个对话框 `layout()->minimumSize() - m_editors->minimumSizeHint()` 得出，兼顾 Ignored 页面且不得使用尚未完成布局的 QStackedWidget 实际占位尺寸。Stock/Flow 复用该对话框的公式编辑能力，但不得转换为其它类型，不提供这些目标选项。
 - Aux 与派生 Data 互转保留同一用户公式；其它方向先判断原有公式、Raw 序列、文件来源或 Lookup 点表能否在目标类型中继续表达。能保留的内容必须保留，Document 不保存未提交或隐藏的第二份可写定义。
 - 对话框可保留本次会话各页的临时内容，以便 Cancel 或切换回来；只有 OK 才提交。需要丢弃原有内容时明确询问“切换并丢弃”或取消，取消确认则保持对话框且不修改 Document。无内容损失不提示，同类型为 no-op。
 - 类型切换通过一个原子 Controller 命令提交；保留 EntityId、名称、公式引用和已有视图投影。undo/redo 完整恢复切换前类型及被丢弃内容。Lock 或运行中 Type 只读，普通编辑禁止。

@@ -4,7 +4,7 @@
 
 ## 1. 用户价值与规则
 
-Check Model 在同一诊断面板中补充两类问题，帮助发现图面和公式漂移：
+Check Model 在同一诊断面板中补充两类问题，帮助发现图面和公式漂移。用户显式检查时始终展开面板；零诊断时显示“Model check completed: no issues found.”完成项和状态栏消息：
 
 - **Warning / `connector-not-in-equation`**：普通因果 Connector A→B 已画出，但 B 的公式未引用 A。诊断定位到 B，文本同时给出 A、B 的显示名。
 - **Note / `equation-reference-not-connected`**：B 的公式引用了 A，但未画普通因果 Connector A→B。诊断定位到 B，文本同时给出 A、B 的显示名。

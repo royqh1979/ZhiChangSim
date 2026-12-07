@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Model → Units Check 新增量纲分析：支持单位表达式、常见 SI 别名及 N/J/W/Pa/Hz/C/V 导出量纲、算术/常见函数、时间参数、数组、Stock 初值和 Flow→Stock 流量检查；数字字面量按未指定处理，合法单位标注不误报，诊断不阻止 Run。
+- Check Model 和 Units Check 在零诊断时也会展开面板并显示检查完成消息，不再以空白列表表示成功；单位检查不再复用模拟编译失败提示。
 - 会话恢复以保存的视口中心为准，避免自动副本打开后模型偏离视野；打开文档或清空 Run 列表不再自动隐藏用户已反隐藏的结果面板。Settings 的 Session 页新增 Enable session auto-save 开关，关闭立即停止自动副本写入并保留已有副本。
 - Model 菜单新增 Causes Tree、Uses Tree 和 Causal Chain：复用公式依赖并补充 Flow→Stock 动态关系，支持环截断、全部简单因果链（可设显示条数）和节点定位；Causes/Uses 共用双向图形画布，独立深度默认 2/0 与 0/2，支持缩放、Fit to Window、复制图形和保存 PNG。
 - Check Model 新增图-方程一致性检查：Connector 未被目标公式引用时给 Warning，公式引用缺少 Connector 时给 Note；空公式、Comment 虚线和 Flow 不参与，支持数组/宏引用及双击定位。
@@ -16,7 +18,7 @@
 - 新增 Sensitive2All 风格多目标敏感度分析：Ctrl+点击多选 Stock/Variable/Flow，所有目标共享每个标量 Literal 的双向扰动 Run；提供五种时间序列指标、可取消的表格龙卷风图、目标切换及可粘贴到 Word 的 HTML/TAB 报告。
 - 新增参数实验 Core 执行器：支持 Independent/Cartesian 确定性扫描及 Monte Carlo/Latin Hypercube 采样，复用 Plan、分离设计/Run 种子，提供不可变 Case、摘要、失败隔离、取消和分阶段 profile；参数编辑与结果 UI 留待后续阶段。
 
-- Aux、Data、Lookup 合并为统一 ModelElementEditorDialog，公共 Name/Type 位于编辑页上方；切换类型即切换编辑器并按当前页推荐尺寸扩大，支持内容保留、丢弃确认和完整撤销。
+- Aux、Data、Lookup 合并为统一 ModelElementEditorDialog，公共 Name/Type 位于编辑页上方；切换类型即切换编辑器并按当前页推荐尺寸扩大，支持内容保留、丢弃确认和完整撤销。公式页默认请求 600×360 并降低公式编辑区最小高度，修复初始布局余量误算把窗口异常撑大的问题。
 - Model 面板分类顺序调整为 Stocks、Flows、Variables、Lookups、Data、Macros；已有元素双击统一定位画布，右键统一提供 Edit/Delete 和 Lock/Unlock，仅 Macro 分类提供新建入口。
 - MDL 导入在 I/O 边界按 20 单位网格吸附元素和 Flow 阀门位置，避免首次点击才移动；Variable 选中虚线加宽至 2px。
 - SeriesTable 行号区支持同一右键菜单，区域删除后当前格位于原删除区域第一行。

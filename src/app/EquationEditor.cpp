@@ -221,7 +221,6 @@ EquationEditor::EquationEditor(QWidget *parent)
     , m_highlighter(new EquationHighlighter(document()))
 {
     setLineWrapMode(NoWrap);
-    setMinimumHeight(96);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     setTabChangesFocus(true);
     m_completer->setWidget(this);
@@ -244,6 +243,11 @@ EquationEditor::EquationEditor(QWidget *parent)
     connect(document(), &QTextDocument::blockCountChanged, this, [this](int) {
         updateLineNumberWidth();
     });
+}
+
+QSize EquationEditor::minimumSizeHint() const
+{
+    return QSize(160, 96);
 }
 
 QString EquationEditor::text() const
