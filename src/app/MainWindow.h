@@ -117,6 +117,8 @@ private:
     DiagramView *m_view;
     QListWidget *m_issueList = nullptr;
     QMenu *m_recentMenu = nullptr;
+    QMenu *m_panelsMenu = nullptr;
+    QMenu *m_toolbarsMenu = nullptr;
     QAction *m_selectAction = nullptr;
     QAction *m_undoAction = nullptr;
     QAction *m_redoAction = nullptr;
@@ -125,6 +127,7 @@ private:
     QToolButton *m_levelIndicator = nullptr;
     QMenu *m_hideLevelMenu = nullptr;
     QMenu *m_exactLevelMenu = nullptr;
+    QMenu *m_viewLevelMenu = nullptr;
     QActionGroup *m_viewLevelGroup = nullptr;
     QAction *m_runAction = nullptr;
     QAction *m_cancelAction = nullptr;

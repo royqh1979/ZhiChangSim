@@ -237,19 +237,7 @@ MainWindow::MainWindow(QWidget *parent)
     m_levelIndicator->setObjectName(QStringLiteral("viewLevelIndicator"));
     m_levelIndicator->setAutoRaise(true);
     m_levelIndicator->setPopupMode(QToolButton::InstantPopup);
-    auto *levelMenu = new QMenu(m_levelIndicator);
-    auto *levelSpin = new QSpinBox(levelMenu);
-    levelSpin->setObjectName(QStringLiteral("viewLevelSpinBox"));
-    levelSpin->setRange(0, qds::core::kMaxHideLevel);
-    auto *levelSpinAction = new QWidgetAction(levelMenu);
-    levelSpinAction->setDefaultWidget(levelSpin);
-    levelMenu->addAction(levelSpinAction);
-    m_levelIndicator->setMenu(levelMenu);
-    connect(levelMenu, &QMenu::aboutToShow, this, [this, levelSpin]() {
-        const QSignalBlocker blocker(levelSpin);
-        levelSpin->setValue(m_scene->viewLevel());
-    });
-    connect(levelSpin, QOverload<int>::of(&QSpinBox::valueChanged), this, &MainWindow::setViewLevel);
+    m_levelIndicator->setMenu(m_viewLevelMenu);
     statusBar()->addPermanentWidget(m_levelIndicator);
 
     connect(m_view, &DiagramView::viewportChanged, this, &MainWindow::updateStatusIndicators);
@@ -328,7 +316,8 @@ QAction *MainWindow::addToolAction(QActionGroup *toolGroup, QMenu *editMenu, QTo
     QAction *action = new QAction(actionIcon(iconName), text, this);
     action->setCheckable(true);
     toolGroup->addAction(action);
-    editMenu->addAction(action);
+    if (editMenu)
+        editMenu->addAction(action);
     editToolBar->addAction(action);
     if (tool != DiagramScene::Tool::Select)
         m_creationToolActions.push_back(action);
@@ -448,29 +437,27 @@ void MainWindow::createActions()
     editMenu->addAction(m_lockAction);
     editToolBar->addAction(m_lockAction);
 
-    m_selectAction = addToolAction(toolGroup, editMenu, editToolBar, tr("Select"), DiagramScene::Tool::Select, "select");
+    m_selectAction = addToolAction(toolGroup, nullptr, editToolBar, tr("Select"), DiagramScene::Tool::Select, "select");
     m_selectAction->setChecked(true);
     m_selectAction->setShortcut(QKeySequence(Qt::Key_Escape));
-    QAction *variableAction = addToolAction(toolGroup, editMenu, editToolBar, tr("Variable"), DiagramScene::Tool::AddVariable, "variable");
+    QAction *variableAction = addToolAction(toolGroup, nullptr, editToolBar, tr("Variable"), DiagramScene::Tool::AddVariable, "variable");
     variableAction->setShortcut(QKeySequence(Qt::Key_3));
-    QAction *stockAction = addToolAction(toolGroup, editMenu, editToolBar, tr("Stock"), DiagramScene::Tool::AddStock, "stock");
+    QAction *stockAction = addToolAction(toolGroup, nullptr, editToolBar, tr("Stock"), DiagramScene::Tool::AddStock, "stock");
     stockAction->setShortcut(QKeySequence(Qt::Key_1));
-    QAction *flowAction = addToolAction(toolGroup, editMenu, editToolBar, tr("Flow"), DiagramScene::Tool::AddFlow, "flow");
+    QAction *flowAction = addToolAction(toolGroup, nullptr, editToolBar, tr("Flow"), DiagramScene::Tool::AddFlow, "flow");
     flowAction->setShortcut(QKeySequence(Qt::Key_2));
-    QAction *connectAction = addToolAction(toolGroup, editMenu, editToolBar, tr("Arrow"), DiagramScene::Tool::Connect, "connect");
+    QAction *connectAction = addToolAction(toolGroup, nullptr, editToolBar, tr("Arrow"), DiagramScene::Tool::Connect, "connect");
     connectAction->setShortcut(QKeySequence(Qt::Key_4));
-    QAction *annotationAction = addToolAction(toolGroup, editMenu, editToolBar, tr("Comment"), DiagramScene::Tool::AddComment, "annotation");
+    QAction *annotationAction = addToolAction(toolGroup, nullptr, editToolBar, tr("Comment"), DiagramScene::Tool::AddComment, "annotation");
     annotationAction->setShortcut(QKeySequence(Qt::Key_8));
 
     QAction *formulaAction = new QAction(tr("Formula editor..."), this);
     formulaAction->setObjectName(QStringLiteral("formulaEditorAction"));
     formulaAction->setEnabled(false);
-    editMenu->addAction(formulaAction);
     m_editingActions.push_back(formulaAction);
     QAction *displayAction = new QAction(tr("Display properties..."), this);
     displayAction->setObjectName(QStringLiteral("displayPropertiesAction"));
     displayAction->setEnabled(false);
-    editMenu->addAction(displayAction);
     m_editingActions.push_back(displayAction);
     connect(formulaAction, &QAction::triggered, this, [this]() {
         if (const qds::core::ModelElement *element = m_scene->selectedModelElement())
@@ -502,8 +489,6 @@ void MainWindow::createActions()
             connect(action, &QAction::triggered, this, [this, level]() { applyHideLevel(level, true); });
         }
     }
-    editMenu->addMenu(m_hideLevelMenu);
-    editMenu->addMenu(m_exactLevelMenu);
     m_scene->setHideLevelMenus(m_hideLevelMenu, m_exactLevelMenu);
     connect(m_scene, &QGraphicsScene::selectionChanged, this, [this, formulaAction, displayAction]() {
         const qds::core::ModelElement *element = m_scene->selectedModelElement();
@@ -519,18 +504,6 @@ void MainWindow::createActions()
     });
 
     editToolBar->addSeparator();
-    QAction *deleteAction = new QAction(actionIcon("delete"), tr("Delete"), this);
-    deleteAction->setShortcut(QKeySequence(Qt::Key_Delete));
-    connect(deleteAction, &QAction::triggered, m_scene, &DiagramScene::removeSelected);
-    editMenu->addSeparator();
-    editMenu->addAction(deleteAction);
-    editToolBar->addAction(deleteAction);
-    m_editingActions.push_back(deleteAction);
-
-    QAction *selectAllAction = new QAction(actionIcon("select-all"), tr("Select all"), this);
-    selectAllAction->setShortcut(QKeySequence::SelectAll);
-    connect(selectAllAction, &QAction::triggered, m_scene, &DiagramScene::selectAllItems);
-    editMenu->addAction(selectAllAction);
 
     auto copySelection = [this]() {
         clipboard = m_controller->copyElements(m_scene->selectedElementIds());
@@ -543,26 +516,22 @@ void MainWindow::createActions()
                 item->setSelected(true);
         }
     };
-    QAction *copyAction = new QAction(actionIcon("copy"), tr("Copy"), this);
-    copyAction->setShortcut(QKeySequence::Copy);
-    connect(copyAction, &QAction::triggered, this, copySelection);
-    editMenu->addAction(copyAction);
-    QAction *copyPngAction = new QAction(tr("Copy as PNG"), this);
-    copyPngAction->setObjectName(QStringLiteral("copyPngAction"));
-    connect(copyPngAction, &QAction::triggered, this, &MainWindow::copyPng);
-    editMenu->addAction(copyPngAction);
     QAction *cutAction = new QAction(actionIcon("cut"), tr("Cut"), this);
     cutAction->setShortcut(QKeySequence::Cut);
     connect(cutAction, &QAction::triggered, this, [this, copySelection]() {
         copySelection();
         m_scene->removeSelected();
     });
-    editMenu->addAction(cutAction);
     m_editingActions.push_back(cutAction);
+    QAction *copyAction = new QAction(actionIcon("copy"), tr("Copy"), this);
+    copyAction->setShortcut(QKeySequence::Copy);
+    connect(copyAction, &QAction::triggered, this, copySelection);
+    QAction *copyPngAction = new QAction(tr("Copy as PNG"), this);
+    copyPngAction->setObjectName(QStringLiteral("copyPngAction"));
+    connect(copyPngAction, &QAction::triggered, this, &MainWindow::copyPng);
     QAction *pasteAction = new QAction(actionIcon("paste"), tr("Paste"), this);
     pasteAction->setShortcut(QKeySequence::Paste);
     connect(pasteAction, &QAction::triggered, this, pasteSelection);
-    editMenu->addAction(pasteAction);
     m_editingActions.push_back(pasteAction);
     QAction *duplicateAction = new QAction(actionIcon("duplicate"), tr("Duplicate"), this);
     duplicateAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_D));
@@ -570,27 +539,40 @@ void MainWindow::createActions()
         copySelection();
         pasteSelection();
     });
-    editMenu->addAction(duplicateAction);
     m_editingActions.push_back(duplicateAction);
+    QAction *deleteAction = new QAction(actionIcon("delete"), tr("Delete"), this);
+    deleteAction->setShortcut(QKeySequence(Qt::Key_Delete));
+    connect(deleteAction, &QAction::triggered, m_scene, &DiagramScene::removeSelected);
+    editToolBar->addAction(deleteAction);
+    m_editingActions.push_back(deleteAction);
+    QAction *selectAllAction = new QAction(actionIcon("select-all"), tr("Select all"), this);
+    selectAllAction->setShortcut(QKeySequence::SelectAll);
+    connect(selectAllAction, &QAction::triggered, m_scene, &DiagramScene::selectAllItems);
 
-    addAlignAction(editMenu, tr("Align left"), Qt::AlignLeft, "align-left");
-    addAlignAction(editMenu, tr("Align horizontal centers"), Qt::AlignHCenter, "align-hcenter");
-    addAlignAction(editMenu, tr("Align right"), Qt::AlignRight, "align-right");
-    addAlignAction(editMenu, tr("Align top"), Qt::AlignTop, "align-top");
-    addAlignAction(editMenu, tr("Align vertical centers"), Qt::AlignVCenter, "align-vcenter");
-    addAlignAction(editMenu, tr("Align bottom"), Qt::AlignBottom, "align-bottom");
+    editMenu->addSeparator();
+    for (QAction *action : {selectAllAction, cutAction, copyAction, copyPngAction, pasteAction, duplicateAction, deleteAction})
+        editMenu->addAction(action);
+    editMenu->addSeparator();
+    QMenu *layoutMenu = editMenu->addMenu(tr("Layout"));
+    layoutMenu->setObjectName(QStringLiteral("layoutMenu"));
+    addAlignAction(layoutMenu, tr("Align left"), Qt::AlignLeft, "align-left");
+    addAlignAction(layoutMenu, tr("Align horizontal centers"), Qt::AlignHCenter, "align-hcenter");
+    addAlignAction(layoutMenu, tr("Align right"), Qt::AlignRight, "align-right");
+    addAlignAction(layoutMenu, tr("Align top"), Qt::AlignTop, "align-top");
+    addAlignAction(layoutMenu, tr("Align vertical centers"), Qt::AlignVCenter, "align-vcenter");
+    addAlignAction(layoutMenu, tr("Align bottom"), Qt::AlignBottom, "align-bottom");
 
     QAction *distributeHorizontal = new QAction(actionIcon("distribute-horizontal"), tr("Distribute horizontally"), this);
     connect(distributeHorizontal, &QAction::triggered, this, [this]() {
         m_scene->distributeSelected(true);
     });
-    editMenu->addAction(distributeHorizontal);
+    layoutMenu->addAction(distributeHorizontal);
     m_editingActions.push_back(distributeHorizontal);
     QAction *distributeVertical = new QAction(actionIcon("distribute-vertical"), tr("Distribute vertically"), this);
     connect(distributeVertical, &QAction::triggered, this, [this]() {
         m_scene->distributeSelected(false);
     });
-    editMenu->addAction(distributeVertical);
+    layoutMenu->addAction(distributeVertical);
     m_editingActions.push_back(distributeVertical);
 
     QMenu *simulationMenu = menuBar()->addMenu(tr("&Simulation"));
@@ -650,6 +632,11 @@ void MainWindow::createActions()
     updateSimulationControls();
 
     QMenu *viewMenu = menuBar()->addMenu(tr("&View"));
+    m_panelsMenu = viewMenu->addMenu(tr("Panels"));
+    m_panelsMenu->setObjectName(QStringLiteral("panelsMenu"));
+    m_toolbarsMenu = viewMenu->addMenu(tr("Toolbars"));
+    m_toolbarsMenu->setObjectName(QStringLiteral("toolbarsMenu"));
+    viewMenu->addSeparator();
     addViewAction(viewMenu, tr("Zoom in"), QKeySequence::ZoomIn, &DiagramView::zoomIn, "zoom-in");
     addViewAction(viewMenu, tr("Zoom out"), QKeySequence::ZoomOut, &DiagramView::zoomOut, "zoom-out");
     addViewAction(viewMenu, tr("Actual size"), QKeySequence(Qt::CTRL | Qt::Key_0), &DiagramView::resetZoom, "zoom-actual");
@@ -667,12 +654,13 @@ void MainWindow::createActions()
     connect(snapAction, &QAction::toggled, m_scene, &DiagramScene::setSnapEnabled);
     viewMenu->addAction(snapAction);
 
-    QMenu *viewLevelMenu = viewMenu->addMenu(tr("View Level"));
-    viewLevelMenu->setObjectName(QStringLiteral("viewLevelMenu"));
+    m_viewLevelMenu = new QMenu(tr("View Level"), this);
+    m_viewLevelMenu->setObjectName(QStringLiteral("viewLevelMenu"));
+    viewMenu->addMenu(m_viewLevelMenu);
     m_viewLevelGroup = new QActionGroup(this);
     m_viewLevelGroup->setExclusive(true);
     for (int level = 0; level <= qds::core::kMaxHideLevel; ++level) {
-        QAction *action = viewLevelMenu->addAction(tr("Level %1").arg(level));
+        QAction *action = m_viewLevelMenu->addAction(tr("Level %1").arg(level));
         action->setCheckable(true);
         action->setData(level);
         action->setChecked(level == 0);
@@ -680,7 +668,7 @@ void MainWindow::createActions()
         connect(action, &QAction::triggered, this, [this, level]() { setViewLevel(level); });
     }
 
-    QMenu *routeMenu = menuBar()->addMenu(tr("&Routing"));
+    QMenu *routeMenu = editMenu->addMenu(tr("&Routing"));
     addRouteMode(routeMenu, tr("Straight"), qds::core::RouteMode::Straight, "route-straight");
     addRouteMode(routeMenu, tr("Orthogonal"), qds::core::RouteMode::Orthogonal, "route-orthogonal");
     addRouteMode(routeMenu, tr("Bezier"), qds::core::RouteMode::Bezier, "route-bezier");
@@ -702,6 +690,26 @@ void MainWindow::createActions()
     settingsAction->setObjectName(QStringLiteral("appSettingsAction"));
     toolsMenu->addAction(settingsAction);
     connect(settingsAction, &QAction::triggered, this, &MainWindow::openAppSettings);
+
+    QMenu *modelMenu = new QMenu(tr("&Model"), this);
+    QAction *checkModel = new QAction(tr("Check Model"), this);
+    checkModel->setObjectName(QStringLiteral("checkModelAction"));
+    checkModel->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_T));
+    modelMenu->addAction(checkModel);
+    connect(checkModel, &QAction::triggered, this, [this]() {
+        refreshValidation();
+        if (QDockWidget *dock = findChild<QDockWidget *>(QStringLiteral("issuesDock"))) {
+            dock->show();
+            dock->raise();
+        }
+    });
+    QAction *unitsCheck = new QAction(tr("Units Check"), this);
+    unitsCheck->setObjectName(QStringLiteral("unitsCheckAction"));
+    unitsCheck->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_U));
+    unitsCheck->setEnabled(false);
+    modelMenu->addAction(unitsCheck);
+    menuBar()->insertMenu(simulationMenu->menuAction(), viewMenu);
+    menuBar()->insertMenu(simulationMenu->menuAction(), modelMenu);
 }
 
 void MainWindow::createDockWidgets()
@@ -784,6 +792,10 @@ void MainWindow::createDockWidgets()
             m_resultsDock->hide();
         }
     });
+    for (QDockWidget *dock : findChildren<QDockWidget *>())
+        m_panelsMenu->addAction(dock->toggleViewAction());
+    for (QToolBar *toolBar : findChildren<QToolBar *>())
+        m_toolbarsMenu->addAction(toolBar->toggleViewAction());
     refreshValidation();
 }
 

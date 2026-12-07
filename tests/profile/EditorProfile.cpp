@@ -317,8 +317,17 @@ int main(int argc, char **argv)
     auto *cursorView = cursorWindow.findChild<DiagramView *>();
     auto *zoomIndicator = cursorWindow.findChild<QToolButton *>(QStringLiteral("zoomIndicator"));
     auto *levelIndicator = cursorWindow.findChild<QToolButton *>(QStringLiteral("viewLevelIndicator"));
-    auto *levelSpin = cursorWindow.findChild<QSpinBox *>(QStringLiteral("viewLevelSpinBox"));
-    if (!cursorView || !zoomIndicator || !levelIndicator || !levelSpin)
+    auto *viewLevelMenu = cursorWindow.findChild<QMenu *>(QStringLiteral("viewLevelMenu"));
+    if (!cursorView || !zoomIndicator || !levelIndicator || !viewLevelMenu)
+        return 35;
+    QAction *levelActions[2] = {nullptr, nullptr};
+    for (QAction *action : viewLevelMenu->actions()) {
+        if (action->data().toInt() == 0)
+            levelActions[0] = action;
+        if (action->data().toInt() == 1)
+            levelActions[1] = action;
+    }
+    if (!levelActions[0] || !levelActions[1])
         return 35;
     timer.restart();
     int cursorStatusCount = 0;
@@ -326,7 +335,7 @@ int main(int argc, char **argv)
         cursorView->setZoomFactor(index % 2 == 0 ? 1.5 : 1.0);
         if (zoomIndicator->text() != QStringLiteral("Zoom: %1%").arg(index % 2 == 0 ? 150 : 100))
             return 36;
-        levelSpin->setValue(index % 2);
+        levelActions[index % 2]->trigger();
         if (levelIndicator->text() != QStringLiteral("View Level: %1").arg(index % 2))
             return 36;
         ++cursorStatusCount;
@@ -945,7 +954,7 @@ int main(int argc, char **argv)
     int translationLoadCount = 0;
     for (int index = 0; index < count; ++index) {
         QTranslator translator;
-        if (!translator.load(QStringLiteral(":/i18n/qds_zh_CN.qm")))
+        if (!translator.load(QStringLiteral(":/i18n/ZhiChangSim_zh_CN.qm")))
             return 39;
         ++translationLoadCount;
     }

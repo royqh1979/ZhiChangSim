@@ -190,7 +190,7 @@
 
 ## 状态栏指示器与隐藏层级
 
-运行 `profile-editor 1000`，使用同上述静态 Release 环境。`status_indicator_update` 在真实 MainWindow 中交替设置缩放因子与视图层级，逐轮校验 Zoom/Level 指示器文本，覆盖视口信号、状态栏刷新和层级自旋框链路。`hide_level_cycles` 在 1000 元素文档上循环"全元素 Hide to Level 1 → View Level 1 显现 → 回到 0 → 撤销"，覆盖批量命令、ChangeNotification 和可见性刷新。
+运行 `profile-editor 1000`，使用同上述静态 Release 环境。`status_indicator_update` 在真实 MainWindow 中交替设置缩放因子与触发视图层级菜单项，逐轮校验 Zoom/Level 指示器文本，覆盖视口信号、状态栏刷新和层级菜单链路。`hide_level_cycles` 在 1000 元素文档上循环"全元素 Hide to Level 1 → View Level 1 显现 → 回到 0 → 撤销"，覆盖批量命令、ChangeNotification 和可见性刷新。
 
 | 操作 | 数量 | 总耗时 ms | 每操作 μs |
 | --- | ---: | ---: | ---: |
@@ -217,7 +217,7 @@
 | --- | ---: | ---: | ---: |
 | translation_load | 1000 | 2.9835 | 2.9835 |
 
-CMake 使用 `qt5_create_translation` 更新 TS 并生成 QM，再通过 RCC 内嵌。测试实际安装翻译并检查 File/Edit/View/Routing 菜单及 Stock 文本，TS 中不得残留 unfinished 项。
+CMake 使用 `qt5_add_translation` 从 TS 生成 QM 并经 RCC 内嵌，TS 变更即触发重建；`update-translations` 目标运行 lupdate 同步源字符串。测试实际安装翻译并检查 File/Edit/View/Model/Simulation/Tools 菜单及 Stock 文本，TS 中不得残留 unfinished 项。
 
 ## QDS 工作区往返
 

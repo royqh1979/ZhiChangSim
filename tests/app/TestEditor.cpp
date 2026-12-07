@@ -413,6 +413,7 @@ private slots:
     void hideLevelVisibility();
     void hideLevelMenus();
     void windowLayoutPersistence();
+    void menuOrganization();
     void simplifiedChineseTranslation();
 };
 
@@ -5745,22 +5746,22 @@ void TestEditor::statusIndicators()
     view->setZoomFactor(0.5);
     QCOMPARE(zoom->text(), QStringLiteral("Zoom: 50%"));
 
-    auto *levelSpin = window.findChild<QSpinBox *>(QStringLiteral("viewLevelSpinBox"));
-    QVERIFY(levelSpin);
-    levelSpin->setValue(3);
-    QCOMPARE(level->text(), QStringLiteral("View Level: 3"));
-
     auto *viewLevelMenu = window.findChild<QMenu *>(QStringLiteral("viewLevelMenu"));
     QVERIFY(viewLevelMenu);
     QAction *level0 = nullptr;
+    QAction *level3 = nullptr;
     QAction *level5 = nullptr;
     for (QAction *action : viewLevelMenu->actions()) {
         if (action->data().toInt() == 0)
             level0 = action;
+        if (action->data().toInt() == 3)
+            level3 = action;
         if (action->data().toInt() == 5)
             level5 = action;
     }
-    QVERIFY(level0 && level5);
+    QVERIFY(level0 && level3 && level5);
+    level3->trigger();
+    QCOMPARE(level->text(), QStringLiteral("View Level: 3"));
     level5->trigger();
     QCOMPARE(level->text(), QStringLiteral("View Level: 5"));
     QVERIFY(level5->isChecked());
@@ -5847,15 +5848,23 @@ void TestEditor::hideLevelMenus()
     QVERIFY(!item->isSelected());
     QVERIFY(!hideMenu->menuAction()->isEnabled());
 
-    auto *levelSpin = window.findChild<QSpinBox *>(QStringLiteral("viewLevelSpinBox"));
-    QVERIFY(levelSpin);
-    levelSpin->setValue(2);
+    auto *viewLevelMenu = window.findChild<QMenu *>(QStringLiteral("viewLevelMenu"));
+    QVERIFY(viewLevelMenu);
+    const auto setViewLevel = [&viewLevelMenu](int level) {
+        for (QAction *action : viewLevelMenu->actions()) {
+            if (action->data().toInt() == level) {
+                action->trigger();
+                return;
+            }
+        }
+    };
+    setViewLevel(2);
     QVERIFY(item->isVisible());
     item->setSelected(true);
 
     exactMenu->actions().at(1)->trigger();
     QVERIFY(!item->isVisible());
-    levelSpin->setValue(1);
+    setViewLevel(1);
     QVERIFY(item->isVisible());
     item->setSelected(true);
 
@@ -5868,7 +5877,7 @@ void TestEditor::hideLevelMenus()
     item->setSelected(true);
     hideMenu->actions().at(3)->trigger();
     QVERIFY(!item->isVisible());
-    levelSpin->setValue(3);
+    setViewLevel(3);
     item->setSelected(true);
     QVERIFY(item->isVisible());
 
@@ -5876,6 +5885,121 @@ void TestEditor::hideLevelMenus()
     QVERIFY(!hideMenu->menuAction()->isEnabled());
     lockAction->trigger();
     QVERIFY(hideMenu->menuAction()->isEnabled());
+}
+
+void TestEditor::menuOrganization()
+{
+    MainWindow window;
+    QStringList titles;
+    for (QAction *action : window.menuBar()->actions())
+        titles.push_back(action->text());
+    QCOMPARE(titles, QStringList({QStringLiteral("&File"), QStringLiteral("&Edit"), QStringLiteral("&View"),
+        QStringLiteral("&Model"), QStringLiteral("&Simulation"), QStringLiteral("&Tools")}));
+
+    QMenu *editMenu = nullptr;
+    for (QAction *action : window.menuBar()->actions()) {
+        if (action->text() == QStringLiteral("&Edit"))
+            editMenu = action->menu();
+    }
+    QVERIFY(editMenu);
+    QMenu *routing = nullptr;
+    QMenu *layout = nullptr;
+    QStringList editTitles;
+    for (QAction *action : editMenu->actions()) {
+        editTitles.push_back(action->text());
+        if (action->text() == QStringLiteral("&Routing"))
+            routing = action->menu();
+        if (action->text() == QStringLiteral("Layout"))
+            layout = action->menu();
+    }
+    QVERIFY(routing && layout);
+    QVERIFY(!editTitles.contains(QStringLiteral("Variable")));
+    QVERIFY(!editTitles.contains(QStringLiteral("Stock")));
+    QVERIFY(!editTitles.contains(QStringLiteral("Arrow")));
+    QVERIFY(!editTitles.contains(QStringLiteral("Formula editor...")));
+    QVERIFY(!editTitles.contains(QStringLiteral("Display properties...")));
+    QVERIFY(!editTitles.contains(QStringLiteral("Hide to Level")));
+    QVERIFY(!editTitles.contains(QStringLiteral("Only Appear on Level")));
+    const int selectAllIndex = editTitles.indexOf(QStringLiteral("Select all"));
+    const int cutIndex = editTitles.indexOf(QStringLiteral("Cut"));
+    QVERIFY(selectAllIndex > 0 && cutIndex > selectAllIndex);
+    QVERIFY(editTitles.indexOf(QStringLiteral("Layout")) > cutIndex);
+    QVERIFY(editTitles.indexOf(QStringLiteral("&Routing")) > editTitles.indexOf(QStringLiteral("Layout")));
+
+    QStringList routeTitles;
+    for (QAction *action : routing->actions())
+        routeTitles.push_back(action->text());
+    QVERIFY(routeTitles.contains(QStringLiteral("Straight")));
+    QVERIFY(routeTitles.contains(QStringLiteral("Orthogonal")));
+    QVERIFY(routeTitles.contains(QStringLiteral("Bezier")));
+    QVERIFY(routeTitles.contains(QStringLiteral("Reroute all")));
+    QStringList layoutTitles;
+    for (QAction *action : layout->actions())
+        layoutTitles.push_back(action->text());
+    QVERIFY(layoutTitles.contains(QStringLiteral("Align left")));
+    QVERIFY(layoutTitles.contains(QStringLiteral("Distribute horizontally")));
+
+    QMenu *viewMenu = nullptr;
+    for (QAction *action : window.menuBar()->actions()) {
+        if (action->text() == QStringLiteral("&View"))
+            viewMenu = action->menu();
+    }
+    QVERIFY(viewMenu);
+    QVERIFY(viewMenu->actions().size() > 2);
+    QCOMPARE(viewMenu->actions().at(0)->text(), QStringLiteral("Panels"));
+    QCOMPARE(viewMenu->actions().at(1)->text(), QStringLiteral("Toolbars"));
+
+    auto *panels = window.findChild<QMenu *>(QStringLiteral("panelsMenu"));
+    auto *toolbars = window.findChild<QMenu *>(QStringLiteral("toolbarsMenu"));
+    QVERIFY(panels && toolbars);
+    QCOMPARE(panels->actions().size(), 4);
+    QCOMPARE(toolbars->actions().size(), 3);
+
+    auto *modelDock = window.findChild<QDockWidget *>(QStringLiteral("modelDock"));
+    auto *resultsDock = window.findChild<QDockWidget *>(QStringLiteral("resultsDock"));
+    QVERIFY(modelDock && resultsDock);
+    QAction *modelPanelAction = nullptr;
+    QAction *resultsAction = nullptr;
+    for (QAction *action : panels->actions()) {
+        if (action->text() == QStringLiteral("Model"))
+            modelPanelAction = action;
+        if (action->text() == QStringLiteral("Run results"))
+            resultsAction = action;
+    }
+    QVERIFY(modelPanelAction && resultsAction);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QVERIFY(modelPanelAction->isChecked());
+    QVERIFY(!resultsAction->isChecked());
+    modelPanelAction->trigger();
+    QVERIFY(modelDock->isHidden());
+    QVERIFY(!modelPanelAction->isChecked());
+    modelPanelAction->trigger();
+    QVERIFY(!modelDock->isHidden());
+    QVERIFY(modelPanelAction->isChecked());
+
+    auto *editToolBar = window.findChild<QToolBar *>(QStringLiteral("editToolBar"));
+    QVERIFY(editToolBar);
+    QAction *editToolBarAction = nullptr;
+    for (QAction *action : toolbars->actions()) {
+        if (action->text() == QStringLiteral("Edit"))
+            editToolBarAction = action;
+    }
+    QVERIFY(editToolBarAction);
+    editToolBarAction->trigger();
+    QVERIFY(editToolBar->isHidden());
+    editToolBarAction->trigger();
+    QVERIFY(!editToolBar->isHidden());
+
+    auto *checkModel = window.findChild<QAction *>(QStringLiteral("checkModelAction"));
+    auto *unitsCheck = window.findChild<QAction *>(QStringLiteral("unitsCheckAction"));
+    auto *issuesDock = window.findChild<QDockWidget *>(QStringLiteral("issuesDock"));
+    QVERIFY(checkModel && unitsCheck && issuesDock);
+    QVERIFY(checkModel->isEnabled());
+    QVERIFY(!unitsCheck->isEnabled());
+    issuesDock->hide();
+    checkModel->trigger();
+    QVERIFY(!issuesDock->isHidden());
 }
 
 void TestEditor::windowLayoutPersistence()
@@ -5931,17 +6055,17 @@ void TestEditor::simplifiedChineseTranslation()
 {
     Q_INIT_RESOURCE(i18n);
     QTranslator translator;
-    QVERIFY(translator.load(QStringLiteral(":/i18n/qds_zh_CN.qm")));
+    QVERIFY(translator.load(QStringLiteral(":/i18n/ZhiChangSim_zh_CN.qm")));
     QApplication::installTranslator(&translator);
     MainWindow window;
     QVERIFY(window.windowTitle().startsWith(QStringLiteral("\u672A\u547D\u540D ")));
     const QList<QAction *> menus = window.menuBar()->actions();
-    QVERIFY(menus.size() >= 5);
+    QCOMPARE(menus.size(), 6);
     QCOMPARE(menus[0]->text(), QStringLiteral("\u6587\u4EF6(&F)"));
     QCOMPARE(menus[1]->text(), QStringLiteral("\u7F16\u8F91(&E)"));
-    QCOMPARE(menus[2]->text(), QStringLiteral("\u6A21\u62DF(&S)"));
-    QCOMPARE(menus[3]->text(), QStringLiteral("\u89C6\u56FE(&V)"));
-    QCOMPARE(menus[4]->text(), QStringLiteral("\u5E03\u7EBF(&R)"));
+    QCOMPARE(menus[2]->text(), QStringLiteral("\u89C6\u56FE(&V)"));
+    QCOMPARE(menus[3]->text(), QStringLiteral("\u6A21\u578B(&M)"));
+    QCOMPARE(menus[4]->text(), QStringLiteral("\u6A21\u62DF(&S)"));
     QCOMPARE(menus[5]->text(), QStringLiteral("\u5DE5\u5177(&T)"));
     QCOMPARE(window.findChild<QAction *>(QStringLiteral("appSettingsAction"))->text(), QStringLiteral("\u8BBE\u7F6E..."));
     bool hasStock = false;
