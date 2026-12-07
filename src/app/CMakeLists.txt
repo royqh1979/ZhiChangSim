@@ -12,6 +12,12 @@ add_library(qds-editor STATIC
     DiagramView.h
     CausesStripWidget.cpp
     CausesStripWidget.h
+    CausalAnalysisDialog.cpp
+    CausalAnalysisDialog.h
+    CausalChainDialog.cpp
+    CausalChainDialog.h
+    CausalGraphView.cpp
+    CausalGraphView.h
     ConstantsTable.cpp
     ConstantsTable.h
     DefinitionEditorDialogs.cpp

@@ -4,6 +4,7 @@
 
 QObject *createTestFormula();
 QObject *createTestAnalysis();
+QObject *createTestCausalAnalysis();
 QObject *createTestEvaluation();
 QObject *createTestArrayEvaluation();
 QObject *createTestMacros();
@@ -16,6 +17,7 @@ int main(int argc, char **argv)
     qds::testing::TestSuiteRunner runner(argc, argv);
     runner.run(createTestFormula);
     runner.run(createTestAnalysis);
+    runner.run(createTestCausalAnalysis);
     runner.run(createTestEvaluation);
     runner.run(createTestArrayEvaluation);
     runner.run(createTestMacros);
