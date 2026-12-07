@@ -44,6 +44,37 @@ QPainterPath cloudOutline()
     return scale.map(path);
 }
 
+QRectF cloudNameRect()
+{
+    return QRectF(-60.0, 28.0, 120.0, 24.0);
+}
+
+QPointF boundaryPointOnPath(const QPainterPath &path, const QPointF &origin, const QPointF &target)
+{
+    const QPointF delta = target - origin;
+    if (delta.isNull())
+        return origin;
+    const QLineF ray(origin, origin + delta * 1e6);
+    QPointF farthest;
+    double farthestDistance = -1.0;
+    const QList<QPolygonF> polygons = path.toSubpathPolygons();
+    for (const QPolygonF &polygon : polygons) {
+        for (int index = 1; index < polygon.size(); ++index) {
+            QPointF intersection;
+            const QLineF edge(polygon[index - 1], polygon[index]);
+            if (edge.intersects(ray, &intersection) != QLineF::BoundedIntersection)
+                continue;
+            const QPointF offset = intersection - origin;
+            const double distance = offset.x() * offset.x() + offset.y() * offset.y();
+            if (distance > farthestDistance) {
+                farthest = intersection;
+                farthestDistance = distance;
+            }
+        }
+    }
+    return farthestDistance < 0.0 ? origin : farthest;
+}
+
 QPolygonF offsetPolygon(const QPolygonF &points, double offset)
 {
     QPolygonF result;
@@ -142,8 +173,8 @@ QPainterPath clippedBezierPath(const QVector<QPointF> &points, DiagramItem *from
     const QVector<QPointF> curve = points.size() >= 4
         ? QVector<QPointF> {points.front(), points[1], points[2], points.back()}
         : points;
-    const double start = bezierBoundary(curve, from ? from->sceneShape() : QPainterPath(), true);
-    const double end = bezierBoundary(curve, to ? to->sceneShape() : QPainterPath(), false);
+    const double start = bezierBoundary(curve, from ? from->clipSceneShape() : QPainterPath(), true);
+    const double end = bezierBoundary(curve, to ? to->clipSceneShape() : QPainterPath(), false);
     if (end <= start)
         return bezierPath(curve);
     QVector<QPointF> left;
@@ -204,6 +235,11 @@ QPointF DiagramItem::boundaryPointToward(const QPointF &target) const
 QPainterPath DiagramItem::sceneShape() const
 {
     return mapToScene(shape());
+}
+
+QPainterPath DiagramItem::clipSceneShape() const
+{
+    return sceneShape();
 }
 
 bool DiagramItem::containsScenePoint(const QPointF &position) const
@@ -403,7 +439,7 @@ void ViewObjectItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *, 
     QRectF textRect(-60.0, -25.0, 120.0, 50.0);
     if (m_kind == qds::core::ElementKind::Cloud) {
         painter->drawPath(cloudOutline());
-        textRect = QRectF(-60.0, 28.0, 120.0, 24.0);
+        textRect = cloudNameRect();
     } else {
         painter->setBrush(diagram_palette::CommentFillColor);
         painter->drawRect(textRect);
@@ -417,27 +453,18 @@ QPointF ViewObjectItem::boundaryPointToward(const QPointF &target) const
 {
     if (m_kind != qds::core::ElementKind::Cloud)
         return DiagramItem::boundaryPointToward(target);
-    const QPointF delta = target - center();
-    if (delta.isNull())
-        return center();
-    const QLineF ray(QPointF(), delta * 1e6);
-    QPointF nearest;
-    double nearestDistance = std::numeric_limits<double>::max();
-    const QList<QPolygonF> polygons = cloudOutline().toSubpathPolygons();
-    for (const QPolygonF &polygon : polygons) {
-        for (int index = 1; index < polygon.size(); ++index) {
-            QPointF intersection;
-            const QLineF edge(polygon[index - 1], polygon[index]);
-            if (edge.intersects(ray, &intersection) != QLineF::BoundedIntersection)
-                continue;
-            const double distance = intersection.x() * intersection.x() + intersection.y() * intersection.y();
-            if (distance < nearestDistance) {
-                nearest = intersection;
-                nearestDistance = distance;
-            }
-        }
-    }
-    return nearestDistance == std::numeric_limits<double>::max() ? center() : center() + nearest;
+    QPainterPath boundary = cloudOutline();
+    boundary.addRect(cloudNameRect());
+    return boundaryPointOnPath(mapToScene(boundary), center(), target);
+}
+
+QPainterPath ViewObjectItem::clipSceneShape() const
+{
+    if (m_kind != qds::core::ElementKind::Cloud)
+        return DiagramItem::clipSceneShape();
+    QPainterPath namePath;
+    namePath.addRect(cloudNameRect());
+    return mapToScene(cloudOutline().united(namePath));
 }
 
 void ViewObjectItem::refresh(const qds::core::ViewElement &object, const QPointF &position)
@@ -814,6 +841,21 @@ QVector<QPainterPath> FlowItem::linePaths() const
 QPointF FlowItem::center() const
 {
     return geometryPath().pointAtPercent(0.5);
+}
+
+QPointF FlowItem::boundaryPointToward(const QPointF &target) const
+{
+    return boundaryPointOnPath(clipSceneShape(), center(), target);
+}
+
+QPainterPath FlowItem::clipSceneShape() const
+{
+    const QRectF label = labelRect();
+    if (label.isNull())
+        return RoutedItem::sceneShape();
+    QPainterPath labelPath;
+    labelPath.addRect(label);
+    return RoutedItem::sceneShape().united(labelPath);
 }
 
 QRectF FlowItem::boundingRect() const
