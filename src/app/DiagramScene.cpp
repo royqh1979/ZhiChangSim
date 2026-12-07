@@ -541,7 +541,7 @@ void DiagramScene::setSelectedRouteMode(RouteMode mode)
         if (mode == RouteMode::Straight)
             route.controlPoints.clear();
         else if (mode == RouteMode::Bezier) {
-            if (route.controlPoints.size() < 2)
+            if (route.controlPoints.size() != 1)
                 route.controlPoints = defaultConnectorRoute().controlPoints;
             makeControlPointsManual(route);
         }
@@ -1092,8 +1092,10 @@ void DiagramScene::syncControlPoints()
                 const RoutePoint &point = route.controlPoints[index];
                 if (point.automatic && route.mode != RouteMode::Bezier)
                     continue;
+                const QPointF position = route.mode == RouteMode::Bezier
+                    ? selected->curveHandlePosition(point) : selected->scenePoint(point);
                 updateControlHandle(required++, selected->id(), static_cast<int>(index),
-                             ControlPointHandle::Role::ControlPoint, selected->scenePoint(point));
+                             ControlPointHandle::Role::ControlPoint, position);
             }
         }
     }
@@ -1121,7 +1123,8 @@ void DiagramScene::previewControlPoint(EntityId id, int index, const QPointF &po
     Route route = m_controller->document().diagram().route(id);
     if (index >= static_cast<int>(route.controlPoints.size()))
         return;
-    route.controlPoints[static_cast<std::size_t>(index)] = item->routePointFromScene(position);
+    route.controlPoints[static_cast<std::size_t>(index)] = route.mode == RouteMode::Bezier
+        ? item->curveHandleToRoutePoint(position) : item->routePointFromScene(position);
     makeControlPointsManual(route);
     item->setRoute(route);
 }
@@ -1141,7 +1144,8 @@ void DiagramScene::finishControlPoint(EntityId id, int index, const QPointF &pos
         if (index >= static_cast<int>(route.controlPoints.size()))
             return;
         const QPointF snapped = snapPoint(position);
-        route.controlPoints[static_cast<std::size_t>(index)] = item->routePointFromScene(snapped);
+        route.controlPoints[static_cast<std::size_t>(index)] = route.mode == RouteMode::Bezier
+            ? item->curveHandleToRoutePoint(snapped) : item->routePointFromScene(snapped);
         makeControlPointsManual(route);
         m_controller->setRoute(id, route);
         return;

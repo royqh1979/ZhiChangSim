@@ -151,7 +151,7 @@ void TestXmileFile::nativeRoundTrip()
     QVERIFY(document.rename(data, "\u5916\u90E8\u6570\u636E"));
     const EntityId automaticConnector = document.createConnector(stock, auxiliary);
     Route automaticRoute = defaultConnectorRoute();
-    automaticRoute.controlPoints[1].relative.y = -automaticRoute.controlPoints[1].relative.y;
+    automaticRoute.controlPoints[0].relative.y = -automaticRoute.controlPoints[0].relative.y;
     document.setRoute(automaticConnector, automaticRoute);
     document.createConnector(auxiliary, flow);
     document.createConnector(note, flow);
@@ -160,7 +160,7 @@ void TestXmileFile::nativeRoundTrip()
     route.manual = true;
     route.locked = true;
     route.mode = RouteMode::Bezier;
-    route.controlPoints = {{0.25, 100.0}, {0.75, 120.0}};
+    route.controlPoints = {{0.5, 120.0}};
     document.setRoute(flow, route);
     const SimulationSettings simulation {-2.5, 12.0, 0.25, 0.25, IntegrationMethod::RungeKutta4, QStringLiteral("Month"), true};
     QVERIFY(document.setSimulationSettings(simulation));
@@ -245,7 +245,7 @@ void TestXmileFile::nativeRoundTrip()
     QVERIFY(loadedFlow->endpoints().to != 0);
     QCOMPARE(loaded.find(loadedFlow->endpoints().to)->kind(), ElementKind::Cloud);
     const Route loadedRoute = loaded.diagram().route(loadedFlow->id());
-    QVERIFY(loadedRoute.controlPoints == QVector<RoutePoint>({{0.25, 100.0}, {0.75, 120.0}}));
+    QVERIFY(loadedRoute.controlPoints == QVector<RoutePoint>({{0.5, 120.0}}));
     QCOMPARE(loadedRoute.mode, RouteMode::Bezier);
     QVERIFY(loadedRoute.locked);
     QCOMPARE(loaded.diagram().position(loadedFlow->endpoints().to), Vec2({450.0, 80.25}));

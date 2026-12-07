@@ -254,16 +254,20 @@ CMake 使用 `qt5_create_translation` 更新 TS 并生成 QM，再通过 RCC 内
 
 ## 贝塞尔原始路径与可见子曲线
 
-运行 `profile-editor 1000`，使用同上述静态 Release 环境。`bezier_clipped_geometry` 每轮通过 `updatePosition()` 使几何缓存失效，再计算原始三次贝塞尔的实体边界裁剪和 de Casteljau 子曲线，因此测量的是实际重算而不是缓存命中。`bezier_control_guide_updates` 同时覆盖 Route 更新、辅助线和相关 Scene 同步。
+运行 `profile-editor 1000`，使用同上述静态 Release 环境。`bezier_clipped_geometry` 每轮通过 `updatePosition()` 使几何缓存失效，再计算原始二次贝塞尔的实体边界裁剪和 de Casteljau 子曲线，因此测量的是实际重算而不是缓存命中。`bezier_control_guide_updates` 同时覆盖 Route 更新、辅助线和相关 Scene 同步。
 
-| 操作 | 数量 | 总耗时 ms | 每操作 μs |
+二次贝塞尔简化（三次两控制点 → 二次单控制点、曲线上句柄）同机同条件对比：
+
+| 操作 | 三次 ms | 二次 ms | 变化 |
 | --- | ---: | ---: | ---: |
-| bezier_clipped_geometry | 1000 | 13.8712 | 13.8712 |
-| bezier_control_guide_updates | 1000 | 13.5479 | 13.5479 |
-| editor_connect | 667 | 48.7311 | 73.0601 |
-| route_edit | 667 | 117.004 | 175.418 |
+| bezier_clipped_geometry | 5.1045 | 4.8402 | -5.1% |
+| bezier_control_guide_updates | 4.7336 | 4.6034 | -2.7% |
+| automatic_bezier_edit_reset | 5.3973 | 4.9716 | -7.9% |
+| bezier_guide_single_selection | 3.9327 | 2.1922 | -44.3% |
+| route_edit | 648.288 | 606.536 | -6.4% |
+| route_geometry | 0.2001 | 0.1798 | -10.1% |
 
-初版逐采样分配向量并重建场景轮廓时，裁剪为 39.1645 ms/1000 次。改为解析求值、每条曲线一次场景轮廓和按修改失效的几何缓存后，667 条连接创建为 48.7311 ms，667 次路径编辑为 117.004 ms；同帧重复几何读取由缓存覆盖。测试验证辅助线连接中心数学端点、二次/三次可见点属于原始曲线、实际轮廓交点、Flow 阀门、预览、重叠回退、undo/redo 和重绘。profile 进程退出码为 0；本机系统剪贴板被其他进程占用，产生 OpenClipboard 警告，该指标不用于几何性能判断。
+简化目标是表示与交互（单控制点、曲线上句柄、与 XMILE angle 同构），性能收益是附带的小幅一致改进，无回归。测试验证辅助线连接端点与曲线上句柄、可见点属于原始二次曲线、实际轮廓交点、Flow 阀门、预览、重叠回退、undo/redo 和重绘；两个控制点的 Route 被核心校验拒绝并有测试锁定。profile 进程退出码为 0；本机系统剪贴板被其他进程占用，产生 OpenClipboard 警告，该指标不用于几何性能判断。
 
 ## 标识符保留名称检查
 

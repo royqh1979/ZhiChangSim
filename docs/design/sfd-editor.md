@@ -25,7 +25,7 @@
 - Rate 工具一次创建完整 Flow 实体，直接连接 Stock/Cloud；不得用“流量节点 + 两条物料连接”拼装，也不存在独立 MaterialFlow 工具。
 - Arrow 对应 DiagramDefinition 中唯一的 Connector 类型，表示因果/信息关系；接入 Comment Junction 时仍只是展示对象。
 - XMILE 中 Flow 保存为 `<flow>` 和 `<eqn>`，Stock 的 `<inflow>`/`<outflow>` 引用 Flow；Arrow 保存为 view `<connector>`，不得写成存量流入/流出。
-- Flow 仅支持 Straight/Bezier，默认 Straight；Arrow 支持 Straight/Orthogonal/Bezier，默认 Bezier。
+- Flow 仅支持 Straight/Bezier，默认 Straight；Arrow 支持 Straight/Orthogonal/Bezier，默认 Bezier。Bezier 为二次曲线（单个控制点），句柄是曲线上 t=0.5 的经过点。
 
 ## 2. 当前基础与待修正问题
 
@@ -199,7 +199,7 @@
 
 ### 4.4 路径形式
 
-Flow 仅支持直线和三次贝塞尔曲线，默认直线，不使用直角自动布线。Arrow 支持直线、直角线和三次贝塞尔曲线，默认使用带两个自动相对控制点的三次贝塞尔曲线；两点位于路径法线同侧，形成 C 形而不是 S 形。自动贝塞尔点同样显示控制手柄并可编辑；任一点被编辑后，整条曲线的全部控制点一起转为手动。加载文件时自动贝塞尔点按当前默认算法重建，手动点保持不变。
+Flow 仅支持直线和二次贝塞尔曲线，默认直线，不使用直角自动布线。Arrow 支持直线、直角线和二次贝塞尔曲线，默认使用相对坐标 {0.5, −50} 的自动控制点形成 C 形弧度；自动点同样显示控制手柄并可编辑，手柄是曲线上的经过点；编辑后控制点转为手动。加载文件时自动贝塞尔点按当前默认算法重建，手动点保持不变；含多于一个控制点的旧文件明确报错。
 
 每种路径支持：
 

@@ -775,15 +775,17 @@ bool Document::restore(const ElementData &data)
     const EntityId id = data.id == 0 ? m_nextId++ : data.id;
     if (find(id))
         return false;
-    std::unique_ptr<DocumentElement> element = makeElement(data, id, false);
-    if (!element)
-        return false;
     Route route = data.route;
     if (data.kind == ElementKind::Connector && !route.manual && route.mode == RouteMode::Bezier) {
         const bool locked = route.locked;
         route = defaultConnectorRoute();
         route.locked = locked;
     }
+    ElementData normalized = data;
+    normalized.route = route;
+    std::unique_ptr<DocumentElement> element = makeElement(normalized, id, false);
+    if (!element)
+        return false;
     if (insert(std::move(element), data.position) == 0)
         return false;
     setFontStyle(id, data.font);
@@ -1195,8 +1197,11 @@ bool Document::validFontData(ElementKind kind, const FontStyle &font)
 
 bool Document::validRouteData(ElementKind kind, const Route &route)
 {
-    return (kind == ElementKind::Flow || kind == ElementKind::Connector)
-        && !(kind == ElementKind::Flow && route.mode == RouteMode::Orthogonal);
+    if (kind != ElementKind::Flow && kind != ElementKind::Connector)
+        return false;
+    if (kind == ElementKind::Flow && route.mode == RouteMode::Orthogonal)
+        return false;
+    return route.mode != RouteMode::Bezier || route.controlPoints.size() <= 1;
 }
 
 bool Document::validArrayData(const QVector<QString> &dimensions,

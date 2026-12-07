@@ -2000,14 +2000,15 @@ void TestEditor::routeModesAndGeometry()
     QVERIFY(!item->geometryPath().isEmpty());
     item->setSelected(true);
     scene.setSelectedRouteMode(RouteMode::Bezier);
-    QCOMPARE(controller.document().diagram().route(id).controlPoints.size(), std::size_t(2));
+    QCOMPARE(controller.document().diagram().route(id).controlPoints.size(), std::size_t(1));
     QVERIFY(!item->geometryPath().isEmpty());
     QVERIFY(!item->arrowHead().isEmpty());
     const QVector<QLineF> guides = item->controlGuides();
     QCOMPARE(guides.size(), 2);
     const auto controls = controller.document().diagram().route(id).controlPoints;
-    QCOMPARE(guides[0].p2(), item->scenePoint(controls[0]));
-    QCOMPARE(guides[1].p1(), item->scenePoint(controls[1]));
+    const QPointF handle = item->curveHandlePosition(controls.front());
+    QCOMPARE(guides[0].p2(), handle);
+    QCOMPARE(guides[1].p1(), handle);
     controller.undoStack().undo();
     QCOMPARE(item->controlGuides().size(), 2);
     QCOMPARE(controller.document().diagram().route(id).mode, RouteMode::Bezier);
@@ -2033,64 +2034,58 @@ void TestEditor::bezierControlGeometry()
 
     Route route = defaultConnectorRoute();
     route.manual = true;
-    const auto defaultPoints = route.controlPoints;
-    for (int controlCount : {1, 2}) {
-        route.controlPoints = defaultPoints;
-        route.controlPoints.resize(controlCount);
-        controller.setRoute(connector, route);
-        const QPointF source = scene.item(stock)->center();
-        const QPointF target = scene.item(auxiliary)->center();
-        const QPointF firstControl = arrow->scenePoint(route.controlPoints.front());
-        const QPointF lastControl = arrow->scenePoint(route.controlPoints.back());
-        const QVector<QLineF> guides = arrow->controlGuides();
-        QCOMPARE(guides.size(), 2);
-        QCOMPARE(guides[0].p1(), source);
-        QCOMPARE(guides[0].p2(), firstControl);
-        QCOMPARE(guides[1].p1(), lastControl);
-        QCOMPARE(guides[1].p2(), target);
+    controller.setRoute(connector, route);
+    const QPointF source = scene.item(stock)->center();
+    const QPointF target = scene.item(auxiliary)->center();
+    const QPointF control = arrow->scenePoint(route.controlPoints.front());
+    const QPointF handle = arrow->curveHandlePosition(route.controlPoints.front());
+    const RoutePoint roundTrip = arrow->curveHandleToRoutePoint(handle);
+    QVERIFY(std::abs(roundTrip.relative.x - route.controlPoints.front().relative.x) < 1e-9);
+    QVERIFY(std::abs(roundTrip.relative.y - route.controlPoints.front().relative.y) < 1e-9);
+    const QVector<QLineF> guides = arrow->controlGuides();
+    QCOMPARE(guides.size(), 2);
+    QCOMPARE(guides[0].p1(), source);
+    QCOMPARE(guides[0].p2(), handle);
+    QCOMPARE(guides[1].p1(), handle);
+    QCOMPARE(guides[1].p2(), target);
 
-        QPainterPath original;
-        original.moveTo(source);
-        if (controlCount == 1)
-            original.quadTo(firstControl, target);
-        else
-            original.cubicTo(firstControl, lastControl, target);
-        const QPolygonF originalPolygon = original.toSubpathPolygons().front();
-        const QPolygonF visiblePolygon = arrow->geometryPath().toSubpathPolygons().front();
-        QVERIFY(visiblePolygon.size() > 2);
-        for (const QPointF &point : visiblePolygon) {
-            double nearest = std::numeric_limits<double>::max();
-            for (int index = 1; index < originalPolygon.size(); ++index) {
-                const QPointF start = originalPolygon[index - 1];
-                const QPointF segment = originalPolygon[index] - start;
-                const double lengthSquared = QPointF::dotProduct(segment, segment);
-                if (lengthSquared < 1e-12)
-                    continue;
-                const double ratio = std::clamp(QPointF::dotProduct(point - start, segment) / lengthSquared, 0.0, 1.0);
-                nearest = std::min(nearest, QLineF(point, start + ratio * segment).length());
-            }
-            QVERIFY2(nearest < 0.75, qPrintable(QStringLiteral("controls=%1 nearest=%2").arg(controlCount).arg(nearest)));
+    QPainterPath original;
+    original.moveTo(source);
+    original.quadTo(control, target);
+    const QPolygonF originalPolygon = original.toSubpathPolygons().front();
+    const QPolygonF visiblePolygon = arrow->geometryPath().toSubpathPolygons().front();
+    QVERIFY(visiblePolygon.size() > 2);
+    const auto nearestOnPolygon = [](const QPolygonF &polygon, const QPointF &point) {
+        double nearest = std::numeric_limits<double>::max();
+        for (int index = 1; index < polygon.size(); ++index) {
+            const QPointF start = polygon[index - 1];
+            const QPointF segment = polygon[index] - start;
+            const double lengthSquared = QPointF::dotProduct(segment, segment);
+            if (lengthSquared < 1e-12)
+                continue;
+            const double ratio = std::clamp(QPointF::dotProduct(point - start, segment) / lengthSquared, 0.0, 1.0);
+            nearest = std::min(nearest, QLineF(point, start + ratio * segment).length());
         }
-        const auto distanceToOutline = [](const DiagramItem *item, const QPointF &scenePoint) {
-            const QPointF point = item->mapFromScene(scenePoint);
-            const QPolygonF polygon = item->shape().toSubpathPolygons().front();
-            double nearest = std::numeric_limits<double>::max();
-            for (int index = 1; index < polygon.size(); ++index) {
-                const QPointF start = polygon[index - 1];
-                const QPointF segment = polygon[index] - start;
-                const double lengthSquared = QPointF::dotProduct(segment, segment);
-                if (lengthSquared < 1e-12)
-                    continue;
-                const double ratio = std::clamp(QPointF::dotProduct(point - start, segment) / lengthSquared, 0.0, 1.0);
-                nearest = std::min(nearest, QLineF(point, start + ratio * segment).length());
-            }
-            return nearest;
-        };
-        QVERIFY(distanceToOutline(scene.item(stock), visiblePolygon.first()) < 0.75);
-        QVERIFY(distanceToOutline(scene.item(auxiliary), visiblePolygon.last()) < 0.75);
-        QVERIFY(QLineF(visiblePolygon.first(), source).length() > 1.0);
-        QVERIFY(QLineF(visiblePolygon.last(), target).length() > 1.0);
-    }
+        return nearest;
+    };
+    for (const QPointF &point : visiblePolygon)
+        QVERIFY2(nearestOnPolygon(originalPolygon, point) < 0.75,
+            qPrintable(QStringLiteral("nearest=%1").arg(nearestOnPolygon(originalPolygon, point))));
+    QVERIFY2(nearestOnPolygon(originalPolygon, handle) < 0.75, "handle is not on the curve");
+    const auto distanceToOutline = [&nearestOnPolygon](const DiagramItem *item, const QPointF &scenePoint) {
+        const QPointF point = item->mapFromScene(scenePoint);
+        const QPolygonF polygon = item->shape().toSubpathPolygons().front();
+        return nearestOnPolygon(polygon, point);
+    };
+    QVERIFY(distanceToOutline(scene.item(stock), visiblePolygon.first()) < 0.75);
+    QVERIFY(distanceToOutline(scene.item(auxiliary), visiblePolygon.last()) < 0.75);
+    QVERIFY(QLineF(visiblePolygon.first(), source).length() > 1.0);
+    QVERIFY(QLineF(visiblePolygon.last(), target).length() > 1.0);
+
+    Route twoPoints = route;
+    twoPoints.controlPoints.push_back({0.75, -20.0});
+    controller.setRoute(connector, twoPoints);
+    QCOMPARE(controller.document().diagram().route(connector).controlPoints.size(), std::size_t(1));
 }
 
 void TestEditor::flowRoutesAndValveGeometry()
@@ -2247,7 +2242,7 @@ void TestEditor::bezierControlGuideRendering()
     Route route;
     route.mode = RouteMode::Bezier;
     route.manual = true;
-    route.controlPoints = {{1.0 / 3.0, -100.0}, {2.0 / 3.0, -100.0}};
+    route.controlPoints = {{0.5, -100.0}};
     controller.setRoute(id, route);
     for (const QLineF &guide : item->controlGuides()) {
         QVERIFY(item->boundingRect().contains(guide.p1()));
@@ -2266,7 +2261,7 @@ void TestEditor::bezierControlGuideRendering()
     for (int index = 3; index <= 17; ++index)
         samples.append(view.mapFromScene(oldGuide.pointAt(index / 20.0)));
 
-    route.controlPoints = {{1.0 / 3.0, 100.0}, {2.0 / 3.0, 100.0}};
+    route.controlPoints = {{0.5, 100.0}};
     item->setRoute(route);
     QTest::qWait(20);
     const QImage after = view.grab().toImage();
@@ -2282,9 +2277,13 @@ void TestEditor::bezierControlGuideRendering()
     QVERIFY(item->controlGuides().isEmpty());
     QTest::qWait(20);
     const QImage deselected = view.grab().toImage();
+    view.viewport()->repaint();
+    const QImage deselectedRepaint = view.grab().toImage();
+    QCOMPARE(deselected, deselectedRepaint);
     int exteriorSamples = 0;
+    const QRectF stockBounds = scene.item(stock)->sceneBoundingRect().adjusted(-2.0, -2.0, 2.0, 2.0);
     for (const QPoint &sample : samples) {
-        if (scene.item(stock)->containsScenePoint(view.mapToScene(sample)))
+        if (stockBounds.contains(view.mapToScene(sample)))
             continue;
         QCOMPARE(deselected.pixelColor(sample), background);
         ++exteriorSamples;
@@ -2301,13 +2300,13 @@ void TestEditor::bezierControlGuideRendering()
     };
     item->setSelected(true);
     QCOMPARE(item->controlGuides().size(), 2);
-    QCOMPARE(visibleHandleCount(), 4);
+    QCOMPARE(visibleHandleCount(), 3);
     scene.item(stock)->setSelected(true);
     QVERIFY(item->controlGuides().isEmpty());
     QCOMPARE(visibleHandleCount(), 0);
     scene.item(stock)->setSelected(false);
     QCOMPARE(item->controlGuides().size(), 2);
-    QCOMPARE(visibleHandleCount(), 4);
+    QCOMPARE(visibleHandleCount(), 3);
 
     QGraphicsSceneMouseEvent press(QEvent::GraphicsSceneMousePress);
     press.setButton(Qt::LeftButton);
@@ -2323,7 +2322,7 @@ void TestEditor::bezierControlGuideRendering()
     release.setScenePos(QPointF(550.0, 550.0));
     QApplication::sendEvent(&scene, &release);
     QCOMPARE(item->controlGuides().size(), 2);
-    QCOMPARE(visibleHandleCount(), 4);
+    QCOMPARE(visibleHandleCount(), 3);
 }
 
 void TestEditor::controlPointMouseRepaint()
@@ -2337,7 +2336,7 @@ void TestEditor::controlPointMouseRepaint()
     const EntityId connector = controller.createConnector(infectious, flow);
     Route route = controller.document().diagram().route(connector);
     route.manual = true;
-    route.controlPoints = {{0.407079646017699, 15.9645625257057}, {0.442477876106195, 95.7873751542345}};
+    route.controlPoints = {{0.44, 95.7873751542345}};
     controller.setRoute(connector, route);
     auto *arrow = dynamic_cast<ArrowItem *>(scene.item(connector));
     arrow->setSelected(true);
@@ -2397,8 +2396,7 @@ void TestEditor::automaticControlPointMouseEdit()
     const EntityId auxiliary = controller.createVariable(ElementKind::Variable, QPointF(300.0, 0.0));
     const EntityId connector = controller.createConnector(stock, auxiliary);
     auto *arrow = dynamic_cast<ArrowItem *>(scene.item(connector));
-    Route route = defaultConnectorRoute();
-    route.controlPoints = {{0.5, -50.0, true}, {0.5, -50.0, true}};
+    const Route route = defaultConnectorRoute();
     controller.setRoute(connector, route);
     arrow->setSelected(true);
 
@@ -2408,12 +2406,12 @@ void TestEditor::automaticControlPointMouseEdit()
     view.show();
     QVERIFY(QTest::qWaitForWindowExposed(&view));
     QTest::qWait(20);
-    const QPointF overlap = arrow->scenePoint(route.controlPoints.front());
-    const QPoint start = view.mapFromScene(overlap);
+    const QPointF handlePosition = arrow->curveHandlePosition(route.controlPoints.front());
+    const QPoint start = view.mapFromScene(handlePosition);
     auto *topHandle = qgraphicsitem_cast<ControlPointHandle *>(view.itemAt(start));
     QVERIFY(topHandle && topHandle->role() == ControlPointHandle::Role::ControlPoint);
 
-    const QPoint end = view.mapFromScene(overlap + QPointF(80.0, 80.0));
+    const QPoint end = view.mapFromScene(handlePosition + QPointF(80.0, 80.0));
     QMouseEvent press(QEvent::MouseButtonPress, start, view.viewport()->mapToGlobal(start), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(view.viewport(), &press);
     QCOMPARE(scene.mouseGrabberItem(), topHandle);
@@ -2424,20 +2422,11 @@ void TestEditor::automaticControlPointMouseEdit()
 
     const Route edited = controller.document().diagram().route(connector);
     QVERIFY(edited.manual);
-    for (const RoutePoint &point : edited.controlPoints)
-        QVERIFY(!point.automatic);
-    QCOMPARE(edited.controlPoints.size(), std::size_t(2));
-    QVERIFY(QLineF(arrow->scenePoint(edited.controlPoints[0]), arrow->scenePoint(edited.controlPoints[1])).length() > 1.0);
-
-    const int remainingIndex = topHandle->index() == 0 ? 1 : 0;
-    ControlPointHandle *remainingHandle = nullptr;
-    for (QGraphicsItem *item : scene.items()) {
-        auto *handle = qgraphicsitem_cast<ControlPointHandle *>(item);
-        if (handle && handle->isVisible() && handle->routeId() == connector && handle->index() == remainingIndex)
-            remainingHandle = handle;
-    }
-    QVERIFY(remainingHandle);
-    QCOMPARE(view.itemAt(view.mapFromScene(remainingHandle->pos())), remainingHandle);
+    QCOMPARE(edited.controlPoints.size(), std::size_t(1));
+    QVERIFY(!edited.controlPoints.front().automatic);
+    const QPointF expectedHandle = scene.snapPoint(handlePosition + QPointF(80.0, 80.0));
+    QVERIFY(QLineF(arrow->curveHandlePosition(edited.controlPoints.front()), expectedHandle).length() < 1e-6);
+    QCOMPARE(view.itemAt(view.mapFromScene(topHandle->pos())), topHandle);
 }
 
 void TestEditor::controlPointDoubleClick()
@@ -2691,7 +2680,7 @@ void TestEditor::endpointHandleReconnect()
             && handle->role() == ControlPointHandle::Role::ControlPoint)
             ++restoredControlHandles;
     }
-    QCOMPARE(restoredControlHandles, 2);
+    QCOMPARE(restoredControlHandles, 1);
     QTest::qWait(20);
     const QImage cancelled = view.grab().toImage();
     view.viewport()->repaint();
@@ -3046,7 +3035,7 @@ void TestEditor::connectorDragSelectionRepaint()
     auto *arrow = dynamic_cast<ArrowItem *>(scene.item(connector));
     Route route = defaultConnectorRoute();
     route.manual = true;
-    route.controlPoints = {{0.407079646017699, 15.9645625257057}, {0.442477876106195, 95.7873751542345}};
+    route.controlPoints = {{0.44, 95.7873751542345}};
     controller.setRoute(connector, route);
     arrow->setSelected(true);
     QCOMPARE(arrow->controlGuides().size(), 2);
@@ -3057,7 +3046,7 @@ void TestEditor::connectorDragSelectionRepaint()
     view.show();
     QVERIFY(QTest::qWaitForWindowExposed(&view));
     QTest::qWait(20);
-    const QPoint start = view.mapFromScene(arrow->geometryPath().pointAtPercent(0.5));
+    const QPoint start = view.mapFromScene(arrow->geometryPath().pointAtPercent(0.25));
     const QPoint middle = start + QPoint(140.0, 100.0);
     const QPoint end = start + QPoint(-100.0, 70.0);
     QMouseEvent press(QEvent::MouseButtonPress, start, view.viewport()->mapToGlobal(start), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
@@ -3160,10 +3149,12 @@ void TestEditor::automaticAndRelativeRoutePoints()
             && handle->role() == ControlPointHandle::Role::ControlPoint)
             ++automaticHandles;
     }
-    QCOMPARE(automaticHandles, 2);
+    QCOMPARE(automaticHandles, 1);
     const Route cShape = controller.document().diagram().route(connector);
-    QCOMPARE(cShape.controlPoints.size(), std::size_t(2));
-    QVERIFY(cShape.controlPoints[0].relative.y * cShape.controlPoints[1].relative.y > 0.0);
+    QCOMPARE(cShape.controlPoints.size(), std::size_t(1));
+    QCOMPARE(cShape.controlPoints.front().relative.x, 0.5);
+    QCOMPARE(cShape.controlPoints.front().relative.y, -50.0);
+    QVERIFY(cShape.controlPoints.front().automatic);
     for (QGraphicsItem *item : scene.items()) {
         auto *handle = qgraphicsitem_cast<ControlPointHandle *>(item);
         if (handle && handle->isVisible() && handle->routeId() == connector && handle->index() == 0) {
@@ -3197,7 +3188,7 @@ void TestEditor::automaticAndRelativeRoutePoints()
 
     scene.setSelectedRouteMode(RouteMode::Bezier);
     const auto manualPoints = controller.document().diagram().route(connector).controlPoints;
-    QCOMPARE(manualPoints.size(), std::size_t(2));
+    QCOMPARE(manualPoints.size(), std::size_t(1));
     for (const RoutePoint &point : manualPoints)
         QVERIFY(!point.automatic);
 }

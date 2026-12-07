@@ -117,6 +117,8 @@ public:
     QPainterPath geometryPath() const;
     QPointF scenePoint(const qds::core::RoutePoint &point) const;
     qds::core::RoutePoint routePointFromScene(const QPointF &position) const;
+    QPointF curveHandlePosition(const qds::core::RoutePoint &point) const;
+    qds::core::RoutePoint curveHandleToRoutePoint(const QPointF &position) const;
     QPolygonF arrowHead() const;
     virtual qreal arrowSize() const;
     virtual QVector<QPainterPath> linePaths() const;

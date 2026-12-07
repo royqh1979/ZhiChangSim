@@ -448,7 +448,6 @@ int main(int argc, char **argv)
     for (int index = 0; index < 1000; ++index) {
         const double y = index % 2 == 0 ? -80.0 : 80.0;
         guideRoute.controlPoints[0].relative.y = y;
-        guideRoute.controlPoints[1].relative.y = y;
         guideItem->setRoute(guideRoute);
         guideCount += guideItem->controlGuides().size();
     }
@@ -490,7 +489,7 @@ int main(int argc, char **argv)
     int connectorDragGuideCount = 0;
     bool connectorDragStateValid = true;
     for (int index = 0; index < 1000; ++index) {
-        const QPointF position = guideItem->geometryPath().pointAtPercent(0.5);
+        const QPointF position = guideItem->geometryPath().pointAtPercent(0.25);
         QGraphicsSceneMouseEvent press(QEvent::GraphicsSceneMousePress);
         press.setButton(Qt::LeftButton);
         press.setButtons(Qt::LeftButton);

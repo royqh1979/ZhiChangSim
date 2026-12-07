@@ -53,7 +53,7 @@ Route defaultConnectorRoute()
 {
     Route route;
     route.mode = RouteMode::Bezier;
-    route.controlPoints = {{1.0 / 3.0, -50.0, true}, {2.0 / 3.0, -50.0, true}};
+    route.controlPoints = {{0.5, -50.0, true}};
     return route;
 }
 
