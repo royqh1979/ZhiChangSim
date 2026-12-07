@@ -58,7 +58,7 @@ MainWindow / DiagramView
 | 对象 | 在 Document | 在 Model | 在 DiagramDefinition | 说明 |
 | --- | :---: | :---: | :---: | --- |
 | Stock、Flow、Variable、DataVariable | 是 | 是 | 保存其布局 | 具有名称和方程等模型语义；Data 可保存原始序列 |
-| Arrow / Connector | 是 | 否 | 是 | 保存 from/to 和 Route；不是可计算变量 |
+| Arrow / Connector | 是 | 否 | 是 | 保存 from/to、Route、极性和 Delay 记号；不是可计算变量 |
 | Cloud | 是 | 否 | 是 | 只表示流量的源/汇 |
 | Comment / Annotation | 是 | 否 | 是 | 保存正文；作为 Arrow Junction 时可接 Connector |
 | LoopIdentifier | 是 | 否 | 是 | 纯 CLD 视图标记；显示序号不是 EntityId，增删改型保持同组连续 |
@@ -352,7 +352,7 @@ FlowItem 的名称使用独立 `labelRect()` 计算，`shape()` 由路径描边�
 
 I/O 职责按格式拆分为独立类和源码文件：`DocumentFile` 负责 QDS/ZIP，`XmileFile` 只负责未压缩 XMILE 导入/导出，不共享格式兼容层。原生文件使用 `.qds` 后缀，ZIP 容器中只有一个 `document.xml`。XML 根元素为 `<qds-document version="1">`，内部以 `<model>`、`<diagram>` 和可选 `<workspace>` 分区；代码模型与视图分层不要求拆成多个文件。开发阶段不读取旧版 model.xmile/workspace.xml ZIP，也不为其设置兼容层。
 
-`model` 保存 Stock、Flow、Variable 及方程、单位、说明和 Flow 端点；通用变量使用单一 `<variable>` 标签，不读取旧类型标签；Stock 初值使用独立 `<initial>`，不写入普通 `<eqn>`；`diagram` 保存 Cloud、Comment、Connector、LoopIdentifier、位置和 Route。所有对象使用文件内 uid 引用，加载时重新分配 EntityId 并建立 uid→EntityId 映射。displayName 持久化，nameKey 加载时派生；Comment 保存 content，Cloud 不使用名称；LoopIdentifier 保存类型、方向、用户名称和同组连续显示序号。
+`model` 保存 Stock、Flow、Variable 及方程、单位、说明和 Flow 端点；通用变量使用单一 `<variable>` 标签，不读取旧类型标签；Stock 初值使用独立 `<initial>`，不写入普通 `<eqn>`；`diagram` 保存 Cloud、Comment、Connector、LoopIdentifier、位置和 Route。所有对象使用文件内 uid 引用，加载时重新分配 EntityId 并建立 uid→EntityId 映射。displayName 持久化，nameKey 加载时派生；Comment 保存 content，Cloud 不使用名称；Connector 保存极性和 Delay 记号；LoopIdentifier 保存类型、方向、用户名称和同组连续显示序号。
 
 原生读取采用两阶段构建：先建立非路由对象，再按映射建立 Flow、Connector。原生往返必须完整保留 ElementKind、重复 Comment、Cloud、端点、路径模式、控制点和锁定状态。ZIP 中缺少 document.xml、XML 损坏或引用无效时加载失败并保留原 Document。XMILE 导入通道遇到 ZIP 直接报错，不尝试猜测旧格式。
 
@@ -476,7 +476,7 @@ struct ChangeNotification {
 };
 ```
 
-上述字段只表示通知的逻辑内容。正式接口在发布前允许受控组装，发布后只提供 const 访问，不允许 Scene 或其它接收方修改通知。`updated` 保留已有对象任意模型或显示属性变化的完整语义；`diagramUpdated` 是它的子集，由 Controller 根据 ChangeRecord 的 before/after 统一分类。只有 `kind`、`displayName`、`content`、LoopIdentifier 的类型/方向/名称/显示序号、`flowEndpoints`、`from/to`、`position`、`route`、`font` 和隐藏层级（`hideLevel`/`exactHideLevel`）的变化进入画布子集；公式、单位、SimulationRange 和 Data 等纯模型变化不得触发 Item 刷新。后续新增画布投影时必须先扩展这一权威分类，不能由 Scene 自行猜测。
+上述字段只表示通知的逻辑内容。正式接口在发布前允许受控组装，发布后只提供 const 访问，不允许 Scene 或其它接收方修改通知。`updated` 保留已有对象任意模型或显示属性变化的完整语义；`diagramUpdated` 是它的子集，由 Controller 根据 ChangeRecord 的 before/after 统一分类。只有 `kind`、`displayName`、`content`、Connector 的极性/Delay 记号、LoopIdentifier 的类型/方向/名称/显示序号、`flowEndpoints`、`from/to`、`position`、`route`、`font` 和隐藏层级（`hideLevel`/`exactHideLevel`）的变化进入画布子集；公式、单位、SimulationRange 和 Data 等纯模型变化不得触发 Item 刷新。后续新增画布投影时必须先扩展这一权威分类，不能由 Scene 自行猜测。
 
 `DiagramScene::apply(ChangeNotification)` 不再按对象类别使用平行通道：
 

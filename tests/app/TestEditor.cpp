@@ -323,6 +323,8 @@ private slots:
     void createUndoRedo();
     void loopIdentifierUndoRedo();
     void loopIdentifierToolsAndEditing();
+    void connectorAnnotationUndoRedo();
+    void connectorAnnotationTools();
     void dataVariableProjection();
     void renameAndEquationUndo();
     void diagramChangeNotifications();
@@ -575,6 +577,131 @@ void TestEditor::loopIdentifierToolsAndEditing()
         QCOMPARE(importedItem->loopDirection(), LoopDirection::Clockwise);
     }
     QCOMPARE(importedLoops, 1);
+}
+
+void TestEditor::connectorAnnotationUndoRedo()
+{
+    DocumentController controller;
+    DiagramScene scene(&controller);
+    const EntityId stock = controller.createVariable(ElementKind::Stock, QPointF());
+    const EntityId auxiliary = controller.createVariable(ElementKind::Variable, QPointF(240.0, 0.0));
+    const EntityId connector = controller.createConnector(stock, auxiliary, ConnectorPolarity::Positive);
+    auto *arrow = dynamic_cast<ArrowItem *>(scene.item(connector));
+    QVERIFY(arrow);
+    QCOMPARE(arrow->polarity(), ConnectorPolarity::Positive);
+    QVERIFY(!arrow->hasDelayMark());
+    ChangeNotification last;
+    connect(&controller, &DocumentController::documentChanged, this, [&last](const ChangeNotification &notification) {
+        last = notification;
+    });
+    QVERIFY(controller.setConnectorAnnotations(connector, ConnectorPolarity::Negative, true));
+    QCOMPARE(arrow->polarity(), ConnectorPolarity::Negative);
+    QVERIFY(arrow->hasDelayMark());
+    QCOMPARE(arrow->delayMarks().size(), 2);
+    QVERIFY(!arrow->polarityPosition().isNull());
+    QVERIFY(last.diagramUpdated.contains(connector));
+    controller.undoStack().undo();
+    QCOMPARE(arrow->polarity(), ConnectorPolarity::Positive);
+    QVERIFY(!arrow->hasDelayMark());
+    controller.undoStack().redo();
+    QCOMPARE(arrow->polarity(), ConnectorPolarity::Negative);
+    QVERIFY(arrow->hasDelayMark());
+
+    const ClipboardData clipboard = controller.copyElements({stock, auxiliary, connector});
+    const QVector<EntityId> pasted = controller.pasteClipboard(clipboard, QPointF(20.0, 20.0));
+    QCOMPARE(pasted.size(), 3);
+    const auto *pastedArrow = dynamic_cast<ArrowItem *>(scene.item(pasted.back()));
+    QVERIFY(pastedArrow);
+    QCOMPARE(pastedArrow->polarity(), ConnectorPolarity::Negative);
+    QVERIFY(pastedArrow->hasDelayMark());
+    controller.undoStack().undo();
+
+    const EntityId comment = controller.createComment("Note", QPointF(-240.0, 0.0));
+    const EntityId commentLink = controller.createConnector(comment, auxiliary, ConnectorPolarity::Negative);
+    QVERIFY(commentLink != 0);
+    QVERIFY(controller.setConnectorAnnotations(commentLink, ConnectorPolarity::Negative, true));
+    auto *commentArrow = dynamic_cast<ArrowItem *>(scene.item(commentLink));
+    QVERIFY(commentArrow);
+    QCOMPARE(commentArrow->lineStyle(), Qt::DashLine);
+    QCOMPARE(commentArrow->polarity(), ConnectorPolarity::Negative);
+    QVERIFY(commentArrow->hasDelayMark());
+}
+
+void TestEditor::connectorAnnotationTools()
+{
+    MainWindow window;
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto *controller = window.findChild<DocumentController *>();
+    auto *scene = window.findChild<DiagramScene *>();
+    auto *view = window.findChild<DiagramView *>();
+    auto *button = window.findChild<QToolButton *>(QStringLiteral("connectorToolButton"));
+    auto *positive = window.findChild<QAction *>(QStringLiteral("positiveConnectorAction"));
+    auto *negative = window.findChild<QAction *>(QStringLiteral("negativeConnectorAction"));
+    QVERIFY(controller && scene && view && button && positive && negative);
+    const EntityId source = controller->createVariable(ElementKind::Stock, QPointF(0.0, 0.0));
+    const EntityId target = controller->createVariable(ElementKind::Variable, QPointF(240.0, 0.0));
+    positive->trigger();
+    QCOMPARE(button->defaultAction(), positive);
+    QCOMPARE(scene->creationPolarity(), ConnectorPolarity::Positive);
+    QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier,
+        view->mapFromScene(scene->item(source)->center()));
+    QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier,
+        view->mapFromScene(scene->item(target)->center()));
+    const EntityId connector = source + target;
+    auto *arrow = dynamic_cast<ArrowItem *>(scene->item(connector));
+    QVERIFY(arrow);
+    QCOMPARE(arrow->polarity(), ConnectorPolarity::Positive);
+    QCOMPARE(scene->tool(), DiagramScene::Tool::Connect);
+    QCOMPARE(scene->creationPolarity(), ConnectorPolarity::Positive);
+    scene->setTool(DiagramScene::Tool::Select);
+    scene->clearSelection();
+
+    struct MenuState {
+        bool executed = false;
+        bool valid = false;
+    };
+    auto state = std::make_shared<MenuState>();
+    QTimer::singleShot(100, scene, [state]() {
+        state->executed = true;
+        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        QMenu *polarity = menu ? menu->findChild<QMenu *>(QStringLiteral("connectorPolarityMenu")) : nullptr;
+        QAction *delay = menu ? menu->findChild<QAction *>(QStringLiteral("connectorDelayAction")) : nullptr;
+        if (!polarity || !delay) {
+            if (menu)
+                menu->close();
+            return;
+        }
+        state->valid = polarity->actions().size() == 3 && delay->isCheckable();
+        polarity->actions().back()->trigger();
+        delay->trigger();
+        menu->close();
+    });
+    QGraphicsSceneContextMenuEvent context(QEvent::GraphicsSceneContextMenu);
+    context.setReason(QGraphicsSceneContextMenuEvent::Mouse);
+    context.setScenePos(arrow->geometryPath().pointAtPercent(0.5));
+    context.setScreenPos(QPoint(100, 100));
+    QApplication::sendEvent(scene, &context);
+    QVERIFY(state->executed);
+    QVERIFY(state->valid);
+    QCOMPARE(arrow->polarity(), ConnectorPolarity::Negative);
+    QVERIFY(arrow->hasDelayMark());
+
+    scene->setEditingLocked(true);
+    scene->clearSelection();
+    auto lockedState = std::make_shared<MenuState>();
+    QTimer::singleShot(100, scene, [lockedState]() {
+        lockedState->executed = true;
+        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        QMenu *polarity = menu ? menu->findChild<QMenu *>(QStringLiteral("connectorPolarityMenu")) : nullptr;
+        QAction *delay = menu ? menu->findChild<QAction *>(QStringLiteral("connectorDelayAction")) : nullptr;
+        lockedState->valid = polarity && delay && !polarity->isEnabled() && !delay->isEnabled();
+        if (menu)
+            menu->close();
+    });
+    QApplication::sendEvent(scene, &context);
+    QVERIFY(lockedState->executed);
+    QVERIFY(lockedState->valid);
 }
 
 void TestEditor::dataVariableProjection()
@@ -3878,11 +4005,13 @@ void TestEditor::toolbarClickPreviewPlacement()
     const DiagramScene::Tool toolbarTools[] = {
         DiagramScene::Tool::AddVariable, DiagramScene::Tool::AddStock,
         DiagramScene::Tool::AddFlow, DiagramScene::Tool::Connect, DiagramScene::Tool::AddComment};
-    const char *toolbarNames[] = {"Variable", "Stock", "Flow", "Arrow", "Comment"};
+    const char *toolbarNames[] = {"Variable", "Stock", "Flow", "Connector", "Comment"};
     for (int index = 0; index < 5; ++index) {
         QAction *action = editorToolAction(toolWindow, QString::fromLatin1(toolbarNames[index]));
         QVERIFY(action);
-        QWidget *button = editToolBar->widgetForAction(action);
+        QWidget *button = toolbarTools[index] == DiagramScene::Tool::Connect
+            ? toolWindow.findChild<QToolButton *>(QStringLiteral("connectorToolButton"))
+            : editToolBar->widgetForAction(action);
         QVERIFY(button);
         QTest::mouseClick(button, Qt::LeftButton, Qt::NoModifier, button->rect().center());
         QCOMPARE(toolScene->tool(), toolbarTools[index]);
@@ -3891,17 +4020,24 @@ void TestEditor::toolbarClickPreviewPlacement()
 
     QAction *selectAction = editorToolAction(toolWindow, QStringLiteral("Select"));
     QAction *flowAction = editorToolAction(toolWindow, QStringLiteral("Flow"));
-    QAction *arrowAction = editorToolAction(toolWindow, QStringLiteral("Arrow"));
+    QAction *arrowAction = editorToolAction(toolWindow, QStringLiteral("Connector"));
     QVERIFY(selectAction && flowAction && arrowAction);
     QVERIFY(selectAction->isCheckable() && flowAction->isCheckable() && arrowAction->isCheckable());
     QVERIFY(selectAction->actionGroup() == flowAction->actionGroup());
     QVERIFY(selectAction->actionGroup() == arrowAction->actionGroup());
     QStringList actualToolOrder;
     for (QAction *action : editToolBar->actions()) {
-        if (action->actionGroup() == selectAction->actionGroup())
-            actualToolOrder.push_back(action->text());
+        QAction *toolAction = action;
+        QWidget *widget = editToolBar->widgetForAction(action);
+        if (widget) {
+            auto *button = qobject_cast<QToolButton *>(widget);
+            if (button && button->defaultAction())
+                toolAction = button->defaultAction();
+        }
+        if (toolAction && toolAction->actionGroup() == selectAction->actionGroup())
+            actualToolOrder.push_back(toolAction->text());
     }
-    QCOMPARE(actualToolOrder, QStringList({"Select", "Variable", "Stock", "Flow", "Arrow", "Comment"}));
+    QCOMPARE(actualToolOrder, QStringList({"Select", "Variable", "Stock", "Flow", "Connector", "Comment", "Loop Identifier"}));
     QAction *lockAction = toolWindow.findChild<QAction *>(QStringLiteral("lockAction"));
     QVERIFY(lockAction);
     QVERIFY(editToolBar->actions().indexOf(lockAction) >= 0);
@@ -4026,8 +4162,9 @@ void TestEditor::toolbarClickPreviewPlacement()
     QCOMPARE(static_cast<const Flow *>(secondFlow)->endpoints().from, routeNodes[1]);
     QCOMPARE(static_cast<const Flow *>(secondFlow)->endpoints().to, routeNodes[2]);
 
-    QTest::mouseClick(editToolBar->widgetForAction(arrowAction), Qt::LeftButton, Qt::NoModifier,
-        editToolBar->widgetForAction(arrowAction)->rect().center());
+    auto *connectorButton = toolWindow.findChild<QToolButton *>(QStringLiteral("connectorToolButton"));
+    QVERIFY(connectorButton);
+    QTest::mouseClick(connectorButton, Qt::LeftButton, Qt::NoModifier, connectorButton->rect().center());
     QCOMPARE(toolScene->tool(), DiagramScene::Tool::Connect);
     for (int index = 0; index < 2; ++index) {
         clickConnection(*toolView, toolScene->item(routeNodes[index])->center(), toolScene->item(routeNodes[index + 1])->center());

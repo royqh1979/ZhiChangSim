@@ -134,6 +134,7 @@ bool diagramChanged(const ElementData &before, const ElementData &after)
         || before.content != after.content || before.flowEndpoints != after.flowEndpoints
         || before.loopKind != after.loopKind || before.loopDirection != after.loopDirection
         || before.loopName != after.loopName || before.loopSerial != after.loopSerial
+        || before.polarity != after.polarity || before.delayMark != after.delayMark
         || before.from != after.from || before.to != after.to || before.position != after.position
         || before.route != after.route || before.font != after.font
         || before.hideLevel != after.hideLevel || before.exactHideLevel != after.exactHideLevel;
@@ -327,9 +328,9 @@ EntityId DocumentController::createFlow(
     return id;
 }
 
-EntityId DocumentController::createConnector(EntityId from, EntityId to)
+EntityId DocumentController::createConnector(EntityId from, EntityId to, ConnectorPolarity polarity)
 {
-    const EntityId id = m_document.createConnector(from, to);
+    const EntityId id = m_document.createConnector(from, to, polarity);
     if (id != 0)
         pushChanges(ChangeSet {{addedRecord(m_document, id)}}, true);
     return id;
@@ -737,6 +738,24 @@ bool DocumentController::reconnectConnector(EntityId id, EntityId from, EntityId
     record.kind = ElementKind::Connector;
     record.before = m_document.capture(id);
     if (!m_document.reconnectConnector(id, from, to))
+        return false;
+    record.after = m_document.capture(id);
+    pushChanges(ChangeSet {{std::move(record)}}, true);
+    return true;
+}
+
+bool DocumentController::setConnectorAnnotations(EntityId id, ConnectorPolarity polarity, bool delayMark)
+{
+    const auto *connector = dynamic_cast<const Connector *>(m_document.find(id));
+    if (!connector)
+        return false;
+    if (connector->polarity() == polarity && connector->hasDelayMark() == delayMark)
+        return true;
+    ChangeRecord record;
+    record.id = id;
+    record.kind = ElementKind::Connector;
+    record.before = m_document.capture(id);
+    if (!m_document.setConnectorAnnotations(id, polarity, delayMark))
         return false;
     record.after = m_document.capture(id);
     pushChanges(ChangeSet {{std::move(record)}}, true);

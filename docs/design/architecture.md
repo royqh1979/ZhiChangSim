@@ -57,6 +57,7 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [交互式模拟设计](interactive-simulation.md)：slider 实时重算、latest-wins 会话、快照提升命名 Run、临时曲线叠加、输入变量画布外观区分与数值显示；待评审。
 - [Run 持久化设计](run-persistence.md)：命名 Run 的 CSV 宽表落盘、可配置伴生目录、重开列出勾选加载与重命名/删除管理；待评审。
 - [模型分析与验证工具设计](model-analysis.md)：CLD 绘图标注、因果树/使用树/因果链、单位分析、Loop 分析、Reality Check 的定位、共享基础设施与实施顺序总纲；待评审。
-- [CLD Loop Identifier 详细设计](cld-loop-identifiers.md)：L/R/B 环标记、持久化连续序号、编辑撤销、QDS 与 MDL 导入映射；已定稿。
+- [CLD Connector 标注详细设计](cld-connector-annotations.md)：Connector 极性、Delay 记号、编辑撤销及 QDS/XMILE/MDL 映射；已实现。
+- [CLD Loop Identifier 详细设计](cld-loop-identifiers.md)：L/R/B 环标记、持久化连续序号、编辑撤销、QDS 与 MDL 导入映射；已实现。
 - [窗口布局与菜单组织设计](window-layout.md)：Panels/Toolbars 显隐子菜单、Routing 并入 Edit 子菜单、菜单目标结构；已实现待验收。
 - [隐藏层级设计](hide-depth.md)：全元素隐藏层号、Hide to Level/Only Appear on Level 子菜单、View Level 与状态栏指示器、MDL hid 映射；已实现待验收。

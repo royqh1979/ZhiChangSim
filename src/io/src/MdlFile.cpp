@@ -39,6 +39,7 @@ struct LayoutDef {
     int pointCount = 0;
     int bits = 0;
     int hid = 0;
+    ConnectorPolarity polarity = ConnectorPolarity::None;
     EntityId entityId = 0;
     QString name;
     QString text;
@@ -967,6 +968,11 @@ bool parseSketchObject(const QString &line, LayoutDef &layout, QString *errorMes
         bool hidOk = false;
         layout.shape = parts[4].toInt(&shapeOk);
         layout.hid = parts[5].toInt(&hidOk);
+        const int polarity = parts[6].toInt();
+        if (polarity == 43 || polarity == 83 || polarity == 115)
+            layout.polarity = ConnectorPolarity::Positive;
+        else if (polarity == 45 || polarity == 79 || polarity == 48)
+            layout.polarity = ConnectorPolarity::Negative;
         if (!hidOk || layout.hid < 0)
             return fail(errorMessage, QStringLiteral("Invalid MDL arrow hide level: %1").arg(layout.objectId));
         const int countDelimiter = parts[13].indexOf('|');
@@ -1184,6 +1190,7 @@ bool importSketch(const QString &sketch, Document &document, const QHash<QString
         connector.kind = ElementKind::Connector;
         connector.from = from;
         connector.to = to;
+        connector.polarity = arrow.polarity;
         const auto [hideLevel, hideExact] = parseHideLevel(arrow.hid);
         connector.hideLevel = hideLevel;
         connector.exactHideLevel = hideExact;

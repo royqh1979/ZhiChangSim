@@ -589,12 +589,13 @@ EntityId Document::createFlow(EntityId from, EntityId to)
     return insert(std::move(flow), {(source.x + target.x) / 2.0, (source.y + target.y) / 2.0});
 }
 
-EntityId Document::createConnector(EntityId from, EntityId to)
+EntityId Document::createConnector(EntityId from, EntityId to, ConnectorPolarity polarity)
 {
     if (!validConnectorConnection(0, from, to))
         return 0;
     auto connector = std::make_unique<Connector>(m_nextId++);
     connector->setEndpoints(from, to);
+    connector->setAnnotations(polarity, false);
     const EntityId id = insert(std::move(connector), {});
     if (id != 0)
         m_diagram.m_routes[id] = defaultConnectorRoute();
@@ -741,6 +742,8 @@ std::optional<ElementData> Document::capture(EntityId id) const
     if (auto *connector = dynamic_cast<const Connector *>(element)) {
         data.from = connector->from();
         data.to = connector->to();
+        data.polarity = connector->polarity();
+        data.delayMark = connector->hasDelayMark();
     }
     return data;
 }
@@ -775,6 +778,7 @@ std::unique_ptr<DocumentElement> Document::makeElement(const ElementData &data, 
             return nullptr;
         auto connector = std::make_unique<Connector>(id);
         connector->setEndpoints(data.from, data.to);
+        connector->setAnnotations(data.polarity, data.delayMark);
         element = std::move(connector);
     } else if (data.kind == ElementKind::Cloud) {
         element = std::make_unique<Cloud>(id);
@@ -930,6 +934,7 @@ bool Document::apply(const ElementData &data)
     if (auto *connector = dynamic_cast<Connector *>(element)) {
         if (connector->from() != data.from || connector->to() != data.to)
             reconnectConnector(data.id, data.from, data.to);
+        connector->setAnnotations(data.polarity, data.delayMark);
     }
     setPosition(data.id, data.position);
     setFontStyle(data.id, data.font);
@@ -1206,6 +1211,15 @@ bool Document::reconnectConnector(EntityId id, EntityId from, EntityId to)
     if (!connector || !validConnectorConnection(id, from, to))
         return false;
     connector->setEndpoints(from, to);
+    return true;
+}
+
+bool Document::setConnectorAnnotations(EntityId id, ConnectorPolarity polarity, bool delayMark)
+{
+    auto *connector = dynamic_cast<Connector *>(findMutable(id));
+    if (!connector || (connector->polarity() == polarity && connector->hasDelayMark() == delayMark))
+        return false;
+    connector->setAnnotations(polarity, delayMark);
     return true;
 }
 

@@ -447,8 +447,38 @@ void MainWindow::createActions()
     stockAction->setShortcut(QKeySequence(Qt::Key_1));
     QAction *flowAction = addToolAction(toolGroup, nullptr, editToolBar, tr("Flow"), DiagramScene::Tool::AddFlow, "flow");
     flowAction->setShortcut(QKeySequence(Qt::Key_2));
-    QAction *connectAction = addToolAction(toolGroup, nullptr, editToolBar, tr("Arrow"), DiagramScene::Tool::Connect, "connect");
-    connectAction->setShortcut(QKeySequence(Qt::Key_4));
+    auto *connectorToolButton = new QToolButton(editToolBar);
+    connectorToolButton->setObjectName(QStringLiteral("connectorToolButton"));
+    connectorToolButton->setPopupMode(QToolButton::MenuButtonPopup);
+    auto *connectorMenu = new QMenu(connectorToolButton);
+    const struct {
+        QString text;
+        qds::core::ConnectorPolarity polarity;
+        const char *iconName;
+        const char *objectName;
+    } connectorDefinitions[] = {
+        {tr("Connector"), qds::core::ConnectorPolarity::None, "connect", "connectorAction"},
+        {tr("Connector+"), qds::core::ConnectorPolarity::Positive, "connect-positive", "positiveConnectorAction"},
+        {tr("Connector-"), qds::core::ConnectorPolarity::Negative, "connect-negative", "negativeConnectorAction"}};
+    for (const auto &definition : connectorDefinitions) {
+        QAction *action = new QAction(actionIcon(definition.iconName), definition.text, this);
+        action->setObjectName(QLatin1String(definition.objectName));
+        action->setCheckable(true);
+        toolGroup->addAction(action);
+        connectorMenu->addAction(action);
+        m_creationToolActions.push_back(action);
+        connect(action, &QAction::triggered, this, [this, connectorToolButton, action, polarity = definition.polarity]() {
+            connectorToolButton->setDefaultAction(action);
+            m_scene->setCreationPolarity(polarity);
+            setTool(DiagramScene::Tool::Connect);
+        });
+        if (definition.polarity == qds::core::ConnectorPolarity::None) {
+            connectorToolButton->setDefaultAction(action);
+            action->setShortcut(QKeySequence(Qt::Key_4));
+        }
+    }
+    connectorToolButton->setMenu(connectorMenu);
+    editToolBar->addWidget(connectorToolButton);
     QAction *annotationAction = addToolAction(toolGroup, nullptr, editToolBar, tr("Comment"), DiagramScene::Tool::AddComment, "annotation");
     annotationAction->setShortcut(QKeySequence(Qt::Key_8));
     auto *loopToolButton = new QToolButton(editToolBar);

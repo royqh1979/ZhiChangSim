@@ -711,6 +711,12 @@ QByteArray writeNativeXml(const core::Document &document, const Workspace &works
             const auto &connector = static_cast<const core::Connector &>(element);
             writer.writeAttribute(QStringLiteral("from"), QString::number(connector.from()));
             writer.writeAttribute(QStringLiteral("to"), QString::number(connector.to()));
+            if (connector.polarity() == core::ConnectorPolarity::Positive)
+                writer.writeAttribute(QStringLiteral("polarity"), QStringLiteral("+"));
+            else if (connector.polarity() == core::ConnectorPolarity::Negative)
+                writer.writeAttribute(QStringLiteral("polarity"), QStringLiteral("-"));
+            if (connector.hasDelayMark())
+                writer.writeAttribute(QStringLiteral("delay"), QStringLiteral("true"));
             writeNativeRoute(writer, document.diagram().route(element.id()));
         } else if (element.kind() == core::ElementKind::Comment) {
             writer.writeCharacters((static_cast<const core::Comment &>(element).content()));
@@ -932,6 +938,20 @@ bool parseNativeElement(QXmlStreamReader &reader, NativeRecord &record, const co
     record.data.flowEndpoints = {from, to};
     record.data.from = from;
     record.data.to = to;
+    if (record.data.kind == core::ElementKind::Connector) {
+        const QString polarity = attributes.value(QStringLiteral("polarity")).toString();
+        if (polarity == QStringLiteral("+"))
+            record.data.polarity = core::ConnectorPolarity::Positive;
+        else if (polarity == QStringLiteral("-"))
+            record.data.polarity = core::ConnectorPolarity::Negative;
+        else if (!polarity.isEmpty())
+            return false;
+        const QString delay = attributes.value(QStringLiteral("delay")).toString();
+        if (delay == QStringLiteral("true"))
+            record.data.delayMark = true;
+        else if (!delay.isEmpty())
+            return false;
+    }
     record.data.route.mode = record.data.kind == core::ElementKind::Flow
         ? core::RouteMode::Straight
         : core::RouteMode::Bezier;

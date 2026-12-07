@@ -15,7 +15,7 @@
 
 ## 3. CLD 绘图标注（纯视图，可最先实施）
 
-状态：Connector 标注（极性 + Delay 记号）详细设计见 [CLD Connector 标注详细设计](cld-connector-annotations.md)，待定稿；Loop Identifier 详细设计见 [CLD Loop Identifier 详细设计](cld-loop-identifiers.md)，已定稿。
+状态：Connector 标注（极性 + Delay 记号）详细设计见 [CLD Connector 标注详细设计](cld-connector-annotations.md)，已实现；Loop Identifier 详细设计见 [CLD Loop Identifier 详细设计](cld-loop-identifiers.md)，已实现。
 
 使应用可作为纯因果图（CLD）绘图工具使用。变量无方程已可绘制（诊断只在 Check/Run 产生），缺口是三样标注：
 

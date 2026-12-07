@@ -860,6 +860,42 @@ void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
     menu.addSeparator();
 
     if (routed) {
+        if (const auto *connector = dynamic_cast<const Connector *>(element)) {
+            QMenu *polarityMenu = menu.addMenu(tr("Polarity"));
+            polarityMenu->setObjectName(QStringLiteral("connectorPolarityMenu"));
+            polarityMenu->setEnabled(!m_editingLocked);
+            auto *polarities = new QActionGroup(polarityMenu);
+            polarities->setExclusive(true);
+            const struct {
+                QString text;
+                ConnectorPolarity polarity;
+            } polarityDefinitions[] = {
+                {tr("None"), ConnectorPolarity::None},
+                {tr("Positive (+)"), ConnectorPolarity::Positive},
+                {tr("Negative (-)"), ConnectorPolarity::Negative}};
+            for (const auto &definition : polarityDefinitions) {
+                QAction *action = polarityMenu->addAction(definition.text);
+                action->setCheckable(true);
+                action->setChecked(connector->polarity() == definition.polarity);
+                polarities->addAction(action);
+                connect(action, &QAction::triggered, this, [this, id, polarity = definition.polarity]() {
+                    const auto *current = dynamic_cast<const Connector *>(m_controller->document().find(id));
+                    if (current)
+                        m_controller->setConnectorAnnotations(id, polarity, current->hasDelayMark());
+                });
+            }
+            QAction *delay = menu.addAction(tr("Delay mark"));
+            delay->setObjectName(QStringLiteral("connectorDelayAction"));
+            delay->setCheckable(true);
+            delay->setChecked(connector->hasDelayMark());
+            delay->setEnabled(!m_editingLocked);
+            connect(delay, &QAction::toggled, this, [this, id](bool checked) {
+                const auto *current = dynamic_cast<const Connector *>(m_controller->document().find(id));
+                if (current)
+                    m_controller->setConnectorAnnotations(id, current->polarity(), checked);
+            });
+            menu.addSeparator();
+        }
         QMenu *routeMenu = menu.addMenu(QIcon(QStringLiteral(":/icons/route-orthogonal.svg")), tr("Route type"));
         routeMenu->setEnabled(!m_editingLocked);
         auto *modes = new QActionGroup(&menu);
@@ -1068,6 +1104,7 @@ void DiagramScene::applyChangeNotification(const ChangeNotification &notificatio
             flow->setRoute(m_controller->document().diagram().route(id));
         } else if (auto *arrow = dynamic_cast<ArrowItem *>(item)) {
             const auto &value = static_cast<const Connector &>(*element);
+            arrow->refresh(value);
             arrow->rebind(m_items.value(value.from()), m_items.value(value.to()));
             arrow->setRoute(m_controller->document().diagram().route(id));
             updateAutomaticRoute(arrow);
@@ -1139,8 +1176,10 @@ DiagramItem *DiagramScene::createCanvasItem(EntityId id)
                             m_controller->document().diagram().route(id), position);
     } else if (element->kind() == ElementKind::Connector) {
         const auto &connector = static_cast<const Connector &>(*element);
-        item = new ArrowItem(id, m_items.value(connector.from()), m_items.value(connector.to()),
-                             m_controller->document().diagram().route(id));
+        auto *arrow = new ArrowItem(id, m_items.value(connector.from()), m_items.value(connector.to()),
+            m_controller->document().diagram().route(id));
+        arrow->refresh(connector);
+        item = arrow;
     } else if (const auto *model = dynamic_cast<const ModelElement *>(element)) {
         item = new VariableItem(*model, position);
     } else {
@@ -1387,7 +1426,7 @@ void DiagramScene::finishConnection(const QPointF &scenePos)
             ? std::optional<QPointF>(snapPoint(scenePos)) : std::nullopt;
         created = m_controller->createFlow(m_connectionSource, target ? target->id() : 0, fromPosition, toPosition);
     } else if (m_controller && m_tool == Tool::Connect && differentTarget) {
-        created = m_controller->createConnector(m_connectionSource, target->id());
+        created = m_controller->createConnector(m_connectionSource, target->id(), m_creationPolarity);
     }
     if (created != 0) {
         clearSelection();

@@ -25,6 +25,7 @@ private slots:
     void absModel();
     void teacupModel();
     void rabbitModel();
+    void connectorAnnotations();
     void loopIdentifiers();
     void loopIdentifierDocumentRoundTrip();
     void additionalSketchViewIgnored();
@@ -310,6 +311,33 @@ void TestMdlFile::rabbitModel()
     const SimulationRun run = SimulationRunner(*compiled.plan).run();
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     QCOMPARE(run.series("population").front(), 100.0);
+}
+
+void TestMdlFile::connectorAnnotations()
+{
+    QString text = QStringLiteral("x1=1~~|\n");
+    for (int index = 2; index <= 7; ++index)
+        text += QStringLiteral("x%1=1~~|\n").arg(index);
+    text += QStringLiteral("\\\\\\---/// Sketch\nV300\n*View 1\n");
+    for (int index = 1; index <= 7; ++index)
+        text += QStringLiteral("10,%1,x%1,%2,100,20,8,3,0,0,0,0,0,0\n").arg(index).arg(index * 100);
+    const int polarities[] = {43, 83, 115, 45, 79, 48};
+    for (int index = 0; index < 6; ++index) {
+        text += QStringLiteral("1,%1,1,%2,0,0,%3,0,0,0,0,-1--1--1,,0|\n")
+            .arg(index + 8).arg(index + 2).arg(polarities[index]);
+    }
+    text += QStringLiteral("///---\\\\\\\n");
+    Document document = import(text);
+    const ConnectorPolarity expected[] = {
+        ConnectorPolarity::Positive, ConnectorPolarity::Positive, ConnectorPolarity::Positive,
+        ConnectorPolarity::Negative, ConnectorPolarity::Negative, ConnectorPolarity::Negative};
+    for (int index = 0; index < 6; ++index) {
+        const Connector *arrow = connector(document, document.findByName("x1")->id(),
+            document.findByName(QStringLiteral("x%1").arg(index + 2))->id());
+        QVERIFY(arrow);
+        QCOMPARE(arrow->polarity(), expected[index]);
+        QVERIFY(!arrow->hasDelayMark());
+    }
 }
 
 void TestMdlFile::loopIdentifiers()

@@ -39,6 +39,8 @@ struct ElementData {
     FlowEndpoints flowEndpoints;
     EntityId from = 0;
     EntityId to = 0;
+    ConnectorPolarity polarity = ConnectorPolarity::None;
+    bool delayMark = false;
     Vec2 position;
     Route route;
     FontStyle font;
@@ -54,7 +56,7 @@ struct ElementData {
             && simulationRange == other.simulationRange && flowEndpoints == other.flowEndpoints
             && loopKind == other.loopKind && loopDirection == other.loopDirection && loopName == other.loopName
             && loopSerial == other.loopSerial && from == other.from && to == other.to
-            && position == other.position && route == other.route && font == other.font
+            && polarity == other.polarity && delayMark == other.delayMark && position == other.position && route == other.route && font == other.font
             && hideLevel == other.hideLevel && exactHideLevel == other.exactHideLevel;
     }
     bool operator!=(const ElementData &other) const { return !(*this == other); }
@@ -100,7 +102,7 @@ public:
     EntityId createVariable(ElementKind kind, Vec2 position = {});
     EntityId createLookup(Vec2 position = {});
     EntityId createFlow(EntityId from, EntityId to);
-    EntityId createConnector(EntityId from, EntityId to);
+    EntityId createConnector(EntityId from, EntityId to, ConnectorPolarity polarity = ConnectorPolarity::None);
     EntityId createCloud(Vec2 position = {});
     EntityId createComment(const QString &text, Vec2 position = {});
     EntityId createLoopIdentifier(LoopKind kind, LoopDirection direction, QString name = {}, Vec2 position = {});
@@ -132,6 +134,7 @@ public:
     bool setHideLevel(EntityId id, quint8 level, bool exactLevel);
     bool reconnectFlow(EntityId id, EntityId from, EntityId to);
     bool reconnectConnector(EntityId id, EntityId from, EntityId to);
+    bool setConnectorAnnotations(EntityId id, ConnectorPolarity polarity, bool delayMark);
     bool setRoute(EntityId id, const Route &route);
     void clear();
     void rebuildFormulas();
