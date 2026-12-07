@@ -390,6 +390,7 @@ private slots:
     void unifiedIdUndoRedo();
     void lookupClipboardUndo();
     void modifierDragOperations();
+    void ctrlDragCopyPreview();
     void fileDropOpen();
     void mdlOpenAndDrop();
     void documentTitlesAndSaveNames();
@@ -4368,6 +4369,99 @@ void TestEditor::modifierDragOperations()
     QCOMPARE(controller.document().diagram().position(secondCopy), Vec2({260.0, 80.0}));
     drag(QPointF(260.0, 80.0), QPointF(300.0, 200.0), Qt::ShiftModifier);
     QCOMPARE(controller.document().diagram().position(secondCopy), Vec2({260.0, 200.0}));
+}
+
+void TestEditor::ctrlDragCopyPreview()
+{
+    DocumentController controller;
+    DiagramScene scene(&controller);
+    const EntityId stock = controller.createVariable(ElementKind::Stock, QPointF());
+    DiagramItem *item = scene.item(stock);
+    QVERIFY(item);
+
+    QGraphicsSceneMouseEvent press(QEvent::GraphicsSceneMousePress);
+    press.setButton(Qt::LeftButton);
+    press.setButtons(Qt::LeftButton);
+    press.setModifiers(Qt::ControlModifier);
+    press.setScenePos(QPointF());
+    QApplication::sendEvent(&scene, &press);
+    QGraphicsSceneMouseEvent move(QEvent::GraphicsSceneMouseMove);
+    move.setButtons(Qt::LeftButton);
+    move.setModifiers(Qt::ControlModifier);
+    move.setLastScenePos(QPointF());
+    move.setScenePos(QPointF(100.0, 80.0));
+    QApplication::sendEvent(&scene, &move);
+
+    QCOMPARE(item->pos(), QPointF());
+    DiagramItem *ghost = nullptr;
+    for (QGraphicsItem *sceneItem : scene.items()) {
+        auto *candidate = dynamic_cast<DiagramItem *>(sceneItem);
+        if (candidate && candidate->objectName() == QStringLiteral("copyDragPreview"))
+            ghost = candidate;
+    }
+    QVERIFY(ghost);
+    QCOMPARE(ghost->pos(), QPointF(100.0, 80.0));
+    QVERIFY(ghost->opacity() < 1.0);
+
+    QGraphicsSceneMouseEvent release(QEvent::GraphicsSceneMouseRelease);
+    release.setButton(Qt::LeftButton);
+    release.setModifiers(Qt::ControlModifier);
+    release.setScenePos(QPointF(100.0, 80.0));
+    QApplication::sendEvent(&scene, &release);
+
+    for (QGraphicsItem *sceneItem : scene.items()) {
+        if (auto *candidate = dynamic_cast<DiagramItem *>(sceneItem))
+            QVERIFY(candidate->objectName() != QStringLiteral("copyDragPreview"));
+    }
+    QCOMPARE(controller.document().diagram().position(stock), Vec2({0.0, 0.0}));
+    const QVector<EntityId> selected = scene.selectedElementIds();
+    QCOMPARE(selected.size(), std::size_t(1));
+    QVERIFY(selected.front() != stock);
+    QCOMPARE(controller.document().diagram().position(selected.front()), Vec2({100.0, 80.0}));
+
+    const auto dragEvent = [&scene](QEvent::Type type, const QPointF &position, const QPointF &lastPosition,
+                                Qt::KeyboardModifiers modifiers) {
+        QGraphicsSceneMouseEvent event(type);
+        event.setButton(Qt::LeftButton);
+        event.setButtons(type == QEvent::GraphicsSceneMouseRelease ? Qt::NoButton : Qt::LeftButton);
+        event.setModifiers(modifiers);
+        event.setScenePos(position);
+        event.setLastScenePos(lastPosition);
+        QApplication::sendEvent(&scene, &event);
+    };
+    const auto ghostPosition = [&scene]() -> QPointF {
+        for (QGraphicsItem *sceneItem : scene.items()) {
+            if (auto *candidate = dynamic_cast<DiagramItem *>(sceneItem))
+                if (candidate->objectName() == QStringLiteral("copyDragPreview"))
+                    return candidate->pos();
+        }
+        return {};
+    };
+
+    dragEvent(QEvent::GraphicsSceneMousePress, QPointF(), QPointF(), Qt::ControlModifier);
+    dragEvent(QEvent::GraphicsSceneMouseMove, QPointF(100.0, 80.0), QPointF(), Qt::ControlModifier);
+    QCOMPARE(item->pos(), QPointF());
+    QCOMPARE(ghostPosition(), QPointF(100.0, 80.0));
+    dragEvent(QEvent::GraphicsSceneMouseMove, QPointF(160.0, 80.0), QPointF(100.0, 80.0), Qt::NoModifier);
+    QCOMPARE(ghostPosition(), QPointF());
+    QCOMPARE(item->pos(), QPointF(160.0, 80.0));
+    dragEvent(QEvent::GraphicsSceneMouseMove, QPointF(240.0, 80.0), QPointF(160.0, 80.0), Qt::ControlModifier);
+    QCOMPARE(item->pos(), QPointF());
+    QCOMPARE(ghostPosition(), QPointF(240.0, 80.0));
+    dragEvent(QEvent::GraphicsSceneMouseRelease, QPointF(240.0, 80.0), QPointF(240.0, 80.0), Qt::ControlModifier);
+    QCOMPARE(controller.document().diagram().position(stock), Vec2({0.0, 0.0}));
+    const QVector<EntityId> secondCopy = scene.selectedElementIds();
+    QCOMPARE(secondCopy.size(), std::size_t(1));
+    QCOMPARE(controller.document().diagram().position(secondCopy.front()), Vec2({240.0, 80.0}));
+
+    dragEvent(QEvent::GraphicsSceneMousePress, QPointF(), QPointF(), Qt::NoModifier);
+    dragEvent(QEvent::GraphicsSceneMouseMove, QPointF(60.0, 60.0), QPointF(), Qt::ControlModifier);
+    QCOMPARE(item->pos(), QPointF());
+    dragEvent(QEvent::GraphicsSceneMouseMove, QPointF(120.0, 60.0), QPointF(60.0, 60.0), Qt::NoModifier);
+    dragEvent(QEvent::GraphicsSceneMouseRelease, QPointF(120.0, 60.0), QPointF(120.0, 60.0), Qt::NoModifier);
+    QCOMPARE(controller.document().diagram().position(stock), Vec2({120.0, 60.0}));
+    QCOMPARE(scene.selectedElementIds().size(), std::size_t(1));
+    QVERIFY(scene.selectedElementIds().front() == stock);
 }
 
 void TestEditor::fileDropOpen()
