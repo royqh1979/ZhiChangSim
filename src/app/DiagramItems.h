@@ -22,6 +22,7 @@ public:
     virtual QRectF labelRect() const { return {}; }
     virtual QPointF boundaryPointToward(const QPointF &target) const;
     virtual QPainterPath sceneShape() const;
+    virtual QPainterPath clipSceneShape() const;
     bool containsScenePoint(const QPointF &position) const;
     void setEndpointTargetHighlighted(bool highlighted);
     bool isEndpointTargetHighlighted() const { return m_endpointTargetHighlighted; }
@@ -87,6 +88,7 @@ public:
     QString text() const { return m_text; }
     QRectF labelRect() const override { return QRectF(-60.0, -25.0, 120.0, 50.0); }
     QPointF boundaryPointToward(const QPointF &target) const override;
+    QPainterPath clipSceneShape() const override;
     void refresh(const qds::core::ViewElement &object, const QPointF &position);
 
 private:
@@ -179,6 +181,8 @@ public:
     void paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWidget *widget) override;
     qds::core::EntityId id() const override { return m_id; }
     QPointF center() const override;
+    QPointF boundaryPointToward(const QPointF &target) const override;
+    QPainterPath clipSceneShape() const override;
     qreal arrowSize() const override { return 16.0; }
     QVector<QPainterPath> linePaths() const override;
     QVector<QPolygonF> valvePolygons() const;

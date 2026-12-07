@@ -350,6 +350,7 @@ private slots:
     void gridAndSceneBounds();
     void viewOperations();
     void cloudShapeAndBoundary();
+    void connectorLabelClipping();
     void variableRectangleAndFlowLabelHit();
     void routeModesAndGeometry();
     void bezierControlGeometry();
@@ -1835,19 +1836,28 @@ void TestEditor::cloudShapeAndBoundary()
     QVERIFY(polygons.front().size() > 8);
     QCOMPARE(polygons.front().first(), polygons.front().last());
 
+    const QRectF cloudNameRect(-60.0, 28.0, 120.0, 24.0);
+    QPolygonF namePolygon;
+    namePolygon << cloudNameRect.topLeft() << cloudNameRect.topRight() << cloudNameRect.bottomRight()
+                << cloudNameRect.bottomLeft() << cloudNameRect.topLeft();
+    QList<QPolygonF> boundaryPolygons = polygons;
+    boundaryPolygons.append(namePolygon);
+
     for (const QPointF &target : {QPointF(300.0, 0.0), QPointF(0.0, 300.0), QPointF(-300.0, 0.0),
                                   QPointF(0.0, -300.0), QPointF(240.0, 180.0), QPointF(-240.0, 180.0),
                                   QPointF(240.0, -180.0), QPointF(-240.0, -180.0)}) {
         const QPointF boundary = cloud->boundaryPointToward(target) - cloud->center();
         double nearest = std::numeric_limits<double>::max();
-        for (int index = 1; index < polygons.front().size(); ++index) {
-            const QPointF start = polygons.front()[index - 1];
-            const QPointF segment = polygons.front()[index] - start;
-            const double lengthSquared = QPointF::dotProduct(segment, segment);
-            if (lengthSquared < 1e-12)
-                continue;
-            const double ratio = std::clamp(QPointF::dotProduct(boundary - start, segment) / lengthSquared, 0.0, 1.0);
-            nearest = std::min(nearest, QLineF(boundary, start + ratio * segment).length());
+        for (const QPolygonF &boundaryPolygon : boundaryPolygons) {
+            for (int index = 1; index < boundaryPolygon.size(); ++index) {
+                const QPointF start = boundaryPolygon[index - 1];
+                const QPointF segment = boundaryPolygon[index] - start;
+                const double lengthSquared = QPointF::dotProduct(segment, segment);
+                if (lengthSquared < 1e-12)
+                    continue;
+                const double ratio = std::clamp(QPointF::dotProduct(boundary - start, segment) / lengthSquared, 0.0, 1.0);
+                nearest = std::min(nearest, QLineF(boundary, start + ratio * segment).length());
+            }
         }
         QVERIFY2(nearest < 0.75, qPrintable(QStringLiteral("target=%1,%2 nearest=%3")
             .arg(target.x()).arg(target.y()).arg(nearest)));
@@ -1859,6 +1869,55 @@ void TestEditor::cloudShapeAndBoundary()
     QVERIFY(QLineF(flowPath.pointAtPercent(1.0), cloud->boundaryPointToward(scene.item(stock)->center())).length() < 0.75);
     const QImage rendered = scene.renderImage();
     QVERIFY(!rendered.isNull());
+}
+
+void TestEditor::connectorLabelClipping()
+{
+    DocumentController controller;
+    DiagramScene scene(&controller);
+
+    const auto pathStaysOutOf = [](const QPainterPath &path, const QRectF &area) {
+        const QRectF inset = area.adjusted(0.5, 0.5, -0.5, -0.5);
+        constexpr int samples = 200;
+        for (int index = 0; index <= samples; ++index) {
+            if (inset.contains(path.pointAtPercent(static_cast<double>(index) / samples)))
+                return false;
+        }
+        return true;
+    };
+
+    const EntityId stockA = controller.createVariable(ElementKind::Stock, QPointF(0.0, -200.0));
+    const EntityId stockB = controller.createVariable(ElementKind::Stock, QPointF(0.0, 200.0));
+    const EntityId flow = controller.createFlow(stockA, stockB);
+    auto *flowItem = dynamic_cast<FlowItem *>(scene.item(flow));
+    QVERIFY(flowItem);
+    const QRectF flowLabel = flowItem->labelRect();
+    QVERIFY(!flowLabel.isNull());
+
+    const EntityId below = controller.createVariable(ElementKind::Variable, QPointF(0.0, 500.0));
+    const EntityId connector = controller.createConnector(below, flow);
+    QVERIFY(connector != 0);
+    auto *arrow = dynamic_cast<ArrowItem *>(scene.item(connector));
+    QVERIFY(arrow);
+    QVERIFY2(pathStaysOutOf(arrow->geometryPath(), flowLabel), "bezier arrow crosses flow label");
+
+    Route straight;
+    straight.mode = RouteMode::Straight;
+    controller.setRoute(connector, straight);
+    QVERIFY2(pathStaysOutOf(arrow->geometryPath(), flowLabel), "straight arrow crosses flow label");
+
+    const EntityId cloudId = controller.createCloud(QPointF(400.0, 0.0));
+    const EntityId stockC = controller.createVariable(ElementKind::Stock, QPointF(400.0, 300.0));
+    const EntityId cloudFlow = controller.createFlow(stockC, cloudId);
+    auto *cloudFlowItem = dynamic_cast<FlowItem *>(scene.item(cloudFlow));
+    QVERIFY(cloudFlowItem);
+    const QRectF cloudName(QPointF(400.0 - 60.0, 28.0), QSizeF(120.0, 24.0));
+    QVERIFY2(pathStaysOutOf(cloudFlowItem->geometryPath(), cloudName), "straight flow crosses cloud name");
+
+    Route bezier;
+    bezier.mode = RouteMode::Bezier;
+    controller.setRoute(cloudFlow, bezier);
+    QVERIFY2(pathStaysOutOf(cloudFlowItem->geometryPath(), cloudName), "bezier flow crosses cloud name");
 }
 
 void TestEditor::variableRectangleAndFlowLabelHit()
@@ -2449,6 +2508,13 @@ void TestEditor::sirCanvasConnections()
     DocumentController controller;
     DiagramScene scene(&controller);
     controller.replaceDocument(std::move(imported));
+    const auto onFlowClipBoundary = [](const QPointF &localEndpoint) {
+        if (std::abs(localEndpoint.x()) > 60.1 || localEndpoint.y() < -25.1 || localEndpoint.y() > 40.1)
+            return false;
+        return std::abs(std::abs(localEndpoint.x()) - 60.0) < 0.75
+            || std::abs(localEndpoint.y() + 25.0) < 0.75
+            || std::abs(localEndpoint.y() - 40.0) < 0.75;
+    };
     int connectorCount = 0;
     for (const ViewElement &element : controller.document().diagram().elements()) {
         if (element.kind() != ElementKind::Connector)
@@ -2463,7 +2529,8 @@ void TestEditor::sirCanvasConnections()
                 QCOMPARE(flow->center(), flow->geometryPath().pointAtPercent(0.5));
                 const DiagramItem *other = endpoint == arrow->from() ? arrow->to() : arrow->from();
                 const QPointF boundary = flow->boundaryPointToward(other->center());
-                QVERIFY2(QLineF(boundary, flow->center()).length() <= 60.1,
+                const QPointF localBoundary = boundary - flow->center();
+                QVERIFY2(onFlowClipBoundary(localBoundary),
                          qPrintable(QString("center=%1,%2 boundary=%3,%4")
                              .arg(flow->center().x()).arg(flow->center().y())
                              .arg(boundary.x()).arg(boundary.y())));
@@ -2514,11 +2581,8 @@ void TestEditor::sirCanvasConnections()
         QVERIFY(endpointIndex >= 0 && neighborIndex >= 0);
         const QPointF endpoint(path.elementAt(endpointIndex));
         const QPointF localEndpoint = endpoint - dependent.flow->center();
-        const bool onValveBoundary = std::abs(localEndpoint.x()) <= 60.1 && std::abs(localEndpoint.y()) <= 25.1
-            && (std::abs(std::abs(localEndpoint.x()) - 60.0) < 0.75
-                || std::abs(std::abs(localEndpoint.y()) - 25.0) < 0.75);
-        QVERIFY(onValveBoundary || QLineF(endpoint, dependent.flow->center()).length() < 0.75);
-        QVERIFY(QLineF(endpoint, dependent.flow->center()).length() <= 65.1);
+        QVERIFY(onFlowClipBoundary(localEndpoint) || QLineF(endpoint, dependent.flow->center()).length() < 0.75);
+        QVERIFY(QLineF(endpoint, dependent.flow->center()).length() <= 72.2);
     }
 
     controller.undoStack().undo();
