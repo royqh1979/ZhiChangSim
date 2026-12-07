@@ -36,7 +36,7 @@ ModelPanel::ModelPanel(DocumentController *controller, QWidget *parent, QAction 
     m_filterEdit->setObjectName(QStringLiteral("modelFilter"));
     m_filterEdit->setPlaceholderText(tr("Search elements"));
     m_tree->setObjectName(QStringLiteral("modelTree"));
-    m_tree->setHeaderLabel(tr("Name"));
+    m_tree->setHeaderLabel(tr("Model"));
     m_tree->setUniformRowHeights(true);
     m_tree->setSortingEnabled(false);
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
