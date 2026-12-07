@@ -51,5 +51,9 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [统一名称管理与绑定 AST 设计](call-resolution.md)：Document 名称/invokable 索引、只读源 AST 及 Plan 拥有的完整执行 AST。
 - [模拟器界面设计](simulation-ui.md)：运行设置、Worker 生命周期、取消、结果 Dock、折线图和数据表。
 - [敏感度分析与龙卷风图](sensitivity.md)：多目标共享全 Scalar Literal 独立扰动、五种时间序列指标、Plan/Worker 复用及表格龙卷风图与报告复制。
-- [参数实验、确定性扫描与采样分析](parameter-experiments.md)：Independent/Cartesian 确定性扫描、Monte Carlo/LHS 采样、种子协议、摘要与 Case 曲线；当前为待评审设计。
+- [参数扫描、分布计算与优化设计](parameter-experiments.md)：参数扫描（机理理解、确定性鲁棒性、有界优选）、分布计算（MC/LHS，聚合统计与 UI 后续）与优化（非目标）三族定位、种子协议与矩阵；执行器已实现。
 - [参数实验执行器](parameter-experiment-executor.md)：参数校验、实验矩阵、共享 Plan 的 Run 编排、不可变结果、摘要和 Controller variant 请求边界；先于 UI 验收。
+- [参数扫描 UI 设计](parameter-experiment-ui.md)：Independent/Cartesian 设置对话框、矩阵预览、逐 Case 摘要表与 Case 曲线视图；待评审。
+- [交互式模拟设计](interactive-simulation.md)：slider 实时重算、latest-wins 会话、快照提升命名 Run、临时曲线叠加、输入变量画布外观区分与数值显示；待评审。
+- [Run 持久化设计](run-persistence.md)：命名 Run 的 CSV 宽表落盘、可配置伴生目录、重开列出勾选加载与重命名/删除管理；待评审。
+- [模型分析与验证工具设计](model-analysis.md)：CLD 绘图标注、因果树/使用树/因果链、单位分析、Loop 分析、Reality Check 的定位、共享基础设施与实施顺序总纲；待评审。

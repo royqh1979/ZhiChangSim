@@ -1,6 +1,6 @@
 # 参数实验执行器设计
 
-状态：执行器已实现，UI 尚未开始。总体协议见 [参数实验、确定性扫描与采样分析](parameter-experiments.md)。
+状态：执行器已实现；参数扫描 UI 详细设计见 [参数扫描 UI 设计](parameter-experiment-ui.md)，待评审；分布计算的聚合统计与 UI 为后续独立功能。总体协议见 [参数扫描、分布计算与优化设计](parameter-experiments.md)。
 
 ## 1. 分阶段边界
 
@@ -167,7 +167,7 @@ ExperimentRequest   → evaluateExperiment() → experimentTerminated
 
 ## 7. UI 第二阶段边界
 
-执行器验收后再实现 UI：
+UI 的可实施详细设计见 [参数扫描 UI 设计](parameter-experiment-ui.md)；本节只保留执行器对 UI 的约束：
 
 - 参数对话框只产生 ExperimentSpec，并调用同一矩阵生成器预览序列和 Run 数。
 - 结果视图只选择 Case/target、显示摘要和已有 Run 图表/表格，不重算指标。
