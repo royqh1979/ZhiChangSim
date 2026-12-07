@@ -294,6 +294,8 @@ QString variableTag(core::ElementKind kind)
         return QStringLiteral("text_box");
     case core::ElementKind::Connector:
         return QStringLiteral("connector");
+    case core::ElementKind::LoopIdentifier:
+        return {};
     }
     return {};
 }
@@ -587,7 +589,8 @@ QByteArray writeXml(const core::Document &document, QString *errorMessage)
     writer.writeStartElement(QStringLiteral("view"));
     writer.writeAttribute(QStringLiteral("type"), QStringLiteral("stock_flow"));
     for (const core::DocumentElement &element : document.elements()) {
-        if (element.kind() == core::ElementKind::Connector || element.kind() == core::ElementKind::Cloud)
+        if (element.kind() == core::ElementKind::Connector || element.kind() == core::ElementKind::Cloud
+            || element.kind() == core::ElementKind::LoopIdentifier)
             continue;
         writer.writeStartElement(element.kind() == core::ElementKind::Lookup
             ? QStringLiteral("aux") : variableTag(element.kind()));

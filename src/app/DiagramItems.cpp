@@ -9,6 +9,7 @@
 #include <QSignalBlocker>
 #include <QStyleOptionGraphicsItem>
 #include <QTransform>
+#include <QtMath>
 
 #include <algorithm>
 #include <cmath>
@@ -25,7 +26,21 @@ QString viewObjectText(const qds::core::ViewElement &object)
 {
     if (const auto *comment = dynamic_cast<const qds::core::Comment *>(&object))
         return (comment->content());
+    if (const auto *loop = dynamic_cast<const qds::core::LoopIdentifier *>(&object))
+        return loop->name();
     return {};
+}
+
+QString loopLabel(const qds::core::LoopIdentifier &loop)
+{
+    const QChar letter = loop.loopKind() == qds::core::LoopKind::Reinforcing ? QChar('R')
+        : loop.loopKind() == qds::core::LoopKind::Balancing ? QChar('B') : QChar('L');
+    return letter + QString::number(loop.serial());
+}
+
+QRectF loopNameRect()
+{
+    return QRectF(-60.0, 30.0, 120.0, 30.0);
 }
 
 QPainterPath cloudOutline()
@@ -396,6 +411,11 @@ ViewObjectItem::ViewObjectItem(const qds::core::ViewElement &object, const QPoin
     , m_text(viewObjectText(object))
     , m_kind(object.kind())
 {
+    if (const auto *loop = dynamic_cast<const qds::core::LoopIdentifier *>(&object)) {
+        m_loopLabel = ::loopLabel(*loop);
+        m_loopKind = loop->loopKind();
+        m_loopDirection = loop->direction();
+    }
     setFlags(ItemIsMovable | ItemIsSelectable | ItemSendsGeometryChanges);
     setCursor(Qt::OpenHandCursor);
     setPos(position);
@@ -410,6 +430,8 @@ QRectF ViewObjectItem::boundingRect() const
 {
     if (m_kind == qds::core::ElementKind::Cloud)
         return cloudOutline().boundingRect().adjusted(-2.0, -2.0, 2.0, 2.0);
+    if (m_kind == qds::core::ElementKind::LoopIdentifier)
+        return QRectF(-65.0, -35.0, 130.0, 100.0);
     return QRectF(-65.0, -32.0, 130.0, 72.0);
 }
 
@@ -418,8 +440,18 @@ QPainterPath ViewObjectItem::shape() const
     if (m_kind == qds::core::ElementKind::Cloud)
         return cloudOutline();
     QPainterPath path;
-    path.addRect(QRectF(-60.0, -25.0, 120.0, 50.0));
+    if (m_kind == qds::core::ElementKind::LoopIdentifier) {
+        path.addRect(QRectF(-30.0, -30.0, 60.0, 60.0));
+        path.addRect(loopNameRect());
+    } else {
+        path.addRect(QRectF(-60.0, -25.0, 120.0, 50.0));
+    }
     return path;
+}
+
+QRectF ViewObjectItem::labelRect() const
+{
+    return m_kind == qds::core::ElementKind::LoopIdentifier ? loopNameRect() : QRectF(-60.0, -25.0, 120.0, 50.0);
 }
 
 void ViewObjectItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *, QWidget *)
@@ -432,6 +464,24 @@ void ViewObjectItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *, 
     if (m_kind == qds::core::ElementKind::Cloud) {
         painter->drawPath(cloudOutline());
         textRect = cloudNameRect();
+    } else if (m_kind == qds::core::ElementKind::LoopIdentifier) {
+        painter->setBrush(Qt::NoBrush);
+        painter->setPen(outlinePen(diagram_palette::EntityOutlineColor, 2.2, 2.8));
+        QPainterPath arc;
+        arc.moveTo(24.0 * qCos(qDegreesToRadians(30.0)), -24.0 * qSin(qDegreesToRadians(30.0)));
+        arc.arcTo(QRectF(-24.0, -24.0, 48.0, 48.0), 30.0,
+            m_loopDirection == qds::core::LoopDirection::Clockwise ? -300.0 : 300.0);
+        painter->drawPath(arc);
+        const QPointF tip = arc.currentPosition();
+        const QLineF tangent(arc.pointAtPercent(0.97), tip);
+        const QPointF unit = tangent.length() > 0.0 ? (tip - tangent.p1()) / tangent.length() : QPointF(1.0, 0.0);
+        const QPointF normal(-unit.y(), unit.x());
+        QPolygonF head;
+        head << tip << tip - unit * 10.0 + normal * 4.0 << tip - unit * 10.0 - normal * 4.0;
+        painter->setBrush(diagram_palette::EntityOutlineColor);
+        painter->drawPolygon(head);
+        painter->drawText(QRectF(-24.0, -20.0, 48.0, 40.0), Qt::AlignCenter, m_loopLabel);
+        textRect = loopNameRect();
     } else {
         painter->setBrush(diagram_palette::CommentFillColor);
         painter->drawRect(textRect);
@@ -462,6 +512,11 @@ QPainterPath ViewObjectItem::clipSceneShape() const
 void ViewObjectItem::refresh(const qds::core::ViewElement &object, const QPointF &position)
 {
     m_text = viewObjectText(object);
+    if (const auto *loop = dynamic_cast<const qds::core::LoopIdentifier *>(&object)) {
+        m_loopLabel = ::loopLabel(*loop);
+        m_loopKind = loop->loopKind();
+        m_loopDirection = loop->direction();
+    }
     if (pos() != position)
         setPos(position);
     update();

@@ -86,7 +86,10 @@ public:
     qds::core::EntityId id() const override { return m_id; }
     qds::core::ElementKind kind() const { return m_kind; }
     QString text() const { return m_text; }
-    QRectF labelRect() const override { return QRectF(-60.0, -25.0, 120.0, 50.0); }
+    QString loopLabel() const { return m_loopLabel; }
+    qds::core::LoopKind loopKind() const { return m_loopKind; }
+    qds::core::LoopDirection loopDirection() const { return m_loopDirection; }
+    QRectF labelRect() const override;
     QPointF boundaryPointToward(const QPointF &target) const override;
     QPainterPath clipSceneShape() const override;
     void refresh(const qds::core::ViewElement &object, const QPointF &position);
@@ -94,7 +97,10 @@ public:
 private:
     qds::core::EntityId m_id;
     QString m_text;
+    QString m_loopLabel;
     qds::core::ElementKind m_kind;
+    qds::core::LoopKind m_loopKind = qds::core::LoopKind::Generic;
+    qds::core::LoopDirection m_loopDirection = qds::core::LoopDirection::Clockwise;
 };
 
 class RoutedItem : public DiagramItem

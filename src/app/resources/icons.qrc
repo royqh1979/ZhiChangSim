@@ -15,6 +15,9 @@
         <file>icons/annotation.svg</file>
         <file>icons/connect.svg</file>
         <file>icons/connect-annotation.svg</file>
+        <file>icons/loop.svg</file>
+        <file>icons/loop-reinforcing.svg</file>
+        <file>icons/loop-balancing.svg</file>
         <file>icons/delete.svg</file>
         <file>icons/select-all.svg</file>
         <file>icons/copy.svg</file>

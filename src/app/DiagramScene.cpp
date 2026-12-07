@@ -36,7 +36,8 @@ bool isRouteTool(DiagramScene::Tool tool)
 bool isCreationTool(DiagramScene::Tool tool)
 {
     return tool == DiagramScene::Tool::AddStock || tool == DiagramScene::Tool::AddVariable
-        || tool == DiagramScene::Tool::AddCloud || tool == DiagramScene::Tool::AddComment;
+        || tool == DiagramScene::Tool::AddCloud || tool == DiagramScene::Tool::AddComment
+        || tool == DiagramScene::Tool::AddLoop;
 }
 
 int creationRank(ElementKind kind)
@@ -85,6 +86,8 @@ QString documentElementName(const DocumentElement &element)
         return (model->displayName());
     if (const auto *comment = dynamic_cast<const Comment *>(&element))
         return (comment->content());
+    if (const auto *loop = dynamic_cast<const LoopIdentifier *>(&element))
+        return loop->name();
     return {};
 }
 
@@ -153,6 +156,9 @@ void DiagramScene::createCreationPreview()
     } else if (m_tool == Tool::AddComment) {
         const Comment object(0);
         preview = new ViewObjectItem(object, QPointF());
+    } else if (m_tool == Tool::AddLoop) {
+        const LoopIdentifier object(0, m_loopCreationKind);
+        preview = new ViewObjectItem(object, QPointF());
     }
     if (!preview)
         return;
@@ -203,6 +209,8 @@ qds::core::EntityId DiagramScene::createElementAt(ElementKind kind, const QPoint
         id = m_controller->createCloud(snapped);
     else if (kind == ElementKind::Comment)
         id = m_controller->createComment(tr("Comment"), snapped);
+    else if (kind == ElementKind::LoopIdentifier)
+        id = m_controller->createLoopIdentifier(m_loopCreationKind, LoopDirection::Clockwise, {}, snapped);
     else
         id = m_controller->createVariable(kind, snapped);
     clearSelection();
@@ -215,6 +223,17 @@ qds::core::EntityId DiagramScene::createElementAt(ElementKind kind, const QPoint
 DiagramScene::Tool DiagramScene::tool() const
 {
     return m_tool;
+}
+
+void DiagramScene::setLoopCreationKind(LoopKind kind)
+{
+    if (m_loopCreationKind == kind)
+        return;
+    m_loopCreationKind = kind;
+    if (m_tool == Tool::AddLoop) {
+        clearCreationPreview();
+        createCreationPreview();
+    }
 }
 
 void DiagramScene::setEditingLocked(bool locked)
@@ -619,6 +638,8 @@ void DiagramScene::mousePressEvent(QGraphicsSceneMouseEvent *event)
             kind = ElementKind::Cloud;
         else if (m_tool == Tool::AddComment)
             kind = ElementKind::Comment;
+        else if (m_tool == Tool::AddLoop)
+            kind = ElementKind::LoopIdentifier;
         createElementAt(kind, event->scenePos());
         event->accept();
         return;
@@ -881,6 +902,54 @@ void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
         });
         menu.addSeparator();
     }
+    if (const auto *loop = dynamic_cast<const LoopIdentifier *>(element)) {
+        QMenu *typeMenu = menu.addMenu(tr("Loop type"));
+        typeMenu->setObjectName(QStringLiteral("loopTypeMenu"));
+        typeMenu->setEnabled(!m_editingLocked);
+        auto *types = new QActionGroup(typeMenu);
+        types->setExclusive(true);
+        const struct {
+            QString text;
+            LoopKind kind;
+        } typeDefinitions[] = {
+            {tr("Loop identifier"), LoopKind::Generic},
+            {tr("Reinforcing loop"), LoopKind::Reinforcing},
+            {tr("Balancing loop"), LoopKind::Balancing}};
+        for (const auto &definition : typeDefinitions) {
+            QAction *action = typeMenu->addAction(definition.text);
+            action->setCheckable(true);
+            action->setChecked(loop->loopKind() == definition.kind);
+            types->addAction(action);
+            connect(action, &QAction::triggered, this, [this, id, kind = definition.kind]() {
+                const auto *current = dynamic_cast<const LoopIdentifier *>(m_controller->document().find(id));
+                if (current)
+                    m_controller->setLoopIdentifier(id, kind, current->direction(), current->name());
+            });
+        }
+        QMenu *directionMenu = menu.addMenu(tr("Loop direction"));
+        directionMenu->setObjectName(QStringLiteral("loopDirectionMenu"));
+        directionMenu->setEnabled(!m_editingLocked);
+        auto *directions = new QActionGroup(directionMenu);
+        directions->setExclusive(true);
+        const struct {
+            QString text;
+            LoopDirection direction;
+        } directionDefinitions[] = {
+            {tr("Clockwise"), LoopDirection::Clockwise},
+            {tr("Counterclockwise"), LoopDirection::CounterClockwise}};
+        for (const auto &definition : directionDefinitions) {
+            QAction *action = directionMenu->addAction(definition.text);
+            action->setCheckable(true);
+            action->setChecked(loop->direction() == definition.direction);
+            directions->addAction(action);
+            connect(action, &QAction::triggered, this, [this, id, direction = definition.direction]() {
+                const auto *current = dynamic_cast<const LoopIdentifier *>(m_controller->document().find(id));
+                if (current)
+                    m_controller->setLoopIdentifier(id, current->loopKind(), direction, current->name());
+            });
+        }
+        menu.addSeparator();
+    }
     if (m_hideLevelMenu && m_exactLevelMenu) {
         m_hideLevelMenu->menuAction()->setEnabled(!m_editingLocked);
         m_exactLevelMenu->menuAction()->setEnabled(!m_editingLocked);
@@ -916,6 +985,11 @@ void DiagramScene::mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event)
     if (!item)
         item = dynamic_cast<DiagramItem *>(itemAt(event->scenePos(), QTransform()));
     const DocumentElement *element = item ? m_controller->document().find(item->id()) : nullptr;
+    if (event->button() == Qt::LeftButton && element && element->kind() == ElementKind::LoopIdentifier) {
+        emit displayPropertiesRequested(item->id());
+        event->accept();
+        return;
+    }
     const bool editable = dynamic_cast<const ModelElement *>(element) || dynamic_cast<const Comment *>(element);
     const bool inLabel = item && item->labelRect().contains(item->mapFromScene(event->scenePos()));
     if (event->button() == Qt::LeftButton && editable && (item->type() != FlowItem::Type || inLabel)) {

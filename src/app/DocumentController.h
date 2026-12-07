@@ -41,6 +41,8 @@ public:
     qds::core::EntityId createConnector(qds::core::EntityId from, qds::core::EntityId to);
     qds::core::EntityId createCloud(const QPointF &position);
     qds::core::EntityId createComment(const QString &text, const QPointF &position);
+    qds::core::EntityId createLoopIdentifier(qds::core::LoopKind kind, qds::core::LoopDirection direction,
+        const QString &name, const QPointF &position);
     void removeElements(const QVector<qds::core::EntityId> &ids);
     bool renameElement(qds::core::EntityId id, const QString &name);
     void setEquation(qds::core::EntityId id, const QString &equation);
@@ -49,6 +51,8 @@ public:
     void setUnit(qds::core::EntityId id, const QString &unit);
     void setComment(qds::core::EntityId id, const QString &comment);
     void setCommentContent(qds::core::EntityId id, const QString &content);
+    bool setLoopIdentifier(qds::core::EntityId id, qds::core::LoopKind kind,
+        qds::core::LoopDirection direction, const QString &name);
     bool setLookup(qds::core::EntityId id, const std::optional<qds::core::LookupDefinition> &lookup);
     bool setDataDefinition(qds::core::EntityId id, const QString &equation,
         qds::core::DataInterpolationMode mode, const qds::core::DataSeries &series);

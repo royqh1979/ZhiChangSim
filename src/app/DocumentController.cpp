@@ -103,10 +103,37 @@ ChangeRecord removedRecord(const Document &document, EntityId id)
     return record;
 }
 
+QHash<EntityId, ElementData> loopSnapshots(const Document &document)
+{
+    QHash<EntityId, ElementData> snapshots;
+    for (const ViewElement &element : document.diagram().elements()) {
+        if (element.kind() == ElementKind::LoopIdentifier)
+            snapshots.insert(element.id(), *document.capture(element.id()));
+    }
+    return snapshots;
+}
+
+void appendLoopUpdates(const Document &document, const QHash<EntityId, ElementData> &before, ChangeSet &changes)
+{
+    for (auto it = before.constBegin(); it != before.constEnd(); ++it) {
+        const std::optional<ElementData> after = document.capture(it.key());
+        if (!after || *after == it.value())
+            continue;
+        ChangeRecord record;
+        record.id = it.key();
+        record.kind = ElementKind::LoopIdentifier;
+        record.before = it.value();
+        record.after = *after;
+        changes.records.push_back(std::move(record));
+    }
+}
+
 bool diagramChanged(const ElementData &before, const ElementData &after)
 {
     return before.kind != after.kind || before.displayName != after.displayName
         || before.content != after.content || before.flowEndpoints != after.flowEndpoints
+        || before.loopKind != after.loopKind || before.loopDirection != after.loopDirection
+        || before.loopName != after.loopName || before.loopSerial != after.loopSerial
         || before.from != after.from || before.to != after.to || before.position != after.position
         || before.route != after.route || before.font != after.font
         || before.hideLevel != after.hideLevel || before.exactHideLevel != after.exactHideLevel;
@@ -324,8 +351,18 @@ EntityId DocumentController::createComment(const QString &text, const QPointF &p
     return id;
 }
 
+EntityId DocumentController::createLoopIdentifier(
+    LoopKind kind, LoopDirection direction, const QString &name, const QPointF &position)
+{
+    const EntityId id = m_document.createLoopIdentifier(kind, direction, name, vec(position));
+    if (id != 0)
+        pushChanges(ChangeSet {{addedRecord(m_document, id)}}, true);
+    return id;
+}
+
 void DocumentController::removeElements(const QVector<EntityId> &ids)
 {
+    const QHash<EntityId, ElementData> loopsBefore = loopSnapshots(m_document);
     ChangeSet changes;
     std::unordered_set<EntityId> included;
     for (EntityId id : ids) {
@@ -337,8 +374,11 @@ void DocumentController::removeElements(const QVector<EntityId> &ids)
     std::stable_sort(changes.records.begin(), changes.records.end(), [](const ChangeRecord &left, const ChangeRecord &right) {
         return removalRank(left.kind) < removalRank(right.kind);
     });
+    for (EntityId id : ids)
+        m_document.remove(id);
+    appendLoopUpdates(m_document, loopsBefore, changes);
     if (!changes.records.empty())
-        pushChanges(changes);
+        pushChanges(changes, true);
 }
 
 bool DocumentController::renameElement(EntityId id, const QString &name)
@@ -435,6 +475,24 @@ void DocumentController::setCommentContent(EntityId id, const QString &content)
         return;
     record.after = m_document.capture(id);
     pushChanges(ChangeSet {{std::move(record)}}, true);
+}
+
+bool DocumentController::setLoopIdentifier(
+    EntityId id, LoopKind kind, LoopDirection direction, const QString &name)
+{
+    const auto *loop = dynamic_cast<const LoopIdentifier *>(m_document.find(id));
+    if (!loop)
+        return false;
+    if (loop->loopKind() == kind && loop->direction() == direction && loop->name() == name)
+        return true;
+    const QHash<EntityId, ElementData> before = loopSnapshots(m_document);
+    if (!m_document.setLoopIdentifier(id, kind, direction, name))
+        return false;
+    ChangeSet changes;
+    appendLoopUpdates(m_document, before, changes);
+    if (!changes.records.isEmpty())
+        pushChanges(changes, true);
+    return true;
 }
 
 bool DocumentController::setLookup(EntityId id, const std::optional<LookupDefinition> &lookup)
@@ -804,6 +862,9 @@ QVector<EntityId> DocumentController::pasteClipboard(const ClipboardData &clipbo
                 id = m_document.createCloud(source.position + Vec2({offset.x(), offset.y()}));
             } else if (source.kind == ElementKind::Comment) {
                 id = m_document.createComment(source.content, source.position + Vec2({offset.x(), offset.y()}));
+            } else if (source.kind == ElementKind::LoopIdentifier) {
+                id = m_document.createLoopIdentifier(source.loopKind, source.loopDirection, source.loopName,
+                    source.position + Vec2({offset.x(), offset.y()}));
             } else if (source.kind == ElementKind::Lookup) {
                 id = m_document.createLookup(source.position + Vec2({offset.x(), offset.y()}));
             } else {
@@ -816,6 +877,8 @@ QVector<EntityId> DocumentController::pasteClipboard(const ClipboardData &clipbo
             ElementData target = source;
             target.id = id;
             target.position = source.position + Vec2({offset.x(), offset.y()});
+            if (source.kind == ElementKind::LoopIdentifier)
+                target.loopSerial = static_cast<const LoopIdentifier *>(m_document.find(id))->serial();
             if (source.kind <= ElementKind::Lookup)
                 target.displayName = uniqueCopyName(m_document, source.displayName);
             if (source.kind == ElementKind::Flow)

@@ -28,6 +28,7 @@ public:
         AddVariable,
         AddCloud,
         AddComment,
+        AddLoop,
         AddFlow,
         Connect
     };
@@ -37,6 +38,8 @@ public:
 
     void setTool(Tool tool);
     Tool tool() const;
+    void setLoopCreationKind(qds::core::LoopKind kind);
+    qds::core::LoopKind loopCreationKind() const { return m_loopCreationKind; }
     void setEditingLocked(bool locked);
     bool editingLocked() const { return m_editingLocked; }
     void hideCreationPreview();
@@ -124,6 +127,7 @@ private:
     QPointer<DocumentController> m_controller;
     QHash<qds::core::EntityId, DiagramItem *> m_items;
     Tool m_tool = Tool::Select;
+    qds::core::LoopKind m_loopCreationKind = qds::core::LoopKind::Generic;
     qds::core::EntityId m_connectionSource = 0;
     QPointF m_connectionStart;
     QGraphicsLineItem *m_rubberLine = nullptr;

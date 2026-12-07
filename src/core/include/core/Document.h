@@ -32,6 +32,10 @@ struct ElementData {
     DataInterpolationMode dataInterpolation = DataInterpolationMode::Interpolate;
     DataSeries rawSeries;
     QString content;
+    LoopKind loopKind = LoopKind::Generic;
+    LoopDirection loopDirection = LoopDirection::Clockwise;
+    QString loopName;
+    int loopSerial = 0;
     FlowEndpoints flowEndpoints;
     EntityId from = 0;
     EntityId to = 0;
@@ -48,7 +52,8 @@ struct ElementData {
             && unit == other.unit && comment == other.comment && lookup == other.lookup
             && dataInterpolation == other.dataInterpolation && rawSeries == other.rawSeries && content == other.content
             && simulationRange == other.simulationRange && flowEndpoints == other.flowEndpoints
-            && from == other.from && to == other.to
+            && loopKind == other.loopKind && loopDirection == other.loopDirection && loopName == other.loopName
+            && loopSerial == other.loopSerial && from == other.from && to == other.to
             && position == other.position && route == other.route && font == other.font
             && hideLevel == other.hideLevel && exactHideLevel == other.exactHideLevel;
     }
@@ -98,6 +103,7 @@ public:
     EntityId createConnector(EntityId from, EntityId to);
     EntityId createCloud(Vec2 position = {});
     EntityId createComment(const QString &text, Vec2 position = {});
+    EntityId createLoopIdentifier(LoopKind kind, LoopDirection direction, QString name = {}, Vec2 position = {});
 
     QVector<EntityId> cascade(EntityId id) const;
     QVector<EntityId> remove(EntityId id);
@@ -118,6 +124,7 @@ public:
     bool setRawSeries(EntityId id, const DataSeries &series);
     bool setDataDefinition(EntityId id, const QString &equation, DataInterpolationMode mode, const DataSeries &series);
     bool setCommentContent(EntityId id, const QString &content);
+    bool setLoopIdentifier(EntityId id, LoopKind kind, LoopDirection direction, const QString &name);
     bool setLookup(EntityId id, const std::optional<LookupDefinition> &lookup);
     bool setSimulationRange(EntityId id, const std::optional<SimulationRange> &range);
     bool setPosition(EntityId id, Vec2 position);
@@ -157,6 +164,7 @@ private:
     bool validArrayData(const QVector<QString> &dimensions,
         const QVector<ArrayElementEquation> &elementEquations, const QString &equation) const;
     QString uniqueName(ElementKind kind);
+    void renumberLoops(LoopKind kind);
     void updateReferences(EntityId id, const QString &oldName, const QString &newName);
 
     enum class NamedKind { ModelElement, Dimension };

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 新增 CLD Loop Identifier：工具栏 L/R/B 环标记组、顺/逆时针、持久化连续序号和多行名称，支持右键编辑、复制及整组撤销重排；MDL 导入保留环标记，wfinv.mdl 中央负反馈环正确显示为 B1，不再变成空 Comment。
 - 新增画布元素隐藏层级：Edit 菜单与元素右键提供 Hide to Level / Only Appear on Level（含精确层级），View 菜单与状态栏指示器调节 View Level；MDL 导入保留 hid（含隐藏箭头），wfinv.mdl 不再多显示 target workforce→Workforce 箭头。状态栏改为 Zoom/Level 可点击指示器（弹出数值输入），移除光标与视口位置显示。
 - Bezier 连接线简化为二次曲线：单个控制点、曲线上句柄（拖动线经过的点）、不再显示控制连线；自动控制点默认 {0.5, −50}；含两个控制点的旧文件明确报错。Model 面板树表头改为“模型”。
 - 菜单整理：Routing 并入 Edit 子菜单；新增 Model 菜单（Check Model Ctrl+T 显示校验面板，Units Check 禁用占位）；View 菜单顶部新增 Panels/Toolbars 子菜单，关闭的面板和工具栏可从这里恢复；顶层菜单顺序固定为 File/Edit/View/Model/Simulation/Tools。Edit 菜单只保留撤销/恢复、剪贴板与选择组、Layout/Routing 子菜单，绘图元素工具与对象级操作（公式编辑器、显示属性、隐藏层级）不在 Edit 菜单，后者入口在元素右键菜单；状态栏显示层级指示器直接弹出层级菜单。

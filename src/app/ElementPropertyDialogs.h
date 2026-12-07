@@ -9,6 +9,7 @@ class DocumentController;
 class QDoubleSpinBox;
 class QFontComboBox;
 class QLineEdit;
+class QPlainTextEdit;
 class QSpinBox;
 
 class DisplayPropertiesDialog : public QDialog
@@ -28,4 +29,5 @@ private:
     QFontComboBox *m_fontCombo;
     QSpinBox *m_fontSize;
     QLineEdit *m_commentEdit;
+    QPlainTextEdit *m_loopNameEdit;
 };

@@ -9,6 +9,7 @@
 #include <QFormLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPlainTextEdit>
 #include <QSpinBox>
 #include <QVBoxLayout>
 
@@ -23,6 +24,7 @@ DisplayPropertiesDialog::DisplayPropertiesDialog(DocumentController *controller,
     , m_fontCombo(new QFontComboBox(this))
     , m_fontSize(new QSpinBox(this))
     , m_commentEdit(new QLineEdit(this))
+    , m_loopNameEdit(new QPlainTextEdit(this))
 {
     setObjectName(QStringLiteral("displayPropertiesDialog"));
     setWindowTitle(tr("Display Properties"));
@@ -31,6 +33,8 @@ DisplayPropertiesDialog::DisplayPropertiesDialog(DocumentController *controller,
     m_fontCombo->setObjectName(QStringLiteral("fontCombo"));
     m_fontSize->setObjectName(QStringLiteral("fontSize"));
     m_commentEdit->setObjectName(QStringLiteral("commentEdit"));
+    m_loopNameEdit->setObjectName(QStringLiteral("loopNameEdit"));
+    m_loopNameEdit->setMaximumHeight(72);
     for (QDoubleSpinBox *position : {m_xPosition, m_yPosition}) {
         position->setRange(-1e9, 1e9);
         position->setDecimals(3);
@@ -41,6 +45,7 @@ DisplayPropertiesDialog::DisplayPropertiesDialog(DocumentController *controller,
     if (element)
         m_kind = element->kind();
     const auto *comment = dynamic_cast<const Comment *>(element);
+    const auto *loop = dynamic_cast<const LoopIdentifier *>(element);
     if (m_controller) {
         const Vec2 position = m_controller->document().diagram().position(id);
         m_xPosition->setValue(position.x);
@@ -57,6 +62,7 @@ DisplayPropertiesDialog::DisplayPropertiesDialog(DocumentController *controller,
     m_fontCombo->setCurrentFont(font);
     m_fontSize->setValue(font.pointSize());
     m_commentEdit->setText(comment ? comment->content() : QString());
+    m_loopNameEdit->setPlainText(loop ? loop->name() : QString());
 
     QFormLayout *form = new QFormLayout;
     form->addRow(tr("X"), m_xPosition);
@@ -68,6 +74,11 @@ DisplayPropertiesDialog::DisplayPropertiesDialog(DocumentController *controller,
     m_commentEdit->setVisible(comment != nullptr);
     contentLabel->setVisible(comment != nullptr);
     form->addRow(contentLabel, m_commentEdit);
+    QLabel *loopNameLabel = new QLabel(tr("Name"), this);
+    loopNameLabel->setObjectName(QStringLiteral("loopNameLabel"));
+    m_loopNameEdit->setVisible(loop != nullptr);
+    loopNameLabel->setVisible(loop != nullptr);
+    form->addRow(loopNameLabel, m_loopNameEdit);
     QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     connect(buttons, &QDialogButtonBox::accepted, this, &DisplayPropertiesDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &DisplayPropertiesDialog::reject);
@@ -90,6 +101,8 @@ void DisplayPropertiesDialog::accept()
     m_controller->undoStack().beginMacro(tr("Edit display properties"));
     if (element->kind() == ElementKind::Comment)
         m_controller->setCommentContent(m_id, content);
+    if (const auto *loop = dynamic_cast<const LoopIdentifier *>(element))
+        m_controller->setLoopIdentifier(m_id, loop->loopKind(), loop->direction(), m_loopNameEdit->toPlainText());
     m_controller->setFontStyle(m_id, font);
     m_controller->moveElements({{m_id, position}});
     m_controller->undoStack().endMacro();
