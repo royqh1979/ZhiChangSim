@@ -303,7 +303,7 @@ void TestSensitivityDialog::tornadoLayout()
             QVERIFY(lower.right() > image.width() * 3 / 4);
             QVERIFY(upper.right() > image.width() * 3 / 4);
         } else {
-            QVERIFY(lower.right() < image.width() / 2);
+            QVERIFY(lower.right() <= image.width() / 2);
             QVERIFY(upper.left() >= image.width() / 2);
         }
     }

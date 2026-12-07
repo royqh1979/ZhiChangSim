@@ -82,6 +82,18 @@ DiagramItem *creationPreviewItem(QGraphicsScene &scene)
     return nullptr;
 }
 
+int visibleControlHandles(DiagramScene &scene, EntityId routeId)
+{
+    int count = 0;
+    for (QGraphicsItem *item : scene.items()) {
+        const auto *handle = qgraphicsitem_cast<ControlPointHandle *>(item);
+        if (handle && handle->isVisible() && handle->routeId() == routeId
+            && handle->role() == ControlPointHandle::Role::ControlPoint)
+            ++count;
+    }
+    return count;
+}
+
 QImage viewportImage(DiagramView &view)
 {
     if (QGuiApplication::platformName() == QStringLiteral("windows"))
@@ -315,7 +327,7 @@ int main(int argc, char **argv)
         if (zoomIndicator->text() != QStringLiteral("Zoom: %1%").arg(index % 2 == 0 ? 150 : 100))
             return 36;
         levelSpin->setValue(index % 2);
-        if (levelIndicator->text() != QStringLiteral("Level: %1").arg(index % 2))
+        if (levelIndicator->text() != QStringLiteral("View Level: %1").arg(index % 2))
             return 36;
         ++cursorStatusCount;
     }
@@ -449,7 +461,7 @@ int main(int argc, char **argv)
         const double y = index % 2 == 0 ? -80.0 : 80.0;
         guideRoute.controlPoints[0].relative.y = y;
         guideItem->setRoute(guideRoute);
-        guideCount += guideItem->controlGuides().size();
+        guideCount += visibleControlHandles(guideScene, guideConnection);
     }
     const qint64 bezierGuideNs = timer.nsecsElapsed();
 
@@ -478,7 +490,7 @@ int main(int argc, char **argv)
     bool automaticGroupManual = true;
     for (int index = 0; index < 1000; ++index) {
         guideScene.resetSelectedRoute();
-        automaticGuideCount += guideItem->controlGuides().size();
+        automaticGuideCount += visibleControlHandles(guideScene, guideConnection);
         automaticHandle->setPos(automaticHandle->pos() + QPointF(1.0, 0.0));
         for (const RoutePoint &point : guideItem->route().controlPoints)
             automaticGroupManual = automaticGroupManual && !point.automatic;
@@ -499,13 +511,13 @@ int main(int argc, char **argv)
         move.setButtons(Qt::LeftButton);
         move.setScenePos(position + QPointF(100.0, 80.0));
         QApplication::sendEvent(&guideScene, &move);
-        connectorDragGuideCount += guideItem->controlGuides().size();
+        connectorDragGuideCount += visibleControlHandles(guideScene, guideConnection);
         QGraphicsSceneMouseEvent release(QEvent::GraphicsSceneMouseRelease);
         release.setButton(Qt::LeftButton);
         release.setButtons(Qt::NoButton);
         release.setScenePos(position + QPointF(100.0, 80.0));
         QApplication::sendEvent(&guideScene, &release);
-        connectorDragGuideCount += guideItem->controlGuides().size();
+        connectorDragGuideCount += visibleControlHandles(guideScene, guideConnection);
         connectorDragStateValid = connectorDragStateValid && guideItem->isSelected();
     }
     const qint64 connectorDragStateNs = timer.nsecsElapsed();
@@ -531,7 +543,7 @@ int main(int argc, char **argv)
         QApplication::sendEvent(guideView.viewport(), &press);
         QMouseEvent move(QEvent::MouseMove, end, guideView.viewport()->mapToGlobal(end), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(guideView.viewport(), &move);
-        endpointPreviewGuideCount += guideItem->controlGuides().size();
+        endpointPreviewGuideCount += visibleControlHandles(guideScene, guideConnection);
         for (QGraphicsItem *item : guideScene.items()) {
             const auto *handle = qgraphicsitem_cast<ControlPointHandle *>(item);
             if (handle && handle->routeId() == guideConnection
@@ -540,7 +552,7 @@ int main(int argc, char **argv)
         }
         QMouseEvent release(QEvent::MouseButtonRelease, end, guideView.viewport()->mapToGlobal(end), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
         QApplication::sendEvent(guideView.viewport(), &release);
-        endpointPreviewGuideCount += guideItem->controlGuides().size();
+        endpointPreviewGuideCount += visibleControlHandles(guideScene, guideConnection);
         endpointPreviewHandlesValid = endpointPreviewHandlesValid && !guideItem->previewing();
     }
     const qint64 endpointPreviewNs = timer.nsecsElapsed();
@@ -686,7 +698,7 @@ int main(int argc, char **argv)
     int singleSelectionGuideCount = 0;
     for (int index = 0; index < 1000; ++index) {
         guideScene.item(guideFrom)->setSelected(index % 2 == 0);
-        singleSelectionGuideCount += guideItem->controlGuides().size();
+        singleSelectionGuideCount += visibleControlHandles(guideScene, guideConnection);
     }
     guideScene.item(guideFrom)->setSelected(false);
     const qint64 guideSelectionNs = timer.nsecsElapsed();
@@ -1489,7 +1501,7 @@ int main(int argc, char **argv)
                         << "inline_rename," << inlineRenameCount << "," << inlineRenameNs / 1e6 << "," << inlineRenameNs / 1000.0 / count << "\n"
                         << "connector_line_style,1000," << connectorStyleNs / 1e6 << "," << connectorStyleNs / 1000.0 / 1000 << "\n"
                         << "orthogonal_auto_route,1000," << automaticRouteNs / 1e6 << "," << automaticRouteNs / 1000.0 / 1000 << "\n"
-                        << "bezier_control_guide_updates,1000," << bezierGuideNs / 1e6 << "," << bezierGuideNs / 1000.0 / 1000 << "\n"
+                        << "bezier_control_handle_updates,1000," << bezierGuideNs / 1e6 << "," << bezierGuideNs / 1000.0 / 1000 << "\n"
                         << "bezier_clipped_geometry,1000," << clippedCurveNs / 1e6 << "," << clippedCurveNs / 1000.0 / 1000 << "\n"
                         << "automatic_bezier_edit_reset,1000," << automaticBezierEditNs / 1e6 << "," << automaticBezierEditNs / 1000.0 / 1000 << "\n"
                         << "connector_drag_selection,1000," << connectorDragStateNs / 1e6 << "," << connectorDragStateNs / 1000.0 / 1000 << "\n"
@@ -1499,7 +1511,7 @@ int main(int argc, char **argv)
                         << "endpoint_target_highlight," << endpointTargetHighlightCount << "," << endpointTargetHighlightNs / 1e6 << "," << endpointTargetHighlightNs / 1000.0 / count << "\n"
                         << "flow_endpoint_validation," << flowEndpointValidationCount << "," << flowEndpointValidationNs / 1e6 << ","
                         << flowEndpointValidationNs / 1000.0 / flowEndpointValidationCount << "\n"
-                        << "bezier_guide_single_selection,1000," << guideSelectionNs / 1e6 << "," << guideSelectionNs / 1000.0 / 1000 << "\n"
+                        << "bezier_handle_single_selection,1000," << guideSelectionNs / 1e6 << "," << guideSelectionNs / 1000.0 / 1000 << "\n"
                         << "flow_valve_geometry,1000," << valveNs / 1e6 << "," << valveNs / 1000.0 / 1000 << "\n"
                         << "flow_pipeline_geometry,1000," << pipelineNs / 1e6 << "," << pipelineNs / 1000.0 / 1000 << "\n"
                         << "flow_arrow_geometry,1000," << flowArrowNs / 1e6 << "," << flowArrowNs / 1000.0 / 1000 << "\n"
@@ -1568,13 +1580,13 @@ int main(int argc, char **argv)
     const bool valid = commands > 0 && pasted.size() == static_cast<std::size_t>(count) && pointCount > 0 && arrowCount > 0
         && inlineRenameCount == count && areaResizeCount == 1000 && spacePanCount == 1000
         && spaceFocusResetCount == 1000 && cursorStatusCount == 1000
-        && moveUndoCount == moveUndoIterations && matches > 0 && guideCount == 2000
-        && clippedCurveElementCount == 4000 && clippedCurveLength > 0.0 && automaticGuideCount == 2000 && automaticGroupManual
-        && connectorDragGuideCount == 2000 && connectorDragStateValid
-        && endpointPreviewGuideCount == 2000 && endpointPreviewHandlesValid
+        && moveUndoCount == moveUndoIterations && matches > 0 && guideCount == 1000
+        && clippedCurveElementCount == 4000 && clippedCurveLength > 0.0 && automaticGuideCount == 1000 && automaticGroupManual
+        && connectorDragGuideCount == 1000 && connectorDragStateValid
+        && endpointPreviewGuideCount == 1000 && endpointPreviewHandlesValid
         && flowEndpointPreviewCount == count
         && connectorToFlowCount == count && endpointTargetHighlightCount == count
-        && singleSelectionGuideCount == 1000 && valveCount == 2000
+        && singleSelectionGuideCount == 500 && valveCount == 2000
         && lineStyleChecksum == 3000 && automaticPointCount > 0 && automaticFlagsValid
         && pipelineCount == 2000 && flowArrowPointCount == 3000 && flowLabelCount == 1000
         && centerBoundaryCount == 1000 && cloudBoundaryCount == 8000 && cloudOutlineElementCount == 19000
