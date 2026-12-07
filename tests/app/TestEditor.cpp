@@ -2003,14 +2003,12 @@ void TestEditor::routeModesAndGeometry()
     QCOMPARE(controller.document().diagram().route(id).controlPoints.size(), std::size_t(1));
     QVERIFY(!item->geometryPath().isEmpty());
     QVERIFY(!item->arrowHead().isEmpty());
-    const QVector<QLineF> guides = item->controlGuides();
-    QCOMPARE(guides.size(), 2);
     const auto controls = controller.document().diagram().route(id).controlPoints;
     const QPointF handle = item->curveHandlePosition(controls.front());
-    QCOMPARE(guides[0].p2(), handle);
-    QCOMPARE(guides[1].p1(), handle);
+    const QPointF expectedHandle = (scene.item(stock)->center() + 2.0 * item->scenePoint(controls.front())
+        + scene.item(auxiliary)->center()) / 4.0;
+    QVERIFY(QLineF(handle, expectedHandle).length() < 1e-9);
     controller.undoStack().undo();
-    QCOMPARE(item->controlGuides().size(), 2);
     QCOMPARE(controller.document().diagram().route(id).mode, RouteMode::Bezier);
     scene.setSelectedRouteMode(RouteMode::Straight);
     QVERIFY(controller.document().diagram().route(id).controlPoints.empty());
@@ -2042,12 +2040,6 @@ void TestEditor::bezierControlGeometry()
     const RoutePoint roundTrip = arrow->curveHandleToRoutePoint(handle);
     QVERIFY(std::abs(roundTrip.relative.x - route.controlPoints.front().relative.x) < 1e-9);
     QVERIFY(std::abs(roundTrip.relative.y - route.controlPoints.front().relative.y) < 1e-9);
-    const QVector<QLineF> guides = arrow->controlGuides();
-    QCOMPARE(guides.size(), 2);
-    QCOMPARE(guides[0].p1(), source);
-    QCOMPARE(guides[0].p2(), handle);
-    QCOMPARE(guides[1].p1(), handle);
-    QCOMPARE(guides[1].p2(), target);
 
     QPainterPath original;
     original.moveTo(source);
@@ -2244,10 +2236,8 @@ void TestEditor::bezierControlGuideRendering()
     route.manual = true;
     route.controlPoints = {{0.5, -100.0}};
     controller.setRoute(id, route);
-    for (const QLineF &guide : item->controlGuides()) {
-        QVERIFY(item->boundingRect().contains(guide.p1()));
-        QVERIFY(item->boundingRect().contains(guide.p2()));
-    }
+    const QPointF handlePosition = item->curveHandlePosition(item->route().controlPoints.front());
+    QVERIFY(item->boundingRect().contains(handlePosition));
 
     DiagramView view(&scene);
     view.resize(640, 480);
@@ -2256,13 +2246,14 @@ void TestEditor::bezierControlGuideRendering()
     QVERIFY(QTest::qWaitForWindowExposed(&view));
     QTest::qWait(20);
     const QImage before = view.grab().toImage();
-    const QLineF oldGuide = item->controlGuides().front();
     QVector<QPoint> samples;
-    for (int index = 3; index <= 17; ++index)
-        samples.append(view.mapFromScene(oldGuide.pointAt(index / 20.0)));
+    const QPoint handlePixel = view.mapFromScene(handlePosition);
+    for (int dx = -2; dx <= 2; ++dx)
+        for (int dy = -2; dy <= 2; ++dy)
+            samples.append(handlePixel + QPoint(dx, dy));
 
     route.controlPoints = {{0.5, 100.0}};
-    item->setRoute(route);
+    controller.setRoute(id, route);
     QTest::qWait(20);
     const QImage after = view.grab().toImage();
     int clearedPixels = 0;
@@ -2274,7 +2265,6 @@ void TestEditor::bezierControlGuideRendering()
     QVERIFY(clearedPixels > 0);
 
     item->setSelected(false);
-    QVERIFY(item->controlGuides().isEmpty());
     QTest::qWait(20);
     const QImage deselected = view.grab().toImage();
     view.viewport()->repaint();
@@ -2282,8 +2272,10 @@ void TestEditor::bezierControlGuideRendering()
     QCOMPARE(deselected, deselectedRepaint);
     int exteriorSamples = 0;
     const QRectF stockBounds = scene.item(stock)->sceneBoundingRect().adjusted(-2.0, -2.0, 2.0, 2.0);
+    const QRectF auxBounds = scene.item(auxiliary)->sceneBoundingRect().adjusted(-2.0, -2.0, 2.0, 2.0);
     for (const QPoint &sample : samples) {
-        if (stockBounds.contains(view.mapToScene(sample)))
+        const QPointF scenePoint = view.mapToScene(sample);
+        if (stockBounds.contains(scenePoint) || auxBounds.contains(scenePoint))
             continue;
         QCOMPARE(deselected.pixelColor(sample), background);
         ++exteriorSamples;
@@ -2299,13 +2291,10 @@ void TestEditor::bezierControlGuideRendering()
         return count;
     };
     item->setSelected(true);
-    QCOMPARE(item->controlGuides().size(), 2);
     QCOMPARE(visibleHandleCount(), 3);
     scene.item(stock)->setSelected(true);
-    QVERIFY(item->controlGuides().isEmpty());
     QCOMPARE(visibleHandleCount(), 0);
     scene.item(stock)->setSelected(false);
-    QCOMPARE(item->controlGuides().size(), 2);
     QCOMPARE(visibleHandleCount(), 3);
 
     QGraphicsSceneMouseEvent press(QEvent::GraphicsSceneMousePress);
@@ -2314,14 +2303,12 @@ void TestEditor::bezierControlGuideRendering()
     press.setModifiers(Qt::ControlModifier);
     press.setScenePos(QPointF(500.0, 500.0));
     QApplication::sendEvent(&scene, &press);
-    QVERIFY(item->controlGuides().isEmpty());
     QCOMPARE(visibleHandleCount(), 0);
     QGraphicsSceneMouseEvent release(QEvent::GraphicsSceneMouseRelease);
     release.setButton(Qt::LeftButton);
     release.setModifiers(Qt::ControlModifier);
     release.setScenePos(QPointF(550.0, 550.0));
     QApplication::sendEvent(&scene, &release);
-    QCOMPARE(item->controlGuides().size(), 2);
     QCOMPARE(visibleHandleCount(), 3);
 }
 
@@ -2355,10 +2342,11 @@ void TestEditor::controlPointMouseRepaint()
     view.show();
     QVERIFY(QTest::qWaitForWindowExposed(&view));
     QTest::qWait(20);
-    const QLineF oldGuide = arrow->controlGuides().front();
     QVector<QPoint> samples;
-    for (int index = 4; index <= 16; ++index)
-        samples.append(view.mapFromScene(oldGuide.pointAt(index / 20.0)));
+    const QPoint handlePixel = view.mapFromScene(handle->pos());
+    for (int dx = -2; dx <= 2; ++dx)
+        for (int dy = -2; dy <= 2; ++dy)
+            samples.append(handlePixel + QPoint(dx, dy));
     const QImage before = view.grab().toImage();
     const QColor background(250, 250, 250);
     int painted = 0;
@@ -2417,6 +2405,16 @@ void TestEditor::automaticControlPointMouseEdit()
     QCOMPARE(scene.mouseGrabberItem(), topHandle);
     QMouseEvent move(QEvent::MouseMove, end, view.viewport()->mapToGlobal(end), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(view.viewport(), &move);
+    const QPainterPath previewPath = arrow->geometryPath();
+    for (QGraphicsItem *sceneItem : scene.items()) {
+        auto *handle = qgraphicsitem_cast<ControlPointHandle *>(sceneItem);
+        if (!handle || !handle->isVisible() || handle->routeId() != connector)
+            continue;
+        if (handle->role() == ControlPointHandle::Role::Source)
+            QCOMPARE(handle->pos(), previewPath.pointAtPercent(0.0));
+        else if (handle->role() == ControlPointHandle::Role::Target)
+            QCOMPARE(handle->pos(), previewPath.pointAtPercent(1.0));
+    }
     QMouseEvent release(QEvent::MouseButtonRelease, end, view.viewport()->mapToGlobal(end), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
     QApplication::sendEvent(view.viewport(), &release);
 
@@ -2633,7 +2631,6 @@ void TestEditor::endpointHandleReconnect()
     QVERIFY(scene.item(targetStock)->isEndpointTargetHighlighted());
     QVERIFY(!scene.item(targetStock)->isSelected());
     QVERIFY(!scene.item(flow)->isEndpointTargetHighlighted());
-    QVERIFY(arrow->controlGuides().isEmpty());
     for (QGraphicsItem *item : scene.items()) {
         const auto *handle = qgraphicsitem_cast<ControlPointHandle *>(item);
         if (handle && handle->routeId() == connector && handle->role() == ControlPointHandle::Role::ControlPoint)
@@ -3038,7 +3035,7 @@ void TestEditor::connectorDragSelectionRepaint()
     route.controlPoints = {{0.44, 95.7873751542345}};
     controller.setRoute(connector, route);
     arrow->setSelected(true);
-    QCOMPARE(arrow->controlGuides().size(), 2);
+    QCOMPARE(arrow->route().controlPoints.size(), std::size_t(1));
 
     DiagramView view(&scene);
     view.resize(640, 480);
@@ -3058,7 +3055,6 @@ void TestEditor::connectorDragSelectionRepaint()
     view.viewport()->repaint();
     const QImage cleanlyRepainted = view.grab().toImage();
     QCOMPARE(dragged, cleanlyRepainted);
-    QVERIFY(arrow->controlGuides().isEmpty());
     for (QGraphicsItem *item : scene.items()) {
         const auto *handle = qgraphicsitem_cast<ControlPointHandle *>(item);
         if (handle && handle->routeId() == connector)
@@ -3141,7 +3137,6 @@ void TestEditor::automaticAndRelativeRoutePoints()
     const EntityId connector = controller.createConnector(stock, auxiliary);
     auto *defaultArrow = dynamic_cast<ArrowItem *>(scene.item(connector));
     defaultArrow->setSelected(true);
-    QCOMPARE(defaultArrow->controlGuides().size(), 2);
     int automaticHandles = 0;
     for (QGraphicsItem *item : scene.items()) {
         const auto *handle = qgraphicsitem_cast<ControlPointHandle *>(item);
@@ -5735,7 +5730,7 @@ void TestEditor::statusIndicators()
     auto *level = window.findChild<QToolButton *>(QStringLiteral("viewLevelIndicator"));
     QVERIFY(view && zoom && level);
     QCOMPARE(zoom->text(), QStringLiteral("Zoom: 100%"));
-    QCOMPARE(level->text(), QStringLiteral("Level: 0"));
+    QCOMPARE(level->text(), QStringLiteral("View Level: 0"));
 
     view->zoomIn();
     QCOMPARE(zoom->text(), QStringLiteral("Zoom: %1%").arg(qRound(view->zoomFactor() * 100.0)));
@@ -5753,7 +5748,7 @@ void TestEditor::statusIndicators()
     auto *levelSpin = window.findChild<QSpinBox *>(QStringLiteral("viewLevelSpinBox"));
     QVERIFY(levelSpin);
     levelSpin->setValue(3);
-    QCOMPARE(level->text(), QStringLiteral("Level: 3"));
+    QCOMPARE(level->text(), QStringLiteral("View Level: 3"));
 
     auto *viewLevelMenu = window.findChild<QMenu *>(QStringLiteral("viewLevelMenu"));
     QVERIFY(viewLevelMenu);
@@ -5767,10 +5762,10 @@ void TestEditor::statusIndicators()
     }
     QVERIFY(level0 && level5);
     level5->trigger();
-    QCOMPARE(level->text(), QStringLiteral("Level: 5"));
+    QCOMPARE(level->text(), QStringLiteral("View Level: 5"));
     QVERIFY(level5->isChecked());
     level0->trigger();
-    QCOMPARE(level->text(), QStringLiteral("Level: 0"));
+    QCOMPARE(level->text(), QStringLiteral("View Level: 0"));
     QVERIFY(level0->isChecked());
     QVERIFY(!level5->isChecked());
 }

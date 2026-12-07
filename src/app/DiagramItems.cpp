@@ -480,9 +480,7 @@ RoutedItem::RoutedItem(DiagramItem *from, DiagramItem *to, const qds::core::Rout
 QRectF RoutedItem::boundingRect() const
 {
     const QPainterPath path = geometryPath();
-    QRectF bounds = path.boundingRect().united(path.controlPointRect());
-    for (const QLineF &guide : controlGuides())
-        bounds = bounds.united(QRectF(guide.p1(), guide.p2()).normalized());
+    const QRectF bounds = path.boundingRect().united(path.controlPointRect());
     return bounds.adjusted(-16.0, -16.0, 16.0, 16.0);
 }
 
@@ -518,14 +516,6 @@ void RoutedItem::clearEndpointPreview()
 void RoutedItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *, QWidget *)
 {
     painter->setRenderHint(QPainter::Antialiasing);
-    const QVector<QLineF> guides = controlGuides();
-    if (!guides.isEmpty()) {
-        QPen guidePen(diagram_palette::ControlGuideColor, 2.0, Qt::DashLine);
-        guidePen.setCosmetic(true);
-        painter->setPen(guidePen);
-        for (const QLineF &guide : guides)
-            painter->drawLine(guide);
-    }
     const QPen pen = outlinePen(diagram_palette::EntityOutlineColor, 2.4, 3.4);
     painter->setPen(pen);
     painter->setBrush(pen.color());
@@ -599,25 +589,6 @@ QPolygonF RoutedItem::arrowHead() const
     const QPointF arrow1 = end - QPointF(std::cos(angle + pi / 6.0) * arrowSize, -std::sin(angle + pi / 6.0) * arrowSize);
     const QPointF arrow2 = end - QPointF(std::cos(angle - pi / 6.0) * arrowSize, -std::sin(angle - pi / 6.0) * arrowSize);
     return QPolygonF({end, arrow1, arrow2});
-}
-
-QVector<QLineF> RoutedItem::controlGuides() const
-{
-    if (!m_controlGuidesVisible || m_route.mode != qds::core::RouteMode::Bezier)
-        return {};
-    const QVector<QPointF> pathPoints = points(false);
-    if (pathPoints.size() < 3)
-        return {};
-    const QPointF handle = (pathPoints.front() + 2.0 * pathPoints[1] + pathPoints.back()) / 4.0;
-    return {QLineF(pathPoints.front(), handle), QLineF(handle, pathPoints.back())};
-}
-
-void RoutedItem::setControlGuidesVisible(bool visible)
-{
-    if (m_controlGuidesVisible == visible)
-        return;
-    m_controlGuidesVisible = visible;
-    update();
 }
 
 void RoutedItem::updateLayout(const qds::core::Route &route)
@@ -790,14 +761,6 @@ void ArrowItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option,
     Q_UNUSED(option)
     Q_UNUSED(widget)
     painter->setRenderHint(QPainter::Antialiasing);
-    const QVector<QLineF> guides = controlGuides();
-    if (!guides.isEmpty()) {
-        QPen guidePen(diagram_palette::ControlGuideColor, 2.0, Qt::DashLine);
-        guidePen.setCosmetic(true);
-        painter->setPen(guidePen);
-        for (const QLineF &guide : guides)
-            painter->drawLine(guide);
-    }
     const QPen pen = outlinePen(diagram_palette::ArrowOutlineColor, 1.4, 2.4, lineStyle());
     painter->setPen(pen);
     painter->drawPath(geometryPath());

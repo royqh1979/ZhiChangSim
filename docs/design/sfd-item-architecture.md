@@ -252,7 +252,7 @@ QGraphicsObject
 - 通过独立 `center()` 虚函数提供几何中心，默认等于 `pos()`；FlowItem 返回路径中点作为阀门中心，RoutedItem 不使用 `setPos()` 移动。
 - 提供端口布局和边界交点查询；所有连接都以 center 为定位参考，但实际端点是路径与实体边界的交点。
 - 选中路由对象时，端点句柄直接放在路径首尾边界交点，拖动句柄只重连，不修改实体中心。
-- RoutedItem 通过统一 `updateLayout()` 声明旧/新几何失效；端点预览状态虽然不修改 Route，也必须在写入 `m_previewEndpoint/m_previewPosition` **之前**调用 `prepareGeometryChange()`，再更新状态并调用 `update()`，禁止先改状态再由 updateLayout 查询旧轮廓。boundingRect 必须联合 `geometryPath().boundingRect()` 与 `controlPointRect()`，并覆盖阀门、文字和辅助线，确保远离曲线实际控制点的手柄也纳入失效区域。创建连接与端点拖动使用不同预览对象，取消、重连和文档重置时按各自生命周期清理，避免残影。
+- RoutedItem 通过统一 `updateLayout()` 声明旧/新几何失效；端点预览状态虽然不修改 Route，也必须在写入 `m_previewEndpoint/m_previewPosition` **之前**调用 `prepareGeometryChange()`，再更新状态并调用 `update()`，禁止先改状态再由 updateLayout 查询旧轮廓。boundingRect 必须联合 `geometryPath().boundingRect()` 与 `controlPointRect()`，并覆盖阀门和文字，确保远离曲线的句柄也纳入失效区域。创建连接与端点拖动使用不同预览对象，取消、重连和文档重置时按各自生命周期清理，避免残影。
 - 根据文档变化刷新显示缓存。
 
 子类只实现真正不同的外形、端口和交互。VariableItem 对普通 Variable 使用默认无边框矩形，Stock 保留矩形边框，不再提供椭圆或 Constant/Data 专用外观；普通 Variable 按当前字体完整名称和文本高度各增加 4px 内边距，文本宽度向上取整以避免绘制阶段省略名称，不再保留固定最小半宽或额外高度，选中时使用 2px 虚线边框，与 Stock 的实线选择区分，并在高 DPI 下保持清晰可见。Item 的 shape、labelRect、连接边界和包围矩形统一从同一 bodyRect 派生。
@@ -277,7 +277,7 @@ ArrowItem 与 FlowItem 都保存 EntityId 并复用 RoutedItem 的路径能力�
 - 响应端点移动和路径变化。
 - 管理选中时显示的控制句柄。
 
-连接线固定在实体上方、控制句柄下方。贝塞尔原始路径以端点实体的 center 为数学端点，辅助线连接数学端点和曲线上的控制句柄；可见曲线是原始二次贝塞尔经实体实际 shape 裁剪后的 de Casteljau 子曲线，不得把边界端点重新代入新曲线。裁剪使用每条曲线只构造一次的裁剪形状：默认等于实际 shape，但 Cloud 并入云形下方的名字矩形、Flow 并入阀门矩形与名字区（`clipSceneShape()`），保证连接线不压盖元素名称；该裁剪形状只用于端点裁剪，命中与框选仍使用原 shape。若两个端点的裁剪区域重叠以致起止参数反转，保留完整原始曲线，不生成空路径。可见路径按 Route、端点和预览状态缓存并在 prepareGeometryChange 后失效，避免绘制、命中、箭头、阀门和标签重复裁剪。端点句柄仍位于可见路径首尾，辅助线延伸到实体内属于预期行为。贝塞尔辅助线及控制句柄仅在单独选中一条曲线时显示，多选和区域选择过程中隐藏。左键从空白或不可移动 RoutedItem 开始时都进入同一个 area-selecting 状态，不能只在空白按下时设置；释放后清除该状态、按最终选择同步句柄并刷新最后一次框选区域。路径预览必须先调用 `prepareGeometryChange()` 通知旧区域，再替换路由数据，确保拖动时旧轨迹被清除。
+连接线固定在实体上方、控制句柄下方。贝塞尔原始路径以端点实体的 center 为数学端点；可见曲线是原始二次贝塞尔经实体实际 shape 裁剪后的 de Casteljau 子曲线，不得把边界端点重新代入新曲线。裁剪使用每条曲线只构造一次的裁剪形状：默认等于实际 shape，但 Cloud 并入云形下方的名字矩形、Flow 并入阀门矩形与名字区（`clipSceneShape()`），保证连接线不压盖元素名称；该裁剪形状只用于端点裁剪，命中与框选仍使用原 shape。若两个端点的裁剪区域重叠以致起止参数反转，保留完整原始曲线，不生成空路径。可见路径按 Route、端点和预览状态缓存并在 prepareGeometryChange 后失效，避免绘制、命中、箭头、阀门和标签重复裁剪。端点句柄仍位于可见路径首尾。贝塞尔曲线的端点句柄与控制句柄仅在单独选中一条曲线时显示，多选和区域选择过程中隐藏。控制点预览/提交期间，同一条线的其它角色句柄由 `repositionPeerHandles()` 同步到最新路径（阻断程序化 assign 的 moved 信号，防止误触发端点预览），正在拖动的句柄不动。左键从空白或不可移动 RoutedItem 开始时都进入同一个 area-selecting 状态，不能只在空白按下时设置；释放后清除该状态、按最终选择同步句柄并刷新最后一次框选区域。路径预览必须先调用 `prepareGeometryChange()` 通知旧区域，再替换路由数据，确保拖动时旧轨迹被清除。
 
 它不直接修改核心连接关系，不承担自动避障、吸附决策和撤销命令职责。Flow 默认使用直线；Arrow 默认使用贝塞尔曲线，也可显式选择直线或直角自动布线。Bezier 为二次曲线：Route 持有一个数学控制点 C，用户句柄是曲线上 t=0.5 的经过点 Q = (P0+2C+P2)/4，拖动时反解 C = 2Q − (P0+P2)/2（`curveHandlePosition`/`curveHandleToRoutePoint`）；自动控制点为相对坐标 {0.5, −50}。Bezier 路线的控制点数量校验为至多一个，多于一个的文件明确报错。
 
@@ -317,9 +317,9 @@ Flow.from/to 是唯一权威关系。当前不引入 Stock 流入/流出派生�
 
 所有 RoutedItem 的 Route 按统一 EntityId 存入 DiagramDefinition。Flow 只接受 Straight/Bezier，默认 Straight，不运行直角自动避障；Arrow 默认由 `defaultConnectorRoute()` 生成 Bezier 路径，可显式选择 Straight 或 Orthogonal。
 
-RoutePoint 使用相对坐标：`relative.x` 是沿源→目标方向的比例，`relative.y` 是沿路径法线的像素偏移，场景坐标仅在绘制和拖动时派生。`automatic=true` 表示自动布线点，`false` 表示用户手动点。自动贝塞尔点与手动点一样显示控制句柄和辅助线并可编辑；任意控制点新增、移动或删除时，整条曲线的全部控制点成组转为手动。正交自动布线点仍隐藏。QDS 同时保存相对值和 automatic 属性；恢复未手动编辑的贝塞尔 Connector 时按当前 `defaultConnectorRoute()` 重建派生点，保留 locked，手动路径原样恢复。
+RoutePoint 使用相对坐标：`relative.x` 是沿源→目标方向的比例，`relative.y` 是沿路径法线的像素偏移，场景坐标仅在绘制和拖动时派生。`automatic=true` 表示自动布线点，`false` 表示用户手动点。自动贝塞尔点与手动点一样显示控制句柄并可编辑，句柄位于曲线上（t=0.5 经过点）；任意控制点新增、移动或删除时，整条曲线的控制点转为手动。正交自动布线点仍隐藏。QDS 同时保存相对值和 automatic 属性；恢复未手动编辑的贝塞尔 Connector 时按当前 `defaultConnectorRoute()` 重建派生点，保留 locked，手动路径原样恢复。
 
-端点拖动预览直接由原 RoutedItem 计算，不复制图元、不隐藏原图元，也不修改 Document。预览端点可位于空白或非法目标上，此时不校验端点约束；释放后才校验并提交，非法释放恢复原路径。预览期间保留两个端点句柄，隐藏全部中间控制句柄和贝塞尔辅助线；统一由 `syncControlPoints()` 在开始、有效提交和取消时切换可见性并恢复选中曲线的句柄，不能只更新预览路径。Flow 预览和恢复还必须复用 `updateDependentRoutes()` 刷新以其为端点的 Arrow，使依赖 Arrow 的旧/新绘制区域都失效；不能只重算 Flow 后等待全量重绘间接更新 Arrow。
+端点拖动预览直接由原 RoutedItem 计算，不复制图元、不隐藏原图元，也不修改 Document。预览端点可位于空白或非法目标上，此时不校验端点约束；释放后才校验并提交，非法释放恢复原路径。预览期间保留两个端点句柄，隐藏全部中间控制句柄；统一由 `syncControlPoints()` 在开始、有效提交和取消时切换可见性并恢复选中曲线的句柄，不能只更新预览路径。Flow 预览和恢复还必须复用 `updateDependentRoutes()` 刷新以其为端点的 Arrow，使依赖 Arrow 的旧/新绘制区域都失效；不能只重算 Flow 后等待全量重绘间接更新 Arrow。
 
 删除 Stock/Cloud 时必须级联删除所有以其为端点的 Flow 及相关 Arrow。Flow 和 Arrow 只有在两端对象一并复制时才可粘贴，不允许保留外部端点。
 

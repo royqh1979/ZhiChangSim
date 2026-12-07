@@ -15,6 +15,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QPainter>
+#include <QSignalBlocker>
 #include <QStyleOptionGraphicsItem>
 #include <QToolTip>
 #include <QtMath>
@@ -1064,7 +1065,10 @@ void DiagramScene::updateControlHandle(int handleIndex, EntityId id, int pointIn
         connect(handle, &ControlPointHandle::finished, this, &DiagramScene::finishControlPoint);
         connect(handle, &ControlPointHandle::removeRequested, this, &DiagramScene::removeControlPoint);
     }
-    m_controlHandles[handleIndex]->assign(id, pointIndex, role, position);
+    {
+        const QSignalBlocker blocker(m_controlHandles[handleIndex]);
+        m_controlHandles[handleIndex]->assign(id, pointIndex, role, position);
+    }
     m_controlHandles[handleIndex]->setEnabled(!m_editingLocked);
 }
 
@@ -1073,10 +1077,6 @@ void DiagramScene::syncControlPoints()
     if (m_bulkClear)
         return;
     RoutedItem *selected = m_editingLocked ? nullptr : selectedRoutedItem();
-    for (DiagramItem *item : m_items) {
-        if (auto *routed = dynamic_cast<RoutedItem *>(item))
-            routed->setControlGuidesVisible(routed == selected && !routed->previewing());
-    }
     const Route route = selected && m_controller ? m_controller->document().diagram().route(selected->id()) : Route();
     int required = 0;
 
@@ -1103,6 +1103,29 @@ void DiagramScene::syncControlPoints()
         m_controlHandles[index]->hide();
 }
 
+void DiagramScene::repositionPeerHandles(RoutedItem *item, int draggedIndex, ControlPointHandle::Role draggedRole)
+{
+    const QPainterPath path = item->geometryPath();
+    const Route route = item->route();
+    for (ControlPointHandle *handle : m_controlHandles) {
+        if (!handle->isVisible() || handle->routeId() != item->id())
+            continue;
+        if (handle->index() == draggedIndex && handle->role() == draggedRole)
+            continue;
+        const QSignalBlocker blocker(handle);
+        if (handle->role() == ControlPointHandle::Role::Source && !path.isEmpty())
+            handle->assign(item->id(), -1, ControlPointHandle::Role::Source, path.pointAtPercent(0.0));
+        else if (handle->role() == ControlPointHandle::Role::Target && !path.isEmpty())
+            handle->assign(item->id(), -2, ControlPointHandle::Role::Target, path.pointAtPercent(1.0));
+        else if (handle->role() == ControlPointHandle::Role::ControlPoint
+            && handle->index() >= 0 && handle->index() < static_cast<int>(route.controlPoints.size()))
+            handle->assign(item->id(), handle->index(), ControlPointHandle::Role::ControlPoint,
+                route.mode == RouteMode::Bezier
+                    ? item->curveHandlePosition(route.controlPoints[handle->index()])
+                    : item->scenePoint(route.controlPoints[handle->index()]));
+    }
+}
+
 void DiagramScene::previewControlPoint(EntityId id, int index, const QPointF &position)
 {
     if (!m_controller || m_editingLocked)
@@ -1114,6 +1137,7 @@ void DiagramScene::previewControlPoint(EntityId id, int index, const QPointF &po
         m_endpointPreviewItem = item;
         m_endpointPreviewItem->previewEndpoint(index, position);
         setEndpointTarget(connectionEndpointAt(*this, position));
+        repositionPeerHandles(item, index, index == -1 ? ControlPointHandle::Role::Source : ControlPointHandle::Role::Target);
         updateDependentRoutes(id);
         return;
     }
@@ -1127,6 +1151,7 @@ void DiagramScene::previewControlPoint(EntityId id, int index, const QPointF &po
         ? item->curveHandleToRoutePoint(position) : item->routePointFromScene(position);
     makeControlPointsManual(route);
     item->setRoute(route);
+    repositionPeerHandles(item, index, ControlPointHandle::Role::ControlPoint);
 }
 
 void DiagramScene::finishControlPoint(EntityId id, int index, const QPointF &position)

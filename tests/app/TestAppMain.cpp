@@ -10,6 +10,7 @@ QObject *createTestIcons();
 
 int main(int argc, char **argv)
 {
+    QApplication::setAttribute(Qt::AA_DisableHighDpiScaling, true);
     QApplication application(argc, argv);
     qds::testing::TestSuiteRunner runner(argc, argv);
     runner.run(createTestEditor);

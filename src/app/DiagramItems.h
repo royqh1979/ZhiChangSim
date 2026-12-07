@@ -122,8 +122,6 @@ public:
     QPolygonF arrowHead() const;
     virtual qreal arrowSize() const;
     virtual QVector<QPainterPath> linePaths() const;
-    QVector<QLineF> controlGuides() const;
-    void setControlGuidesVisible(bool visible);
     void updateLayout(const qds::core::Route &route);
     void updateLayout(DiagramItem *from, DiagramItem *to);
     void updateLayout();
@@ -142,7 +140,6 @@ protected:
     mutable QPainterPath m_geometryCache;
     mutable bool m_geometryCacheValid = false;
     QPointF m_fallbackPosition;
-    bool m_controlGuidesVisible = false;
     int m_previewEndpoint = 0;
     QPointF m_previewPosition;
 };

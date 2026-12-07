@@ -908,7 +908,7 @@ void MainWindow::clearExactHideLevel()
 void MainWindow::updateStatusIndicators()
 {
     m_zoomIndicator->setText(tr("Zoom: %1%").arg(qRound(m_view->zoomFactor() * 100.0)));
-    m_levelIndicator->setText(tr("Level: %1").arg(m_scene->viewLevel()));
+    m_levelIndicator->setText(tr("View Level: %1").arg(m_scene->viewLevel()));
 }
 
 qds::io::Workspace MainWindow::currentWorkspace() const

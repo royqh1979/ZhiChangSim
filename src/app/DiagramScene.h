@@ -103,6 +103,7 @@ private:
     void updateControlHandle(int handleIndex, qds::core::EntityId id, int pointIndex,
         ControlPointHandle::Role role, const QPointF &position);
     void previewControlPoint(qds::core::EntityId id, int index, const QPointF &position);
+    void repositionPeerHandles(RoutedItem *item, int draggedIndex, ControlPointHandle::Role draggedRole);
     void finishControlPoint(qds::core::EntityId id, int index, const QPointF &position);
     void removeControlPoint(qds::core::EntityId id, int index);
     void updateAutomaticRoute(RoutedItem *item);

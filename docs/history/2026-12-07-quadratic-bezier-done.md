@@ -13,6 +13,13 @@
 - profile 同机对比：见 [贝塞尔原始路径与可见子曲线](../profile/sfd-item-architecture.md) 末节，全部场景小幅改进、无回归；退出码 0。
 - 过程中的真实场景发现：曲线上句柄与 t=0.5 处线体重叠属于预期（Vensim 同），相关测试的拖拽起点改到 t=0.25；`bezierControlGuideRendering` 的框选像素采样改用带边距的 sceneBoundingRect 防护并以强制重绘稳定时序。
 
+## 合入后的评审修正（fix/view-level-and-handle-sync）
+
+- 状态栏层级指示器文案改为 `View Level: %1`。
+- 修复拖动控制点期间同一条线的端点句柄不跟随路径的问题：新增 `repositionPeerHandles()` 在预览/提交时同步其它角色句柄；同时发现 `ControlPointHandle::assign()` 的程序化 setPos 会经 `itemChange` 发射 `moved` 信号、误触发端点预览的既有隐患，程序化重排一律用 QSignalBlocker 阻断。
+- 按评审决定移除控制连线：`controlGuides()`、`setControlGuidesVisible()`、绘制代码和 `ControlGuideColor` 全部删除，曲线上句柄使虚线辅助线失去意义。
+- 测试套件在创建 QApplication 前强制 `Qt::AA_DisableHighDpiScaling`，像素级断言不再依赖显示器 DPI；`tornadoLayout` 的中心线断言放宽奇数宽度的 1 像素取整（此前在高 DPI 下因裁剪区域错误而"假性通过"）。
+
 ## 1. 目标与动机
 
 Arrow/Flow 的 Bezier 模式从三次曲线（两个控制点）简化为二次曲线（一个控制点）。动机：

@@ -220,67 +220,67 @@
 <context>
     <name>DiagramScene</name>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="203"/>
+        <location filename="../src/app/DiagramScene.cpp" line="204"/>
         <source>Comment</source>
         <translation>注释</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="748"/>
+        <location filename="../src/app/DiagramScene.cpp" line="749"/>
         <source>Formula editor...</source>
         <translation>公式编辑器...</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="754"/>
+        <location filename="../src/app/DiagramScene.cpp" line="755"/>
         <source>Display properties...</source>
         <translation>显示属性...</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="762"/>
+        <location filename="../src/app/DiagramScene.cpp" line="763"/>
         <source>Route type</source>
         <translation>布线类型</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="772"/>
+        <location filename="../src/app/DiagramScene.cpp" line="773"/>
         <source>Straight</source>
         <translation>直线</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="773"/>
+        <location filename="../src/app/DiagramScene.cpp" line="774"/>
         <source>Orthogonal</source>
         <translation>直角线</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="774"/>
+        <location filename="../src/app/DiagramScene.cpp" line="775"/>
         <source>Bezier</source>
         <translation>贝塞尔曲线</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="788"/>
+        <location filename="../src/app/DiagramScene.cpp" line="789"/>
         <source>Reset automatic route</source>
         <translation>重置自动布线</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="791"/>
+        <location filename="../src/app/DiagramScene.cpp" line="792"/>
         <source>Lock route</source>
         <translation>锁定路径</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="811"/>
+        <location filename="../src/app/DiagramScene.cpp" line="812"/>
         <source>Delete</source>
         <translation>删除</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="720"/>
+        <location filename="../src/app/DiagramScene.cpp" line="721"/>
         <source>Unlock model</source>
         <translation>解锁模型</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="720"/>
+        <location filename="../src/app/DiagramScene.cpp" line="721"/>
         <source>Lock model</source>
         <translation>锁定模型</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1308"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1333"/>
         <source>The name cannot be empty or duplicate another variable.</source>
         <translation>名称不能为空或与其他变量重名。</translation>
     </message>
@@ -918,9 +918,8 @@
         <translation>缩放：%1%</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="911"/>
         <source>Level: %1</source>
-        <translation>层级：%1</translation>
+        <translation type="vanished">层级：%1</translation>
     </message>
     <message>
         <location filename="../src/app/MainWindow.cpp" line="1153"/>
@@ -1301,6 +1300,11 @@
         <location filename="../src/app/MainWindow.cpp" line="827"/>
         <source>Create data</source>
         <translation>创建数据</translation>
+    </message>
+    <message>
+        <location filename="../src/app/MainWindow.cpp" line="911"/>
+        <source>View Level: %1</source>
+        <translation>显示层级：%1</translation>
     </message>
     <message>
         <location filename="../src/app/MainWindow.cpp" line="1092"/>
