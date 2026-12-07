@@ -8,6 +8,7 @@ cmake --build <RELEASE_BUILD_DIR> --target all-profile-targets --parallel
 <RELEASE_BUILD_DIR>/tests/profile/profile-editor.exe 1000
 <RELEASE_BUILD_DIR>/tests/profile/profile-icons.exe
 <RELEASE_BUILD_DIR>/tests/profile/profile-loop-identifiers.exe 500
+<RELEASE_BUILD_DIR>/tests/profile/profile-connector-annotations.exe 500
 <RELEASE_BUILD_DIR>/tests/profile/profile-formula.exe 1000
 <RELEASE_BUILD_DIR>/tests/profile/profile-simulation.exe 1000
 <RELEASE_BUILD_DIR>/tests/profile/profile-sensitivity.exe 10 1000 8 1
@@ -48,6 +49,7 @@ python tests/profile/check_random_samples.py random-samples.csv
 - [Model 定义编辑器](model-definition-editors.md)。
 - [SVG 图标验证与性能](icons.md)。
 - [CLD Loop Identifier 性能](cld-loop-identifiers.md)：500 个环标记的 Core 创建、Scene 同步、连续序号重排和全场景绘制。
+- [CLD Connector 标注性能](cld-connector-annotations.md)：500 条极性/Delay Connector 的 Core 创建、Scene 同步、标注刷新和全场景绘制。
 - [Vensim MDL 导入性能](vensim-mdl.md)。
 - [UI 对象生命周期性能与压力验证](object-lifetime.md)。
 - [仿真计算热点审查](simulation-hotspots.md)。

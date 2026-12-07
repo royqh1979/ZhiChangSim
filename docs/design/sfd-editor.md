@@ -13,7 +13,7 @@
 - 不设置左侧“绘图元素”面板。工具栏依次提供 Select、Variable、Stock、Flow、Arrow、Comment 和 Loop 标记组，绘图元素不进入 Edit 菜单；不提供独立 Cloud 按钮，Cloud 仅在创建 Flow 的空白端时自动生成。常量/数据角色由公式决定，不提供并列元素类型。Arrow 改为下拉组（Connector/Connector+/Connector−），Loop 标记工具组提供环标记/R/B，交互细节见 [模型分析与验证工具设计](model-analysis.md) §3.1 和 [CLD Loop Identifier 详细设计](cld-loop-identifiers.md)。
 - 创建工具激活后，画布在鼠标移动时显示对应正式 Item 的半透明预览，Variable/Stock 使用同类型占位名称，避免空文本导致不可见；占位名称不读取或推进 Document 的真实命名序列，位置使用与最终放置相同的网格吸附。预览由 DiagramScene 临时拥有，禁用选择、移动和鼠标命中，不进入 Document、`m_items`、撤销栈、持久化或内容边界；离开画布时隐藏，重新移动时恢复。
 - 左键点击画布通过现有 DocumentController 命令放置并选中实际元素。Variable/Stock/Loop 保持各自创建工具，可连续放置；Comment 放置后回到选择状态。Esc、右键、切换工具、文档重置和 Scene 析构取消并清除预览；取消不得修改文档。PNG 导出和复制时临时隐藏预览。
-- Select、Flow、Arrow 和 Loop 在同一互斥勾选组中显示当前工具；Loop 组的按钮默认 action 跟随最近选择的 L/R/B 类型。工具按钮和菜单项使用彩色 SVG 图标，顶层主菜单只显示文字，不设置图标。
+- Select、Flow、Arrow 和 Loop 在同一互斥勾选组中显示当前工具；Arrow 组的按钮默认 action 跟随最近选择的 Connector/Connector+/Connector−，Loop 组跟随最近选择的 L/R/B 类型。工具按钮和菜单项使用彩色 SVG 图标，顶层主菜单只显示文字，不设置图标。
 - 默认工具为选择工具。选择工具下单击只选择对象，拖动对象只移动，不得创建新元素。
 - Ctrl+拖动为复制：原元素在拖动全程不动，半透明副本预览跟随鼠标；释放时带 Ctrl 才在偏移处创建副本（单条撤销），不带 Ctrl 则为普通移动。拖动中途按下/松开 Ctrl 即时切换：进入复制时原元素归位、副本接管当前位置，退出复制时原元素从副本位置继续移动，被拖对象视觉上无跳动。复制拖拽集 = 按下元素所在的当前选择；按下未选中元素时只作用于该元素（Ctrl 按下时 Qt 不立即改变选择，拖拽集不依赖选择状态）。Shift 轴向约束在移动和复制下都生效。
 - Arrow 通过“点击源对象→移动鼠标显示橡皮线→点击目标对象”创建；第二次点击到无效目标时不修改文档，不再以按住拖动或释放作为创建条件。

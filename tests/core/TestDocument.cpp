@@ -30,6 +30,7 @@ private slots:
     void clearDocument();
     void nameIndexAcrossInvokables();
     void entityAndConnectorTypes();
+    void connectorAnnotations();
     void reconnectRoutes();
     void metadata();
     void constantVariableClassification();
@@ -506,6 +507,39 @@ void TestDocument::entityAndConnectorTypes()
     invalidCommentLink.to = secondComment;
     QVERIFY(!document.restore(invalidCommentLink));
     QCOMPARE(document.createConnector(cloud, auxiliary), EntityId(0));
+}
+
+void TestDocument::connectorAnnotations()
+{
+    Document document;
+    const EntityId stock = document.createVariable(ElementKind::Stock);
+    const EntityId auxiliary = document.createVariable(ElementKind::Variable);
+    const EntityId comment = document.createComment("Note");
+    const EntityId connector = document.createConnector(stock, auxiliary, ConnectorPolarity::Positive);
+    QVERIFY(connector != 0);
+    const auto *arrow = dynamic_cast<const Connector *>(document.find(connector));
+    QVERIFY(arrow);
+    QCOMPARE(arrow->polarity(), ConnectorPolarity::Positive);
+    QVERIFY(!arrow->hasDelayMark());
+    QVERIFY(document.setConnectorAnnotations(connector, ConnectorPolarity::Negative, true));
+    QCOMPARE(arrow->polarity(), ConnectorPolarity::Negative);
+    QVERIFY(arrow->hasDelayMark());
+    const EntityId commentLink = document.createConnector(comment, auxiliary, ConnectorPolarity::Negative);
+    QVERIFY(commentLink != 0);
+    QVERIFY(document.setConnectorAnnotations(commentLink, ConnectorPolarity::None, true));
+    QVERIFY(!document.setConnectorAnnotations(stock, ConnectorPolarity::Positive, false));
+
+    const ElementData snapshot = *document.capture(connector);
+    Document restored;
+    QVERIFY(restored.restore(*document.capture(stock)));
+    QVERIFY(restored.restore(*document.capture(auxiliary)));
+    QVERIFY(restored.restore(snapshot));
+    const auto *copy = dynamic_cast<const Connector *>(restored.find(connector));
+    QVERIFY(copy);
+    QCOMPARE(copy->polarity(), ConnectorPolarity::Negative);
+    QVERIFY(copy->hasDelayMark());
+    QVERIFY(restored.setConnectorAnnotations(connector, ConnectorPolarity::None, false));
+    QVERIFY(!document.setConnectorAnnotations(connector, ConnectorPolarity::Negative, true));
 }
 
 void TestDocument::reconnectRoutes()

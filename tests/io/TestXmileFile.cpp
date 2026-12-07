@@ -107,6 +107,7 @@ private slots:
     void nativeRoundTrip();
     void lookupRoundTrip();
     void nativeHideLevels();
+    void connectorAnnotationFiles();
     void plainXmlOpen();
     void userFormulaImport();
     void settingMirrorValidation();
@@ -383,6 +384,58 @@ void TestXmileFile::lookupRoundTrip()
     QCOMPARE(importedLookup->kind(), ElementKind::Lookup);
     QVERIFY(importedLookup->lookup() == definition);
     QVERIFY(importedInline->lookup() == inlineDefinition);
+}
+
+void TestXmileFile::connectorAnnotationFiles()
+{
+    Document document;
+    const EntityId stock = document.createVariable(ElementKind::Stock, {100.0, 100.0});
+    const EntityId auxiliary = document.createVariable(ElementKind::Variable, {300.0, 100.0});
+    const EntityId connector = document.createConnector(stock, auxiliary, ConnectorPolarity::Positive);
+    QVERIFY(connector != 0);
+    QVERIFY(document.setConnectorAnnotations(connector, ConnectorPolarity::Positive, true));
+
+    QString error;
+    const QByteArray nativeXml = qds::io::DocumentFile::toXml(document, {}, &error);
+    QVERIFY(!nativeXml.isEmpty());
+    Document native;
+    qds::io::Workspace workspace;
+    QVERIFY2(qds::io::DocumentFile::fromXml(nativeXml, native, workspace, &error), qPrintable(error));
+    const auto *nativeConnector = dynamic_cast<const Connector *>(native.find(connector));
+    QVERIFY(nativeConnector);
+    QCOMPARE(nativeConnector->polarity(), ConnectorPolarity::Positive);
+    QVERIFY(nativeConnector->hasDelayMark());
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("annotations.xmile"));
+    QVERIFY2(qds::io::XmileFile::exportFile(path, document, &error), qPrintable(error));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QByteArray xmile = file.readAll();
+    QVERIFY(xmile.contains("polarity=\"+\""));
+    Document imported;
+    QVERIFY2(qds::io::XmileFile::importFile(path, imported, &error), qPrintable(error));
+    const Connector *importedConnector = nullptr;
+    for (const ViewElement &element : imported.diagram().elements()) {
+        if (element.kind() == ElementKind::Connector)
+            importedConnector = static_cast<const Connector *>(&element);
+    }
+    QVERIFY(importedConnector);
+    QCOMPARE(importedConnector->polarity(), ConnectorPolarity::Positive);
+    QVERIFY(!importedConnector->hasDelayMark());
+
+    xmile.replace("polarity=\"+\"", "polarity=\"-\"");
+    file.close();
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QVERIFY(file.write(xmile) == xmile.size());
+    file.close();
+    Document negative;
+    QVERIFY2(qds::io::XmileFile::importFile(path, negative, &error), qPrintable(error));
+    for (const ViewElement &element : negative.diagram().elements()) {
+        if (element.kind() == ElementKind::Connector)
+            QCOMPARE(static_cast<const Connector &>(element).polarity(), ConnectorPolarity::Negative);
+    }
 }
 
 void TestXmileFile::plainXmlOpen()

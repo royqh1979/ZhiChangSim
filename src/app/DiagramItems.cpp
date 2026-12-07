@@ -811,6 +811,43 @@ Qt::PenStyle ArrowItem::lineStyle() const
     return commented ? Qt::DashLine : Qt::SolidLine;
 }
 
+QPointF ArrowItem::polarityPosition() const
+{
+    const QPainterPath path = geometryPath();
+    if (path.elementCount() < 2)
+        return {};
+    const QPointF end = path.currentPosition();
+    const QLineF tangent(path.pointAtPercent(0.95), end);
+    if (tangent.length() < 1e-9)
+        return end;
+    const QPointF unit = (tangent.p2() - tangent.p1()) / tangent.length();
+    const QPointF normal(-unit.y(), unit.x());
+    return end - unit * 12.0 + normal * 14.0;
+}
+
+QVector<QLineF> ArrowItem::delayMarks() const
+{
+    const QPainterPath path = geometryPath();
+    if (path.elementCount() < 2)
+        return {};
+    const QPointF center = path.pointAtPercent(0.5);
+    const QLineF tangent(path.pointAtPercent(0.48), path.pointAtPercent(0.52));
+    if (tangent.length() < 1e-9)
+        return {};
+    const QPointF unit = (tangent.p2() - tangent.p1()) / tangent.length();
+    const QPointF normal(-unit.y(), unit.x());
+    return {
+        QLineF(center - unit * 2.5 - normal * 5.0, center - unit * 2.5 + normal * 5.0),
+        QLineF(center + unit * 2.5 - normal * 5.0, center + unit * 2.5 + normal * 5.0)};
+}
+
+void ArrowItem::refresh(const qds::core::Connector &connector)
+{
+    m_polarity = connector.polarity();
+    m_delayMark = connector.hasDelayMark();
+    update();
+}
+
 void ArrowItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWidget *widget)
 {
     Q_UNUSED(option)
@@ -823,6 +860,16 @@ void ArrowItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option,
     const QPolygonF arrow = arrowHead();
     if (!arrow.isEmpty())
         painter->drawPolygon(arrow);
+    if (m_polarity != qds::core::ConnectorPolarity::None) {
+        const QPointF position = polarityPosition();
+        const QString text = m_polarity == qds::core::ConnectorPolarity::Positive
+            ? QStringLiteral("+") : QString(QChar(0x2212));
+        painter->drawText(QRectF(position - QPointF(10.0, 10.0), QSizeF(20.0, 20.0)), Qt::AlignCenter, text);
+    }
+    if (m_delayMark) {
+        for (const QLineF &mark : delayMarks())
+            painter->drawLine(mark);
+    }
 }
 
 FlowItem::FlowItem(

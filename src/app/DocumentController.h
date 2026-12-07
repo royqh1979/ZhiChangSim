@@ -38,7 +38,8 @@ public:
         qds::core::EntityId to,
         std::optional<QPointF> fromPosition,
         std::optional<QPointF> toPosition);
-    qds::core::EntityId createConnector(qds::core::EntityId from, qds::core::EntityId to);
+    qds::core::EntityId createConnector(qds::core::EntityId from, qds::core::EntityId to,
+        qds::core::ConnectorPolarity polarity = qds::core::ConnectorPolarity::None);
     qds::core::EntityId createCloud(const QPointF &position);
     qds::core::EntityId createComment(const QString &text, const QPointF &position);
     qds::core::EntityId createLoopIdentifier(qds::core::LoopKind kind, qds::core::LoopDirection direction,
@@ -67,6 +68,7 @@ public:
     void moveElements(const QVector<std::pair<qds::core::EntityId, QPointF>> &positions);
     bool reconnectFlow(qds::core::EntityId id, qds::core::EntityId from, qds::core::EntityId to);
     bool reconnectConnector(qds::core::EntityId id, qds::core::EntityId from, qds::core::EntityId to);
+    bool setConnectorAnnotations(qds::core::EntityId id, qds::core::ConnectorPolarity polarity, bool delayMark);
     void setRoute(qds::core::EntityId id, const qds::core::Route &route);
     void setHideLevel(const QVector<qds::core::EntityId> &ids, quint8 level, bool exactLevel);
     void setHideLevelExact(const QVector<qds::core::EntityId> &ids, bool exactLevel);

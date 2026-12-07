@@ -161,9 +161,16 @@ public:
     void paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWidget *widget) override;
     qds::core::EntityId id() const override { return m_id; }
     Qt::PenStyle lineStyle() const;
+    qds::core::ConnectorPolarity polarity() const { return m_polarity; }
+    bool hasDelayMark() const { return m_delayMark; }
+    QPointF polarityPosition() const;
+    QVector<QLineF> delayMarks() const;
+    void refresh(const qds::core::Connector &connector);
 
 private:
     qds::core::EntityId m_id;
+    qds::core::ConnectorPolarity m_polarity = qds::core::ConnectorPolarity::None;
+    bool m_delayMark = false;
 };
 
 class FlowItem : public RoutedItem

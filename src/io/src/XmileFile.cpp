@@ -628,6 +628,10 @@ QByteArray writeXml(const core::Document &document, QString *errorMessage)
             angle += 360.0;
         writer.writeStartElement(QStringLiteral("connector"));
         writer.writeAttribute(QStringLiteral("uid"), QString::number(connection.id()));
+        if (connection.polarity() == core::ConnectorPolarity::Positive)
+            writer.writeAttribute(QStringLiteral("polarity"), QStringLiteral("+"));
+        else if (connection.polarity() == core::ConnectorPolarity::Negative)
+            writer.writeAttribute(QStringLiteral("polarity"), QStringLiteral("-"));
         writer.writeAttribute(QStringLiteral("angle"), QString::number(angle, 'g', 15));
         writer.writeTextElement(QStringLiteral("from"), elementName(*from));
         writer.writeTextElement(QStringLiteral("to"), elementName(*to));
@@ -648,6 +652,7 @@ QByteArray writeXml(const core::Document &document, QString *errorMessage)
 struct PendingConnection {
     QString from;
     QString to;
+    core::ConnectorPolarity polarity = core::ConnectorPolarity::None;
     quint64 fromUid = 0;
     quint64 toUid = 0;
 };
@@ -1015,6 +1020,11 @@ void parseConnector(QXmlStreamReader &reader, QVector<PendingConnection> &pendin
     PendingConnection pending;
     pending.from = reader.attributes().value(QStringLiteral("from")).toString();
     pending.to = reader.attributes().value(QStringLiteral("to")).toString();
+    const QString polarity = reader.attributes().value(QStringLiteral("polarity")).toString();
+    if (polarity == QStringLiteral("+"))
+        pending.polarity = core::ConnectorPolarity::Positive;
+    else if (polarity == QStringLiteral("-"))
+        pending.polarity = core::ConnectorPolarity::Negative;
     while (reader.readNext() != QXmlStreamReader::Invalid) {
         if (reader.isEndElement() && reader.name() == QStringLiteral("connector"))
             break;
@@ -1301,7 +1311,7 @@ bool parseXml(
             : findElementByName(parsed, connection.to);
         if (!from || !to)
             continue;
-        core::EntityId id = parsed.createConnector(from->id(), to->id());
+        core::EntityId id = parsed.createConnector(from->id(), to->id(), connection.polarity);
         if (id == 0) {
             for (const core::ViewElement &element : parsed.diagram().elements()) {
                 if (element.kind() != core::ElementKind::Connector)

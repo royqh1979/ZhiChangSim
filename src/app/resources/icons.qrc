@@ -14,6 +14,8 @@
         <file>icons/cloud.svg</file>
         <file>icons/annotation.svg</file>
         <file>icons/connect.svg</file>
+        <file>icons/connect-positive.svg</file>
+        <file>icons/connect-negative.svg</file>
         <file>icons/connect-annotation.svg</file>
         <file>icons/loop.svg</file>
         <file>icons/loop-reinforcing.svg</file>

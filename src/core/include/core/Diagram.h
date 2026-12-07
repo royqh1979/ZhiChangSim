@@ -69,6 +69,12 @@ protected:
     }
 };
 
+enum class ConnectorPolarity {
+    None,
+    Positive,
+    Negative
+};
+
 class Connector final : public ViewElement
 {
 public:
@@ -79,6 +85,8 @@ public:
 
     EntityId from() const { return m_from; }
     EntityId to() const { return m_to; }
+    ConnectorPolarity polarity() const { return m_polarity; }
+    bool hasDelayMark() const { return m_delayMark; }
 
 private:
     friend class Document;
@@ -88,8 +96,16 @@ private:
         m_to = to;
     }
 
+    void setAnnotations(ConnectorPolarity polarity, bool delayMark)
+    {
+        m_polarity = polarity;
+        m_delayMark = delayMark;
+    }
+
     EntityId m_from = 0;
     EntityId m_to = 0;
+    ConnectorPolarity m_polarity = ConnectorPolarity::None;
+    bool m_delayMark = false;
 };
 
 class Cloud final : public ViewElement
