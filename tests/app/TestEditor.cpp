@@ -23,6 +23,7 @@
 #include "CausalAnalysisDialog.h"
 #include "CausalChainDialog.h"
 #include "CausalGraphView.h"
+#include "LoopAnalysisDialog.h"
 #include "RunsCompareModel.h"
 #include "SimulationResultsWidget.h"
 #include "SimulationTimeBoundsPage.h"
@@ -422,6 +423,7 @@ private slots:
     void unitsCheckPresentation();
     void validationEmptyFeedback();
     void causalAnalysisDialog();
+    void loopAnalysisDialog();
     void resultsDock();
     void causesStripGraph();
     void runsCompare();
@@ -5839,6 +5841,96 @@ void TestEditor::causalAnalysisDialog()
     QCOMPARE(longer->child(4)->data(1, Qt::UserRole).toULongLong(), production->id());
 }
 
+void TestEditor::loopAnalysisDialog()
+{
+    DocumentController controller;
+    const EntityId a = controller.createVariable(ElementKind::Variable, QPointF(0.0, 0.0));
+    const EntityId b = controller.createVariable(ElementKind::Variable, QPointF(200.0, 0.0));
+    const EntityId c = controller.createVariable(ElementKind::Variable, QPointF(0.0, 200.0));
+    const EntityId d = controller.createVariable(ElementKind::Variable, QPointF(200.0, 200.0));
+    controller.renameElement(a, "A");
+    controller.renameElement(b, "B");
+    controller.renameElement(c, "C");
+    controller.renameElement(d, "D");
+    controller.setEquation(a, "-B");
+    controller.setEquation(b, "A");
+    controller.setEquation(c, "D");
+    controller.setEquation(d, "C");
+
+    LoopAnalysisDialog dialog(&controller, a);
+    auto *scope = dialog.findChild<QComboBox *>(QStringLiteral("loopScope"));
+    auto *limit = dialog.findChild<QSpinBox *>(QStringLiteral("loopLimit"));
+    auto *list = dialog.findChild<QTreeWidget *>(QStringLiteral("loopList"));
+    auto *status = dialog.findChild<QLabel *>(QStringLiteral("loopStatusLabel"));
+    QVERIFY(scope && limit && list && status);
+    QCOMPARE(scope->count(), 2);
+    QCOMPARE(scope->currentData().toULongLong(), static_cast<qulonglong>(a));
+    QCOMPARE(list->topLevelItemCount(), 1);
+    QTreeWidgetItem *loop = list->topLevelItem(0);
+    QCOMPARE(loop->text(0), QStringLiteral("Balancing"));
+    QVERIFY(loop->text(1).contains(QStringLiteral("A")));
+    QVERIFY(loop->text(1).contains(QStringLiteral("B")));
+    QCOMPARE(loop->childCount(), 2);
+    QCOMPARE(loop->child(0)->text(0), QStringLiteral("+"));
+    QCOMPARE(loop->child(1)->text(0), QStringLiteral("-"));
+    qRegisterMetaType<EntityId>("qds::core::EntityId");
+    QSignalSpy entitySpy(&dialog, &LoopAnalysisDialog::entityActivated);
+    emit list->itemDoubleClicked(loop->child(0), 1);
+    QCOMPARE(entitySpy.count(), 1);
+    QCOMPARE(entitySpy.takeFirst().at(0).toULongLong(), static_cast<qulonglong>(a));
+
+    scope->setCurrentIndex(0);
+    QCOMPARE(list->topLevelItemCount(), 2);
+    const QStringList loopTypes {list->topLevelItem(0)->text(0), list->topLevelItem(1)->text(0)};
+    QVERIFY(loopTypes.contains(QStringLiteral("Balancing")));
+    QVERIFY(loopTypes.contains(QStringLiteral("Reinforcing")));
+    limit->setValue(1);
+    QCOMPARE(list->topLevelItemCount(), 1);
+    QVERIFY(!status->isHidden());
+    QVERIFY(status->text().contains(QStringLiteral("Result limit reached")));
+    limit->setValue(50);
+    QCOMPARE(list->topLevelItemCount(), 2);
+    const EntityId e = controller.createVariable(ElementKind::Variable, QPointF());
+    controller.renameElement(e, "E");
+    controller.setEquation(e, "ABS(E)");
+    QCOMPARE(list->topLevelItemCount(), 2);
+    dialog.findChild<QPushButton *>(QStringLiteral("loopRefresh"))->click();
+    QCOMPARE(list->topLevelItemCount(), 3);
+    bool unknownFound = false;
+    for (int index = 0; index < list->topLevelItemCount(); ++index)
+        unknownFound = unknownFound || list->topLevelItem(index)->text(0) == QStringLiteral("Unknown");
+    QVERIFY(unknownFound);
+
+    DocumentController emptyController;
+    LoopAnalysisDialog empty(&emptyController, 0);
+    QVERIFY(!empty.findChild<QLabel *>(QStringLiteral("loopStatusLabel"))->isHidden());
+    QCOMPARE(empty.findChild<QLabel *>(QStringLiteral("loopStatusLabel"))->text(), QStringLiteral("No loops found."));
+
+    MainWindow window;
+    auto *windowController = window.findChild<DocumentController *>();
+    auto *scene = window.findChild<DiagramScene *>();
+    auto *action = window.findChild<QAction *>(QStringLiteral("loopAnalysisAction"));
+    QVERIFY(windowController && scene && action);
+    const EntityId first = windowController->createVariable(ElementKind::Variable, QPointF(0.0, 0.0));
+    const EntityId second = windowController->createVariable(ElementKind::Variable, QPointF(240.0, 0.0));
+    windowController->setEquation(first, "Variable2");
+    windowController->setEquation(second, "Variable1");
+    QVERIFY(action->isEnabled());
+    scene->item(first)->setSelected(true);
+    action->trigger();
+    auto *windowDialog = window.findChild<LoopAnalysisDialog *>();
+    QVERIFY(windowDialog);
+    auto *windowList = windowDialog->findChild<QTreeWidget *>(QStringLiteral("loopList"));
+    QVERIFY(windowList && windowList->topLevelItemCount() == 1);
+    emit windowList->itemDoubleClicked(windowList->topLevelItem(0), 0);
+    const QVector<EntityId> selected = scene->selectedElementIds();
+    QVERIFY(selected.contains(first) && selected.contains(second));
+    windowController->replaceDocument(Document());
+    QApplication::processEvents();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QVERIFY(!window.findChild<LoopAnalysisDialog *>());
+}
+
 void TestEditor::resultsDock()
 {
     MainWindow window;
@@ -6806,6 +6898,15 @@ void TestEditor::simplifiedChineseTranslation()
     window.findChild<QAction *>(QStringLiteral("unitsCheckAction"))->trigger();
     QCOMPARE(window.statusBar()->currentMessage(),
         QStringLiteral("\u5355\u4F4D\u68C0\u67E5\u5B8C\u6210\uFF1A\u672A\u53D1\u73B0\u95EE\u9898\u3002"));
+    QCOMPARE(window.findChild<QAction *>(QStringLiteral("loopAnalysisAction"))->text(),
+        QStringLiteral("\u56DE\u8DEF\u5206\u6790"));
+    DocumentController loopController;
+    LoopAnalysisDialog loopDialog(&loopController, 0);
+    QCOMPARE(loopDialog.windowTitle(), QStringLiteral("\u56DE\u8DEF\u5206\u6790"));
+    QCOMPARE(loopDialog.findChild<QComboBox *>(QStringLiteral("loopScope"))->itemText(0),
+        QStringLiteral("\u5168\u90E8\u53D8\u91CF"));
+    QCOMPARE(loopDialog.findChild<QLabel *>(QStringLiteral("loopStatusLabel"))->text(),
+        QStringLiteral("\u672A\u627E\u5230\u56DE\u8DEF\u3002"));
     QApplication::removeTranslator(&translator);
 
     QFile source(QStringLiteral(QDS_ZH_CN_TS_PATH));

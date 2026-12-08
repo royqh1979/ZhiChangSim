@@ -2,6 +2,7 @@
 
 #include <core/formula/Function.h>
 #include <core/Identifier.h>
+#include <core/LoopAnalysis.h>
 
 #include <QMap>
 
@@ -380,20 +381,39 @@ void AnalysisBuilder::addDiagramConsistencyIssues()
             references[dependent].insert(edge.key());
     }
     QSet<QPair<EntityId, EntityId>> reportedWarnings;
+    QSet<QPair<EntityId, EntityId>> reportedPolarityMismatches;
+    QHash<EntityId, QHash<EntityId, LoopPolarity>> polarities;
     for (const ViewElement &element : m_document.diagram().elements()) {
         if (element.kind() != ElementKind::Connector)
             continue;
         const Connector &connector = static_cast<const Connector &>(element);
         const auto *source = dynamic_cast<const ModelElement *>(m_document.find(connector.from()));
         const auto *target = dynamic_cast<const ModelElement *>(m_document.find(connector.to()));
-        if (!source || !target || !hasFormula(*target) || references[target->id()].contains(source->id())
-            || reportedWarnings.contains({source->id(), target->id()}))
+        if (!source || !target || !hasFormula(*target))
             continue;
-        reportedWarnings.insert({source->id(), target->id()});
+        if (!references[target->id()].contains(source->id()) && !reportedWarnings.contains({source->id(), target->id()})) {
+            reportedWarnings.insert({source->id(), target->id()});
+            addIssue(target->id(), IssueSeverity::Warning,
+                QStringLiteral("Connector from %1 to %2 is not referenced by the target equation")
+                    .arg(source->displayName(), target->displayName()),
+                QStringLiteral("connector-not-in-equation"), {});
+        }
+        if (connector.polarity() == ConnectorPolarity::None || reportedPolarityMismatches.contains({source->id(), target->id()}))
+            continue;
+        if (!polarities.contains(target->id()))
+            polarities.insert(target->id(), inferCausalPolarities(m_document, target->id()));
+        const LoopPolarity declared = connector.polarity() == ConnectorPolarity::Positive
+            ? LoopPolarity::Positive : LoopPolarity::Negative;
+        const LoopPolarity inferred = polarities.value(target->id()).value(source->id(), LoopPolarity::Unknown);
+        if (inferred == LoopPolarity::Unknown || inferred == declared)
+            continue;
+        reportedPolarityMismatches.insert({source->id(), target->id()});
+        const QString declaredName = declared == LoopPolarity::Positive ? QStringLiteral("positive") : QStringLiteral("negative");
+        const QString inferredName = inferred == LoopPolarity::Positive ? QStringLiteral("positive") : QStringLiteral("negative");
         addIssue(target->id(), IssueSeverity::Warning,
-            QStringLiteral("Connector from %1 to %2 is not referenced by the target equation")
-                .arg(source->displayName(), target->displayName()),
-            QStringLiteral("connector-not-in-equation"), {});
+            QStringLiteral("Connector from %1 to %2 declares %3 polarity but the equation infers %4 polarity")
+                .arg(source->displayName(), target->displayName(), declaredName, inferredName),
+            QStringLiteral("connector-polarity-mismatch"), {});
     }
     for (const ModelElement &target : m_document.model().elements()) {
         if (!hasFormula(target))

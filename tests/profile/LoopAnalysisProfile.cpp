@@ -1,0 +1,145 @@
+#include <core/LoopAnalysis.h>
+#include <core/formula/Analysis.h>
+
+#include <QElapsedTimer>
+#include <QTextStream>
+
+using namespace qds::core;
+
+namespace {
+
+QString variableName(int index)
+{
+    return QStringLiteral("V%1").arg(index, 3, 10, QChar('0'));
+}
+
+Document createDocument(QVector<EntityId> &variables, EntityId &stock)
+{
+    Document document;
+    variables.reserve(497);
+    for (int index = 0; index < 497; ++index) {
+        const EntityId id = document.createVariable(ElementKind::Variable);
+        document.rename(id, variableName(index));
+        variables.push_back(id);
+    }
+    document.setEquation(variables[0], "V001");
+    for (int index = 1; index < variables.size(); ++index)
+        document.setEquation(variables[index], variableName(index - 1));
+    document.setEquation(variables[1], "-V000");
+    document.setEquation(variables[2], "V001+V003");
+    document.setEquation(variables[3], "V002");
+    document.setEquation(variables[4], "ABS(V005)");
+    document.setEquation(variables[5], "V004");
+
+    stock = document.createVariable(ElementKind::Stock);
+    document.rename(stock, "Stock");
+    document.setInitialEquation(stock, "100");
+    const EntityId cloud = document.createCloud();
+    const EntityId inflow = document.createFlow(cloud, stock);
+    const EntityId outflow = document.createFlow(stock, cloud);
+    document.rename(inflow, "Inflow");
+    document.rename(outflow, "Outflow");
+    document.setEquation(inflow, "Stock");
+    document.setEquation(outflow, "Stock");
+    return document;
+}
+
+qulonglong loopChecksum(const LoopAnalysisResult &result)
+{
+    qulonglong checksum = static_cast<qulonglong>(result.enumeratedLoops) * 17 + (result.truncated ? 31 : 0);
+    for (const ModelLoop &loop : result.loops) {
+        checksum += static_cast<qulonglong>(loop.path.size()) * 37 + static_cast<int>(loop.polarity) * 41;
+        for (const LoopLink &link : loop.links)
+            checksum += link.source * 43 + link.target * 47 + static_cast<int>(link.polarity) * 53;
+    }
+    return checksum;
+}
+
+void printResult(const char *operation, int count, qint64 nanoseconds, int loops, qulonglong checksum)
+{
+    QTextStream(stdout) << operation << ',' << count << ',' << nanoseconds / 1e6 << ','
+                        << nanoseconds / 1000.0 / count << ',' << loops << ',' << checksum << "\n";
+}
+
+} // namespace
+
+int main(int argc, char **argv)
+{
+    const int iterations = argc > 1 ? QString::fromLocal8Bit(argv[1]).toInt() : 100;
+    if (iterations <= 0)
+        return 1;
+    QVector<EntityId> variables;
+    EntityId stock = 0;
+    Document document = createDocument(variables, stock);
+    QElapsedTimer timer;
+
+    qulonglong analysisChecksum = 0;
+    timer.start();
+    for (int iteration = 0; iteration < iterations; ++iteration) {
+        const AnalysisReport analysis = analyzeDocument(document);
+        qulonglong edges = 0;
+        for (auto edge = analysis.dependencies().edges().constBegin(); edge != analysis.dependencies().edges().constEnd(); ++edge)
+            edges += edge.value().size();
+        analysisChecksum += edges;
+    }
+    printResult("analysis", iterations, timer.nsecsElapsed(), 0, analysisChecksum);
+
+    qulonglong fullChecksum = 0;
+    LoopAnalysisResult full;
+    timer.restart();
+    for (int iteration = 0; iteration < iterations; ++iteration) {
+        full = analyzeLoops(document);
+        fullChecksum += loopChecksum(full);
+    }
+    printResult("loop_analysis", iterations, timer.nsecsElapsed(), full.loops.size(), fullChecksum);
+
+    qulonglong selectedChecksum = 0;
+    LoopAnalysisResult selected;
+    timer.restart();
+    for (int iteration = 0; iteration < iterations; ++iteration) {
+        selected = analyzeLoops(document, stock);
+        selectedChecksum += loopChecksum(selected);
+    }
+    printResult("selected_loop_analysis", iterations, timer.nsecsElapsed(), selected.loops.size(), selectedChecksum);
+
+    qulonglong polarityChecksum = 0;
+    timer.restart();
+    for (int iteration = 0; iteration < iterations; ++iteration) {
+        for (const ModelElement &element : document.model().elements()) {
+            const auto polarities = inferCausalPolarities(document, element.id());
+            polarityChecksum += polarities.size();
+            for (auto entry = polarities.constBegin(); entry != polarities.constEnd(); ++entry)
+                polarityChecksum += entry.key() * 59 + static_cast<int>(entry.value()) * 61;
+        }
+    }
+    printResult("polarity_mapping", iterations, timer.nsecsElapsed(), 0, polarityChecksum);
+
+    qulonglong truncatedChecksum = 0;
+    LoopAnalysisResult truncated;
+    timer.restart();
+    for (int iteration = 0; iteration < iterations; ++iteration) {
+        truncated = analyzeLoops(document, 0, 2);
+        truncatedChecksum += loopChecksum(truncated);
+    }
+    printResult("truncated_analysis", iterations, timer.nsecsElapsed(), truncated.loops.size(), truncatedChecksum);
+
+    int reinforcing = 0;
+    int balancing = 0;
+    int unknown = 0;
+    for (const ModelLoop &loop : full.loops) {
+        reinforcing += loop.polarity == LoopPolarity::Positive ? 1 : 0;
+        balancing += loop.polarity == LoopPolarity::Negative ? 1 : 0;
+        unknown += loop.polarity == LoopPolarity::Unknown ? 1 : 0;
+    }
+    const bool valid = analysisChecksum > 0 && full.loops.size() == 5 && full.enumeratedLoops == 5
+        && !full.truncated && selected.loops.size() == 2 && truncated.loops.size() == 2
+        && truncated.enumeratedLoops == 3 && truncated.truncated && polarityChecksum > 0
+        && reinforcing == 2 && balancing == 2 && unknown == 1;
+    if (!valid) {
+        QTextStream(stderr) << "validation failed: full=" << full.loops.size() << ", selected=" << selected.loops.size()
+                            << ", truncated=" << truncated.loops.size() << ", R=" << reinforcing
+                            << ", B=" << balancing << ", unknown=" << unknown << "\n";
+        return 2;
+    }
+    return 0;
+}

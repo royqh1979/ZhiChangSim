@@ -19,6 +19,7 @@ add_library(qds-core STATIC
     include/core/formula/Function.h
     include/core/Identifier.h
     include/core/Lookup.h
+    include/core/LoopAnalysis.h
     include/core/Macro.h
     include/core/MissingValue.h
     include/core/Model.h
@@ -30,6 +31,7 @@ add_library(qds-core STATIC
     include/core/UnitCatalog.h
     include/core/Value.h
     src/CausalAnalysis.cpp
+    src/CausalGraph.h
     src/Data.cpp
     src/DataCompiler.cpp
     src/DataCompiler.h
@@ -53,6 +55,7 @@ add_library(qds-core STATIC
     src/formula/Irr.h
     src/Identifier.cpp
     src/Lookup.cpp
+    src/LoopAnalysis.cpp
     src/Macro.cpp
     src/MacroExpansion.cpp
     src/MacroExpansion.h

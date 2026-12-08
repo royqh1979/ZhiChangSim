@@ -11,6 +11,7 @@
 #include "ConstantsTable.h"
 #include "CausalAnalysisDialog.h"
 #include "CausalChainDialog.h"
+#include "LoopAnalysisDialog.h"
 #include "SimulationController.h"
 #include "SimulationResultsWidget.h"
 #include "SimulationIntegrationPage.h"
@@ -163,9 +164,13 @@ MainWindow::MainWindow(QWidget *parent)
                 m_causalAnalysisDialog->close();
             if (m_causalChainDialog)
                 m_causalChainDialog->close();
+            if (m_loopAnalysisDialog)
+                m_loopAnalysisDialog->close();
         }
-        m_causalChainAction->setEnabled(std::distance(m_controller->document().model().elements().begin(),
-            m_controller->document().model().elements().end()) >= 2);
+        const auto elementCount = std::distance(m_controller->document().model().elements().begin(),
+            m_controller->document().model().elements().end());
+        m_causalChainAction->setEnabled(elementCount >= 2);
+        m_loopAnalysisAction->setEnabled(elementCount > 0);
     });
     connect(m_simulation, &SimulationController::statusChanged, this,
         [this](SimulationSessionStatus status) {
@@ -806,6 +811,11 @@ void MainWindow::createActions()
     m_causalChainAction->setEnabled(false);
     modelMenu->addAction(m_causalChainAction);
     connect(m_causalChainAction, &QAction::triggered, this, &MainWindow::showCausalChain);
+    m_loopAnalysisAction = new QAction(tr("Loop Analysis"), this);
+    m_loopAnalysisAction->setObjectName(QStringLiteral("loopAnalysisAction"));
+    m_loopAnalysisAction->setEnabled(false);
+    modelMenu->addAction(m_loopAnalysisAction);
+    connect(m_loopAnalysisAction, &QAction::triggered, this, &MainWindow::showLoopAnalysis);
     menuBar()->insertMenu(simulationMenu->menuAction(), viewMenu);
     menuBar()->insertMenu(simulationMenu->menuAction(), modelMenu);
 }
@@ -1135,6 +1145,12 @@ void MainWindow::showCausalChain()
     showCausalChainDialog(new CausalChainDialog(m_controller, element ? element->id() : qds::core::EntityId(0), this));
 }
 
+void MainWindow::showLoopAnalysis()
+{
+    const qds::core::ModelElement *element = m_scene->selectedModelElement();
+    showLoopAnalysisDialog(new LoopAnalysisDialog(m_controller, element ? element->id() : qds::core::EntityId(0), this));
+}
+
 void MainWindow::showCausalAnalysisDialog(CausalAnalysisDialog *dialog)
 {
     if (m_causalAnalysisDialog)
@@ -1163,6 +1179,35 @@ void MainWindow::showCausalChainDialog(CausalChainDialog *dialog)
             item->setSelected(true);
             m_view->centerOn(item);
         }
+    });
+    dialog->show();
+    dialog->raise();
+    dialog->activateWindow();
+}
+
+void MainWindow::showLoopAnalysisDialog(LoopAnalysisDialog *dialog)
+{
+    if (m_loopAnalysisDialog)
+        m_loopAnalysisDialog->close();
+    m_loopAnalysisDialog = dialog;
+    connect(dialog, &LoopAnalysisDialog::entityActivated, this, [this](qds::core::EntityId id) {
+        if (DiagramItem *item = m_scene->item(id)) {
+            m_scene->clearSelection();
+            item->setSelected(true);
+            m_view->centerOn(item);
+        }
+    });
+    connect(dialog, &LoopAnalysisDialog::loopActivated, this, [this](const QVector<qds::core::EntityId> &path) {
+        m_scene->clearSelection();
+        bool found = false;
+        for (qds::core::EntityId id : path) {
+            if (DiagramItem *item = m_scene->item(id)) {
+                item->setSelected(true);
+                found = true;
+            }
+        }
+        if (found)
+            m_view->fitSelection();
     });
     dialog->show();
     dialog->raise();
