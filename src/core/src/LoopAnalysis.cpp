@@ -516,12 +516,12 @@ QHash<EntityId, LoopPolarity> inferCausalPolarities(const Document &document, En
     return result;
 }
 
-LoopAnalysisResult analyzeLoops(const Document &document, EntityId selected, int resultLimit)
+LoopAnalysisResult analyzeLoops(const Document &document, EntityId selected, int resultLimit, LoopAnalysisSource source)
 {
     if (resultLimit <= 0 || (selected != 0 && !dynamic_cast<const ModelElement *>(document.find(selected))))
         return {};
-    const AnalysisReport analysis = analyzeDocument(document);
-    CausalGraph graph = buildCausalGraph(document, analysis);
+    CausalGraph graph = source == LoopAnalysisSource::Sketch
+        ? buildSketchCausalGraph(document) : buildCausalGraph(document, analyzeDocument(document));
     if (selected != 0) {
         QSet<EntityId> relevant = reachableNodes(graph.downstream, selected);
         relevant.intersect(reachableNodes(graph.upstream, selected));
@@ -531,11 +531,11 @@ LoopAnalysisResult analyzeLoops(const Document &document, EntityId selected, int
     QHash<EntityId, QHash<EntityId, LoopPolarity>> polarities;
     for (const CausalGraphLink &link : graph.links) {
         LoopPolarity polarity = LoopPolarity::Unknown;
-        if (link.stockFlowPolarity > 0) {
+        if (link.polarity == CausalLinkPolarity::Positive) {
             polarity = LoopPolarity::Positive;
-        } else if (link.stockFlowPolarity < 0) {
+        } else if (link.polarity == CausalLinkPolarity::Negative) {
             polarity = LoopPolarity::Negative;
-        } else {
+        } else if (link.polarity == CausalLinkPolarity::Inferred) {
             if (!dependentPolarities.contains(link.target))
                 dependentPolarities.insert(link.target, inferCausalPolarities(document, link.target));
             polarity = dependentPolarities.value(link.target).value(link.source, LoopPolarity::Unknown);

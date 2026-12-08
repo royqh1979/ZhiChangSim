@@ -9,38 +9,19 @@
 
 namespace qds::core {
 
-CausalGraph buildCausalGraph(const Document &document, const AnalysisReport &analysis)
+namespace {
+
+void appendCausalLink(CausalGraph &graph, EntityId source, EntityId target, CausalLinkPolarity polarity)
 {
-    CausalGraph graph;
-    QSet<EntityId> stocks;
-    for (const ModelElement &element : document.model().elements()) {
-        if (element.kind() == ElementKind::Stock)
-            stocks.insert(element.id());
-    }
-    for (auto edge = analysis.dependencies().edges().constBegin(); edge != analysis.dependencies().edges().constEnd(); ++edge) {
-        for (EntityId dependent : edge.value()) {
-            if (stocks.contains(dependent))
-                continue;
-            graph.links.push_back({edge.key(), dependent, 0});
-            graph.upstream[dependent].push_back(edge.key());
-            graph.downstream[edge.key()].push_back(dependent);
-        }
-    }
-    for (const ModelElement &candidate : document.model().elements()) {
-        if (candidate.kind() != ElementKind::Flow)
-            continue;
-        const Flow &flow = static_cast<const Flow &>(candidate);
-        for (EntityId stock : {flow.endpoints().from, flow.endpoints().to}) {
-            if (!stocks.contains(stock))
-                continue;
-            const int polarity = stock == flow.endpoints().from ? -1 : 1;
-            graph.links.push_back({flow.id(), stock, polarity});
-            if (!graph.upstream[stock].contains(flow.id()))
-                graph.upstream[stock].push_back(flow.id());
-            if (!graph.downstream[flow.id()].contains(stock))
-                graph.downstream[flow.id()].push_back(stock);
-        }
-    }
+    graph.links.push_back({source, target, polarity});
+    if (!graph.upstream[target].contains(source))
+        graph.upstream[target].push_back(source);
+    if (!graph.downstream[source].contains(target))
+        graph.downstream[source].push_back(target);
+}
+
+void finalizeCausalGraph(const Document &document, CausalGraph &graph)
+{
     for (CausalAdjacency *adjacency : {&graph.upstream, &graph.downstream}) {
         for (auto entry = adjacency->begin(); entry != adjacency->end(); ++entry) {
             std::sort(entry.value().begin(), entry.value().end(), [&document](EntityId left, EntityId right) {
@@ -64,8 +45,64 @@ CausalGraph buildCausalGraph(const Document &document, const AnalysisReport &ana
             return left.source < right.source;
         if (left.target != right.target)
             return left.target < right.target;
-        return left.stockFlowPolarity < right.stockFlowPolarity;
+        return left.polarity < right.polarity;
     });
+}
+
+CausalLinkPolarity connectorPolarity(ConnectorPolarity polarity)
+{
+    if (polarity == ConnectorPolarity::Positive)
+        return CausalLinkPolarity::Positive;
+    if (polarity == ConnectorPolarity::Negative)
+        return CausalLinkPolarity::Negative;
+    return CausalLinkPolarity::Unknown;
+}
+
+} // namespace
+
+CausalGraph buildCausalGraph(const Document &document, const AnalysisReport &analysis)
+{
+    CausalGraph graph;
+    QSet<EntityId> stocks;
+    for (const ModelElement &element : document.model().elements()) {
+        if (element.kind() == ElementKind::Stock)
+            stocks.insert(element.id());
+    }
+    for (auto edge = analysis.dependencies().edges().constBegin(); edge != analysis.dependencies().edges().constEnd(); ++edge) {
+        for (EntityId dependent : edge.value()) {
+            if (!stocks.contains(dependent))
+                appendCausalLink(graph, edge.key(), dependent, CausalLinkPolarity::Inferred);
+        }
+    }
+    for (const ModelElement &candidate : document.model().elements()) {
+        if (candidate.kind() != ElementKind::Flow)
+            continue;
+        const Flow &flow = static_cast<const Flow &>(candidate);
+        for (EntityId stock : {flow.endpoints().from, flow.endpoints().to}) {
+            if (!stocks.contains(stock))
+                continue;
+            const CausalLinkPolarity polarity = stock == flow.endpoints().from
+                ? CausalLinkPolarity::Negative : CausalLinkPolarity::Positive;
+            appendCausalLink(graph, flow.id(), stock, polarity);
+        }
+    }
+    finalizeCausalGraph(document, graph);
+    return graph;
+}
+
+CausalGraph buildSketchCausalGraph(const Document &document)
+{
+    CausalGraph graph;
+    for (const ViewElement &element : document.diagram().elements()) {
+        if (element.kind() != ElementKind::Connector)
+            continue;
+        const Connector &connector = static_cast<const Connector &>(element);
+        const auto *source = dynamic_cast<const ModelElement *>(document.find(connector.from()));
+        const auto *target = dynamic_cast<const ModelElement *>(document.find(connector.to()));
+        if (source && target)
+            appendCausalLink(graph, source->id(), target->id(), connectorPolarity(connector.polarity()));
+    }
+    finalizeCausalGraph(document, graph);
     return graph;
 }
 

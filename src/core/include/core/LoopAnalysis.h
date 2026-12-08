@@ -13,6 +13,11 @@ enum class LoopPolarity {
     Unknown
 };
 
+enum class LoopAnalysisSource {
+    Equations,
+    Sketch
+};
+
 struct LoopLink {
     EntityId source = 0;
     EntityId target = 0;
@@ -32,6 +37,7 @@ struct LoopAnalysisResult {
 };
 
 QHash<EntityId, LoopPolarity> inferCausalPolarities(const Document &document, EntityId dependent);
-LoopAnalysisResult analyzeLoops(const Document &document, EntityId selected = 0, int resultLimit = 50);
+LoopAnalysisResult analyzeLoops(const Document &document, EntityId selected = 0, int resultLimit = 50,
+    LoopAnalysisSource source = LoopAnalysisSource::Equations);
 
 } // namespace qds::core

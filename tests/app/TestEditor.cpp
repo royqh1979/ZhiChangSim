@@ -5856,13 +5856,20 @@ void TestEditor::loopAnalysisDialog()
     controller.setEquation(b, "A");
     controller.setEquation(c, "D");
     controller.setEquation(d, "C");
+    controller.createConnector(a, b, ConnectorPolarity::Positive);
+    controller.createConnector(b, a, ConnectorPolarity::Positive);
+    controller.createConnector(c, d, ConnectorPolarity::Positive);
+    controller.createConnector(d, c, ConnectorPolarity::Positive);
 
     LoopAnalysisDialog dialog(&controller, a);
+    auto *source = dialog.findChild<QComboBox *>(QStringLiteral("loopSource"));
     auto *scope = dialog.findChild<QComboBox *>(QStringLiteral("loopScope"));
     auto *limit = dialog.findChild<QSpinBox *>(QStringLiteral("loopLimit"));
     auto *list = dialog.findChild<QTreeWidget *>(QStringLiteral("loopList"));
     auto *status = dialog.findChild<QLabel *>(QStringLiteral("loopStatusLabel"));
-    QVERIFY(scope && limit && list && status);
+    QVERIFY(source && scope && limit && list && status);
+    QCOMPARE(source->count(), 2);
+    QCOMPARE(source->currentData().toInt(), static_cast<int>(LoopAnalysisSource::Equations));
     QCOMPARE(scope->count(), 2);
     QCOMPARE(scope->currentData().toULongLong(), static_cast<qulonglong>(a));
     QCOMPARE(list->topLevelItemCount(), 1);
@@ -5879,6 +5886,11 @@ void TestEditor::loopAnalysisDialog()
     QCOMPARE(entitySpy.count(), 1);
     QCOMPARE(entitySpy.takeFirst().at(0).toULongLong(), static_cast<qulonglong>(a));
 
+    source->setCurrentIndex(source->findData(static_cast<int>(LoopAnalysisSource::Sketch)));
+    QCOMPARE(list->topLevelItemCount(), 1);
+    QCOMPARE(list->topLevelItem(0)->text(0), QStringLiteral("Reinforcing"));
+    source->setCurrentIndex(source->findData(static_cast<int>(LoopAnalysisSource::Equations)));
+    QCOMPARE(list->topLevelItem(0)->text(0), QStringLiteral("Balancing"));
     scope->setCurrentIndex(0);
     QCOMPARE(list->topLevelItemCount(), 2);
     const QStringList loopTypes {list->topLevelItem(0)->text(0), list->topLevelItem(1)->text(0)};
@@ -5903,8 +5915,13 @@ void TestEditor::loopAnalysisDialog()
 
     DocumentController emptyController;
     LoopAnalysisDialog empty(&emptyController, 0);
+    auto *emptySource = empty.findChild<QComboBox *>(QStringLiteral("loopSource"));
+    QVERIFY(emptySource);
+    QCOMPARE(emptySource->currentData().toInt(), static_cast<int>(LoopAnalysisSource::Sketch));
     QVERIFY(!empty.findChild<QLabel *>(QStringLiteral("loopStatusLabel"))->isHidden());
-    QCOMPARE(empty.findChild<QLabel *>(QStringLiteral("loopStatusLabel"))->text(), QStringLiteral("No loops found."));
+    QCOMPARE(empty.findChild<QLabel *>(QStringLiteral("loopStatusLabel"))->text(), QStringLiteral("No loops found in the sketch."));
+    emptySource->setCurrentIndex(emptySource->findData(static_cast<int>(LoopAnalysisSource::Equations)));
+    QCOMPARE(empty.findChild<QLabel *>(QStringLiteral("loopStatusLabel"))->text(), QStringLiteral("No loops found in the equations."));
 
     MainWindow window;
     auto *windowController = window.findChild<DocumentController *>();
@@ -6905,8 +6922,9 @@ void TestEditor::simplifiedChineseTranslation()
     QCOMPARE(loopDialog.windowTitle(), QStringLiteral("\u56DE\u8DEF\u5206\u6790"));
     QCOMPARE(loopDialog.findChild<QComboBox *>(QStringLiteral("loopScope"))->itemText(0),
         QStringLiteral("\u5168\u90E8\u53D8\u91CF"));
+    QCOMPARE(loopDialog.findChild<QComboBox *>(QStringLiteral("loopSource"))->itemText(1), QStringLiteral("\u8349\u56FE"));
     QCOMPARE(loopDialog.findChild<QLabel *>(QStringLiteral("loopStatusLabel"))->text(),
-        QStringLiteral("\u672A\u627E\u5230\u56DE\u8DEF\u3002"));
+        QStringLiteral("\u8349\u56FE\u4E2D\u672A\u627E\u5230\u56DE\u8DEF\u3002"));
     QApplication::removeTranslator(&translator);
 
     QFile source(QStringLiteral(QDS_ZH_CN_TS_PATH));

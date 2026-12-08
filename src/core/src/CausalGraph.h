@@ -9,10 +9,17 @@ namespace qds::core {
 
 using CausalAdjacency = QHash<EntityId, QVector<EntityId>>;
 
+enum class CausalLinkPolarity {
+    Inferred,
+    Positive,
+    Negative,
+    Unknown
+};
+
 struct CausalGraphLink {
     EntityId source = 0;
     EntityId target = 0;
-    int stockFlowPolarity = 0;
+    CausalLinkPolarity polarity = CausalLinkPolarity::Inferred;
 };
 
 struct CausalGraph {
@@ -22,5 +29,6 @@ struct CausalGraph {
 };
 
 CausalGraph buildCausalGraph(const Document &document, const AnalysisReport &analysis);
+CausalGraph buildSketchCausalGraph(const Document &document);
 
 } // namespace qds::core

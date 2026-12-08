@@ -39,11 +39,27 @@ QString polaritySymbol(LoopPolarity polarity)
     return QStringLiteral("?");
 }
 
+bool hasEquations(const Document &document)
+{
+    for (const ModelElement &element : document.model().elements()) {
+        if (!element.equation().trimmed().isEmpty())
+            return true;
+        if (const auto *stock = dynamic_cast<const Stock *>(&element); stock && !stock->initialEquation().trimmed().isEmpty())
+            return true;
+        for (const ArrayElementFormula &entry : element.elementEquations()) {
+            if (!entry.equation().trimmed().isEmpty())
+                return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 LoopAnalysisDialog::LoopAnalysisDialog(DocumentController *controller, EntityId root, QWidget *parent)
     : QDialog(parent)
     , m_controller(controller)
+    , m_source(new QComboBox(this))
     , m_scope(new QComboBox(this))
     , m_loopLimit(new QSpinBox(this))
     , m_refresh(new QPushButton(tr("Refresh"), this))
@@ -54,12 +70,17 @@ LoopAnalysisDialog::LoopAnalysisDialog(DocumentController *controller, EntityId 
     setWindowTitle(tr("Loop Analysis"));
     setAttribute(Qt::WA_DeleteOnClose);
     resize(720, 560);
+    m_source->setObjectName(QStringLiteral("loopSource"));
     m_scope->setObjectName(QStringLiteral("loopScope"));
     m_loopLimit->setObjectName(QStringLiteral("loopLimit"));
     m_refresh->setObjectName(QStringLiteral("loopRefresh"));
     m_loops->setObjectName(QStringLiteral("loopList"));
     m_status->setObjectName(QStringLiteral("loopStatusLabel"));
 
+    m_source->addItem(tr("Equations"), static_cast<int>(LoopAnalysisSource::Equations));
+    m_source->addItem(tr("Sketch"), static_cast<int>(LoopAnalysisSource::Sketch));
+    if (m_controller && !hasEquations(m_controller->document()))
+        m_source->setCurrentIndex(1);
     m_scope->addItem(tr("All variables"), static_cast<qulonglong>(0));
     const ModelElement *rootElement = m_controller
         ? dynamic_cast<const ModelElement *>(m_controller->document().find(root)) : nullptr;
@@ -75,6 +96,8 @@ LoopAnalysisDialog::LoopAnalysisDialog(DocumentController *controller, EntityId 
     m_loops->setUniformRowHeights(true);
 
     auto *settings = new QHBoxLayout;
+    settings->addWidget(new QLabel(tr("Source"), this));
+    settings->addWidget(m_source);
     settings->addWidget(new QLabel(tr("Scope"), this));
     settings->addWidget(m_scope);
     settings->addWidget(new QLabel(tr("Number of loops to show:"), this));
@@ -86,6 +109,7 @@ LoopAnalysisDialog::LoopAnalysisDialog(DocumentController *controller, EntityId 
     layout->addWidget(m_loops, 1);
     layout->addWidget(m_status);
 
+    connect(m_source, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &LoopAnalysisDialog::refreshLoops);
     connect(m_scope, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &LoopAnalysisDialog::refreshLoops);
     connect(m_loopLimit, QOverload<int>::of(&QSpinBox::valueChanged), this, &LoopAnalysisDialog::refreshLoops);
     connect(m_refresh, &QPushButton::clicked, this, &LoopAnalysisDialog::refreshLoops);
@@ -107,7 +131,8 @@ void LoopAnalysisDialog::refreshLoops()
     if (!m_controller)
         return;
     m_loops->clear();
-    m_result = analyzeLoops(m_controller->document(), m_scope->currentData().toULongLong(), m_loopLimit->value());
+    m_result = analyzeLoops(m_controller->document(), m_scope->currentData().toULongLong(), m_loopLimit->value(),
+        static_cast<LoopAnalysisSource>(m_source->currentData().toInt()));
     const Document &document = m_controller->document();
     for (int index = 0; index < m_result.loops.size(); ++index) {
         const ModelLoop &loop = m_result.loops[index];
@@ -127,7 +152,8 @@ void LoopAnalysisDialog::refreshLoops()
     }
     m_loops->expandAll();
     if (m_result.loops.isEmpty()) {
-        m_status->setText(tr("No loops found."));
+        m_status->setText(m_source->currentData().toInt() == static_cast<int>(LoopAnalysisSource::Sketch)
+            ? tr("No loops found in the sketch.") : tr("No loops found in the equations."));
     } else if (m_result.truncated) {
         m_status->setText(tr("Result limit reached; showing the first %1 loops. %2 loops were checked.")
             .arg(m_result.loops.size()).arg(m_result.enumeratedLoops));

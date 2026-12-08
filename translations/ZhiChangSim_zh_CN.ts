@@ -739,62 +739,86 @@
 <context>
     <name>LoopAnalysisDialog</name>
     <message>
-        <location filename="../src/app/LoopAnalysisDialog.cpp" line="49"/>
+        <location filename="../src/app/LoopAnalysisDialog.cpp" line="65"/>
         <source>Refresh</source>
         <translation>刷新</translation>
     </message>
     <message>
-        <location filename="../src/app/LoopAnalysisDialog.cpp" line="54"/>
+        <location filename="../src/app/LoopAnalysisDialog.cpp" line="70"/>
         <source>Loop Analysis</source>
         <translation>回路分析</translation>
     </message>
     <message>
-        <location filename="../src/app/LoopAnalysisDialog.cpp" line="63"/>
+        <location filename="../src/app/LoopAnalysisDialog.cpp" line="80"/>
+        <source>Equations</source>
+        <translation>方程</translation>
+    </message>
+    <message>
+        <location filename="../src/app/LoopAnalysisDialog.cpp" line="81"/>
+        <source>Sketch</source>
+        <translation>草图</translation>
+    </message>
+    <message>
+        <location filename="../src/app/LoopAnalysisDialog.cpp" line="84"/>
         <source>All variables</source>
         <translation>全部变量</translation>
     </message>
     <message>
-        <location filename="../src/app/LoopAnalysisDialog.cpp" line="73"/>
+        <location filename="../src/app/LoopAnalysisDialog.cpp" line="94"/>
         <source>Type</source>
         <translation>类型</translation>
     </message>
     <message>
-        <location filename="../src/app/LoopAnalysisDialog.cpp" line="73"/>
+        <location filename="../src/app/LoopAnalysisDialog.cpp" line="94"/>
         <source>Variables</source>
         <translation>变量</translation>
     </message>
     <message>
-        <location filename="../src/app/LoopAnalysisDialog.cpp" line="78"/>
+        <location filename="../src/app/LoopAnalysisDialog.cpp" line="99"/>
+        <source>Source</source>
+        <translation>来源</translation>
+    </message>
+    <message>
+        <location filename="../src/app/LoopAnalysisDialog.cpp" line="101"/>
         <source>Scope</source>
         <translation>范围</translation>
     </message>
     <message>
-        <location filename="../src/app/LoopAnalysisDialog.cpp" line="80"/>
+        <location filename="../src/app/LoopAnalysisDialog.cpp" line="103"/>
         <source>Number of loops to show:</source>
         <translation>显示回路数量：</translation>
     </message>
     <message>
-        <location filename="../src/app/LoopAnalysisDialog.cpp" line="115"/>
+        <location filename="../src/app/LoopAnalysisDialog.cpp" line="140"/>
         <source>Reinforcing</source>
         <translation>正反馈</translation>
     </message>
     <message>
-        <location filename="../src/app/LoopAnalysisDialog.cpp" line="116"/>
+        <location filename="../src/app/LoopAnalysisDialog.cpp" line="141"/>
         <source>Balancing</source>
         <translation>负反馈</translation>
     </message>
     <message>
-        <location filename="../src/app/LoopAnalysisDialog.cpp" line="116"/>
+        <location filename="../src/app/LoopAnalysisDialog.cpp" line="141"/>
         <source>Unknown</source>
         <translation>未知</translation>
     </message>
     <message>
-        <location filename="../src/app/LoopAnalysisDialog.cpp" line="130"/>
-        <source>No loops found.</source>
-        <translation>未找到回路。</translation>
+        <location filename="../src/app/LoopAnalysisDialog.cpp" line="156"/>
+        <source>No loops found in the sketch.</source>
+        <translation>草图中未找到回路。</translation>
     </message>
     <message>
-        <location filename="../src/app/LoopAnalysisDialog.cpp" line="132"/>
+        <location filename="../src/app/LoopAnalysisDialog.cpp" line="156"/>
+        <source>No loops found in the equations.</source>
+        <translation>方程中未找到回路。</translation>
+    </message>
+    <message>
+        <source>No loops found.</source>
+        <translation type="vanished">未找到回路。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/LoopAnalysisDialog.cpp" line="158"/>
         <source>Result limit reached; showing the first %1 loops. %2 loops were checked.</source>
         <translation>已达到结果上限；仅显示前 %1 条回路，共检查 %2 条回路。</translation>
     </message>

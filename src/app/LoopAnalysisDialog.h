@@ -27,6 +27,7 @@ private:
     void refreshLoops();
 
     QPointer<DocumentController> m_controller;
+    QComboBox *m_source;
     QComboBox *m_scope;
     QSpinBox *m_loopLimit;
     QPushButton *m_refresh;

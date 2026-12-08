@@ -1,6 +1,8 @@
 #include <core/LoopAnalysis.h>
 #include <core/formula/Analysis.h>
 
+#include "CausalGraph.h"
+
 #include <QElapsedTimer>
 #include <QTextStream>
 
@@ -44,6 +46,37 @@ Document createDocument(QVector<EntityId> &variables, EntityId &stock)
     return document;
 }
 
+Document createSketchDocument(QVector<EntityId> &variables, EntityId &stock)
+{
+    Document document;
+    variables.reserve(497);
+    for (int index = 0; index < 497; ++index) {
+        const EntityId id = document.createVariable(ElementKind::Variable);
+        document.rename(id, variableName(index));
+        variables.push_back(id);
+    }
+    for (int index = 1; index < variables.size(); ++index) {
+        const ConnectorPolarity polarity = index == 5 ? ConnectorPolarity::None : ConnectorPolarity::Positive;
+        document.createConnector(variables[index - 1], variables[index], polarity);
+    }
+    document.createConnector(variables[1], variables[0], ConnectorPolarity::Negative);
+    document.createConnector(variables[3], variables[2], ConnectorPolarity::Positive);
+    document.createConnector(variables[5], variables[4], ConnectorPolarity::Positive);
+
+    stock = document.createVariable(ElementKind::Stock);
+    document.rename(stock, "Stock");
+    const EntityId cloud = document.createCloud();
+    const EntityId inflow = document.createFlow(cloud, stock);
+    const EntityId outflow = document.createFlow(stock, cloud);
+    document.rename(inflow, "Inflow");
+    document.rename(outflow, "Outflow");
+    document.createConnector(stock, inflow, ConnectorPolarity::Positive);
+    document.createConnector(inflow, stock, ConnectorPolarity::Positive);
+    document.createConnector(stock, outflow, ConnectorPolarity::Positive);
+    document.createConnector(outflow, stock, ConnectorPolarity::Negative);
+    return document;
+}
+
 qulonglong loopChecksum(const LoopAnalysisResult &result)
 {
     qulonglong checksum = result.truncated ? 31 : 0;
@@ -51,6 +84,21 @@ qulonglong loopChecksum(const LoopAnalysisResult &result)
         checksum += static_cast<qulonglong>(loop.path.size()) * 37 + static_cast<int>(loop.polarity) * 41;
         for (const LoopLink &link : loop.links)
             checksum += link.source * 43 + link.target * 47 + static_cast<int>(link.polarity) * 53;
+    }
+    return checksum;
+}
+
+qulonglong semanticChecksum(const Document &document, const LoopAnalysisResult &result)
+{
+    qulonglong checksum = result.truncated ? 31 : 0;
+    for (const ModelLoop &loop : result.loops) {
+        checksum += static_cast<qulonglong>(loop.path.size()) * 37 + static_cast<int>(loop.polarity) * 41;
+        for (const LoopLink &link : loop.links) {
+            const ModelElement *source = dynamic_cast<const ModelElement *>(document.find(link.source));
+            const ModelElement *target = dynamic_cast<const ModelElement *>(document.find(link.target));
+            checksum += qHash(source ? source->displayName() : QString()) * 43
+                + qHash(target ? target->displayName() : QString()) * 47 + static_cast<int>(link.polarity) * 53;
+        }
     }
     return checksum;
 }
@@ -71,6 +119,9 @@ int main(int argc, char **argv)
     QVector<EntityId> variables;
     EntityId stock = 0;
     Document document = createDocument(variables, stock);
+    QVector<EntityId> sketchVariables;
+    EntityId sketchStock = 0;
+    Document sketchDocument = createSketchDocument(sketchVariables, sketchStock);
     QElapsedTimer timer;
 
     qulonglong analysisChecksum = 0;
@@ -123,6 +174,32 @@ int main(int argc, char **argv)
     }
     printResult("truncated_analysis", iterations, timer.nsecsElapsed(), truncated.loops.size(), truncated.enumeratedLoops, truncatedChecksum);
 
+    qulonglong sketchGraphChecksum = 0;
+    timer.restart();
+    for (int iteration = 0; iteration < iterations; ++iteration) {
+        const CausalGraph graph = buildSketchCausalGraph(sketchDocument);
+        sketchGraphChecksum += graph.links.size();
+    }
+    printResult("sketch_graph_build", iterations, timer.nsecsElapsed(), 0, 0, sketchGraphChecksum);
+
+    qulonglong sketchFullChecksum = 0;
+    LoopAnalysisResult sketchFull;
+    timer.restart();
+    for (int iteration = 0; iteration < iterations; ++iteration) {
+        sketchFull = analyzeLoops(sketchDocument, 0, 50, LoopAnalysisSource::Sketch);
+        sketchFullChecksum += loopChecksum(sketchFull);
+    }
+    printResult("sketch_loop_analysis", iterations, timer.nsecsElapsed(), sketchFull.loops.size(), sketchFull.enumeratedLoops, sketchFullChecksum);
+
+    qulonglong sketchSelectedChecksum = 0;
+    LoopAnalysisResult sketchSelected;
+    timer.restart();
+    for (int iteration = 0; iteration < iterations; ++iteration) {
+        sketchSelected = analyzeLoops(sketchDocument, sketchStock, 50, LoopAnalysisSource::Sketch);
+        sketchSelectedChecksum += loopChecksum(sketchSelected);
+    }
+    printResult("sketch_selected_loop_analysis", iterations, timer.nsecsElapsed(), sketchSelected.loops.size(), sketchSelected.enumeratedLoops, sketchSelectedChecksum);
+
     int reinforcing = 0;
     int balancing = 0;
     int unknown = 0;
@@ -134,6 +211,11 @@ int main(int argc, char **argv)
     const bool valid = analysisChecksum > 0 && full.loops.size() == 5 && full.enumeratedLoops == 5
         && !full.truncated && selected.loops.size() == 2 && selected.enumeratedLoops == 2 && truncated.loops.size() == 2
         && truncated.enumeratedLoops == 3 && truncated.truncated && polarityChecksum > 0
+        && sketchGraphChecksum == static_cast<qulonglong>(503) * iterations
+        && sketchFull.loops.size() == 5 && sketchFull.enumeratedLoops == 5
+        && semanticChecksum(document, full) == semanticChecksum(sketchDocument, sketchFull)
+        && sketchSelected.loops.size() == 2 && sketchSelected.enumeratedLoops == 2
+        && semanticChecksum(document, selected) == semanticChecksum(sketchDocument, sketchSelected)
         && reinforcing == 2 && balancing == 2 && unknown == 1;
     if (!valid) {
         QTextStream(stderr) << "validation failed: full=" << full.loops.size() << ", selected=" << selected.loops.size()

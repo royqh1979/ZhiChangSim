@@ -17,6 +17,8 @@ private slots:
     void loopEnumerationAndPolarity();
     void loopLimitAndMultipleCycles();
     void stronglyConnectedComponentsAndSelectedWork();
+    void sketchLoopsAndPolarity();
+    void sketchAndEquationsRemainSeparate();
     void stockFlowPolarityAndInitialExclusion();
 };
 
@@ -244,6 +246,79 @@ void TestLoopAnalysis::stronglyConnectedComponentsAndSelectedWork()
     QVERIFY(selected.loops[0].path.contains(x));
     QVERIFY(selected.loops[0].path.contains(y));
     QVERIFY(analyzeLoops(document, chainFirst).loops.isEmpty());
+}
+
+void TestLoopAnalysis::sketchLoopsAndPolarity()
+{
+    Document document;
+    const EntityId a = document.createVariable(ElementKind::Variable);
+    const EntityId b = document.createVariable(ElementKind::Variable);
+    const EntityId c = document.createVariable(ElementKind::Variable);
+    const EntityId d = document.createVariable(ElementKind::Variable);
+    const EntityId e = document.createVariable(ElementKind::Variable);
+    const EntityId f = document.createVariable(ElementKind::Variable);
+    document.rename(a, "A");
+    document.rename(b, "B");
+    document.rename(c, "C");
+    document.rename(d, "D");
+    document.rename(e, "E");
+    document.rename(f, "F");
+    document.createConnector(a, b, ConnectorPolarity::Positive);
+    document.createConnector(b, a, ConnectorPolarity::Positive);
+    document.createConnector(c, d, ConnectorPolarity::Positive);
+    document.createConnector(d, c, ConnectorPolarity::Negative);
+    const EntityId delayed = document.createConnector(e, f, ConnectorPolarity::None);
+    document.createConnector(f, e, ConnectorPolarity::Positive);
+    QVERIFY(document.setConnectorAnnotations(delayed, ConnectorPolarity::None, true));
+    const EntityId comment = document.createComment("Comment");
+    document.createConnector(comment, a, ConnectorPolarity::Positive);
+    document.createConnector(a, comment, ConnectorPolarity::Positive);
+    document.createLoopIdentifier(LoopKind::Reinforcing, LoopDirection::Clockwise);
+
+    const LoopAnalysisResult result = analyzeLoops(document, 0, 50, LoopAnalysisSource::Sketch);
+    QCOMPARE(result.loops.size(), 3);
+    QCOMPARE(result.enumeratedLoops, 3);
+    int reinforcing = 0;
+    int balancing = 0;
+    int unknown = 0;
+    for (const ModelLoop &loop : result.loops) {
+        reinforcing += loop.polarity == LoopPolarity::Positive ? 1 : 0;
+        balancing += loop.polarity == LoopPolarity::Negative ? 1 : 0;
+        unknown += loop.polarity == LoopPolarity::Unknown ? 1 : 0;
+    }
+    QCOMPARE(reinforcing, 1);
+    QCOMPARE(balancing, 1);
+    QCOMPARE(unknown, 1);
+    QVERIFY(analyzeLoops(document).loops.isEmpty());
+    QCOMPARE(analyzeLoops(document, a, 50, LoopAnalysisSource::Sketch).loops.size(), 1);
+    QVERIFY(analyzeLoops(document, 9999, 50, LoopAnalysisSource::Sketch).loops.isEmpty());
+    const LoopAnalysisResult limited = analyzeLoops(document, 0, 2, LoopAnalysisSource::Sketch);
+    QCOMPARE(limited.loops.size(), 2);
+    QCOMPARE(limited.enumeratedLoops, 3);
+    QVERIFY(limited.truncated);
+}
+
+void TestLoopAnalysis::sketchAndEquationsRemainSeparate()
+{
+    Document document;
+    const EntityId a = document.createVariable(ElementKind::Variable);
+    const EntityId b = document.createVariable(ElementKind::Variable);
+    document.rename(a, "A");
+    document.rename(b, "B");
+    document.setEquation(a, "-B");
+    document.setEquation(b, "A");
+    document.createConnector(a, b, ConnectorPolarity::Positive);
+    document.createConnector(b, a, ConnectorPolarity::Positive);
+
+    const LoopAnalysisResult equations = analyzeLoops(document);
+    const LoopAnalysisResult explicitEquations = analyzeLoops(document, 0, 50, LoopAnalysisSource::Equations);
+    const LoopAnalysisResult sketch = analyzeLoops(document, 0, 50, LoopAnalysisSource::Sketch);
+    QCOMPARE(equations.loops.size(), 1);
+    QCOMPARE(explicitEquations.loops.size(), 1);
+    QCOMPARE(sketch.loops.size(), 1);
+    QCOMPARE(equations.loops[0].polarity, LoopPolarity::Negative);
+    QCOMPARE(explicitEquations.loops[0].polarity, LoopPolarity::Negative);
+    QCOMPARE(sketch.loops[0].polarity, LoopPolarity::Positive);
 }
 
 void TestLoopAnalysis::stockFlowPolarityAndInitialExclusion()
