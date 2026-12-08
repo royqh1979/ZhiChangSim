@@ -6,6 +6,7 @@
 
 #include <QActionGroup>
 #include <QGraphicsLineItem>
+#include <QGraphicsPathItem>
 #include <QGraphicsProxyWidget>
 #include <QGraphicsSceneContextMenuEvent>
 #include <QGraphicsSceneMouseEvent>
@@ -478,6 +479,8 @@ QImage DiagramScene::renderImage(bool selectionOnly)
         m_inlineEditor->hide();
     if (m_literalEditor)
         m_literalEditor->hide();
+    for (QGraphicsItem *item : m_linkHighlights)
+        item->hide();
     clearSelection();
     setGridVisible(false);
     {
@@ -515,6 +518,8 @@ QImage DiagramScene::renderImage(bool selectionOnly)
         m_inlineEditor->setVisible(editorVisible);
     if (m_literalEditor)
         m_literalEditor->setVisible(literalEditorVisible);
+    for (QGraphicsItem *item : m_linkHighlights)
+        item->show();
     if (editorWidget)
         editorWidget->blockSignals(editorSignalsBlocked);
     return image;
@@ -590,6 +595,148 @@ void DiagramScene::resetSelectedRoute()
 DiagramItem *DiagramScene::item(EntityId id) const
 {
     return m_items.value(id);
+}
+
+DiagramItem *DiagramScene::realLinkItem(const LoopLink &link) const
+{
+    if (!m_controller)
+        return nullptr;
+    if (const DocumentElement *source = m_controller->document().find(link.source); source && source->kind() == ElementKind::Flow)
+        return m_items.value(link.source);
+    for (const ViewElement &element : m_controller->document().diagram().elements()) {
+        if (element.kind() != ElementKind::Connector)
+            continue;
+        const Connector &connector = static_cast<const Connector &>(element);
+        if (connector.from() == link.source && connector.to() == link.target)
+            return m_items.value(connector.id());
+    }
+    return nullptr;
+}
+
+void DiagramScene::addLinkHighlight(const QPainterPath &path, bool projected)
+{
+    auto *item = new QGraphicsPathItem(path);
+    item->setData(0, QStringLiteral("loopAnalysisHighlight"));
+    item->setPen(QPen(diagram_palette::LoopAnalysisHighlightColor, 2.0, projected ? Qt::DashLine : Qt::SolidLine));
+    item->setZValue(40.0);
+    item->setFlag(QGraphicsItem::ItemIsSelectable, false);
+    item->setAcceptedMouseButtons(Qt::NoButton);
+    addItem(item);
+    m_linkHighlights.push_back(item);
+}
+
+QString DiagramScene::highlightCausalLinks(const QVector<LoopLink> &links)
+{
+    clearLinkHighlights();
+    int projected = 0;
+    QSet<EntityId> nodes;
+    for (const LoopLink &link : links) {
+        nodes.insert(link.source);
+        nodes.insert(link.target);
+    }
+    for (EntityId id : nodes) {
+        DiagramItem *item = m_items.value(id);
+        if (!item) {
+            ++projected;
+            continue;
+        }
+        addLinkHighlight(item->sceneShape(), !item->isVisible());
+        projected += item->isVisible() ? 0 : 1;
+    }
+    for (const LoopLink &link : links) {
+        if (DiagramItem *item = realLinkItem(link)) {
+            if (auto *routed = dynamic_cast<RoutedItem *>(item)) {
+                addLinkHighlight(routed->geometryPath(), !item->isVisible());
+                projected += item->isVisible() ? 0 : 1;
+            } else {
+                ++projected;
+            }
+            continue;
+        }
+        DiagramItem *source = m_items.value(link.source);
+        DiagramItem *target = m_items.value(link.target);
+        if (!source || !target) {
+            ++projected;
+            continue;
+        }
+        const QPointF begin = source->boundaryPointToward(target->center());
+        const QPointF end = target->boundaryPointToward(source->center());
+        QPainterPath path;
+        path.moveTo(begin);
+        path.lineTo(end);
+        const QLineF line(begin, end);
+        if (line.length() > 0.0) {
+            const QPointF direction(line.dx() / line.length(), line.dy() / line.length());
+            const QPointF normal(-direction.y(), direction.x());
+            QPolygonF head;
+            head << end << end - direction * 10.0 + normal * 4.0 << end - direction * 10.0 - normal * 4.0;
+            path.addPolygon(head);
+            path.closeSubpath();
+        }
+        addLinkHighlight(path, true);
+        ++projected;
+    }
+    return tr("Highlighting %1 items (%2 hidden or missing projections).").arg(m_linkHighlights.size()).arg(projected);
+}
+
+void DiagramScene::clearLinkHighlights()
+{
+    qDeleteAll(m_linkHighlights);
+    m_linkHighlights.clear();
+}
+
+bool DiagramScene::selectLoop(const ModelLoop &loop, QString *message)
+{
+    QSet<EntityId> required;
+    QSet<EntityId> selected;
+    for (EntityId id : loop.path)
+        required.insert(id);
+    for (const LoopLink &link : loop.links) {
+        if (DiagramItem *item = realLinkItem(link))
+            required.insert(item->id());
+    }
+    for (EntityId id : required) {
+        DiagramItem *item = m_items.value(id);
+        if (item && item->isVisible())
+            selected.insert(id);
+    }
+    if (selected.isEmpty()) {
+        if (message)
+            *message = tr("No visible loop elements to select.");
+        return false;
+    }
+    clearSelection();
+    for (EntityId id : selected)
+        m_items.value(id)->setSelected(true);
+    if (message) {
+        *message = tr("Selected %1 items (%2 hidden or unavailable).")
+            .arg(selected.size()).arg(required.size() - selected.size());
+    }
+    return true;
+}
+
+bool DiagramScene::canSelectLoopLink(const LoopLink &link) const
+{
+    const DiagramItem *connection = realLinkItem(link);
+    const DiagramItem *source = m_items.value(link.source);
+    const DiagramItem *target = m_items.value(link.target);
+    return connection && connection->isVisible() && source && source->isVisible() && target && target->isVisible();
+}
+
+bool DiagramScene::selectLoopLink(const LoopLink &link, QString *message)
+{
+    if (!canSelectLoopLink(link)) {
+        if (message)
+            *message = tr("The link or one of its endpoints is missing or hidden.");
+        return false;
+    }
+    clearSelection();
+    realLinkItem(link)->setSelected(true);
+    m_items.value(link.source)->setSelected(true);
+    m_items.value(link.target)->setSelected(true);
+    if (message)
+        *message = tr("Selected the link and both endpoint variables.");
+    return true;
 }
 
 void DiagramScene::keyPressEvent(QKeyEvent *event)
@@ -1048,6 +1195,7 @@ void DiagramScene::mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event)
 
 void DiagramScene::applyChangeNotification(const ChangeNotification &notification)
 {
+    clearLinkHighlights();
     if (!m_controller)
         return;
     if (notification.documentReset) {

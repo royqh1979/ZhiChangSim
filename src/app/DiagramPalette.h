@@ -6,6 +6,7 @@ namespace diagram_palette {
 
 inline const QColor SelectionColor(35, 120, 210);
 inline const QColor EndpointTargetColor(220, 130, 25);
+inline const QColor LoopAnalysisHighlightColor(145, 70, 200);
 inline const QColor EntityOutlineColor(45, 55, 65);
 inline const QColor EntityTextColor(25, 30, 35);
 inline const QColor EntityFillColor(Qt::white);

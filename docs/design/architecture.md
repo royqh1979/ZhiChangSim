@@ -65,5 +65,6 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [单位分析详细设计](unit-analysis.md)：量纲代数、公式/Stock/Flow 检查、Units Check 和诊断定位；已实现。
 - [Loop 分析详细设计](loop-analysis.md)：Johnson 基本回路枚举、保守极性推断、Connector 极性校验和只读结果定位；已实现。
 - [无公式 CLD 的 Sketch 回路分析](cld-loop-analysis.md)：Equations/Sketch 双数据源、共享 SCC/Johnson 和混合模型边界；已实现。
+- [Loop 分析结果高亮与真实选择](loop-result-interaction.md)：双击高亮、右键真实选择、缺失连接与隐藏元素覆盖层；已实现。
 - [窗口布局与菜单组织设计](window-layout.md)：Panels/Toolbars 显隐子菜单、Routing 并入 Edit 子菜单、菜单目标结构；已实现待验收。
 - [隐藏层级设计](hide-depth.md)：全元素隐藏层号、Hide to Level/Only Appear on Level 子菜单、View Level 与状态栏指示器、MDL hid 映射；已实现待验收。

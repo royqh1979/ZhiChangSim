@@ -76,6 +76,7 @@
 - 与 CLD 标注交叉校验：计算极性与用户标注不一致时警告；分析结果可选中并高亮涉及变量，不改动画布 Loop Identifier。
 - 结果展示：回路列表（R/B 分类、途经变量）+ 画布高亮，只读。
 - 无公式 CLD 的补充设计见 [无公式 CLD 的 Sketch 回路分析](cld-loop-analysis.md)，已实现；Equations 与 Sketch 为两个显式数据源，不合并拓扑。
+- 结果高亮、真实选择、缺失连接与隐藏投影见 [Loop 分析结果高亮与真实选择](loop-result-interaction.md)，已实现。
 
 ## 8. Reality Check（最后实施，独立子系统）
 
