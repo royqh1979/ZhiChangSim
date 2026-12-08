@@ -103,3 +103,8 @@ Simulation 菜单/工具栏新增 checkable QAction `Interactive simulation`（o
 - Run 输入 tooltip：列出全部 Literal 输入值；与当前文档值不同的项高亮；命名 Run、快照、实时 Run 行为一致；拖动后 tooltip 基准跟随当前值。
 - 生命周期：文档替换、关闭会话、销毁顺序下无悬挂更新。
 - profile：在 `docs/profile/` 新增交互式小节，模拟 N 次连续值变化，测量单次更新端到端延迟（请求→Run→发布→重绘）的分布，Release 前台运行并记录负载规模与结论；完成后 Release 后 Debug 全量回归。
+
+## 10. 后续候选：快捷时间控制（未评审）
+
+- 评估在模拟工具栏或结果区提供结束时间和积分步长的快捷编辑入口，避免每次探索都打开完整 Simulation Settings。完整设置对话框仍是时间单位、SAVEPER、积分方法和随机种子的权威入口，快捷控件只覆盖高频字段。
+- 需要单独确定：控件与 Document/SimulationSettings 的双向同步、undo 宏粒度、非法值和 SAVEPER 联动、运行中禁用还是只影响下一次 Run，以及交互会话中修改后如何按 latest-wins 触发新实时 Run。活动 Worker 的不可变请求不得被就地修改，历史 Run 设置不得被重写。
