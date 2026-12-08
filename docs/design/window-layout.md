@@ -59,3 +59,7 @@ Tools       Settings...
 - 菜单结构：目标菜单顺序与归属、Routing 子菜单内容、Units Check 禁用、Check Model 显示校验面板。
 - 锁定编辑切换不改变面板显隐；文档替换不影响菜单结构。
 - GUI 测试遵循真实控件与显式坐标约定。
+
+## 7. 后续菜单候选（未评审）
+
+- File → **Recent files** 子菜单已经实现，按最近使用顺序打开文件并持久化列表。后续补充 **Clear recent files**：清空 RecentFiles 与 QSettings，立即刷新子菜单和禁用状态，不误删磁盘模型，也不影响当前打开文档。空列表时的子菜单可见性/禁用表现需在实施时一并核对。

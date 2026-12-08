@@ -5,6 +5,7 @@
 QObject *createTestFormula();
 QObject *createTestAnalysis();
 QObject *createTestCausalAnalysis();
+QObject *createTestLoopAnalysis();
 QObject *createTestUnitAnalysis();
 QObject *createTestEvaluation();
 QObject *createTestArrayEvaluation();
@@ -19,6 +20,7 @@ int main(int argc, char **argv)
     runner.run(createTestFormula);
     runner.run(createTestAnalysis);
     runner.run(createTestCausalAnalysis);
+    runner.run(createTestLoopAnalysis);
     runner.run(createTestUnitAnalysis);
     runner.run(createTestEvaluation);
     runner.run(createTestArrayEvaluation);

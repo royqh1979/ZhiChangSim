@@ -18,6 +18,8 @@ add_library(qds-editor STATIC
     CausalChainDialog.h
     CausalGraphView.cpp
     CausalGraphView.h
+    LoopAnalysisDialog.cpp
+    LoopAnalysisDialog.h
     ConstantsTable.cpp
     ConstantsTable.h
     DefinitionEditorDialogs.cpp

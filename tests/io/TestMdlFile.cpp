@@ -1,4 +1,5 @@
 #include <core/Identifier.h>
+#include <core/LoopAnalysis.h>
 #include <core/UnitAnalysis.h>
 #include <core/formula/Analysis.h>
 #include <core/formula/Evaluation.h>
@@ -52,6 +53,7 @@ private slots:
     void noiseSeedSetting();
     void simulationRanges();
     void documentFileRoundTrip();
+    void loopAnalysis();
     void unitAnalysis();
 };
 
@@ -998,6 +1000,29 @@ void TestMdlFile::documentFileRoundTrip()
     QVERIFY(loaded.findByName("Heat Loss to Room"));
     QCOMPARE(loaded.findByName("Heat Loss to Room")->equation(), heatLoss->equation());
     QCOMPARE(loaded.simulationSettings(), document.simulationSettings());
+}
+
+void TestMdlFile::loopAnalysis()
+{
+    Document document = importFile(QStringLiteral(QDS_WFINV_MDL_PATH));
+    const ModelElement *workforce = document.findByName("Workforce");
+    const ModelElement *hireRate = document.findByName("net hire rate");
+    QVERIFY(workforce && hireRate);
+    const LoopAnalysisResult result = analyzeLoops(document, workforce->id());
+    QVERIFY(!result.loops.isEmpty());
+    bool found = false;
+    for (const ModelLoop &loop : result.loops) {
+        if (!loop.path.contains(workforce->id()) || !loop.path.contains(hireRate->id()))
+            continue;
+        found = loop.polarity == LoopPolarity::Negative;
+        for (const LoopLink &link : loop.links) {
+            if (link.source == workforce->id() && link.target == hireRate->id())
+                found = found && link.polarity == LoopPolarity::Negative;
+            if (link.source == hireRate->id() && link.target == workforce->id())
+                found = found && link.polarity == LoopPolarity::Positive;
+        }
+    }
+    QVERIFY(found);
 }
 
 void TestMdlFile::unitAnalysis()

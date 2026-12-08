@@ -61,6 +61,7 @@ python tests/profile/check_random_samples.py random-samples.csv
 - [因果树、使用树与因果链性能](causal-analysis.md)：500 个分层变量、25 节点树和 BFS 最短链。
 - [会话恢复与布局性能](recovery-layout.md)：100 次真实打开、中心恢复和结果面板显隐检查。
 - [单位分析性能](unit-analysis.md)：500 个带单位变量的完整检查、诊断计数和单位字符串缓存审查。
+- [Loop 分析性能](loop-analysis.md)：500 元素的依赖分析、极性映射、Johnson 回路枚举、scope 和结果截断。
 - [Vensim MDL 导入性能](vensim-mdl.md)。
 - [UI 对象生命周期性能与压力验证](object-lifetime.md)。
 - [仿真计算热点审查](simulation-hotspots.md)。

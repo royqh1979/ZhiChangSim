@@ -189,6 +189,12 @@ add_executable(profile-unit-analysis
 target_link_libraries(profile-unit-analysis PRIVATE QDS::Core Qt5::Core)
 add_dependencies(all-profile-targets profile-unit-analysis)
 
+add_executable(profile-loop-analysis
+    LoopAnalysisProfile.cpp
+)
+target_link_libraries(profile-loop-analysis PRIVATE QDS::Core Qt5::Core)
+add_dependencies(all-profile-targets profile-loop-analysis)
+
 add_executable(profile-recovery-layout
     RecoveryLayoutProfile.cpp
 )

@@ -24,6 +24,7 @@ class DocumentController;
 class ConstantsTable;
 class CausalAnalysisDialog;
 class CausalChainDialog;
+class LoopAnalysisDialog;
 class SimulationController;
 class SimulationResultsWidget;
 class SensitivityDialog;
@@ -103,8 +104,10 @@ private:
     void showCausesTree();
     void showUsesTree();
     void showCausalChain();
+    void showLoopAnalysis();
     void showCausalAnalysisDialog(CausalAnalysisDialog *dialog);
     void showCausalChainDialog(CausalChainDialog *dialog);
+    void showLoopAnalysisDialog(LoopAnalysisDialog *dialog);
     void openAppSettings();
     void applyAppearanceSettings(const AppearanceSettings &settings);
     void setAutoSaveEnabled(bool enabled);
@@ -124,6 +127,7 @@ private:
     QPointer<SensitivityDialog> m_sensitivityDialog;
     QPointer<CausalAnalysisDialog> m_causalAnalysisDialog;
     QPointer<CausalChainDialog> m_causalChainDialog;
+    QPointer<LoopAnalysisDialog> m_loopAnalysisDialog;
     QDockWidget *m_resultsDock = nullptr;
     DiagramScene *m_scene;
     DiagramView *m_view;
@@ -148,6 +152,7 @@ private:
     QAction *m_causesTreeAction = nullptr;
     QAction *m_usesTreeAction = nullptr;
     QAction *m_causalChainAction = nullptr;
+    QAction *m_loopAnalysisAction = nullptr;
     QAction *m_lockAction = nullptr;
     QVector<QAction *> m_editingActions;
     QVector<QAction *> m_creationToolActions;

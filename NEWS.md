@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Model → Loop Analysis 新增基本回路分析：支持全部/指定变量 scope、Johnson 枚举、逐链接与整回路 R/B/? 极性、结果上限和画布整组定位；Stock 流出按负链接处理，支持数值 Literal 常量符号。Connector 声明极性与公式推断明确相反时新增 Warning，分析不修改手工 Loop Identifier。
 - Model → Units Check 新增量纲分析：支持单位表达式、常见 SI 别名及 N/J/W/Pa/Hz/C/V 导出量纲、算术/常见函数、时间参数、数组、Stock 初值和 Flow→Stock 流量检查；数字字面量按未指定处理，合法单位标注不误报，诊断不阻止 Run。
 - Check Model 和 Units Check 在零诊断时也会展开面板并显示检查完成消息，不再以空白列表表示成功；单位检查不再复用模拟编译失败提示。
 - 会话恢复以保存的视口中心为准，避免自动副本打开后模型偏离视野；打开文档或清空 Run 列表不再自动隐藏用户已反隐藏的结果面板。Settings 的 Session 页新增 Enable session auto-save 开关，关闭立即停止自动副本写入并保留已有副本。

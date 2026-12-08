@@ -37,6 +37,7 @@ private slots:
     void dependencyCycles();
     void structuralUse();
     void diagramEquationConsistency();
+    void connectorPolarityMismatch();
 };
 
 void TestAnalysis::symbolResolution()
@@ -248,6 +249,46 @@ void TestAnalysis::diagramEquationConsistency()
     QVERIFY(orderedIssues.size() >= 3);
     QCOMPARE(orderedIssues.front().severity, IssueSeverity::Error);
     QCOMPARE(orderedIssues.back().severity, IssueSeverity::Note);
+}
+
+void TestAnalysis::connectorPolarityMismatch()
+{
+    Document document;
+    const EntityId source = document.createVariable(ElementKind::Variable);
+    const EntityId target = document.createVariable(ElementKind::Variable);
+    document.rename(source, "Source");
+    document.rename(target, "Target");
+    document.setEquation(source, "1");
+    document.setEquation(target, "-Source");
+    const EntityId connector = document.createConnector(source, target, ConnectorPolarity::Positive);
+
+    const auto mismatchCount = [](const AnalysisReport &analysis) {
+        return std::count_if(analysis.issues().begin(), analysis.issues().end(), [](const ModelIssue &issue) {
+            return issue.code == QStringLiteral("connector-polarity-mismatch");
+        });
+    };
+    const AnalysisReport mismatch = analyzeDocument(document);
+    QCOMPARE(mismatchCount(mismatch), 1);
+    const auto issue = std::find_if(mismatch.issues().begin(), mismatch.issues().end(), [](const ModelIssue &candidate) {
+        return candidate.code == QStringLiteral("connector-polarity-mismatch");
+    });
+    QVERIFY(issue != mismatch.issues().end());
+    QCOMPARE(issue->severity, IssueSeverity::Warning);
+    QCOMPARE(issue->elementNameKey, static_cast<const ModelElement *>(document.find(target))->nameKey());
+    QVERIFY(issue->message.contains("Source"));
+    QVERIFY(issue->message.contains("Target"));
+    QVERIFY(issue->message.contains("positive"));
+    QVERIFY(issue->message.contains("negative"));
+
+    QVERIFY(document.setConnectorAnnotations(connector, ConnectorPolarity::Negative, true));
+    QCOMPARE(mismatchCount(analyzeDocument(document)), 0);
+    document.setEquation(target, "ABS(Source)");
+    QCOMPARE(mismatchCount(analyzeDocument(document)), 0);
+    QVERIFY(document.setConnectorAnnotations(connector, ConnectorPolarity::None, false));
+    document.setEquation(target, "Source");
+    QCOMPARE(mismatchCount(analyzeDocument(document)), 0);
+    document.setEquation(target, "");
+    QCOMPARE(mismatchCount(analyzeDocument(document)), 0);
 }
 
 } // namespace

@@ -13,6 +13,7 @@ add_executable(test-formula
     TestFormula.cpp
     TestAnalysis.cpp
     TestCausalAnalysis.cpp
+    TestLoopAnalysis.cpp
     TestUnitAnalysis.cpp
     TestEvaluation.cpp
     TestArrayEvaluation.cpp
@@ -26,6 +27,7 @@ qds_configure_test_target(test-formula)
 qds_add_suite_test(core-formula test-formula TestFormula)
 qds_add_suite_test(core-analysis test-formula TestAnalysis)
 qds_add_suite_test(core-causal-analysis test-formula TestCausalAnalysis)
+qds_add_suite_test(core-loop-analysis test-formula TestLoopAnalysis)
 qds_add_suite_test(core-unit-analysis test-formula TestUnitAnalysis)
 qds_add_suite_test(core-evaluation test-formula TestEvaluation)
 qds_add_suite_test(core-array-evaluation test-formula TestArrayEvaluation)
