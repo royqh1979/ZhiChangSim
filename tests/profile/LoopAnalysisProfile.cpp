@@ -46,7 +46,7 @@ Document createDocument(QVector<EntityId> &variables, EntityId &stock)
 
 qulonglong loopChecksum(const LoopAnalysisResult &result)
 {
-    qulonglong checksum = static_cast<qulonglong>(result.enumeratedLoops) * 17 + (result.truncated ? 31 : 0);
+    qulonglong checksum = result.truncated ? 31 : 0;
     for (const ModelLoop &loop : result.loops) {
         checksum += static_cast<qulonglong>(loop.path.size()) * 37 + static_cast<int>(loop.polarity) * 41;
         for (const LoopLink &link : loop.links)
@@ -55,10 +55,10 @@ qulonglong loopChecksum(const LoopAnalysisResult &result)
     return checksum;
 }
 
-void printResult(const char *operation, int count, qint64 nanoseconds, int loops, qulonglong checksum)
+void printResult(const char *operation, int count, qint64 nanoseconds, int loops, int enumerated, qulonglong checksum)
 {
     QTextStream(stdout) << operation << ',' << count << ',' << nanoseconds / 1e6 << ','
-                        << nanoseconds / 1000.0 / count << ',' << loops << ',' << checksum << "\n";
+                        << nanoseconds / 1000.0 / count << ',' << loops << ',' << enumerated << ',' << checksum << "\n";
 }
 
 } // namespace
@@ -82,7 +82,7 @@ int main(int argc, char **argv)
             edges += edge.value().size();
         analysisChecksum += edges;
     }
-    printResult("analysis", iterations, timer.nsecsElapsed(), 0, analysisChecksum);
+    printResult("analysis", iterations, timer.nsecsElapsed(), 0, 0, analysisChecksum);
 
     qulonglong fullChecksum = 0;
     LoopAnalysisResult full;
@@ -91,7 +91,7 @@ int main(int argc, char **argv)
         full = analyzeLoops(document);
         fullChecksum += loopChecksum(full);
     }
-    printResult("loop_analysis", iterations, timer.nsecsElapsed(), full.loops.size(), fullChecksum);
+    printResult("loop_analysis", iterations, timer.nsecsElapsed(), full.loops.size(), full.enumeratedLoops, fullChecksum);
 
     qulonglong selectedChecksum = 0;
     LoopAnalysisResult selected;
@@ -100,7 +100,7 @@ int main(int argc, char **argv)
         selected = analyzeLoops(document, stock);
         selectedChecksum += loopChecksum(selected);
     }
-    printResult("selected_loop_analysis", iterations, timer.nsecsElapsed(), selected.loops.size(), selectedChecksum);
+    printResult("selected_loop_analysis", iterations, timer.nsecsElapsed(), selected.loops.size(), selected.enumeratedLoops, selectedChecksum);
 
     qulonglong polarityChecksum = 0;
     timer.restart();
@@ -112,7 +112,7 @@ int main(int argc, char **argv)
                 polarityChecksum += entry.key() * 59 + static_cast<int>(entry.value()) * 61;
         }
     }
-    printResult("polarity_mapping", iterations, timer.nsecsElapsed(), 0, polarityChecksum);
+    printResult("polarity_mapping", iterations, timer.nsecsElapsed(), 0, 0, polarityChecksum);
 
     qulonglong truncatedChecksum = 0;
     LoopAnalysisResult truncated;
@@ -121,7 +121,7 @@ int main(int argc, char **argv)
         truncated = analyzeLoops(document, 0, 2);
         truncatedChecksum += loopChecksum(truncated);
     }
-    printResult("truncated_analysis", iterations, timer.nsecsElapsed(), truncated.loops.size(), truncatedChecksum);
+    printResult("truncated_analysis", iterations, timer.nsecsElapsed(), truncated.loops.size(), truncated.enumeratedLoops, truncatedChecksum);
 
     int reinforcing = 0;
     int balancing = 0;
@@ -132,7 +132,7 @@ int main(int argc, char **argv)
         unknown += loop.polarity == LoopPolarity::Unknown ? 1 : 0;
     }
     const bool valid = analysisChecksum > 0 && full.loops.size() == 5 && full.enumeratedLoops == 5
-        && !full.truncated && selected.loops.size() == 2 && truncated.loops.size() == 2
+        && !full.truncated && selected.loops.size() == 2 && selected.enumeratedLoops == 2 && truncated.loops.size() == 2
         && truncated.enumeratedLoops == 3 && truncated.truncated && polarityChecksum > 0
         && reinforcing == 2 && balancing == 2 && unknown == 1;
     if (!valid) {

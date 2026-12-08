@@ -277,6 +277,36 @@ PolarityMap inferNode(const Document &document, const FormulaNode *node)
     return {};
 }
 
+QSet<EntityId> reachableNodes(const CausalAdjacency &adjacency, EntityId start)
+{
+    QSet<EntityId> visited {start};
+    QQueue<EntityId> pending;
+    pending.enqueue(start);
+    while (!pending.isEmpty()) {
+        const EntityId current = pending.dequeue();
+        for (EntityId next : adjacency.value(current)) {
+            if (visited.contains(next))
+                continue;
+            visited.insert(next);
+            pending.enqueue(next);
+        }
+    }
+    return visited;
+}
+
+CausalGraph inducedGraph(const CausalGraph &graph, const QSet<EntityId> &nodes)
+{
+    CausalGraph result;
+    for (const CausalGraphLink &link : graph.links) {
+        if (!nodes.contains(link.source) || !nodes.contains(link.target))
+            continue;
+        result.links.push_back(link);
+        result.upstream[link.target].push_back(link.source);
+        result.downstream[link.source].push_back(link.target);
+    }
+    return result;
+}
+
 class JohnsonLoops
 {
 public:
@@ -295,31 +325,89 @@ public:
         }
         m_nodes = nodes.values().toVector();
         std::sort(m_nodes.begin(), m_nodes.end());
-        for (int index = 0; index < m_nodes.size(); ++index)
-            m_indices.insert(m_nodes[index], index);
     }
 
     LoopAnalysisResult run()
     {
-        for (int startIndex = 0; startIndex < m_nodes.size() && !m_stop; ++startIndex) {
-            m_start = m_nodes[startIndex];
+        m_remaining = QSet<EntityId>(m_nodes.constBegin(), m_nodes.constEnd());
+        while (!m_stop) {
+            const QVector<EntityId> component = nextComponent();
+            if (component.isEmpty())
+                break;
+            m_component = QSet<EntityId>(component.constBegin(), component.constEnd());
+            m_start = *std::min_element(component.constBegin(), component.constEnd());
             m_blocked.clear();
             m_blockedMap.clear();
             m_path.clear();
-            circuit(m_start, startIndex);
+            circuit(m_start);
+            m_remaining.remove(m_start);
         }
         return std::move(m_result);
     }
 
 private:
-    bool circuit(EntityId current, int startIndex)
+    void strongConnect(EntityId node)
+    {
+        const int discovery = ++m_discoveryIndex;
+        m_discovery.insert(node, discovery);
+        m_lowLink.insert(node, discovery);
+        m_tarjanStack.push_back(node);
+        m_onStack.insert(node);
+        for (EntityId next : m_graph.downstream.value(node)) {
+            if (!m_remaining.contains(next))
+                continue;
+            if (!m_discovery.contains(next)) {
+                strongConnect(next);
+                m_lowLink[node] = qMin(m_lowLink.value(node), m_lowLink.value(next));
+            } else if (m_onStack.contains(next)) {
+                m_lowLink[node] = qMin(m_lowLink.value(node), m_discovery.value(next));
+            }
+        }
+        if (m_lowLink.value(node) != m_discovery.value(node))
+            return;
+        QVector<EntityId> component;
+        EntityId entry = 0;
+        do {
+            entry = m_tarjanStack.takeLast();
+            m_onStack.remove(entry);
+            component.push_back(entry);
+        } while (entry != node);
+        m_components.push_back(std::move(component));
+    }
+
+    QVector<EntityId> nextComponent()
+    {
+        m_discovery.clear();
+        m_lowLink.clear();
+        m_tarjanStack.clear();
+        m_onStack.clear();
+        m_components.clear();
+        m_discoveryIndex = 0;
+        for (EntityId node : m_nodes) {
+            if (m_remaining.contains(node) && !m_discovery.contains(node))
+                strongConnect(node);
+        }
+        QVector<EntityId> best;
+        EntityId bestStart = 0;
+        for (const QVector<EntityId> &component : m_components) {
+            const EntityId start = *std::min_element(component.constBegin(), component.constEnd());
+            const bool cyclic = component.size() > 1 || m_graph.downstream.value(start).contains(start);
+            if (cyclic && (best.isEmpty() || start < bestStart)) {
+                best = component;
+                bestStart = start;
+            }
+        }
+        return best;
+    }
+
+    bool circuit(EntityId current)
     {
         bool found = false;
         m_blocked.insert(current);
         m_path.push_back(current);
         const QVector<EntityId> neighbors = m_graph.downstream.value(current);
         for (EntityId next : neighbors) {
-            if (m_indices.value(next) < startIndex)
+            if (!m_component.contains(next))
                 continue;
             if (next == m_start) {
                 found = true;
@@ -327,7 +415,7 @@ private:
                 if (m_stop)
                     break;
             } else if (!m_blocked.contains(next)) {
-                if (circuit(next, startIndex))
+                if (circuit(next))
                     found = true;
                 if (m_stop)
                     break;
@@ -339,7 +427,7 @@ private:
             unblock(current);
         } else {
             for (EntityId next : neighbors) {
-                if (m_indices.value(next) >= startIndex)
+                if (m_component.contains(next))
                     m_blockedMap[next].insert(current);
             }
         }
@@ -394,7 +482,14 @@ private:
     EntityId m_selected;
     int m_resultLimit;
     QVector<EntityId> m_nodes;
-    QHash<EntityId, int> m_indices;
+    QSet<EntityId> m_remaining;
+    QSet<EntityId> m_component;
+    QHash<EntityId, int> m_discovery;
+    QHash<EntityId, int> m_lowLink;
+    QVector<EntityId> m_tarjanStack;
+    QSet<EntityId> m_onStack;
+    QVector<QVector<EntityId>> m_components;
+    int m_discoveryIndex = 0;
     EntityId m_start = 0;
     QVector<EntityId> m_path;
     QSet<EntityId> m_blocked;
@@ -426,7 +521,12 @@ LoopAnalysisResult analyzeLoops(const Document &document, EntityId selected, int
     if (resultLimit <= 0 || (selected != 0 && !dynamic_cast<const ModelElement *>(document.find(selected))))
         return {};
     const AnalysisReport analysis = analyzeDocument(document);
-    const CausalGraph graph = buildCausalGraph(document, analysis);
+    CausalGraph graph = buildCausalGraph(document, analysis);
+    if (selected != 0) {
+        QSet<EntityId> relevant = reachableNodes(graph.downstream, selected);
+        relevant.intersect(reachableNodes(graph.upstream, selected));
+        graph = inducedGraph(graph, relevant);
+    }
     QHash<EntityId, PolarityMap> dependentPolarities;
     QHash<EntityId, QHash<EntityId, LoopPolarity>> polarities;
     for (const CausalGraphLink &link : graph.links) {

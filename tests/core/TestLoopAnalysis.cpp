@@ -16,6 +16,7 @@ private slots:
     void polarityArraysAndMacros();
     void loopEnumerationAndPolarity();
     void loopLimitAndMultipleCycles();
+    void stronglyConnectedComponentsAndSelectedWork();
     void stockFlowPolarityAndInitialExclusion();
 };
 
@@ -214,6 +215,35 @@ void TestLoopAnalysis::loopLimitAndMultipleCycles()
     QCOMPARE(limited.loops.size(), 2);
     QCOMPARE(limited.enumeratedLoops, 3);
     QVERIFY(limited.truncated);
+}
+
+void TestLoopAnalysis::stronglyConnectedComponentsAndSelectedWork()
+{
+    Document document;
+    const EntityId chainFirst = document.createVariable(ElementKind::Variable);
+    const EntityId chainSecond = document.createVariable(ElementKind::Variable);
+    const EntityId x = document.createVariable(ElementKind::Variable);
+    const EntityId y = document.createVariable(ElementKind::Variable);
+    const EntityId self = document.createVariable(ElementKind::Variable);
+    document.rename(chainFirst, "ChainFirst");
+    document.rename(chainSecond, "ChainSecond");
+    document.rename(x, "X");
+    document.rename(y, "Y");
+    document.rename(self, "LoopSelf");
+    document.setEquation(chainSecond, "ChainFirst");
+    document.setEquation(x, "Y");
+    document.setEquation(y, "X");
+    document.setEquation(self, "-LoopSelf");
+
+    const LoopAnalysisResult all = analyzeLoops(document);
+    QCOMPARE(all.loops.size(), 2);
+    QCOMPARE(all.enumeratedLoops, 2);
+    const LoopAnalysisResult selected = analyzeLoops(document, x);
+    QCOMPARE(selected.loops.size(), 1);
+    QCOMPARE(selected.enumeratedLoops, 1);
+    QVERIFY(selected.loops[0].path.contains(x));
+    QVERIFY(selected.loops[0].path.contains(y));
+    QVERIFY(analyzeLoops(document, chainFirst).loops.isEmpty());
 }
 
 void TestLoopAnalysis::stockFlowPolarityAndInitialExclusion()
