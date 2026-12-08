@@ -5,6 +5,7 @@
 
 #include <core/ChangeSet.h>
 #include <core/Document.h>
+#include <core/LoopAnalysis.h>
 
 #include <QGraphicsScene>
 #include <QHash>
@@ -82,6 +83,12 @@ public:
     void toggleSelectedRouteLock();
     QPointF snapPoint(const QPointF &position) const;
     DiagramItem *item(qds::core::EntityId id) const;
+    QString highlightCausalLinks(const QVector<qds::core::LoopLink> &links);
+    void clearLinkHighlights();
+    int linkHighlightCount() const { return m_linkHighlights.size(); }
+    bool selectLoop(const qds::core::ModelLoop &loop, QString *message);
+    bool selectLoopLink(const qds::core::LoopLink &link, QString *message);
+    bool canSelectLoopLink(const qds::core::LoopLink &link) const;
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -125,6 +132,8 @@ private:
     void clearCreationPreview();
     void addEditingLockAction(QMenu &menu);
     void syncLiteralEditor();
+    DiagramItem *realLinkItem(const qds::core::LoopLink &link) const;
+    void addLinkHighlight(const QPainterPath &path, bool projected);
 
     QPointer<DocumentController> m_controller;
     QHash<qds::core::EntityId, DiagramItem *> m_items;
@@ -157,6 +166,7 @@ private:
     QPointF m_dragStart;
     QHash<qds::core::EntityId, QPointF> m_dragOrigins;
     QHash<qds::core::EntityId, QPointer<DiagramItem>> m_copyGhosts;
+    QList<QGraphicsItem *> m_linkHighlights;
     bool m_copyDragDriven = false;
     double m_gridSize = 20.0;
 };

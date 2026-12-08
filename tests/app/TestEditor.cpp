@@ -5880,11 +5880,15 @@ void TestEditor::loopAnalysisDialog()
     QCOMPARE(loop->childCount(), 2);
     QCOMPARE(loop->child(0)->text(0), QStringLiteral("+"));
     QCOMPARE(loop->child(1)->text(0), QStringLiteral("-"));
-    qRegisterMetaType<EntityId>("qds::core::EntityId");
-    QSignalSpy entitySpy(&dialog, &LoopAnalysisDialog::entityActivated);
+    QVector<LoopLink> highlighted;
+    connect(&dialog, &LoopAnalysisDialog::highlightRequested, &dialog,
+        [&highlighted](const QVector<LoopLink> &links) { highlighted = links; });
     emit list->itemDoubleClicked(loop->child(0), 1);
-    QCOMPARE(entitySpy.count(), 1);
-    QCOMPARE(entitySpy.takeFirst().at(0).toULongLong(), static_cast<qulonglong>(a));
+    QCOMPARE(highlighted.size(), 1);
+    QCOMPARE(highlighted.front().source, a);
+    QCOMPARE(highlighted.front().target, b);
+    emit list->itemDoubleClicked(loop, 0);
+    QCOMPARE(highlighted.size(), 2);
 
     source->setCurrentIndex(source->findData(static_cast<int>(LoopAnalysisSource::Sketch)));
     QCOMPARE(list->topLevelItemCount(), 1);
@@ -5932,6 +5936,8 @@ void TestEditor::loopAnalysisDialog()
     const EntityId second = windowController->createVariable(ElementKind::Variable, QPointF(240.0, 0.0));
     windowController->setEquation(first, "Variable2");
     windowController->setEquation(second, "Variable1");
+    const EntityId forward = windowController->createConnector(first, second, ConnectorPolarity::Positive);
+    const EntityId backward = windowController->createConnector(second, first, ConnectorPolarity::Positive);
     QVERIFY(action->isEnabled());
     scene->item(first)->setSelected(true);
     action->trigger();
@@ -5939,13 +5945,57 @@ void TestEditor::loopAnalysisDialog()
     QVERIFY(windowDialog);
     auto *windowList = windowDialog->findChild<QTreeWidget *>(QStringLiteral("loopList"));
     QVERIFY(windowList && windowList->topLevelItemCount() == 1);
+    const QImage beforeHighlight = scene->renderImage();
     emit windowList->itemDoubleClicked(windowList->topLevelItem(0), 0);
-    const QVector<EntityId> selected = scene->selectedElementIds();
+    QVERIFY(scene->linkHighlightCount() > 0);
+    QCOMPARE(scene->renderImage(), beforeHighlight);
+    QVector<EntityId> selected = scene->selectedElementIds();
+    QVERIFY(selected.contains(first));
+    QVERIFY(!selected.contains(second));
+
+    ModelLoop fullLoop;
+    fullLoop.path = {first, second};
+    fullLoop.links = {{first, second, LoopPolarity::Positive}, {second, first, LoopPolarity::Positive}};
+    QTimer::singleShot(0, windowDialog, []() {
+        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        if (!menu)
+            return;
+        for (QAction *candidate : menu->actions()) {
+            if (candidate->text() == QStringLiteral("Select Loop in Canvas"))
+                candidate->trigger();
+        }
+    });
+    emit windowList->customContextMenuRequested(windowList->visualItemRect(windowList->topLevelItem(0)).center());
+    QApplication::processEvents();
+    QString message;
+    QVERIFY(scene->selectLoop(fullLoop, &message));
+    selected = scene->selectedElementIds();
+    QCOMPARE(selected.size(), 4);
+    QVERIFY(!windowDialog->findChild<QLabel *>(QStringLiteral("loopCanvasStatusLabel"))->text().isEmpty());
     QVERIFY(selected.contains(first) && selected.contains(second));
+    QVERIFY(selected.contains(forward) && selected.contains(backward));
+    QVERIFY(scene->canSelectLoopLink(fullLoop.links.front()));
+    QVERIFY(scene->selectLoopLink(fullLoop.links.front(), &message));
+    selected = scene->selectedElementIds();
+    QCOMPARE(selected.size(), 3);
+    QVERIFY(selected.contains(first) && selected.contains(second) && selected.contains(forward));
+
+    windowController->setHideLevel({second}, 2, false);
+    scene->setViewLevel(0);
+    QVERIFY(!scene->canSelectLoopLink(fullLoop.links.front()));
+    QVERIFY(scene->highlightCausalLinks(fullLoop.links).contains(QStringLiteral("Highlighting")));
+    QVERIFY(scene->selectLoop(fullLoop, &message));
+    QCOMPARE(scene->selectedElementIds(), QVector<EntityId> {first});
+    windowController->removeElements({forward, backward});
+    QVERIFY(!scene->canSelectLoopLink(fullLoop.links.front()));
+    scene->highlightCausalLinks(fullLoop.links);
+    for (const ViewElement &element : windowController->document().diagram().elements())
+        QVERIFY(element.kind() != ElementKind::Connector);
     windowController->replaceDocument(Document());
     QApplication::processEvents();
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     QVERIFY(!window.findChild<LoopAnalysisDialog *>());
+    QCOMPARE(scene->linkHighlightCount(), 0);
 }
 
 void TestEditor::resultsDock()

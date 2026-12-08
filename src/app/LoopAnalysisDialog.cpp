@@ -1,10 +1,12 @@
 #include "LoopAnalysisDialog.h"
 
 #include "DocumentController.h"
+#include "DiagramScene.h"
 
 #include <QComboBox>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMenu>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QTreeWidget>
@@ -56,15 +58,17 @@ bool hasEquations(const Document &document)
 
 } // namespace
 
-LoopAnalysisDialog::LoopAnalysisDialog(DocumentController *controller, EntityId root, QWidget *parent)
+LoopAnalysisDialog::LoopAnalysisDialog(DocumentController *controller, EntityId root, DiagramScene *canvas, QWidget *parent)
     : QDialog(parent)
     , m_controller(controller)
+    , m_canvas(canvas)
     , m_source(new QComboBox(this))
     , m_scope(new QComboBox(this))
     , m_loopLimit(new QSpinBox(this))
     , m_refresh(new QPushButton(tr("Refresh"), this))
     , m_loops(new QTreeWidget(this))
     , m_status(new QLabel(this))
+    , m_canvasStatus(new QLabel(this))
 {
     setObjectName(QStringLiteral("loopAnalysisDialog"));
     setWindowTitle(tr("Loop Analysis"));
@@ -76,6 +80,9 @@ LoopAnalysisDialog::LoopAnalysisDialog(DocumentController *controller, EntityId 
     m_refresh->setObjectName(QStringLiteral("loopRefresh"));
     m_loops->setObjectName(QStringLiteral("loopList"));
     m_status->setObjectName(QStringLiteral("loopStatusLabel"));
+    m_canvasStatus->setObjectName(QStringLiteral("loopCanvasStatusLabel"));
+    m_canvasStatus->setVisible(false);
+    m_loops->setContextMenuPolicy(Qt::CustomContextMenu);
 
     m_source->addItem(tr("Equations"), static_cast<int>(LoopAnalysisSource::Equations));
     m_source->addItem(tr("Sketch"), static_cast<int>(LoopAnalysisSource::Sketch));
@@ -108,28 +115,70 @@ LoopAnalysisDialog::LoopAnalysisDialog(DocumentController *controller, EntityId 
     layout->addLayout(settings);
     layout->addWidget(m_loops, 1);
     layout->addWidget(m_status);
+    layout->addWidget(m_canvasStatus);
 
     connect(m_source, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &LoopAnalysisDialog::refreshLoops);
     connect(m_scope, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &LoopAnalysisDialog::refreshLoops);
     connect(m_loopLimit, QOverload<int>::of(&QSpinBox::valueChanged), this, &LoopAnalysisDialog::refreshLoops);
     connect(m_refresh, &QPushButton::clicked, this, &LoopAnalysisDialog::refreshLoops);
     connect(m_loops, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem *item, int) {
-        const EntityId id = item->data(1, Qt::UserRole).toULongLong();
-        if (id != 0) {
-            emit entityActivated(id);
+        if (!item->parent()) {
+            const int index = item->data(0, Qt::UserRole).toInt();
+            if (index >= 0 && index < m_result.loops.size())
+                emit highlightRequested(m_result.loops[index].links);
             return;
         }
-        const int index = item->data(0, Qt::UserRole).toInt();
-        if (index >= 0 && index < m_result.loops.size())
-            emit loopActivated(m_result.loops[index].path);
+        const int loopIndex = item->parent()->data(0, Qt::UserRole).toInt();
+        const int linkIndex = item->parent()->indexOfChild(item);
+        if (loopIndex >= 0 && loopIndex < m_result.loops.size() && linkIndex >= 0
+            && linkIndex < m_result.loops[loopIndex].links.size())
+            emit highlightRequested({m_result.loops[loopIndex].links[linkIndex]});
+    });
+    connect(m_loops, &QTreeWidget::customContextMenuRequested, this, [this](const QPoint &position) {
+        QTreeWidgetItem *item = m_loops->itemAt(position);
+        if (!item)
+            return;
+        QMenu menu(this);
+        if (!item->parent()) {
+            const int index = item->data(0, Qt::UserRole).toInt();
+            if (index < 0 || index >= m_result.loops.size())
+                return;
+            QAction *select = menu.addAction(tr("Select Loop in Canvas"));
+            select->setEnabled(m_canvas != nullptr);
+            connect(select, &QAction::triggered, this, [this, index]() {
+                emit loopSelectionRequested(m_result.loops[index]);
+            });
+        } else {
+            const int loopIndex = item->parent()->data(0, Qt::UserRole).toInt();
+            const int linkIndex = item->parent()->indexOfChild(item);
+            if (loopIndex < 0 || loopIndex >= m_result.loops.size() || linkIndex < 0
+                || linkIndex >= m_result.loops[loopIndex].links.size())
+                return;
+            const LoopLink link = m_result.loops[loopIndex].links[linkIndex];
+            QAction *select = menu.addAction(tr("Select Link in Canvas"));
+            select->setEnabled(m_canvas && m_canvas->canSelectLoopLink(link));
+            connect(select, &QAction::triggered, this, [this, link]() {
+                emit linkSelectionRequested(link);
+            });
+        }
+        connect(&menu, &QMenu::aboutToHide, &menu, &QObject::deleteLater);
+        menu.popup(m_loops->viewport()->mapToGlobal(position));
     });
     refreshLoops();
+}
+
+void LoopAnalysisDialog::setCanvasMessage(const QString &message)
+{
+    m_canvasStatus->setText(message);
+    m_canvasStatus->setVisible(!message.isEmpty());
 }
 
 void LoopAnalysisDialog::refreshLoops()
 {
     if (!m_controller)
         return;
+    emit highlightCleared();
+    setCanvasMessage(QString());
     m_loops->clear();
     m_result = analyzeLoops(m_controller->document(), m_scope->currentData().toULongLong(), m_loopLimit->value(),
         static_cast<LoopAnalysisSource>(m_source->currentData().toInt()));

@@ -196,6 +196,12 @@ target_include_directories(profile-loop-analysis PRIVATE ${CMAKE_SOURCE_DIR}/src
 target_link_libraries(profile-loop-analysis PRIVATE QDS::Core Qt5::Core)
 add_dependencies(all-profile-targets profile-loop-analysis)
 
+add_executable(profile-loop-interaction
+    LoopInteractionProfile.cpp
+)
+target_link_libraries(profile-loop-interaction PRIVATE QDS::Editor Qt5::Widgets)
+add_dependencies(all-profile-targets profile-loop-interaction)
+
 add_executable(profile-recovery-layout
     RecoveryLayoutProfile.cpp
 )

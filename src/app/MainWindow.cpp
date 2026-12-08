@@ -159,6 +159,7 @@ MainWindow::MainWindow(QWidget *parent)
     });
     connect(m_controller, &DocumentController::documentChanged, this, &MainWindow::refreshValidation);
     connect(m_controller, &DocumentController::documentChanged, this, [this](const qds::core::ChangeNotification &notification) {
+        m_scene->clearLinkHighlights();
         if (notification.documentReset) {
             if (m_causalAnalysisDialog)
                 m_causalAnalysisDialog->close();
@@ -1005,6 +1006,7 @@ void MainWindow::updateSelectionLinks()
 
 void MainWindow::setViewLevel(int level)
 {
+    m_scene->clearLinkHighlights();
     m_scene->setViewLevel(level);
     if (m_viewLevelGroup) {
         for (QAction *action : m_viewLevelGroup->actions())
@@ -1148,7 +1150,7 @@ void MainWindow::showCausalChain()
 void MainWindow::showLoopAnalysis()
 {
     const qds::core::ModelElement *element = m_scene->selectedModelElement();
-    showLoopAnalysisDialog(new LoopAnalysisDialog(m_controller, element ? element->id() : qds::core::EntityId(0), this));
+    showLoopAnalysisDialog(new LoopAnalysisDialog(m_controller, element ? element->id() : qds::core::EntityId(0), m_scene, this));
 }
 
 void MainWindow::showCausalAnalysisDialog(CausalAnalysisDialog *dialog)
@@ -1190,25 +1192,23 @@ void MainWindow::showLoopAnalysisDialog(LoopAnalysisDialog *dialog)
     if (m_loopAnalysisDialog)
         m_loopAnalysisDialog->close();
     m_loopAnalysisDialog = dialog;
-    connect(dialog, &LoopAnalysisDialog::entityActivated, this, [this](qds::core::EntityId id) {
-        if (DiagramItem *item = m_scene->item(id)) {
-            m_scene->clearSelection();
-            item->setSelected(true);
-            m_view->centerOn(item);
-        }
+    connect(dialog, &LoopAnalysisDialog::highlightRequested, this, [this, dialog](const QVector<qds::core::LoopLink> &links) {
+        dialog->setCanvasMessage(m_scene->highlightCausalLinks(links));
     });
-    connect(dialog, &LoopAnalysisDialog::loopActivated, this, [this](const QVector<qds::core::EntityId> &path) {
-        m_scene->clearSelection();
-        bool found = false;
-        for (qds::core::EntityId id : path) {
-            if (DiagramItem *item = m_scene->item(id)) {
-                item->setSelected(true);
-                found = true;
-            }
-        }
-        if (found)
+    connect(dialog, &LoopAnalysisDialog::loopSelectionRequested, this, [this, dialog](const qds::core::ModelLoop &loop) {
+        QString message;
+        if (m_scene->selectLoop(loop, &message))
             m_view->fitSelection();
+        dialog->setCanvasMessage(message);
     });
+    connect(dialog, &LoopAnalysisDialog::linkSelectionRequested, this, [this, dialog](const qds::core::LoopLink &link) {
+        QString message;
+        if (m_scene->selectLoopLink(link, &message))
+            m_view->fitSelection();
+        dialog->setCanvasMessage(message);
+    });
+    connect(dialog, &LoopAnalysisDialog::highlightCleared, m_scene, &DiagramScene::clearLinkHighlights);
+    connect(dialog, &QObject::destroyed, m_scene, &DiagramScene::clearLinkHighlights);
     dialog->show();
     dialog->raise();
     dialog->activateWindow();
