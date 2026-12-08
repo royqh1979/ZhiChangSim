@@ -1115,6 +1115,8 @@ void TestSimulation::arrayStorageSemantics()
     linear.setDimensions(linearRandom, {"N"});
     linear.setEquation(linearRandom, "RANDOM(0, 1)");
     linear.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
+    const quint32 sharedSeed = randomTestSeed();
+    QVERIFY(linear.setNoiseSeed(sharedSeed));
     Document matrix;
     matrix.defineDimension("A", 2);
     matrix.defineDimension("B", 2);
@@ -1123,6 +1125,7 @@ void TestSimulation::arrayStorageSemantics()
     matrix.setDimensions(matrixRandom, {"B", "A"});
     matrix.setEquation(matrixRandom, "RANDOM(0, 1)");
     matrix.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
+    QVERIFY(matrix.setNoiseSeed(sharedSeed));
     const SimulationRun linearRun = runModel(linear);
     const SimulationRun matrixRun = runModel(matrix);
     QCOMPARE(matrixRun.arraySeries("random_output").front().dimensions(), (QVector<QString> {"b", "a"}));
