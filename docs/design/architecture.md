@@ -56,7 +56,7 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [参数扫描 UI 设计](parameter-experiment-ui.md)：Independent/Cartesian 设置对话框、矩阵预览、逐 Case 摘要表与 Case 曲线视图；待评审。
 - [交互式模拟设计](interactive-simulation.md)：slider 实时重算、latest-wins 会话、快照提升命名 Run、临时曲线叠加、输入变量画布外观区分与数值显示；待评审。
 - [系统行为阈值与长期行为分析议题](behavior-analysis.md)：行为分类、暂态/观察窗口、步长复核、阈值搜索、局部运行边界和不可判定语义的想法记录；未评审。
-- [Run 持久化设计](run-persistence.md)：命名 Run 的 CSV 宽表落盘、可配置伴生目录、重开列出勾选加载与重命名/删除管理；待评审。
+- [Run 持久化、RunCatalog 与模态管理器设计](run-persistence.md)：单文件 `.qdsrun`、唯一目录、文件失败原子性、External/Unknown、独立 Load Runs、多选卸载/重载/删除、可配置目录与模态管理；已实现，待用户审核。
 - [模型分析与验证工具设计](model-analysis.md)：CLD 绘图标注、因果树/使用树/因果链、单位分析、Loop 分析、Reality Check 的定位、共享基础设施与实施顺序总纲；待评审。
 - [CLD Connector 标注详细设计](cld-connector-annotations.md)：Connector 极性、Delay 记号、编辑撤销及 QDS/XMILE/MDL 映射；已实现。
 - [CLD Loop Identifier 详细设计](cld-loop-identifiers.md)：L/R/B 环标记、持久化连续序号、编辑撤销、QDS 与 MDL 导入映射；已实现。

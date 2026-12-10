@@ -4,6 +4,8 @@
 #include <io/MdlFile.h>
 #include <io/XmileFile.h>
 
+#include "ZipContainer.h"
+
 #include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
@@ -12,7 +14,6 @@
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <QtGlobal>
-#include <zlib.h>
 
 #include <algorithm>
 #include <cmath>
@@ -23,11 +24,6 @@
 
 namespace qds::io {
 namespace {
-
-constexpr quint32 localHeaderSignature = 0x04034b50;
-constexpr quint32 centralHeaderSignature = 0x02014b50;
-constexpr quint32 endSignature = 0x06054b50;
-constexpr int maximumEntrySize = 64 * 1024 * 1024;
 
 using UidMap = std::unordered_map<quint64, core::EntityId>;
 
@@ -48,256 +44,18 @@ void setError(QString *errorMessage, const QString &message)
         *errorMessage = message;
 }
 
-quint16 read16(const QByteArray &data, int offset)
-{
-    return static_cast<quint16>(static_cast<quint8>(data.at(offset)))
-        | (static_cast<quint16>(static_cast<quint8>(data.at(offset + 1))) << 8);
-}
-
-quint32 read32(const QByteArray &data, int offset)
-{
-    return static_cast<quint32>(read16(data, offset))
-        | (static_cast<quint32>(read16(data, offset + 2)) << 16);
-}
-
-void append16(QByteArray &data, quint16 value)
-{
-    data.append(static_cast<char>(value & 0xff));
-    data.append(static_cast<char>((value >> 8) & 0xff));
-}
-
-void append32(QByteArray &data, quint32 value)
-{
-    append16(data, static_cast<quint16>(value & 0xffff));
-    append16(data, static_cast<quint16>(value >> 16));
-}
-
-quint32 checksum(const QByteArray &data)
-{
-    return static_cast<quint32>(::crc32(
-        0,
-        reinterpret_cast<const Bytef *>(data.constData()),
-        static_cast<uInt>(data.size())));
-}
-
-bool compressRaw(const QByteArray &input, QByteArray &output, QString *errorMessage)
-{
-    z_stream stream = {};
-    if (::deflateInit2(&stream, Z_BEST_COMPRESSION, Z_DEFLATED, -MAX_WBITS, 8, Z_DEFAULT_STRATEGY) != Z_OK) {
-        setError(errorMessage, translate("Could not initialize ZIP compression."));
-        return false;
-    }
-    output.resize(static_cast<int>(::deflateBound(&stream, static_cast<uLong>(input.size()))));
-    stream.next_in = reinterpret_cast<Bytef *>(const_cast<char *>(input.constData()));
-    stream.avail_in = static_cast<uInt>(input.size());
-    stream.next_out = reinterpret_cast<Bytef *>(output.data());
-    stream.avail_out = static_cast<uInt>(output.size());
-    const int result = ::deflate(&stream, Z_FINISH);
-    const uLong compressedSize = stream.total_out;
-    ::deflateEnd(&stream);
-    if (result != Z_STREAM_END) {
-        setError(errorMessage, translate("Could not compress the QDS document."));
-        return false;
-    }
-    output.resize(static_cast<int>(compressedSize));
-    return true;
-}
-
-bool decompressRaw(const char *input, quint32 inputSize, quint32 outputSize, QByteArray &output, QString *errorMessage)
-{
-    if (inputSize > maximumEntrySize || outputSize > maximumEntrySize) {
-        setError(errorMessage, translate("The ZIP entry is too large."));
-        return false;
-    }
-    output.resize(static_cast<int>(std::max<quint32>(outputSize, 1)));
-    z_stream stream = {};
-    stream.next_in = reinterpret_cast<Bytef *>(const_cast<char *>(input));
-    stream.avail_in = static_cast<uInt>(inputSize);
-    stream.next_out = reinterpret_cast<Bytef *>(output.data());
-    stream.avail_out = static_cast<uInt>(output.size());
-    if (::inflateInit2(&stream, -MAX_WBITS) != Z_OK) {
-        setError(errorMessage, translate("Could not initialize ZIP decompression."));
-        return false;
-    }
-    const int result = ::inflate(&stream, Z_FINISH);
-    const uLong actualSize = stream.total_out;
-    ::inflateEnd(&stream);
-    if (result != Z_STREAM_END || actualSize != outputSize) {
-        setError(errorMessage, translate("The compressed QDS document is damaged."));
-        return false;
-    }
-    output.resize(static_cast<int>(actualSize));
-    return true;
-}
-
 QByteArray makeZip(const QByteArray &xml)
 {
-    struct WrittenEntry {
-        QByteArray name;
-        QByteArray compressed;
-        quint32 crc = 0;
-        quint32 size = 0;
-        quint32 offset = 0;
-    };
-    const QPair<QByteArray, QByteArray> sources[] = {{QByteArray("document.xml"), xml}};
-    QByteArray output;
-    QVector<WrittenEntry> entries;
-    for (const auto &source : sources) {
-        WrittenEntry entry;
-        entry.name = source.first;
-        entry.size = static_cast<quint32>(source.second.size());
-        entry.crc = checksum(source.second);
-        entry.offset = static_cast<quint32>(output.size());
-        QString ignoredError;
-        if (!compressRaw(source.second, entry.compressed, &ignoredError))
-            return {};
-        append32(output, localHeaderSignature);
-        append16(output, 20);
-        append16(output, 0x0800);
-        append16(output, 8);
-        append16(output, 0);
-        append16(output, 0);
-        append32(output, entry.crc);
-        append32(output, static_cast<quint32>(entry.compressed.size()));
-        append32(output, entry.size);
-        append16(output, static_cast<quint16>(entry.name.size()));
-        append16(output, 0);
-        output.append(entry.name);
-        output.append(entry.compressed);
-        entries.push_back(std::move(entry));
-    }
-    const quint32 centralOffset = static_cast<quint32>(output.size());
-    for (const WrittenEntry &entry : entries) {
-        append32(output, centralHeaderSignature);
-        append16(output, 20);
-        append16(output, 20);
-        append16(output, 0x0800);
-        append16(output, 8);
-        append16(output, 0);
-        append16(output, 0);
-        append32(output, entry.crc);
-        append32(output, static_cast<quint32>(entry.compressed.size()));
-        append32(output, entry.size);
-        append16(output, static_cast<quint16>(entry.name.size()));
-        append16(output, 0);
-        append16(output, 0);
-        append16(output, 0);
-        append16(output, 0);
-        append32(output, 0);
-        append32(output, entry.offset);
-        output.append(entry.name);
-    }
-    const quint32 centralSize = static_cast<quint32>(output.size()) - centralOffset;
-    append32(output, endSignature);
-    append16(output, 0);
-    append16(output, 0);
-    append16(output, static_cast<quint16>(entries.size()));
-    append16(output, static_cast<quint16>(entries.size()));
-    append32(output, centralSize);
-    append32(output, centralOffset);
-    append16(output, 0);
-    return output;
-}
-
-struct ZipEntry {
-    QByteArray name;
-    quint16 flags = 0;
-    quint16 method = 0;
-    quint32 compressedSize = 0;
-    quint32 size = 0;
-    quint32 crc = 0;
-    quint32 offset = 0;
-};
-
-bool extractEntry(const QByteArray &archive, const ZipEntry &entry, QByteArray &output, QString *errorMessage)
-{
-    if (archive.size() < 30 || (entry.flags & 1) != 0
-        || entry.offset > static_cast<quint32>(archive.size() - 30)
-        || read32(archive, static_cast<int>(entry.offset)) != localHeaderSignature) {
-        setError(errorMessage, translate("The ZIP entry is invalid or encrypted."));
-        return false;
-    }
-    const int headerOffset = static_cast<int>(entry.offset);
-    const int dataOffset = headerOffset + 30 + read16(archive, headerOffset + 26) + read16(archive, headerOffset + 28);
-    if (dataOffset < headerOffset || entry.compressedSize > static_cast<quint32>(archive.size() - dataOffset)) {
-        setError(errorMessage, translate("The ZIP entry is truncated."));
-        return false;
-    }
-    if (entry.method == 0) {
-        if (entry.compressedSize != entry.size || entry.size > maximumEntrySize) {
-            setError(errorMessage, translate("The stored ZIP entry is invalid."));
-            return false;
-        }
-        output = archive.mid(dataOffset, static_cast<int>(entry.size));
-    } else if (entry.method == 8) {
-        if (!decompressRaw(archive.constData() + dataOffset, entry.compressedSize, entry.size, output, errorMessage))
-            return false;
-    } else {
-        setError(errorMessage, translate("The ZIP compression method is not supported."));
-        return false;
-    }
-    if (checksum(output) != entry.crc) {
-        setError(errorMessage, translate("The QDS document failed its checksum verification."));
-        return false;
-    }
-    return true;
+    return detail::writeZipEntries({{QStringLiteral("document.xml"), xml, true}}, nullptr);
 }
 
 bool readZip(const QByteArray &archive, QByteArray &xml, QString *errorMessage)
 {
-    if (archive.size() < 22) {
-        setError(errorMessage, translate("The QDS container is too small."));
+    QHash<QString, QByteArray> entries;
+    if (!detail::readZipEntries(archive, {QStringLiteral("document.xml")}, false, entries, errorMessage))
         return false;
-    }
-    const int firstCandidate = std::max(0, archive.size() - 22 - 65535);
-    int endOffset = -1;
-    for (int offset = archive.size() - 22; offset >= firstCandidate; --offset) {
-        if (read32(archive, offset) == endSignature) {
-            endOffset = offset;
-            break;
-        }
-    }
-    if (endOffset < 0) {
-        setError(errorMessage, translate("The QDS container has no ZIP directory."));
-        return false;
-    }
-    const quint16 entryCount = read16(archive, endOffset + 10);
-    const quint32 centralOffset = read32(archive, endOffset + 16);
-    int offset = static_cast<int>(centralOffset);
-    ZipEntry selected;
-    bool found = false;
-    for (quint16 index = 0; index < entryCount; ++index) {
-        if (offset < 0 || offset > archive.size() - 46 || read32(archive, offset) != centralHeaderSignature) {
-            setError(errorMessage, translate("The ZIP directory is damaged."));
-            return false;
-        }
-        ZipEntry entry;
-        entry.flags = read16(archive, offset + 8);
-        entry.method = read16(archive, offset + 10);
-        entry.crc = read32(archive, offset + 16);
-        entry.compressedSize = read32(archive, offset + 20);
-        entry.size = read32(archive, offset + 24);
-        const quint16 nameLength = read16(archive, offset + 28);
-        const quint16 extraLength = read16(archive, offset + 30);
-        const quint16 commentLength = read16(archive, offset + 32);
-        entry.offset = read32(archive, offset + 42);
-        if (offset > archive.size() - 46 - nameLength - extraLength - commentLength) {
-            setError(errorMessage, translate("The ZIP directory is truncated."));
-            return false;
-        }
-        entry.name = archive.mid(offset + 46, nameLength);
-        const QString name = QString::fromUtf8(entry.name);
-        if (name.compare(QStringLiteral("document.xml"), Qt::CaseInsensitive) == 0) {
-            selected = entry;
-            found = true;
-        }
-        offset += 46 + nameLength + extraLength + commentLength;
-    }
-    if (!found) {
-        setError(errorMessage, translate("The QDS container does not contain document.xml."));
-        return false;
-    }
-    return extractEntry(archive, selected, xml, errorMessage);
+    xml = entries.value(QStringLiteral("document.xml"));
+    return true;
 }
 
 QString nativeKindTag(core::ElementKind kind)
@@ -766,6 +524,10 @@ QByteArray writeNativeXml(const core::Document &document, const Workspace &works
 
     writer.writeStartElement(QStringLiteral("workspace"));
     writer.writeAttribute(QStringLiteral("active-view"), QString::number(workspace.activeViewId));
+    if (workspace.customRunDirectory) {
+        writer.writeAttribute(QStringLiteral("run-directory-mode"), QStringLiteral("custom"));
+        writer.writeAttribute(QStringLiteral("run-directory"), workspace.runDirectory);
+    }
     for (const ViewWorkspace &view : workspace.views) {
         writer.writeStartElement(QStringLiteral("view"));
         writer.writeAttribute(QStringLiteral("ref"), QString::number(view.viewId));
@@ -1215,6 +977,9 @@ bool validWorkspace(const core::Document &document, const Workspace &workspace)
         activeFound = activeFound || view->id() == workspace.activeViewId;
     if (!activeFound)
         return false;
+    if ((workspace.customRunDirectory && workspace.runDirectory.trimmed().isEmpty())
+        || (!workspace.customRunDirectory && !workspace.runDirectory.isEmpty()))
+        return false;
     QSet<core::ViewId> ids;
     for (const ViewWorkspace &view : workspace.views) {
         bool found = false;
@@ -1607,6 +1372,14 @@ bool parseNativeWorkspaceV2(QXmlStreamReader &reader, Workspace &workspace)
     bool activeOk = false;
     workspace.activeViewId = reader.attributes().value(QStringLiteral("active-view")).toULongLong(&activeOk);
     if (!activeOk || workspace.activeViewId == 0)
+        return false;
+    const QString runMode = reader.attributes().value(QStringLiteral("run-directory-mode")).toString();
+    if (!runMode.isEmpty() && runMode != QStringLiteral("default") && runMode != QStringLiteral("custom"))
+        return false;
+    workspace.customRunDirectory = runMode == QStringLiteral("custom");
+    workspace.runDirectory = reader.attributes().value(QStringLiteral("run-directory")).toString();
+    if ((workspace.customRunDirectory && workspace.runDirectory.trimmed().isEmpty())
+        || (!workspace.customRunDirectory && !workspace.runDirectory.isEmpty()))
         return false;
     QSet<core::ViewId> ids;
     while (reader.readNext() != QXmlStreamReader::Invalid) {

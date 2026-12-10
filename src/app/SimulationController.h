@@ -22,6 +22,30 @@ class SimulationRunRequest;
 using qds::core::RunId;
 using qds::core::SimulationRun;
 
+enum class RunRevisionStatus {
+    Current,
+    Outdated,
+    Unknown
+};
+
+struct RunCatalogEntry {
+    RunId id = 0;
+    QString displayName;
+    QString filePath;
+    bool loaded = false;
+    bool loadFailed = false;
+    std::shared_ptr<const SimulationRun> run;
+    RunRevisionStatus revisionStatus = RunRevisionStatus::Unknown;
+    QString diagnostic;
+    QByteArray contentHash;
+};
+
+struct RunOperationResult {
+    RunId id = 0;
+    bool success = false;
+    QString error;
+};
+
 enum class SimulationSessionStatus {
     Idle,
     Compiling,
@@ -50,14 +74,25 @@ public:
     SimulationSessionStatus status() const { return m_status; }
     bool isBusy() const;
     quint64 compilationCount() const { return m_compilationCount; }
-    const QVector<SimulationRun> &runs() const { return m_runs; }
+    QVector<SimulationRun> runs() const;
+    const QVector<RunCatalogEntry> &runEntries() const { return m_entries; }
     std::shared_ptr<const qds::core::SimulationRun> lastRun() const { return m_lastRun; }
     const QString &lastRunName() const { return m_lastRunName; }
     RunId lastRunId() const { return m_lastRunId; }
     bool hasRunName(const QString &name) const;
     bool isOutdated(const SimulationRun &run) const;
-    void setRunLoaded(RunId id, bool loaded);
+    bool setRunLoaded(RunId id, bool loaded, QString *errorMessage = nullptr);
     bool isRunLoaded(RunId id) const;
+    bool reloadRun(RunId id, QString *errorMessage = nullptr);
+    bool renameRun(RunId id, const QString &name, QString *errorMessage = nullptr);
+    QVector<RunOperationResult> deleteRuns(const QVector<RunId> &ids);
+    void refreshRuns();
+    void configureDocument(const QString &modelFileName, bool customDirectory, const QString &directory);
+    void documentSaved(const QString &modelFileName);
+    bool setResultsDirectory(bool customDirectory, const QString &directory, QString *errorMessage = nullptr);
+    QString resultsDirectory() const { return m_resultsDirectory; }
+    bool usesCustomResultsDirectory() const { return m_customResultsDirectory; }
+    QString configuredResultsDirectory() const { return m_configuredResultsDirectory; }
     qds::core::EntityId workbenchVariable() const { return m_workbenchVariable; }
     const QString &workbenchNameKey() const { return m_workbenchNameKey; }
     void setWorkbenchVariable(qds::core::EntityId id);
@@ -84,10 +119,14 @@ private:
     void sensitivityWorkerFinished(std::shared_ptr<const qds::core::SensitivityResult> result, quint64 generation);
     void experimentWorkerFinished(std::shared_ptr<const qds::core::ExperimentResult> result, quint64 generation);
     void workerThreadFinished(quint64 generation);
+    int entryIndex(RunId id) const;
+    int nameIndex(const QString &name) const;
+    QString updateResultsDirectory(const QString &modelFileName, bool customDirectory, const QString &directory) const;
+    bool loadEntry(RunCatalogEntry &entry, QString *errorMessage);
+    bool persistMemoryRuns();
 
     QPointer<DocumentController> m_documentController;
-    QVector<SimulationRun> m_runs;
-    QSet<RunId> m_loadedRuns;
+    QVector<RunCatalogEntry> m_entries;
     std::shared_ptr<const SimulationRunRequest> m_activeRequest;
     std::shared_ptr<const qds::core::SimulationPlan> m_cachedPlan;
     QVector<qds::core::RunVariableInfo> m_cachedVariables;
@@ -103,6 +142,10 @@ private:
     SimulationSessionStatus m_status = SimulationSessionStatus::Idle;
     quint64 m_generation = 0;
     RunId m_nextRunId = 1;
+    QString m_modelFileName;
+    QString m_resultsDirectory;
+    QString m_configuredResultsDirectory;
+    bool m_customResultsDirectory = false;
     quint64 m_compilationCount = 0;
 };
 

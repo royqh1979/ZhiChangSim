@@ -5,6 +5,11 @@
 #include <io/DocumentFile.h>
 #include <io/ExternalData.h>
 
+#include <io/RunFile.h>
+
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFileInfo>
 #include <QSignalBlocker>
 #include <QThread>
 
@@ -176,6 +181,14 @@ private:
     quint64 m_generation;
 };
 
+QByteArray fileHash(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return QCryptographicHash::hash(file.readAll(), QCryptographicHash::Sha256).toHex();
+}
+
 } // namespace
 
 SimulationController::SimulationController(DocumentController *documentController, QObject *parent)
@@ -199,6 +212,17 @@ SimulationController::SimulationController(DocumentController *documentControlle
                 reset();
                 return;
             }
+            bool revisionChanged = false;
+            for (RunCatalogEntry &entry : m_entries) {
+                if (entry.revisionStatus == RunRevisionStatus::Unknown || !entry.run)
+                    continue;
+                const RunRevisionStatus status = entry.run->modelRevision() == m_documentController->simulationRevision()
+                    ? RunRevisionStatus::Current : RunRevisionStatus::Outdated;
+                revisionChanged = revisionChanged || entry.revisionStatus != status;
+                entry.revisionStatus = status;
+            }
+            if (revisionChanged)
+                emit namedRunsChanged();
             if (m_workbenchVariable == 0)
                 return;
             const auto *element = dynamic_cast<const ModelElement *>(m_documentController->document().find(m_workbenchVariable));
@@ -404,8 +428,11 @@ void SimulationController::reset()
     m_lastRunId = 0;
     m_workbenchVariable = 0;
     m_workbenchNameKey.clear();
-    m_runs.clear();
-    m_loadedRuns.clear();
+    m_entries.clear();
+    m_modelFileName.clear();
+    m_resultsDirectory.clear();
+    m_configuredResultsDirectory.clear();
+    m_customResultsDirectory = false;
     emit workbenchVariableChanged();
     m_nextRunId = 1;
     setStatus(SimulationSessionStatus::Idle);
@@ -418,38 +445,350 @@ bool SimulationController::isBusy() const
         || m_status == SimulationSessionStatus::Running || m_status == SimulationSessionStatus::Cancelling;
 }
 
-bool SimulationController::hasRunName(const QString &name) const
+int SimulationController::entryIndex(RunId id) const
+{
+    for (int index = 0; index < m_entries.size(); ++index) {
+        if (m_entries[index].id == id)
+            return index;
+    }
+    return -1;
+}
+
+int SimulationController::nameIndex(const QString &name) const
 {
     const QString trimmed = name.trimmed();
-    return std::any_of(m_runs.begin(), m_runs.end(), [&trimmed](const SimulationRun &run) {
-        return run.name() == trimmed;
-    });
+    for (int index = 0; index < m_entries.size(); ++index) {
+        if (m_entries[index].displayName.compare(trimmed, Qt::CaseInsensitive) == 0)
+            return index;
+    }
+    return -1;
+}
+
+QVector<SimulationRun> SimulationController::runs() const
+{
+    QVector<SimulationRun> result;
+    for (const RunCatalogEntry &entry : m_entries) {
+        if (entry.loaded && entry.run)
+            result.push_back(*entry.run);
+    }
+    return result;
+}
+
+bool SimulationController::hasRunName(const QString &name) const
+{
+    return nameIndex(name) >= 0;
 }
 
 bool SimulationController::isOutdated(const SimulationRun &run) const
 {
+    const int index = entryIndex(run.id());
+    if (index >= 0)
+        return m_entries[index].revisionStatus != RunRevisionStatus::Current;
     return !m_documentController || run.modelRevision() != m_documentController->simulationRevision();
 }
 
-void SimulationController::setRunLoaded(RunId id, bool loaded)
+bool SimulationController::loadEntry(RunCatalogEntry &entry, QString *errorMessage)
 {
-    const auto found = std::find_if(m_runs.begin(), m_runs.end(), [id](const SimulationRun &run) {
-        return run.id() == id;
-    });
-    if (found == m_runs.end())
-        return;
-    const bool old = m_loadedRuns.contains(id);
-    if (loaded)
-        m_loadedRuns.insert(id);
-    else
-        m_loadedRuns.remove(id);
-    if (old != loaded)
-        emit namedRunsChanged();
+    if (entry.filePath.isEmpty()) {
+        if (entry.run) {
+            entry.loaded = true;
+            return true;
+        }
+        if (errorMessage)
+            *errorMessage = tr("The memory-only Run has no file to reload.");
+        return false;
+    }
+    QString error;
+    const auto loaded = qds::io::RunFile::read(entry.filePath, &error);
+    if (!loaded) {
+        entry.loadFailed = true;
+        entry.diagnostic = error;
+        if (errorMessage)
+            *errorMessage = error;
+        return false;
+    }
+    QHash<QString, QVector<QString>> causes;
+    for (const RunVariableInfo &variable : loaded->variables())
+        causes.insert(variable.nameKey(), loaded->causes(variable.nameKey()));
+    const SimulationRun bound = loaded->withMetadata({entry.id, entry.displayName, loaded->modelRevision(),
+        loaded->variables(), causes});
+    entry.run = std::make_shared<const SimulationRun>(bound);
+    entry.loaded = true;
+    entry.loadFailed = false;
+    entry.revisionStatus = RunRevisionStatus::Unknown;
+    entry.contentHash = fileHash(entry.filePath);
+    entry.diagnostic.clear();
+    return true;
+}
+
+bool SimulationController::setRunLoaded(RunId id, bool loaded, QString *errorMessage)
+{
+    const int index = entryIndex(id);
+    if (index < 0)
+        return false;
+    RunCatalogEntry &entry = m_entries[index];
+    if (loaded == entry.loaded && (!loaded || entry.run))
+        return true;
+    if (loaded) {
+        QString error;
+        if (!loadEntry(entry, &error)) {
+            if (errorMessage)
+                *errorMessage = error;
+            emit errorOccurred(error);
+            return false;
+        }
+    } else {
+        if (entry.filePath.isEmpty()) {
+            const QString error = tr("A memory-only Run cannot be unloaded. Save the document first.");
+            if (errorMessage)
+                *errorMessage = error;
+            emit errorOccurred(error);
+            return false;
+        }
+        entry.loaded = false;
+        entry.run.reset();
+        entry.revisionStatus = RunRevisionStatus::Unknown;
+    }
+    emit namedRunsChanged();
+    return true;
 }
 
 bool SimulationController::isRunLoaded(RunId id) const
 {
-    return m_loadedRuns.contains(id);
+    const int index = entryIndex(id);
+    return index >= 0 && m_entries[index].loaded;
+}
+
+bool SimulationController::reloadRun(RunId id, QString *errorMessage)
+{
+    const int index = entryIndex(id);
+    if (index < 0)
+        return false;
+    QString error;
+    if (!loadEntry(m_entries[index], &error)) {
+        if (errorMessage)
+            *errorMessage = error;
+        emit errorOccurred(error);
+        return false;
+    }
+    emit namedRunsChanged();
+    return true;
+}
+
+bool SimulationController::renameRun(RunId id, const QString &name, QString *errorMessage)
+{
+    const int index = entryIndex(id);
+    const QString trimmed = name.trimmed();
+    const int duplicate = nameIndex(trimmed);
+    if (index < 0 || trimmed.isEmpty() || (duplicate >= 0 && duplicate != index)) {
+        if (errorMessage)
+            *errorMessage = tr("The Run name is empty or already in use.");
+        return false;
+    }
+    RunCatalogEntry &entry = m_entries[index];
+    QString updatedPath = entry.filePath;
+    if (!entry.filePath.isEmpty()) {
+        updatedPath = QFileInfo(entry.filePath).absoluteDir().filePath(qds::io::RunFile::encodedFileName(trimmed));
+        if (updatedPath.compare(entry.filePath, Qt::CaseInsensitive) != 0) {
+            if (QFileInfo::exists(updatedPath)) {
+                if (errorMessage)
+                    *errorMessage = tr("The target Run file already exists.");
+                return false;
+            }
+            if (QFileInfo::exists(entry.filePath) && !QFile::rename(entry.filePath, updatedPath)) {
+                if (errorMessage)
+                    *errorMessage = tr("Could not rename the Run file.");
+                return false;
+            }
+        }
+    }
+    entry.displayName = trimmed;
+    entry.filePath = updatedPath;
+    if (entry.run) {
+        QHash<QString, QVector<QString>> causes;
+        for (const RunVariableInfo &variable : entry.run->variables())
+            causes.insert(variable.nameKey(), entry.run->causes(variable.nameKey()));
+        entry.run = std::make_shared<const SimulationRun>(entry.run->withMetadata({entry.id, trimmed,
+            entry.run->modelRevision(), entry.run->variables(), causes}));
+    }
+    emit namedRunsChanged();
+    return true;
+}
+
+QVector<RunOperationResult> SimulationController::deleteRuns(const QVector<RunId> &ids)
+{
+    QVector<RunOperationResult> results;
+    bool changed = false;
+    for (RunId id : ids) {
+        const int index = entryIndex(id);
+        if (index < 0)
+            continue;
+        const RunCatalogEntry &entry = m_entries[index];
+        RunOperationResult result;
+        result.id = id;
+        if (!entry.filePath.isEmpty() && QFileInfo::exists(entry.filePath) && !QFile::remove(entry.filePath)) {
+            result.error = tr("Could not delete the Run file: %1").arg(entry.filePath);
+        } else {
+            result.success = true;
+            m_entries.removeAt(index);
+            changed = true;
+        }
+        results.push_back(result);
+        if (!result.success)
+            emit errorOccurred(result.error);
+    }
+    if (changed)
+        emit namedRunsChanged();
+    return results;
+}
+
+QString SimulationController::updateResultsDirectory(const QString &modelFileName, bool customDirectory,
+    const QString &directory) const
+{
+    const QFileInfo model(modelFileName);
+    const QString base = modelFileName.isEmpty() ? QString() : model.absolutePath();
+    if (!customDirectory)
+        return base.isEmpty() ? QString() : QDir(base).filePath(model.completeBaseName() + QStringLiteral(".runs"));
+    const QString trimmed = directory.trimmed();
+    if (trimmed.isEmpty())
+        return {};
+    const QFileInfo configured(trimmed);
+    if (configured.isAbsolute())
+        return QDir::cleanPath(configured.absoluteFilePath());
+    return base.isEmpty() ? QString() : QDir::cleanPath(QDir(base).absoluteFilePath(trimmed));
+}
+
+void SimulationController::refreshRuns()
+{
+    if (m_resultsDirectory.isEmpty())
+        return;
+    QString error;
+    const QVector<qds::io::RunFileDiscovery> discovered = qds::io::RunFile::scan(m_resultsDirectory, &error);
+    if (!error.isEmpty())
+        emit errorOccurred(error);
+    QSet<QString> seen;
+    for (const qds::io::RunFileDiscovery &file : discovered) {
+        const QString path = QFileInfo(file.filePath).absoluteFilePath();
+        seen.insert(path);
+        int index = -1;
+        for (int current = 0; current < m_entries.size(); ++current) {
+            if (m_entries[current].filePath.compare(path, Qt::CaseInsensitive) == 0) {
+                index = current;
+                break;
+            }
+        }
+        if (index < 0) {
+            RunCatalogEntry entry;
+            entry.id = m_nextRunId++;
+            entry.displayName = file.suggestedName;
+            entry.filePath = path;
+            entry.contentHash = file.contentHash;
+            entry.diagnostic = file.diagnostic;
+            entry.revisionStatus = RunRevisionStatus::Unknown;
+            m_entries.push_back(std::move(entry));
+            continue;
+        }
+        RunCatalogEntry &entry = m_entries[index];
+        const bool changed = !entry.contentHash.isEmpty() && entry.contentHash != file.contentHash;
+        if (changed) {
+            entry.loadFailed = false;
+            entry.diagnostic = tr("External change");
+        } else if (!entry.loadFailed) {
+            entry.diagnostic = file.diagnostic;
+        }
+        if (!entry.loaded || !changed)
+            entry.contentHash = file.contentHash;
+    }
+    for (int index = m_entries.size() - 1; index >= 0; --index) {
+        RunCatalogEntry &entry = m_entries[index];
+        if (entry.filePath.isEmpty())
+            continue;
+        const bool currentDirectory = QFileInfo(entry.filePath).absolutePath().compare(
+            QDir(m_resultsDirectory).absolutePath(), Qt::CaseInsensitive) == 0;
+        if (!currentDirectory)
+            continue;
+        if (!QFileInfo::exists(entry.filePath)) {
+            if (entry.loaded)
+                entry.diagnostic = tr("Missing file");
+            else
+                m_entries.removeAt(index);
+            continue;
+        }
+        if (seen.contains(entry.filePath))
+            continue;
+        if (entry.loaded)
+            entry.diagnostic = tr("Missing file");
+        else
+            m_entries.removeAt(index);
+    }
+    emit namedRunsChanged();
+}
+
+void SimulationController::configureDocument(const QString &modelFileName, bool customDirectory,
+    const QString &directory)
+{
+    m_modelFileName = modelFileName;
+    m_customResultsDirectory = customDirectory;
+    m_configuredResultsDirectory = directory;
+    m_resultsDirectory = updateResultsDirectory(modelFileName, customDirectory, directory);
+    refreshRuns();
+}
+
+void SimulationController::documentSaved(const QString &modelFileName)
+{
+    m_modelFileName = modelFileName;
+    m_resultsDirectory = updateResultsDirectory(modelFileName, m_customResultsDirectory, m_configuredResultsDirectory);
+    persistMemoryRuns();
+    refreshRuns();
+}
+
+bool SimulationController::persistMemoryRuns()
+{
+    if (m_resultsDirectory.isEmpty())
+        return true;
+    bool success = true;
+    for (RunCatalogEntry &entry : m_entries) {
+        if (!entry.filePath.isEmpty() || !entry.run)
+            continue;
+        const QString path = QDir(m_resultsDirectory).filePath(qds::io::RunFile::encodedFileName(entry.displayName));
+        if (QFileInfo::exists(path)) {
+            entry.diagnostic = tr("A Run file with this name already exists.");
+            success = false;
+            emit errorOccurred(entry.diagnostic);
+            continue;
+        }
+        if (!QDir().mkpath(m_resultsDirectory)) {
+            entry.diagnostic = tr("Could not create the Run directory.");
+            success = false;
+            emit errorOccurred(entry.diagnostic);
+            continue;
+        }
+        QString error;
+        if (!qds::io::RunFile::write(path, *entry.run, &error)) {
+            entry.diagnostic = error;
+            success = false;
+            emit errorOccurred(error);
+            continue;
+        }
+        entry.filePath = path;
+        entry.contentHash = fileHash(path);
+        entry.diagnostic.clear();
+    }
+    return success;
+}
+
+bool SimulationController::setResultsDirectory(bool customDirectory, const QString &directory, QString *errorMessage)
+{
+    if (customDirectory && directory.trimmed().isEmpty()) {
+        if (errorMessage)
+            *errorMessage = tr("Select a custom Run directory.");
+        return false;
+    }
+    m_customResultsDirectory = customDirectory;
+    m_configuredResultsDirectory = directory.trimmed();
+    m_resultsDirectory = updateResultsDirectory(m_modelFileName, customDirectory, directory);
+    refreshRuns();
+    return true;
 }
 
 void SimulationController::setWorkbenchVariable(EntityId id)
@@ -496,28 +835,57 @@ void SimulationController::workerFinished(std::shared_ptr<const SimulationRun> r
     case SimulationRunStatus::Completed: {
         SimulationRun named = m_lastRun->withMetadata({m_nextRunId++, m_activeRequest->runName,
             m_activeRequest->modelRevision, m_activeRequest->variables, m_activeRequest->causes});
-        m_lastRunId = named.id();
-        auto existing = std::find_if(m_runs.begin(), m_runs.end(), [this](const SimulationRun &candidate) {
-            return candidate.name() == m_activeRequest->runName;
-        });
-        if (existing != m_runs.end()) {
-            const bool loaded = m_loadedRuns.contains(existing->id());
-            m_loadedRuns.remove(existing->id());
-            *existing = std::move(named);
-            if (loaded)
-                m_loadedRuns.insert(existing->id());
-        } else {
-            m_loadedRuns.insert(named.id());
-            m_runs.prepend(std::move(named));
+        m_lastRun = std::make_shared<const SimulationRun>(named);
+        m_lastRunId = 0;
+        const int existing = nameIndex(m_activeRequest->runName);
+        QString path;
+        if (!m_resultsDirectory.isEmpty())
+            path = QDir(m_resultsDirectory).filePath(qds::io::RunFile::encodedFileName(named.name()));
+        bool persisted = true;
+        if (!path.isEmpty()) {
+            if (QFileInfo::exists(path)
+                && (existing < 0 || m_entries[existing].filePath.compare(path, Qt::CaseInsensitive) != 0)) {
+                persisted = false;
+                emit errorOccurred(tr("A different Run file already uses this name."));
+            } else if (!QDir().mkpath(m_resultsDirectory)) {
+                persisted = false;
+                emit errorOccurred(tr("Could not create the Run directory."));
+            } else {
+                QString error;
+                if (!qds::io::RunFile::write(path, named, &error)) {
+                    persisted = false;
+                    emit errorOccurred(error);
+                }
+            }
         }
+        if (!persisted) {
+            setStatus(SimulationSessionStatus::Completed);
+            break;
+        }
+        RunCatalogEntry entry;
+        entry.id = named.id();
+        entry.displayName = named.name();
+        entry.filePath = path;
+        entry.loaded = true;
+        entry.run = m_lastRun;
+        entry.revisionStatus = m_documentController
+                && named.modelRevision() == m_documentController->simulationRevision()
+            ? RunRevisionStatus::Current : RunRevisionStatus::Outdated;
+        entry.contentHash = path.isEmpty() ? QByteArray() : fileHash(path);
+        if (existing >= 0)
+            m_entries.removeAt(existing);
+        m_entries.prepend(std::move(entry));
+        m_lastRunId = named.id();
         setStatus(SimulationSessionStatus::Completed);
         emit namedRunsChanged();
         break;
     }
     case SimulationRunStatus::Cancelled:
+        m_lastRunId = 0;
         setStatus(SimulationSessionStatus::Cancelled);
         break;
     case SimulationRunStatus::Failed:
+        m_lastRunId = 0;
         setStatus(SimulationSessionStatus::Failed);
         break;
     }

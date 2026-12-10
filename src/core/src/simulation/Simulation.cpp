@@ -3863,6 +3863,66 @@ RunVariableInfo::RunVariableInfo(QString displayName, QString nameKey, QString u
 {
 }
 
+std::optional<SimulationRun> SimulationRun::fromData(SimulationRunData data)
+{
+    if (!data.settings.isValid() || (data.endTime && !std::isfinite(*data.endTime)))
+        return std::nullopt;
+    for (double time : data.times) {
+        if (!std::isfinite(time))
+            return std::nullopt;
+    }
+    SimulationRun run;
+    run.m_id = data.id;
+    run.m_name = std::move(data.name);
+    run.m_modelRevision = data.modelRevision;
+    run.m_status = data.status;
+    run.m_settings = data.settings;
+    run.m_times = std::move(data.times);
+    run.m_causes = std::move(data.causes);
+    run.m_issues = std::move(data.issues);
+    run.m_endTime = data.endTime;
+    run.m_scalarLiteralValues = std::move(data.scalarLiteralValues);
+    run.m_histories.resize(data.variables.size());
+    for (int index = 0; index < data.variables.size(); ++index) {
+        const SimulationRunVariableData &variable = data.variables[index];
+        if (variable.nameKey.isEmpty() || run.m_stateSlots.contains(variable.nameKey))
+            return std::nullopt;
+        VariableHistory &history = run.m_histories[index];
+        history.array = variable.array;
+        if (variable.array) {
+            if (!variable.scalar.isEmpty() || variable.arrayValues.size() != run.m_times.size())
+                return std::nullopt;
+            QVector<QString> dimensions;
+            QVector<std::size_t> shape;
+            for (const ArrayValue &value : variable.arrayValues) {
+                if (value.dimensions().size() != value.shape().size())
+                    return std::nullopt;
+                std::size_t count = 1;
+                for (std::size_t extent : value.shape())
+                    count *= extent;
+                if (count != static_cast<std::size_t>(value.values().size()))
+                    return std::nullopt;
+                if (!dimensions.isEmpty() || !shape.isEmpty()) {
+                    if (value.dimensions() != dimensions || value.shape() != shape)
+                        return std::nullopt;
+                } else {
+                    dimensions = value.dimensions();
+                    shape = value.shape();
+                }
+            }
+            history.arrayValues = variable.arrayValues;
+        } else {
+            if (!variable.arrayValues.isEmpty() || variable.scalar.size() != run.m_times.size())
+                return std::nullopt;
+            history.scalar = variable.scalar;
+        }
+        run.m_variables.push_back(RunVariableInfo(variable.displayName, variable.nameKey,
+            variable.unit, variable.kind, variable.literal));
+        run.m_stateSlots.insert(variable.nameKey, static_cast<StateSlot>(index));
+    }
+    return run;
+}
+
 SimulationRun SimulationRun::withMetadata(SimulationRunMetadata metadata) const
 {
     SimulationRun copy = *this;
@@ -3891,7 +3951,14 @@ QVector<ArrayValue> SimulationRun::arraySeries(const QString &nameKey) const
     const auto slot = m_stateSlots.constFind(nameKey);
     if (slot == m_stateSlots.constEnd() || *slot >= static_cast<StateSlot>(m_histories.size()))
         return {};
-    return m_histories[*slot].array;
+    return m_histories[*slot].arrayValues;
+}
+
+bool SimulationRun::isArraySeries(const QString &nameKey) const
+{
+    const auto slot = m_stateSlots.constFind(nameKey);
+    return slot != m_stateSlots.constEnd() && *slot < static_cast<StateSlot>(m_histories.size())
+        && m_histories[*slot].array;
 }
 
 std::optional<double> SimulationRun::scalarLiteralValue(const QString &nameKey) const
@@ -3968,6 +4035,7 @@ SimulationRun SimulationRunner::run(const Cancellation &cancelled)
         const ExpandedVariable *element = planData(m_plan).m_model.find(id);
         if (element) {
             run.m_stateSlots.insert(element->nameKey(), planData(m_plan).m_stateSlots.value(id));
+            run.m_histories[planData(m_plan).m_stateSlots.value(id)].array = planData(m_plan).m_arrayLayouts.contains(id);
             run.m_variables.push_back(RunVariableInfo(element->displayName(), element->nameKey(),
                 element->unit(), element->kind(), m_plan.isLiteralVariable(id)));
         }
@@ -4240,7 +4308,7 @@ SimulationRun SimulationRunner::run(const Cancellation &cancelled)
                     if (const auto *scalar = std::get_if<double>(&value))
                         run.m_histories[slot].scalar.push_back(*scalar);
                     else
-                        run.m_histories[slot].array.push_back(std::get<ArrayValue>(value));
+                        run.m_histories[slot].arrayValues.push_back(std::get<ArrayValue>(value));
                 }
             }
             firstPoint = false;

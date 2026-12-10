@@ -4,6 +4,8 @@
 
 QObject *createTestEditor();
 QObject *createTestSimulationController();
+QObject *createTestRunCatalog();
+QObject *createTestRunManager();
 QObject *createTestSensitivityDialog();
 QObject *createTestExperimentController();
 QObject *createTestLayers();
@@ -17,6 +19,8 @@ int main(int argc, char **argv)
     qds::testing::TestSuiteRunner runner(argc, argv);
     runner.run(createTestEditor);
     runner.run(createTestSimulationController);
+    runner.run(createTestRunCatalog);
+    runner.run(createTestRunManager);
     runner.run(createTestSensitivityDialog);
     runner.run(createTestExperimentController);
     runner.run(createTestLayers);

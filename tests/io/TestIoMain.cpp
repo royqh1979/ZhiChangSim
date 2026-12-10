@@ -10,6 +10,7 @@ QObject *createTestDatFile();
 QObject *createTestArrayFiles();
 QObject *createTestMacroFiles();
 QObject *createTestSimulationResults();
+QObject *createTestRunFile();
 #ifdef QDS_ENABLE_XMILE_CORPUS_TESTS
 QObject *createTestXmileCorpus();
 #endif
@@ -26,6 +27,7 @@ int main(int argc, char **argv)
     runner.run(createTestArrayFiles);
     runner.run(createTestMacroFiles);
     runner.run(createTestSimulationResults);
+    runner.run(createTestRunFile);
 #ifdef QDS_ENABLE_XMILE_CORPUS_TESTS
     runner.run(createTestXmileCorpus);
 #endif

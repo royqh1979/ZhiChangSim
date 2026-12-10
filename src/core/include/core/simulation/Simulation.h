@@ -140,6 +140,31 @@ enum class SimulationRunStatus {
     Failed
 };
 
+struct SimulationRunVariableData {
+    QString displayName;
+    QString nameKey;
+    QString unit;
+    ElementKind kind = ElementKind::Variable;
+    bool literal = false;
+    bool array = false;
+    QVector<double> scalar;
+    QVector<ArrayValue> arrayValues;
+};
+
+struct SimulationRunData {
+    RunId id = 0;
+    QString name;
+    quint64 modelRevision = 0;
+    SimulationRunStatus status = SimulationRunStatus::Failed;
+    SimulationSettings settings;
+    QVector<double> times;
+    QVector<SimulationRunVariableData> variables;
+    QHash<QString, QVector<QString>> causes;
+    QVector<ModelIssue> issues;
+    std::optional<double> endTime;
+    QHash<QString, double> scalarLiteralValues;
+};
+
 class SimulationRun
 {
 public:
@@ -148,6 +173,7 @@ public:
     quint64 modelRevision() const { return m_modelRevision; }
     const QVector<RunVariableInfo> &variables() const { return m_variables; }
     QVector<QString> causes(const QString &nameKey) const;
+    static std::optional<SimulationRun> fromData(SimulationRunData data);
     SimulationRun withMetadata(SimulationRunMetadata metadata) const;
 
     SimulationRunStatus status() const { return m_status; }
@@ -157,6 +183,7 @@ public:
     std::optional<double> endTime() const { return m_endTime; }
     QVector<double> series(const QString &nameKey) const;
     QVector<ArrayValue> arraySeries(const QString &nameKey) const;
+    bool isArraySeries(const QString &nameKey) const;
     std::optional<double> scalarLiteralValue(const QString &nameKey) const;
 
 private:
@@ -172,8 +199,9 @@ private:
     SimulationSettings m_settings;
     QVector<double> m_times;
     struct VariableHistory {
+        bool array = false;
         QVector<double> scalar;
-        QVector<ArrayValue> array;
+        QVector<ArrayValue> arrayValues;
     };
 
     QHash<QString, StateSlot> m_stateSlots;
