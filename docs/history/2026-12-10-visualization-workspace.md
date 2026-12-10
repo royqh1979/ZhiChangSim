@@ -2,7 +2,7 @@
 
 创建时间：2026-12-10 10:03:50 +0800
 
-状态：已定稿，分阶段实施中。第一阶段 Layer/投影/删除/模型剪贴板已随 `2026-12-08-scene-layers-done` 完成；多 View 已完成并合并到本地 `master`；RunCatalog 阶段已实现并完成双构建回归，待用户审核。后续阶段未获实施授权。目标语义以 `docs/design/visualization-workspace.md` 为准。
+状态：已定稿，分阶段实施中。第一阶段 Layer/投影/删除/模型剪贴板已随 `2026-12-08-scene-layers-done` 完成；多 View 和 RunCatalog 已完成、合并并推送；画布 Chart 与 Flow Run 图例正在完善详细设计。后续阶段未获实施授权。目标语义以 `docs/design/visualization-workspace.md` 为准。
 
 ## 1. 目标与问题证据
 
@@ -67,11 +67,10 @@
 2. **多 View 核心垂直迁移**：把现有 DiagramDefinition 泛化为 Document 有序 ViewDefinition，建立投影键、View 私有对象归属、逐 View Layer/Route/字体和全局级联；不在中间状态保留单/多 View 双写。
 3. **View 管理与 Scene 生命周期**：实现标签栏、管理动作、逐 View Workspace、Model 面板 Add/Remove projection、分析定位和非活动 Scene 更新策略。
 4. **RunCatalog 与管理器**：统一 Discovered/Loaded 会话目录，实现模态 RunManagerDialog、文件操作及加载错误；解除 loaded 的全局图显隐含义。当前在 `feature/run-catalog` 实施已定稿的 RunFile/RunCatalog/管理器/Results 目录和现有结果界面的 Loaded 数据源迁移，格式为单文件 `.qdsrun`（未压缩 ZIP 内 metadata.xml + series.csv），不提前实现逐 Chart 图例或删除 Results Dock。
-5. **逐 Chart 图例**：现有 TimeSeriesChartWidget 增加本图 Run 显隐、tooltip 和管理入口；Table/Causes/Compare 改用局部选择，不保留 Datasets 全局开关。
-6. **Chart 画布对象**：建立 Core ChartDefinition、Controller 命令、Scene 代理和 QDS 往返；Graph 改为活动 View 创建 Chart，删除结果 Dock 的平行 Graph 路径。
-7. **Slider Group 与交互工作区**：持久化分组 Literal 控件，接入统一 Interactive Run；移除 Constants Dock，保留单变量 Slider 与全局 Lock 规则。
-8. **分析对话框迁移**：Table、Causes Strip、Runs Compare 成为非模态对话框；删除 Run results Dock，最终 Panels 只剩三个 Dock。
-9. **互操作与收尾**：旧 QDS 升级、MDL/XMILE 明确丢弃警告、全量翻译/NEWS/设计/profile 更新；只有明确授权才提交、合并或推送。
+5. **画布 Chart 与逐图图例**：建立 Core ChartDefinition、Controller 命令、Scene 代理、QDS 往返和 Flow Run 图例；Graph 改为活动 View 创建 Chart。图例与画布对象作为同一功能实施，不先给现有结果面板增加 visibleRunIds。详细设计见 `docs/design/canvas-charts.md`。
+6. **Slider Group 与交互工作区**：持久化分组 Literal 控件，接入统一 Interactive Run；移除 Constants Dock，保留单变量 Slider 与全局 Lock 规则。
+7. **分析对话框迁移**：现有 Table、Causes Strip、Runs Compare 面板及其当前 Run 控件直接迁移为非模态对话框，不新增画布 Chart 式图例或局部 visibleRunIds；最终 Panels 只保留 Model、Layer、Model Check。
+8. **互操作与收尾**：旧 QDS 升级、MDL/XMILE 明确丢弃警告、全量翻译/NEWS/设计/profile 更新；只有明确授权才提交、合并或推送。
 
 多 View 必须先于 Run/Chart：后续画布对象直接落入正确 View 归属，不先实现单视图临时持久化再迁移。若依赖关系要求再次调整顺序，先更新本计划及目标设计并重新评审。
 
@@ -123,10 +122,19 @@
 
 ## 11. RunCatalog 与模态管理器实施记录
 
-- 当前分支 `feature/run-catalog`。Core 通过 `SimulationRunData` / `SimulationRun::fromData()` 提供受控不可变恢复；I/O 新增共用 `ZipContainer` 和单文件 `.qdsrun`，QDS 原往返与损坏输入回归保持通过。
+- 实施分支为 `feature/run-catalog`。Core 通过 `SimulationRunData` / `SimulationRun::fromData()` 提供受控不可变恢复；I/O 新增共用 `ZipContainer` 和单文件 `.qdsrun`，QDS 原往返与损坏输入回归保持通过。
 - SimulationController 只持有 `RunCatalogEntry`，统一内存/文件条目、Loaded 快照、Load/Unload/Reload、覆盖新 RunId、重命名/删除、目录切换和保存后补写。MainWindow 保存/打开经同一目录配置入口；Workspace 保存自定义 Results 目录。
 - 模态 RunManagerDialog 使用顶部工具按钮、只读 Residency 和主列表多选；Load Runs 独立过滤/勾选，Results Folder 直接打开同一 SettingsDialog 的 Results 页。现有 Datasets 仅操作 Loaded，未实现逐 Chart Visible。
 - 端到端测试覆盖已保存模型完成落盘、重开只发现不载入、显式 Load、未保存模型保存后补写和自定义目录往返。旧 UI 回归中的同名重开场景显式接受覆盖；内存 Run 的卸载场景先配置文件目录，不删除原结果断言。
 - 自审修复：损坏数组映射/CSV 数值始终提供错误原因；非法编码文件名显示诊断；运行期间模型已修改时新条目不再误标 Current；Loaded 外部变化在连续 Refresh 后仍保留标记，直到显式 Reload 或文件恢复原内容。
 - `docs/profile/run-catalog.md` 固定 200 Run、每个 1001 样本、1 标量与 1 个四元素数组。最终实现三轮写盘中位数 2402.069 ms，200 文件 SHA-256 扫描约 28 ms、目录对账约 32 ms、200 行列表中位数约 29.862 ms，单文件载入约 1.4 ms；通知、分配、字节和校验和完整记录。没有分离 self-time 证据，未实施写盘优化。
-- 中文翻译包含 RunFile/ZipContainer 的实际运行时上下文，578 条全部完成，无 unfinished 项。最终 Release 与 Debug 的 `all-test-targets` 均构建成功，CTest 各 46/46 通过；Debug 首次未带 Qt PATH 的启动失败已由正确环境重跑覆盖。未提交、未合并、未推送，停止等待用户审核。
+- 中文翻译包含 RunFile/ZipContainer 的实际运行时上下文，578 条全部完成，无 unfinished 项。最终 Release 与 Debug 的 `all-test-targets` 均构建成功，CTest 各 46/46 通过；Debug 首次未带 Qt PATH 的启动失败已由正确环境重跑覆盖。用户审核后提交 `340bd56 Add persistent run catalog and manager`，合并提交 `349416e` 已推送 `origin/master`，功能分支已删除。
+
+## 12. 画布 Chart 与图例设计细化
+
+- 用户澄清：只有持久画布 Chart 需要逐图 Run 图例；现有分析结果面板后续直接迁移为对话框，本阶段不给它们新增局部 visibleRunIds 或 Flow 图例。原计划中的“先给现有 TimeSeriesChartWidget 增加逐图选择”取消，合并到画布 Chart 垂直功能。
+- 图例不使用 Qt Charts 默认 QLegend，而由独立 QScrollArea + Flow Layout 组成。每项含勾选框、Run 颜色块和显示名，随宽度自动换行；最多约三行，超出后只出现竖向滚动条，Manage Runs 固定在图例 header。
+- ChartRunSession 以 `(ViewId, ChartId)` 保存 visibleRunIds 和 initializedRunIds，寿命超过单活动 Scene；首次 Loaded 默认勾选，Unload/Reload 保留用户选择，Delete/覆盖新 RunId 正确失效。上述状态不进 Document、undo 或 QDS。
+- Chart 持久定义复用 View 私有对象、ElementSnapshot/ViewProjection、DocumentController 和 QDS version 2，不建立 Scene 私有旁路。Run 颜色按 RunId 在文档会话内统一分配，跨 Chart 一致且不受目录 prepend 影响。
+- Locked 只限制移动、尺寸、删除和持久配置；Run 勾选、图例滚动、tooltip、Manage Runs 和曲线缩放/平移属于分析会话，不被 Locked 禁止。
+- 当前仅修改 `docs/design/canvas-charts.md`、工作区设计、架构索引和本计划；`feature/canvas-charts` 上没有生产代码或测试改动，未获实施授权。
