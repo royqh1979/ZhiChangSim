@@ -106,7 +106,8 @@ Comment、LoopIdentifier、Chart 和 Slider Group 属于唯一 View。复制或 
 
 主窗口中央使用 View 标签栏加当前 DiagramView，不使用 View Dock，也不以多个 QGraphicsView 共用同一 QGraphicsScene 冒充多 View。
 
-- 每个标签显示 View 名称，点击切换活动 View；标签栏末尾 `+` 创建 View，双击标签改名，最后一个 View 不显示关闭按钮。
+- 每个标签显示 View 名称，点击切换活动 View；标签栏末尾 `+` 创建 View。标签不显示内联关闭按钮，双击标签最大化/恢复画布区，双击空白处和 `+` 不执行操作；Rename 只通过菜单/右键。
+- 最大化画布只隐藏进入该状态前记录的 Dock 和工具栏，并保留标签栏、菜单栏与状态栏；恢复时还原各控件原先显隐，包括原本隐藏的 Dock。该状态不修改 Document、逐 View 视口或 Undo，也不是操作系统全屏。状态栏已有 Tab Bar 后不重复显示当前 View 名称或切换控件。
 - 不设置独立 View 工具栏；标签栏、标签右键和 View 菜单共享管理动作，Chart/Slider Group 创建继续使用 Simulation 工具栏。
 - `Ctrl+Tab` / `Ctrl+Shift+Tab` 按持久顺序切换下一个/上一个 View。
 - 每个 View 保存自己的 zoom、中心点和滚动信息；切换时恢复自己的视口。
@@ -118,9 +119,9 @@ Comment、LoopIdentifier、Chart 和 Slider Group 属于唯一 View。复制或 
 View 菜单和标签栏右键菜单共享同一组 QAction：
 
 - **New View**：创建空 View 和一个 Default Layer；使用不冲突的 ViewN 名称。
-- **Duplicate View**：复制投影、布局、用户 Layer 和 View 私有对象；共享模型实体与 Run，不创建新模型变量。
+- **Duplicate View**：复制投影、布局、用户 Layer 和 View 私有对象；共享模型实体与 Run，不创建新模型变量。同时在 MainWindow Workspace 中复制源 View 的 zoom、中心点和滚动位置，并在首次激活副本时恢复；New View 不复制视口，选择集合不复制。
 - **Rename View**：只改显示名，ViewId 不变。
-- **Close View**：确认后删除当前 View；最后一个 View 不可关闭。删除不影响模型语义和 Run。
+- **Close View**：只从 View 菜单或标签右键发起；无论 View 是否为空都必须先经用户确认，最后一个 View 的所有关闭入口均禁用。删除不影响模型语义和 Run，撤销仍恢复完整 View。
 - **Move Left / Move Right**：调整持久标签顺序；首版不要求标签拖拽排序。
 
 New、Duplicate、Rename、Close 和排序都是 DocumentController 命令，支持 undo/redo。活动 View 切换、视口和选择不是模型编辑，不产生撤销项。活动 ViewId 与各 View 视口保存于 QDS Workspace。
@@ -128,6 +129,8 @@ New、Duplicate、Rename、Close 和排序都是 DocumentController 命令，支
 ### 4.3 投影的添加、删除与关联
 
 Model 面板始终列出全局模型定义，并针对活动 View 提供：
+
+- 画布和 Edit 菜单的 **Copy to View** 子菜单列出其它 View，对当前完整选择执行一次原子投影复制且不切换活动 View。ModelElement/Cloud/Connector 复用共享定义和原 EntityId，复制源投影的位置、Route 和字体；Comment/LoopIdentifier 是 View 私有对象，在目标 View 克隆新 EntityId，Loop 序号按目标组追加。所有新投影使用目标 View 当前活动 Layer，该 Layer 必须 Visible 且未 Locked；失败不留下部分复制。已在目标 View 的共享投影保持不变，并按 Add to Current View 规则自动补入新投影两端之间已有 Connector。操作不经过剪贴板，不产生新模型变量，不推进仿真/编译修订。
 
 - **Add to Current View**：只为当前 View 建立投影，放在当前视口中心附近的确定性位置；其它 View 不自动加入。添加 Flow 时在同一命令中补齐其端点投影。
 - 加入模型实体后，检查 Document 中已有的共享 Connector 定义：只要另一端也已在当前 View 投影，就自动补入该 Connector 投影。添加 Flow 及其端点时对全部新投影执行同一检查。只投影已有定义，不根据公式依赖创建新 Connector；自动投影使用当前活动 Layer 和本 View 默认 Route。
@@ -144,7 +147,9 @@ Settings 的 Editing 页提供 `When pressing Delete on the canvas` 三项选择
 
 刚创建且尚未编辑公式或连接的空占位元素改名时，若 nameKey 对应的模型实体已存在但不在当前 View，显示 **Use Existing / Cancel** 关联确认：Use Existing 删除占位定义，在原位置和 Layer 建立已有实体投影并自动补 Connector；Cancel 保留占位和原名称。若同名实体已在当前 View，或改名对象不是干净的新占位，则按普通重复名称拒绝，不静默合并模型实体。
 
-剪贴板统一采用模型实体语义，不设置隐藏 Paste 模式：Ctrl+C 只捕获模型定义；Ctrl+X 先捕获相同定义，再经确认执行 Delete from Model；Ctrl+V 始终创建新模型实体和新 EntityId，并在当前 View 建立投影。Cut 确认取消时 Document 与原剪贴板均不变；Cut 的全局删除不受 Del/Backspace 删除偏好影响。Add to View 不经过剪贴板，只添加共享实体投影。Copy/Paste、Cut/Paste 和 Add to View 分别覆盖模型克隆、模型移动和投影复用，不使用“局部删除 + 模型复制”。
+剪贴板统一采用模型实体语义，不设置隐藏 Paste 模式：Ctrl+C 只捕获模型定义；Ctrl+X 先捕获相同定义，再经确认执行 Delete from Model；Ctrl+V 始终创建新模型实体和新 EntityId，并在当前 View 建立投影。Cut 确认取消时 Document 与原剪贴板均不变；Cut 的全局删除不受 Del/Backspace 删除偏好影响。Copy to View 不经过剪贴板，按上述共享投影/私有克隆规则处理。Copy/Paste、Cut/Paste 和 Copy to View 分别覆盖模型克隆、模型移动和跨 View 投影复用，不使用“局部删除 + 模型复制”。
+
+Edit 菜单把 **Remove from View** 与 **Delete from Model...** 并列为整组选择命令；后者确认后全局级联所有 View。画布右击已选中项时保留现有多选，右击未选中项才替换选择；多选菜单的 Copy to View、Move to Layer、Remove from View 和 Delete from Model 均作用于完整选择。
 
 ## 5. View 局部 Layer
 

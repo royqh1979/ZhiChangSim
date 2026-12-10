@@ -5,10 +5,14 @@
 #include "SimulationController.h"
 
 #include <QApplication>
+#include <QDockWidget>
 #include <QElapsedTimer>
+#include <QLineF>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTextStream>
+#include <QTabBar>
+#include <QToolBar>
 
 #include <atomic>
 #include <cstdlib>
@@ -253,18 +257,30 @@ int main(int argc, char **argv)
     report("scene_switch", switches, switchNs, start, notifications, *scene,
         controller->document().view(controller->activeViewId()), checksum(controller->document()));
 
+    window.show();
+    controller->setActiveViewId(kDefaultViewId);
+    view->setZoomFactor(1.1);
+    view->centerOn(QPointF(100.0, 80.0));
+    QApplication::processEvents();
+
     TotalMeasurement duplicate;
     TotalMeasurement close;
     TotalMeasurement undo;
     TotalMeasurement redo;
     ViewId copy = 0;
+    bool duplicateViewportsValid = true;
     for (int round = 0; round < iterations; ++round) {
+        const double expectedZoom = view->zoomFactor();
+        const QPointF expectedCenter = view->mapToScene(view->viewport()->rect().center());
         MeasurementStart lap = startMeasurement(notifications);
         timer.restart();
         copy = controller->duplicateView(kDefaultViewId);
         const qint64 duplicateNs = timer.nsecsElapsed();
         if (copy == 0)
             return 5;
+        const QPointF copiedCenter = view->mapToScene(view->viewport()->rect().center());
+        duplicateViewportsValid = duplicateViewportsValid && view->zoomFactor() == expectedZoom
+            && QLineF(expectedCenter, copiedCenter).length() < 4.0;
         accumulate(duplicate, lap, duplicateNs, notifications);
         lap = startMeasurement(notifications);
         timer.restart();
@@ -292,7 +308,35 @@ int main(int argc, char **argv)
     reportTotal("close_redo", iterations, redo, *scene,
         controller->document().view(controller->activeViewId()), checksum(controller->document()));
 
+    window.hide();
+    QApplication::processEvents();
+
+    QVector<EntityId> copyIds;
+    for (const ModelElement &element : controller->document().model().elements())
+        copyIds.push_back(element.id());
+    TotalMeasurement copyToView;
+    bool copyProjectionsValid = true;
+    for (int round = 0; round < iterations; ++round) {
+        const ViewId target = controller->createView(QStringLiteral("Copy Target"));
+        if (target == 0)
+            return 11;
+        controller->setActiveViewId(kDefaultViewId);
+        MeasurementStart lap = startMeasurement(notifications);
+        timer.restart();
+        const bool copied = controller->copyElementsToView(target, copyIds);
+        const qint64 copyNs = timer.nsecsElapsed();
+        accumulate(copyToView, lap, copyNs, notifications);
+        copyProjectionsValid = copyProjectionsValid && copied
+            && controller->document().view(target).projectedElements().size() == 600
+            && controller->activeViewId() == kDefaultViewId;
+        if (!controller->deleteView(target))
+            return 12;
+    }
+    reportTotal("copy_to_view", iterations, copyToView, *scene,
+        controller->document().view(controller->activeViewId()), checksum(controller->document()));
+
     const bool viewOperationsValid = controller->document().views().size() == 5
+        && duplicateViewportsValid && copyProjectionsValid
         && controller->simulationRevision() == simulationRevision
         && controller->compilationRevision() == compilationRevision && simulation->runs().isEmpty();
 
@@ -327,8 +371,39 @@ int main(int argc, char **argv)
     report("qds_open_workspace", 1, openNs, start, notifications, *scene,
         controller->document().view(controller->activeViewId()), checksum(controller->document()));
 
+    auto *tabs = window.findChild<QTabBar *>(QStringLiteral("viewTabBar"));
+    window.show();
+    QApplication::processEvents();
+    TotalMeasurement maximize;
+    TotalMeasurement restoreCanvas;
+    bool maximizeValid = tabs != nullptr;
+    for (int round = 0; round < iterations && tabs; ++round) {
+        MeasurementStart lap = startMeasurement(notifications);
+        timer.restart();
+        QMetaObject::invokeMethod(tabs, "tabBarDoubleClicked", Qt::DirectConnection,
+            Q_ARG(int, tabs->currentIndex()));
+        const qint64 maximizeNs = timer.nsecsElapsed();
+        bool hidden = true;
+        for (QDockWidget *dock : window.findChildren<QDockWidget *>())
+            hidden = hidden && !dock->isVisible();
+        for (QToolBar *toolBar : window.findChildren<QToolBar *>())
+            hidden = hidden && !toolBar->isVisible();
+        maximizeValid = maximizeValid && hidden;
+        accumulate(maximize, lap, maximizeNs, notifications);
+        lap = startMeasurement(notifications);
+        timer.restart();
+        QMetaObject::invokeMethod(tabs, "tabBarDoubleClicked", Qt::DirectConnection,
+            Q_ARG(int, tabs->currentIndex()));
+        const qint64 restoreNs = timer.nsecsElapsed();
+        accumulate(restoreCanvas, lap, restoreNs, notifications);
+    }
+    reportTotal("canvas_maximize", iterations, maximize, *scene,
+        controller->document().view(controller->activeViewId()), checksum(controller->document()));
+    reportTotal("canvas_restore", iterations, restoreCanvas, *scene,
+        controller->document().view(controller->activeViewId()), checksum(controller->document()));
+
     const quint64 finalChecksum = checksum(controller->document());
-    const bool valid = viewOperationsValid && controller->document().views().size() == 5
+    const bool valid = viewOperationsValid && maximizeValid && controller->document().views().size() == 5
         && controller->simulationRevision() == beforeOpenSimulationRevision + 1
         && controller->compilationRevision() == beforeOpenCompilationRevision + 1
         && simulation->runs().isEmpty() && finalChecksum == initialChecksum;
@@ -336,7 +411,9 @@ int main(int argc, char **argv)
                         << ",projections=" << projectionCount << ",connectors=" << connectorCount
                         << ",simulation_revision=" << controller->simulationRevision()
                         << ",compilation_revision=" << controller->compilationRevision()
-                        << ",runs=" << simulation->runs().size() << ",view_operations_valid=" << viewOperationsValid
+                        << ",runs=" << simulation->runs().size() << ",duplicate_viewports=" << duplicateViewportsValid
+                        << ",copy_projections=" << copyProjectionsValid
+                        << ",view_operations_valid=" << viewOperationsValid
                         << ",valid=" << valid << '\n';
     QSettings().clear();
     return valid ? 0 : 10;

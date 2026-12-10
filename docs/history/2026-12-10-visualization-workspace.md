@@ -112,3 +112,11 @@
 - 用户决定取消 Comment Connector 后，端点统一限定为 ModelElement/Flow，LoopIdentifier 也不可连接；MDL/XMILE 与旧 QDS 展示连线在导入边界忽略，不引入私有 Connector 类型。
 - `docs/profile/views.md` 固定 5 View、100 Variable、500 Connector、3000 投影。基线完整 QDS 打开为 29.619 ms / 22069 次分配，纯解析为 13.436 ms / 5585 次分配；据此发现 Reset 后 Active 通知重复重建 Scene。去除第二次重建后两轮为 22.924/23.594 ms、15854 次分配，通知和稳定校验和不变，纯 View 操作无额外编译或 Run。
 - 最终验收：Release 与 Debug 的 `all-test-targets` 均构建成功，CTest 各 42/42 通过；显式开启 `QDS_ENABLE_XMILE_CORPUS_TESTS` 后 67 个 XMILE 文件全部通过。全部 Profile 目标可构建，`profile-views 3` 最终校验和与修订/Run 不变量有效。未提交、未合并、未进入 Run 管理。
+
+## 10. View 标签与多选菜单复审跟进
+
+- Tab 不再显示内联 Close；双击有效 Tab 最大化/恢复 Dock 和工具栏，空白与 `+` 双击无动作，Rename 仅菜单/右键。Status Bar 不重复 View 信息。所有 Close View 无论空否都必须确认，最后 View 的共享 QAction 禁用；关闭窗口先恢复原布局再持久化。
+- View 菜单与 Tab 右键共享管理 QAction。Duplicate View 在 Active 切换前由 Controller 通知 source/copy，MainWindow 复制 zoom/center/scroll，选择不复制。
+- 新增 Copy to View：共享模型/Cloud/Connector 复用定义并复制投影布局，Comment/Loop 在目标 View 私有克隆，使用目标活动 Layer，原子 undo 且失败回滚；不切换活动 View、不推进编译。重复复制已有共享投影不产生空命令。
+- Edit 菜单并列 Remove from View / Delete from Model，Copy to View 动态列出目标 View。画布右击已选中项保留完整多选，右击未选中项才替换；多选菜单包含 Copy to View 和 Delete from Model，Move to Layer 同样作用于整组。
+- 跟进验收：View 专项 14 项通过，Release 与 Debug CTest 各 42/42，中文翻译 485 条全部完成。`docs/profile/views.md` 保留三轮新场景数据及系统负载异常；Restore 高分配属于 Qt 控件恢复路径，无 Document/Active 通知，未做无证据优化。未自动提交。

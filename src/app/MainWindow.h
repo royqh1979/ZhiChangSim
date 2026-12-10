@@ -64,7 +64,12 @@ private:
     void refreshViewTabs();
     void switchActiveView(qds::core::ViewId id);
     void showViewTabMenu(const QPoint &position);
-    void renameViewTab(int index);
+    void renameView(qds::core::ViewId id);
+    void closeView(qds::core::ViewId id);
+    void moveViewBy(qds::core::ViewId id, int delta);
+    void updateViewActions(qds::core::ViewId target = 0);
+    void toggleCanvasMaximized();
+    void duplicateViewWorkspace(qds::core::ViewId source, qds::core::ViewId copy);
     void cycleView(int delta);
     void activateElement(qds::core::EntityId id);
     qds::io::ViewWorkspace captureViewWorkspace(qds::core::ViewId id) const;
@@ -137,6 +142,14 @@ private:
     DiagramScene *m_scene;
     DiagramView *m_view;
     QTabBar *m_viewTabs = nullptr;
+    QAction *m_newViewAction = nullptr;
+    QAction *m_duplicateViewAction = nullptr;
+    QAction *m_renameViewAction = nullptr;
+    QAction *m_closeViewAction = nullptr;
+    QAction *m_moveViewLeftAction = nullptr;
+    QAction *m_moveViewRightAction = nullptr;
+    QVector<QPair<QPointer<QWidget>, bool>> m_canvasWidgetVisibility;
+    bool m_canvasMaximized = false;
     qds::core::ViewId m_sceneViewId = qds::core::kDefaultViewId;
     QHash<qds::core::ViewId, qds::io::ViewWorkspace> m_viewWorkspaces;
     QHash<qds::core::ViewId, QVector<qds::core::EntityId>> m_viewSelections;

@@ -364,6 +364,7 @@ ViewId DocumentController::duplicateView(ViewId id)
     record.beforeIndex = -1;
     record.afterIndex = viewIndex(m_document, copy);
     m_activeLayerIds.insert(copy, m_document.view(copy).defaultLayerId());
+    emit viewDuplicated(id, copy);
     setActiveViewId(copy);
     pushChanges(ChangeSet {{}, {}, {}, {record}}, true);
     return copy;
@@ -511,7 +512,7 @@ EntityId DocumentController::createFlow(
     }
     assignActiveLayer(id);
     appendAddedRecord(m_document, m_activeViewId, id, changes);
-    appendAutomaticConnectors({id}, changes);
+    appendAutomaticConnectors(m_activeViewId, activeLayerId(), 0, {id}, changes);
     pushChanges(changes, true);
     return id;
 }
@@ -1298,10 +1299,11 @@ void DocumentController::setElementsLayer(const QVector<EntityId> &ids, LayerId 
         pushChanges(changes, true);
 }
 
-void DocumentController::appendAutomaticConnectors(const QVector<EntityId> &ids, ChangeSet &changes)
+void DocumentController::appendAutomaticConnectors(ViewId viewId, LayerId layerId, ViewId layoutSourceViewId,
+    const QVector<EntityId> &ids, ChangeSet &changes)
 {
     const QSet<EntityId> added(ids.begin(), ids.end());
-    const ViewDefinition &view = m_document.view(m_activeViewId);
+    const ViewDefinition &view = m_document.view(viewId);
     QVector<EntityId> connectors;
     for (const DocumentElement &element : m_document.elements()) {
         if (element.kind() != ElementKind::Connector || view.isProjected(element.id()))
@@ -1315,13 +1317,18 @@ void DocumentController::appendAutomaticConnectors(const QVector<EntityId> &ids,
     std::sort(connectors.begin(), connectors.end());
     for (EntityId id : connectors) {
         ViewProjection projection;
-        projection.layerId = activeLayerId();
-        projection.route = defaultConnectorRoute();
+        const ViewProjection *source = layoutSourceViewId != 0 && hasView(m_document, layoutSourceViewId)
+            ? m_document.view(layoutSourceViewId).projection(id) : nullptr;
+        if (source)
+            projection = *source;
+        else
+            projection.route = defaultConnectorRoute();
+        projection.layerId = layerId;
         ElementViewChangeRecord record;
-        record.viewId = m_activeViewId;
+        record.viewId = viewId;
         record.id = id;
-        m_document.addProjection(m_activeViewId, id, projection);
-        record.after = m_document.captureProjection(m_activeViewId, id);
+        m_document.addProjection(viewId, id, projection);
+        record.after = m_document.captureProjection(viewId, id);
         changes.projectionRecords.push_back(std::move(record));
     }
 }
@@ -1361,7 +1368,124 @@ bool DocumentController::addProjection(EntityId id, const QPointF &position)
     }
     if (!appendAddedProjection(id, position, changes, added))
         return false;
-    appendAutomaticConnectors(added, changes);
+    appendAutomaticConnectors(m_activeViewId, activeLayerId(), 0, added, changes);
+    pushChanges(changes, true);
+    return true;
+}
+
+bool DocumentController::appendCopiedProjection(ViewId sourceViewId, ViewId targetViewId,
+    LayerId targetLayerId, EntityId id, ChangeSet &changes, QVector<EntityId> &added)
+{
+    const DocumentElement *element = m_document.find(id);
+    const ViewProjection *source = m_document.view(sourceViewId).projection(id);
+    if (!element || !source || m_document.view(targetViewId).isProjected(id)
+        || element->kind() == ElementKind::Comment || element->kind() == ElementKind::LoopIdentifier)
+        return false;
+    ViewProjection projection = *source;
+    projection.layerId = targetLayerId;
+    if (!m_document.addProjection(targetViewId, id, projection))
+        return false;
+    changes.projectionRecords.push_back({targetViewId, id, std::nullopt,
+        m_document.captureProjection(targetViewId, id)});
+    added.push_back(id);
+    return true;
+}
+
+EntityId DocumentController::appendCopiedPrivateElement(ViewId sourceViewId, ViewId targetViewId,
+    LayerId targetLayerId, EntityId id, ChangeSet &changes)
+{
+    const DocumentElement *element = m_document.find(id);
+    const ViewProjection *source = m_document.view(sourceViewId).projection(id);
+    if (!element || !source)
+        return 0;
+    EntityId created = 0;
+    if (const auto *comment = dynamic_cast<const Comment *>(element)) {
+        created = m_document.createComment(targetViewId, comment->content(), source->position);
+    } else if (const auto *loop = dynamic_cast<const LoopIdentifier *>(element)) {
+        created = m_document.createLoopIdentifier(targetViewId, loop->loopKind(), loop->direction(),
+            loop->name(), source->position);
+    } else {
+        return 0;
+    }
+    if (created == 0)
+        return 0;
+    ViewProjection projection = *source;
+    projection.layerId = targetLayerId;
+    if (!m_document.applyProjection({targetViewId, created, projection}))
+        return 0;
+    changes.records.push_back({created, element->kind(), std::nullopt, m_document.capture(created)});
+    changes.projectionRecords.push_back({targetViewId, created, std::nullopt,
+        m_document.captureProjection(targetViewId, created)});
+    return created;
+}
+
+bool DocumentController::copyElementsToView(ViewId targetViewId, const QVector<EntityId> &ids)
+{
+    if (targetViewId == m_activeViewId || !hasView(m_document, targetViewId) || ids.isEmpty())
+        return false;
+    const ViewDefinition &source = m_document.view(m_activeViewId);
+    const ViewDefinition &target = m_document.view(targetViewId);
+    const LayerId targetLayerId = m_activeLayerIds.value(targetViewId, target.defaultLayerId());
+    const LayerData *targetLayer = target.findLayer(targetLayerId);
+    if (!targetLayer || !targetLayer->visible || targetLayer->locked)
+        return false;
+
+    QVector<EntityId> pending;
+    QSet<EntityId> queued;
+    for (EntityId id : ids) {
+        if (source.isProjected(id) && m_document.find(id) && !queued.contains(id)) {
+            queued.insert(id);
+            pending.push_back(id);
+        }
+    }
+    for (int index = 0; index < pending.size(); ++index) {
+        const EntityId id = pending[index];
+        const DocumentElement *element = m_document.find(id);
+        if (!element || target.isProjected(id))
+            continue;
+        QVector<EntityId> endpoints;
+        if (const auto *flow = dynamic_cast<const Flow *>(element))
+            endpoints = {flow->endpoints().from, flow->endpoints().to};
+        else if (const auto *connector = dynamic_cast<const Connector *>(element))
+            endpoints = {connector->from(), connector->to()};
+        for (EntityId endpoint : endpoints) {
+            if (source.isProjected(endpoint) && !queued.contains(endpoint)) {
+                queued.insert(endpoint);
+                pending.push_back(endpoint);
+            }
+        }
+    }
+    if (pending.isEmpty())
+        return false;
+    std::sort(pending.begin(), pending.end());
+
+    ChangeSet changes;
+    QVector<EntityId> added;
+    for (int pass = 0; pass < 3; ++pass) {
+        for (EntityId id : pending) {
+            const DocumentElement *element = m_document.find(id);
+            const bool privateElement = element->kind() == ElementKind::Comment
+                || element->kind() == ElementKind::LoopIdentifier;
+            const bool flow = element->kind() == ElementKind::Flow;
+            const bool connector = element->kind() == ElementKind::Connector;
+            if ((pass == 0 && (flow || connector)) || (pass == 1 && !flow) || (pass == 2 && !connector))
+                continue;
+            if (!privateElement && target.isProjected(id))
+                continue;
+            bool copied = false;
+            if (privateElement)
+                copied = appendCopiedPrivateElement(m_activeViewId, targetViewId, targetLayerId, id, changes) != 0;
+            else
+                copied = appendCopiedProjection(m_activeViewId, targetViewId, targetLayerId, id, changes, added);
+            if (!copied) {
+                applyChanges(changes, false);
+                return false;
+            }
+        }
+    }
+    appendAutomaticConnectors(targetViewId, targetLayerId, m_activeViewId, added, changes);
+    if (changes.records.isEmpty() && changes.projectionRecords.isEmpty())
+        return true;
     pushChanges(changes, true);
     return true;
 }
@@ -1390,7 +1514,7 @@ bool DocumentController::associateNewElement(EntityId id, const QString &name)
     m_document.addProjection(m_activeViewId, existing, placeholderProjection.projection);
     changes.projectionRecords.push_back({m_activeViewId, existing, std::nullopt,
         m_document.captureProjection(m_activeViewId, existing)});
-    appendAutomaticConnectors({existing}, changes);
+    appendAutomaticConnectors(m_activeViewId, activeLayerId(), 0, {existing}, changes);
     m_newPlaceholders.remove(id);
     pushChanges(changes, true);
     return true;

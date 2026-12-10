@@ -4,6 +4,7 @@
 
 - 新增完整多 View：Document 显式管理有序 ViewDefinition、共享模型/Connector 定义、逐 View 投影和私有 Comment/LoopIdentifier；主窗口提供 View 标签、新建、复制、改名、关闭、左右移动与 Ctrl+Tab 切换，单一活动 Scene 保存并恢复各 View 的选择、缩放、中心和滚动。QDS version 2 完整保存全部 View、独立 Layer/Route/字体及逐 View Workspace，旧单视图 QDS 仅在读取边界升级；分析定位会切换到已有投影，不隐式新增。
 - Connector 端点统一限定为 ModelElement/Flow，移除 Comment Junction、注释虚线连接及 LoopIdentifier 连线；MDL/XMILE 和旧 QDS 中的展示连线在导入时忽略，Comment 本体继续保留。
+- View 标签不再提供易误触的内联关闭按钮，双击标签最大化/恢复画布且空白处无动作；Rename 仅保留菜单/右键，所有 Close View 均需确认，最后一个 View 的全部关闭入口禁用。Duplicate View 同步复制 zoom、中心和滚动位置。新增 Copy to View：共享模型/Connector 复用定义并复制布局，Comment/LoopIdentifier 在目标 View 私有克隆；Edit 菜单并列提供 Remove from View 与 Delete from Model，多选右键不再丢失整组选择。
 - Model → Loop Analysis 新增基本回路分析：支持全部/指定变量 scope、Johnson 枚举、逐链接与整回路 R/B/? 极性、结果上限和画布整组定位；Stock 流出按负链接处理，支持数值 Literal 常量符号。Connector 声明极性与公式推断明确相反时新增 Warning，分析不修改手工 Loop Identifier。新增 Equations/Sketch 数据源切换，无公式 CLD 也可按 Connector 拓扑和声明极性分析回路，混合模型不合并两套拓扑。结果支持双击高亮整环或单边及两端节点，右键选择真实可见元素；缺失连接和隐藏元素仅用临时投影显示，不创建模型连接或改变显示层级。
 - Model → Units Check 新增量纲分析：支持单位表达式、常见 SI 别名及 N/J/W/Pa/Hz/C/V 导出量纲、算术/常见函数、时间参数、数组、Stock 初值和 Flow→Stock 流量检查；数字字面量按未指定处理，合法单位标注不误报，诊断不阻止 Run。
 - Check Model 和 Units Check 在零诊断时也会展开面板并显示检查完成消息，不再以空白列表表示成功；单位检查不再复用模拟编译失败提示。

@@ -93,6 +93,7 @@ public:
     void setElementsLayer(const QVector<qds::core::EntityId> &ids, qds::core::LayerId layerId);
     void removeProjections(const QVector<qds::core::EntityId> &ids);
     bool addProjection(qds::core::EntityId id, const QPointF &position);
+    bool copyElementsToView(qds::core::ViewId targetViewId, const QVector<qds::core::EntityId> &ids);
     bool canAssociateNewElement(qds::core::EntityId id, const QString &name) const;
     bool associateNewElement(qds::core::EntityId id, const QString &name);
     void replaceDocument(qds::core::Document document);
@@ -102,12 +103,19 @@ public:
 signals:
     void documentChanged(const qds::core::ChangeNotification &notification);
     void activeViewChanged(qds::core::ViewId id);
+    void viewDuplicated(qds::core::ViewId source, qds::core::ViewId copy);
 
 private:
     void rollbackCreated(const QVector<qds::core::EntityId> &created);
     bool assignActiveLayer(qds::core::EntityId id);
     void appendProjectionRemoval(const QVector<qds::core::EntityId> &ids, qds::core::ChangeSet &changes);
-    void appendAutomaticConnectors(const QVector<qds::core::EntityId> &ids, qds::core::ChangeSet &changes);
+    void appendAutomaticConnectors(qds::core::ViewId viewId, qds::core::LayerId layerId,
+        qds::core::ViewId layoutSourceViewId, const QVector<qds::core::EntityId> &ids, qds::core::ChangeSet &changes);
+    bool appendCopiedProjection(qds::core::ViewId sourceViewId, qds::core::ViewId targetViewId,
+        qds::core::LayerId targetLayerId, qds::core::EntityId id, qds::core::ChangeSet &changes,
+        QVector<qds::core::EntityId> &added);
+    qds::core::EntityId appendCopiedPrivateElement(qds::core::ViewId sourceViewId, qds::core::ViewId targetViewId,
+        qds::core::LayerId targetLayerId, qds::core::EntityId id, qds::core::ChangeSet &changes);
     bool appendAddedProjection(qds::core::EntityId id, const QPointF &position,
         qds::core::ChangeSet &changes, QVector<qds::core::EntityId> &added);
     void appendLayerRecord(qds::core::LayerId id, const qds::core::LayerData &before, int beforeIndex,

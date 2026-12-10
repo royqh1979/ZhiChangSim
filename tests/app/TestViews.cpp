@@ -5,13 +5,20 @@
 #include "MainWindow.h"
 
 #include <QAction>
+#include <QAbstractButton>
+#include <QDockWidget>
+#include <QGraphicsSceneContextMenuEvent>
 #include <QInputDialog>
 #include <QLineEdit>
+#include <QLineF>
 #include <QMenu>
+#include <QMessageBox>
+#include <QScrollBar>
 #include <QSignalSpy>
 #include <QTabBar>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QToolBar>
 #include <QtTest>
 
 using namespace qds::core;
@@ -31,7 +38,13 @@ public:
         auto *menu = qobject_cast<QMenu *>(watched);
         if (!menu || event->type() != QEvent::Show)
             return false;
-        QAction *action = menu->findChild<QAction *>(m_name);
+        QAction *action = nullptr;
+        for (QAction *candidate : menu->actions()) {
+            if (candidate->objectName() == m_name) {
+                action = candidate;
+                break;
+            }
+        }
         if (!action)
             return false;
         triggered = true;
@@ -48,6 +61,75 @@ private:
     QString m_name;
 };
 
+class ViewRenameDialogHandler : public QObject
+{
+public:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        auto *dialog = qobject_cast<QInputDialog *>(watched);
+        if (!dialog || event->type() != QEvent::Show)
+            return false;
+        QLineEdit *edit = dialog->findChild<QLineEdit *>();
+        if (!edit)
+            return false;
+        edit->setText(QStringLiteral("Renamed"));
+        handled = true;
+        QTimer::singleShot(0, dialog, &QInputDialog::accept);
+        return false;
+    }
+
+    bool handled = false;
+};
+
+class ViewContextMenuInspector : public QObject
+{
+public:
+    explicit ViewContextMenuInspector(DiagramScene *scene)
+        : m_scene(scene)
+    {
+    }
+
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        auto *menu = qobject_cast<QMenu *>(watched);
+        if (!menu || event->type() != QEvent::Show)
+            return false;
+        seen = true;
+        selection = m_scene->selectedElementIds();
+        copyMenu = menu->findChild<QMenu *>(QStringLiteral("copyToViewMenu"));
+        for (QAction *action : menu->actions()) {
+            if (action->objectName() == QStringLiteral("deleteFromModelAction"))
+                deleteAction = action;
+        }
+        QTimer::singleShot(0, menu, &QMenu::close);
+        return false;
+    }
+
+    bool seen = false;
+    QVector<EntityId> selection;
+    QMenu *copyMenu = nullptr;
+    QAction *deleteAction = nullptr;
+
+private:
+    DiagramScene *m_scene;
+};
+
+class ViewCloseConfirmationHandler : public QObject
+{
+public:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        auto *dialog = qobject_cast<QMessageBox *>(watched);
+        if (!dialog || event->type() != QEvent::Show)
+            return false;
+        handled = true;
+        QTimer::singleShot(0, dialog, [dialog]() { dialog->button(QMessageBox::Yes)->click(); });
+        return false;
+    }
+
+    bool handled = false;
+};
+
 } // namespace
 
 class TestViews : public QObject
@@ -58,8 +140,13 @@ private slots:
     void viewCommandsAndUndo();
     void sharedAndPrivateDuplication();
     void globalDeletionAcrossViews();
+    void copyToViewCommands();
     void mainWindowTabsAndSceneSwitch();
     void viewTabContextActions();
+    void tabDoubleClickMaximizesCanvas();
+    void closeViewGuards();
+    void duplicateViewCopiesViewport();
+    void multiSelectionContextMenu();
     void workspaceRestoresActiveView();
     void analysisActivationFindsProjection();
 };
@@ -217,6 +304,80 @@ void TestViews::globalDeletionAcrossViews()
     QVERIFY(!controller.document().find(connector));
 }
 
+void TestViews::copyToViewCommands()
+{
+    DocumentController controller;
+    const EntityId stock = controller.createVariable(ElementKind::Stock, {10.0, 20.0});
+    const EntityId auxiliary = controller.createVariable(ElementKind::Variable, {240.0, 20.0});
+    const EntityId connector = controller.createConnector(auxiliary, stock);
+    const EntityId comment = controller.createComment(QStringLiteral("Private"), {50.0, 100.0});
+    const EntityId loop = controller.createLoopIdentifier(LoopKind::Balancing,
+        LoopDirection::Clockwise, QStringLiteral("Loop"), {100.0, 150.0});
+    Route route = defaultConnectorRoute();
+    route.manual = true;
+    route.controlPoints[0].relative.y = 90.0;
+    controller.setRoute(connector, route);
+    const ViewId target = controller.createView(QStringLiteral("Target"));
+    const LayerId targetLayer = controller.createLayer(QStringLiteral("Target Layer"));
+    QVERIFY(controller.setActiveLayerId(targetLayer));
+    QVERIFY(controller.setActiveViewId(kDefaultViewId));
+    const quint64 simulationRevision = controller.simulationRevision();
+    const quint64 compilationRevision = controller.compilationRevision();
+    const int modelCount = std::distance(controller.document().model().elements().begin(),
+        controller.document().model().elements().end());
+
+    QVERIFY(controller.copyElementsToView(target, {stock, auxiliary, comment, loop}));
+    QCOMPARE(controller.activeViewId(), kDefaultViewId);
+    const ViewDefinition &targetView = controller.document().view(target);
+    QVERIFY(targetView.isProjected(stock));
+    QVERIFY(targetView.isProjected(auxiliary));
+    QVERIFY(targetView.isProjected(connector));
+    QCOMPARE(targetView.position(stock), Vec2({10.0, 20.0}));
+    QCOMPARE(targetView.route(connector), route);
+    QCOMPARE(targetView.layerId(stock), targetLayer);
+    QCOMPARE(targetView.layerId(connector), targetLayer);
+    QCOMPARE(std::distance(controller.document().model().elements().begin(),
+        controller.document().model().elements().end()), modelCount);
+    QCOMPARE(controller.simulationRevision(), simulationRevision);
+    QCOMPARE(controller.compilationRevision(), compilationRevision);
+
+    EntityId copiedComment = 0;
+    EntityId copiedLoop = 0;
+    for (const DocumentElement *element : targetView.projectedElements()) {
+        if (element->kind() == ElementKind::Comment)
+            copiedComment = element->id();
+        if (element->kind() == ElementKind::LoopIdentifier)
+            copiedLoop = element->id();
+    }
+    QVERIFY(copiedComment != 0 && copiedComment != comment);
+    QVERIFY(copiedLoop != 0 && copiedLoop != loop);
+    QCOMPARE(static_cast<const Comment *>(controller.document().find(copiedComment))->content(), QStringLiteral("Private"));
+    QCOMPARE(static_cast<const LoopIdentifier *>(controller.document().find(copiedLoop))->serial(), 1);
+
+    controller.undoStack().undo();
+    QVERIFY(!targetView.isProjected(stock));
+    QVERIFY(!targetView.isProjected(connector));
+    QVERIFY(controller.document().find(connector));
+    QVERIFY(!controller.document().find(copiedComment));
+    QVERIFY(!controller.document().find(copiedLoop));
+    controller.undoStack().redo();
+    QVERIFY(targetView.isProjected(stock));
+    QVERIFY(controller.document().find(copiedComment));
+    QCOMPARE(targetView.route(connector), route);
+    const int repeatedCopyCommands = controller.undoStack().count();
+    QVERIFY(controller.copyElementsToView(target, {stock, auxiliary, connector}));
+    QCOMPARE(controller.undoStack().count(), repeatedCopyCommands);
+
+    const EntityId extra = controller.createVariable(ElementKind::Variable, {400.0, 20.0});
+    QVERIFY(controller.setActiveViewId(target));
+    controller.setLayerState(targetLayer, true, true, true);
+    QVERIFY(controller.setActiveViewId(kDefaultViewId));
+    const int commandCount = controller.undoStack().count();
+    QVERIFY(!controller.copyElementsToView(target, {extra}));
+    QVERIFY(!targetView.isProjected(extra));
+    QCOMPARE(controller.undoStack().count(), commandCount);
+}
+
 void TestViews::mainWindowTabsAndSceneSwitch()
 {
     MainWindow window;
@@ -293,21 +454,184 @@ void TestViews::viewTabContextActions()
     QCOMPARE(controller->document().views().back()->id(), copy);
     QCOMPARE(tabs->currentIndex(), 1);
 
-    QTimer::singleShot(0, tabs, [this]() {
-        auto *dialog = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
-        QVERIFY(dialog);
-        QLineEdit *edit = dialog->findChild<QLineEdit *>();
-        QVERIFY(edit);
-        edit->setText(QStringLiteral("Renamed"));
-        dialog->accept();
-    });
-    QVERIFY(QMetaObject::invokeMethod(tabs, "tabBarDoubleClicked", Qt::DirectConnection, Q_ARG(int, 1)));
+    ViewRenameDialogHandler renameHandler;
+    QApplication::instance()->installEventFilter(&renameHandler);
+    contextAction(1, QStringLiteral("renameViewAction"));
+    QApplication::instance()->removeEventFilter(&renameHandler);
+    QVERIFY(renameHandler.handled);
     QCOMPARE(controller->document().view(copy).name(), QStringLiteral("Renamed"));
     QCOMPARE(tabs->tabText(1), QStringLiteral("Renamed"));
 
+    ViewCloseConfirmationHandler closeHandler;
+    QApplication::instance()->installEventFilter(&closeHandler);
     contextAction(1, QStringLiteral("closeViewAction"));
+    QApplication::instance()->removeEventFilter(&closeHandler);
+    QVERIFY(closeHandler.handled);
     QCOMPARE(controller->document().views().size(), 1);
     QCOMPARE(controller->activeViewId(), kDefaultViewId);
+}
+
+void TestViews::tabDoubleClickMaximizesCanvas()
+{
+    MainWindow window;
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto *controller = window.findChild<DocumentController *>();
+    auto *tabs = window.findChild<QTabBar *>(QStringLiteral("viewTabBar"));
+    QVERIFY(controller && tabs);
+    QVERIFY(!tabs->tabsClosable());
+    const QList<QDockWidget *> docks = window.findChildren<QDockWidget *>();
+    const QList<QToolBar *> toolBars = window.findChildren<QToolBar *>();
+    QVector<bool> dockVisibility;
+    QVector<bool> toolBarVisibility;
+    for (QDockWidget *dock : docks)
+        dockVisibility.push_back(dock->isVisible());
+    for (QToolBar *toolBar : toolBars)
+        toolBarVisibility.push_back(toolBar->isVisible());
+    const int commandCount = controller->undoStack().count();
+    const quint64 compilationRevision = controller->compilationRevision();
+    const QString viewName = controller->document().view(controller->activeViewId()).name();
+
+    QVERIFY(QMetaObject::invokeMethod(tabs, "tabBarDoubleClicked", Qt::DirectConnection,
+        Q_ARG(int, tabs->currentIndex())));
+    QApplication::processEvents();
+    for (QDockWidget *dock : docks)
+        QVERIFY(!dock->isVisible());
+    for (QToolBar *toolBar : toolBars)
+        QVERIFY(!toolBar->isVisible());
+    QVERIFY(tabs->isVisible());
+    QVERIFY(!QApplication::activeModalWidget());
+
+    QVERIFY(QMetaObject::invokeMethod(tabs, "tabBarDoubleClicked", Qt::DirectConnection, Q_ARG(int, -1)));
+    QVERIFY(QMetaObject::invokeMethod(tabs, "tabBarDoubleClicked", Qt::DirectConnection,
+        Q_ARG(int, tabs->count() - 1)));
+    for (QDockWidget *dock : docks)
+        QVERIFY(!dock->isVisible());
+    for (QToolBar *toolBar : toolBars)
+        QVERIFY(!toolBar->isVisible());
+
+    QVERIFY(QMetaObject::invokeMethod(tabs, "tabBarDoubleClicked", Qt::DirectConnection,
+        Q_ARG(int, tabs->currentIndex())));
+    QApplication::processEvents();
+    for (int index = 0; index < docks.size(); ++index)
+        QCOMPARE(docks[index]->isVisible(), dockVisibility[index]);
+    for (int index = 0; index < toolBars.size(); ++index)
+        QCOMPARE(toolBars[index]->isVisible(), toolBarVisibility[index]);
+    QCOMPARE(controller->document().view(controller->activeViewId()).name(), viewName);
+    QCOMPARE(controller->undoStack().count(), commandCount);
+    QCOMPARE(controller->compilationRevision(), compilationRevision);
+}
+
+void TestViews::closeViewGuards()
+{
+    MainWindow window;
+    auto *controller = window.findChild<DocumentController *>();
+    auto *tabs = window.findChild<QTabBar *>(QStringLiteral("viewTabBar"));
+    auto *close = window.findChild<QAction *>(QStringLiteral("closeViewAction"));
+    QVERIFY(controller && tabs && close);
+    QVERIFY(window.findChild<QMenu *>(QStringLiteral("copyToViewMenu")));
+    QVERIFY(window.findChild<QAction *>(QStringLiteral("deleteFromModelAction")));
+    QVERIFY(!tabs->tabsClosable());
+    QVERIFY(!close->isEnabled());
+
+    controller->createVariable(ElementKind::Stock, {10.0, 20.0});
+    const ViewId copy = controller->duplicateView(kDefaultViewId);
+    QVERIFY(copy != 0);
+    QVERIFY(close->isEnabled());
+    const int commandCount = controller->undoStack().count();
+    QTimer::singleShot(0, &window, [this]() {
+        auto *dialog = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        QVERIFY(dialog);
+        dialog->button(QMessageBox::No)->click();
+    });
+    close->trigger();
+    QCOMPARE(controller->document().views().size(), 2);
+    QCOMPARE(controller->undoStack().count(), commandCount);
+
+    QTimer::singleShot(0, &window, [this]() {
+        auto *dialog = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        QVERIFY(dialog);
+        dialog->button(QMessageBox::Yes)->click();
+    });
+    close->trigger();
+    QCOMPARE(controller->document().views().size(), 1);
+    QVERIFY(!close->isEnabled());
+    controller->undoStack().undo();
+    QCOMPARE(controller->document().views().size(), 2);
+    QVERIFY(close->isEnabled());
+}
+
+void TestViews::duplicateViewCopiesViewport()
+{
+    MainWindow window;
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto *controller = window.findChild<DocumentController *>();
+    auto *scene = window.findChild<DiagramScene *>();
+    auto *view = window.findChild<DiagramView *>();
+    QVERIFY(controller && scene && view);
+    const EntityId stock = controller->createVariable(ElementKind::Stock, {50.0, 80.0});
+    scene->item(stock)->setSelected(true);
+    view->setZoomFactor(1.35);
+    view->centerOn(QPointF(240.0, 320.0));
+    QApplication::processEvents();
+    const QPointF center = view->mapToScene(view->viewport()->rect().center());
+    const int scrollX = view->horizontalScrollBar()->value();
+    const int scrollY = view->verticalScrollBar()->value();
+
+    const ViewId copy = controller->duplicateView(kDefaultViewId);
+    QVERIFY(copy != 0);
+    QCOMPARE(controller->activeViewId(), copy);
+    QCOMPARE(view->zoomFactor(), 1.35);
+    const QPointF copiedCenter = view->mapToScene(view->viewport()->rect().center());
+    QVERIFY2(QLineF(center, copiedCenter).length() < 4.0,
+        qPrintable(QStringLiteral("source=%1,%2 copy=%3,%4").arg(center.x()).arg(center.y())
+            .arg(copiedCenter.x()).arg(copiedCenter.y())));
+    QVERIFY(qAbs(view->horizontalScrollBar()->value() - scrollX) <= 1);
+    QVERIFY(qAbs(view->verticalScrollBar()->value() - scrollY) <= 1);
+    QVERIFY(scene->selectedElementIds().isEmpty());
+}
+
+void TestViews::multiSelectionContextMenu()
+{
+    DocumentController controller;
+    const ViewId target = controller.createView(QStringLiteral("Target"));
+    QVERIFY(target != 0);
+    QVERIFY(controller.setActiveViewId(kDefaultViewId));
+    DiagramScene scene(&controller);
+    const EntityId first = controller.createVariable(ElementKind::Variable, {0.0, 0.0});
+    const EntityId second = controller.createVariable(ElementKind::Variable, {150.0, 0.0});
+    const EntityId third = controller.createVariable(ElementKind::Variable, {300.0, 0.0});
+    scene.item(first)->setSelected(true);
+    scene.item(second)->setSelected(true);
+
+    const auto openMenu = [&scene](EntityId id, ViewContextMenuInspector &inspector) {
+        QApplication::instance()->installEventFilter(&inspector);
+        QGraphicsSceneContextMenuEvent event(QEvent::GraphicsSceneContextMenu);
+        event.setReason(QGraphicsSceneContextMenuEvent::Mouse);
+        event.setScenePos(scene.item(id)->center());
+        event.setScreenPos(QPoint(20, 20));
+        QApplication::sendEvent(&scene, &event);
+        QApplication::instance()->removeEventFilter(&inspector);
+    };
+
+    ViewContextMenuInspector inspector(&scene);
+    openMenu(first, inspector);
+    QVERIFY(inspector.seen);
+    const QSet<EntityId> actualSelection(inspector.selection.begin(), inspector.selection.end());
+    const QSet<EntityId> expectedSelection {first, second};
+    QCOMPARE(actualSelection, expectedSelection);
+    QVERIFY(inspector.copyMenu && inspector.copyMenu->isEnabled());
+    QVERIFY(inspector.deleteAction && inspector.deleteAction->isEnabled());
+    const QVector<EntityId> remainingIds = scene.selectedElementIds();
+    const QSet<EntityId> remainingSelection(remainingIds.begin(), remainingIds.end());
+    QCOMPARE(remainingSelection, expectedSelection);
+
+    ViewContextMenuInspector replacement(&scene);
+    openMenu(third, replacement);
+    QVERIFY(replacement.seen);
+    QCOMPARE(replacement.selection, (QVector<EntityId> {third}));
+    QCOMPARE(scene.selectedElementIds(), (QVector<EntityId> {third}));
 }
 
 void TestViews::workspaceRestoresActiveView()

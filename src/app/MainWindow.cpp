@@ -183,6 +183,7 @@ MainWindow::MainWindow(QWidget *parent)
             refreshViewTabs();
     });
     connect(m_controller, &DocumentController::activeViewChanged, this, &MainWindow::switchActiveView);
+    connect(m_controller, &DocumentController::viewDuplicated, this, &MainWindow::duplicateViewWorkspace);
     connect(m_simulation, &SimulationController::statusChanged, this,
         [this](SimulationSessionStatus status) {
             QString text;
@@ -231,6 +232,7 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_scene, &DiagramScene::displayPropertiesRequested, this, &MainWindow::editDisplayProperties);
     connect(m_scene, &DiagramScene::editingLockRequested, this, &MainWindow::setEditingLocked);
     connect(m_scene, &QGraphicsScene::selectionChanged, this, &MainWindow::updateSelectionLinks);
+    connect(m_scene, &QGraphicsScene::selectionChanged, this, &MainWindow::updateEditingControls);
 
     QSettings settings;
     const QStringList recent = settings.value(QStringLiteral("recentFiles")).toStringList();
@@ -297,7 +299,7 @@ void MainWindow::createViewTabs()
     m_viewTabs->setObjectName(QStringLiteral("viewTabBar"));
     m_viewTabs->setExpanding(false);
     m_viewTabs->setUsesScrollButtons(true);
-    m_viewTabs->setTabsClosable(true);
+    m_viewTabs->setTabsClosable(false);
     m_viewTabs->setContextMenuPolicy(Qt::CustomContextMenu);
     layout->addWidget(m_viewTabs);
     layout->addWidget(m_view);
@@ -322,12 +324,10 @@ void MainWindow::createViewTabs()
         }
         m_controller->createView();
     });
-    connect(m_viewTabs, &QTabBar::tabCloseRequested, this, [this](int index) {
-        const qds::core::ViewId id = m_viewTabs->tabData(index).toULongLong();
-        if (id != 0)
-            m_controller->deleteView(id);
+    connect(m_viewTabs, &QTabBar::tabBarDoubleClicked, this, [this](int index) {
+        if (index >= 0 && m_viewTabs->tabData(index).toULongLong() != 0)
+            toggleCanvasMaximized();
     });
-    connect(m_viewTabs, &QTabBar::tabBarDoubleClicked, this, &MainWindow::renameViewTab);
     connect(m_viewTabs, &QWidget::customContextMenuRequested, this, &MainWindow::showViewTabMenu);
 
     auto *next = new QAction(tr("Next View"), this);
@@ -340,6 +340,35 @@ void MainWindow::createViewTabs()
     previous->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Tab));
     connect(previous, &QAction::triggered, this, [this]() { cycleView(-1); });
     addAction(previous);
+
+    m_newViewAction = new QAction(tr("New View"), this);
+    m_newViewAction->setObjectName(QStringLiteral("newViewAction"));
+    connect(m_newViewAction, &QAction::triggered, this, [this]() { m_controller->createView(); });
+    m_duplicateViewAction = new QAction(tr("Duplicate View"), this);
+    m_duplicateViewAction->setObjectName(QStringLiteral("duplicateViewAction"));
+    connect(m_duplicateViewAction, &QAction::triggered, this, [this]() {
+        m_controller->duplicateView(m_duplicateViewAction->data().toULongLong());
+    });
+    m_renameViewAction = new QAction(tr("Rename View"), this);
+    m_renameViewAction->setObjectName(QStringLiteral("renameViewAction"));
+    connect(m_renameViewAction, &QAction::triggered, this, [this]() {
+        renameView(m_renameViewAction->data().toULongLong());
+    });
+    m_closeViewAction = new QAction(tr("Close View"), this);
+    m_closeViewAction->setObjectName(QStringLiteral("closeViewAction"));
+    connect(m_closeViewAction, &QAction::triggered, this, [this]() {
+        closeView(m_closeViewAction->data().toULongLong());
+    });
+    m_moveViewLeftAction = new QAction(tr("Move Left"), this);
+    m_moveViewLeftAction->setObjectName(QStringLiteral("moveViewLeftAction"));
+    connect(m_moveViewLeftAction, &QAction::triggered, this, [this]() {
+        moveViewBy(m_moveViewLeftAction->data().toULongLong(), -1);
+    });
+    m_moveViewRightAction = new QAction(tr("Move Right"), this);
+    m_moveViewRightAction->setObjectName(QStringLiteral("moveViewRightAction"));
+    connect(m_moveViewRightAction, &QAction::triggered, this, [this]() {
+        moveViewBy(m_moveViewRightAction->data().toULongLong(), 1);
+    });
     refreshViewTabs();
 }
 
@@ -363,9 +392,9 @@ void MainWindow::refreshViewTabs()
     const int plus = m_viewTabs->addTab(QStringLiteral("+"));
     m_viewTabs->setTabData(plus, 0);
     m_viewTabs->setTabToolTip(plus, tr("New View"));
-    m_viewTabs->setTabButton(plus, QTabBar::LeftSide, nullptr);
-    m_viewTabs->setTabButton(plus, QTabBar::RightSide, nullptr);
     m_viewTabs->setCurrentIndex(activeIndex);
+    updateViewActions();
+    updateEditingControls();
 }
 
 void MainWindow::switchActiveView(qds::core::ViewId id)
@@ -394,47 +423,119 @@ void MainWindow::showViewTabMenu(const QPoint &position)
         return;
     const qds::core::ViewId id = m_viewTabs->tabData(index).toULongLong();
     QMenu menu(m_viewTabs);
-    QAction *create = menu.addAction(tr("New View"));
-    create->setObjectName(QStringLiteral("newViewAction"));
-    connect(create, &QAction::triggered, this, [this]() { m_controller->createView(); });
-    if (id == 0) {
-        menu.exec(m_viewTabs->mapToGlobal(position));
-        return;
+    menu.addAction(m_newViewAction);
+    if (id != 0) {
+        updateViewActions(id);
+        menu.addAction(m_duplicateViewAction);
+        menu.addAction(m_renameViewAction);
+        menu.addAction(m_closeViewAction);
+        menu.addSeparator();
+        menu.addAction(m_moveViewLeftAction);
+        menu.addAction(m_moveViewRightAction);
     }
-    QAction *duplicate = menu.addAction(tr("Duplicate View"));
-    duplicate->setObjectName(QStringLiteral("duplicateViewAction"));
-    connect(duplicate, &QAction::triggered, this, [this, id]() { m_controller->duplicateView(id); });
-    QAction *rename = menu.addAction(tr("Rename View"));
-    rename->setObjectName(QStringLiteral("renameViewAction"));
-    connect(rename, &QAction::triggered, this, [this, index]() { renameViewTab(index); });
-    QAction *close = menu.addAction(tr("Close View"));
-    close->setObjectName(QStringLiteral("closeViewAction"));
-    close->setEnabled(m_controller->document().views().size() > 1);
-    connect(close, &QAction::triggered, this, [this, id]() { m_controller->deleteView(id); });
-    menu.addSeparator();
-    QAction *left = menu.addAction(tr("Move Left"));
-    left->setObjectName(QStringLiteral("moveViewLeftAction"));
-    left->setEnabled(index > 0);
-    connect(left, &QAction::triggered, this, [this, id, index]() { m_controller->moveView(id, index - 1); });
-    QAction *right = menu.addAction(tr("Move Right"));
-    right->setObjectName(QStringLiteral("moveViewRightAction"));
-    right->setEnabled(index + 2 < m_viewTabs->count());
-    connect(right, &QAction::triggered, this, [this, id, index]() { m_controller->moveView(id, index + 1); });
     menu.exec(m_viewTabs->mapToGlobal(position));
+    updateViewActions();
 }
 
-void MainWindow::renameViewTab(int index)
+void MainWindow::renameView(qds::core::ViewId id)
 {
-    if (index < 0 || index >= m_viewTabs->count())
-        return;
-    const qds::core::ViewId id = m_viewTabs->tabData(index).toULongLong();
-    if (id == 0)
+    const QVector<const qds::core::ViewDefinition *> views = m_controller->document().views();
+    int index = -1;
+    for (int current = 0; current < views.size(); ++current) {
+        if (views[current]->id() == id)
+            index = current;
+    }
+    if (index < 0)
         return;
     bool accepted = false;
     const QString name = QInputDialog::getText(this, tr("Rename View"), tr("View name:"),
-        QLineEdit::Normal, m_viewTabs->tabText(index), &accepted);
+        QLineEdit::Normal, m_controller->document().view(id).name(), &accepted);
     if (accepted)
         m_controller->renameView(id, name);
+}
+
+void MainWindow::closeView(qds::core::ViewId id)
+{
+    const qds::core::Document &document = m_controller->document();
+    if (document.views().size() <= 1)
+        return;
+    bool found = false;
+    for (const qds::core::ViewDefinition *candidate : document.views())
+        found = found || candidate->id() == id;
+    if (!found)
+        return;
+    const qds::core::ViewDefinition &view = document.view(id);
+    const auto answer = QMessageBox::question(this, tr("Close View"),
+        tr("Close view '%1'? Its projections, layers, and view-private objects will be removed. You can undo this operation.")
+            .arg(view.name()),
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    if (answer != QMessageBox::Yes)
+        return;
+    m_controller->deleteView(id);
+}
+
+void MainWindow::moveViewBy(qds::core::ViewId id, int delta)
+{
+    const QVector<const qds::core::ViewDefinition *> views = m_controller->document().views();
+    for (int index = 0; index < views.size(); ++index) {
+        if (views[index]->id() == id && index + delta >= 0 && index + delta < views.size()) {
+            m_controller->moveView(id, index + delta);
+            return;
+        }
+    }
+}
+
+void MainWindow::updateViewActions(qds::core::ViewId target)
+{
+    if (!m_newViewAction)
+        return;
+    if (target == 0)
+        target = m_controller->activeViewId();
+    const QVector<const qds::core::ViewDefinition *> views = m_controller->document().views();
+    int index = -1;
+    for (int current = 0; current < views.size(); ++current) {
+        if (views[current]->id() == target)
+            index = current;
+    }
+    for (QAction *action : {m_duplicateViewAction, m_renameViewAction, m_closeViewAction,
+             m_moveViewLeftAction, m_moveViewRightAction})
+        action->setData(static_cast<qulonglong>(target));
+    m_duplicateViewAction->setEnabled(index >= 0);
+    m_renameViewAction->setEnabled(index >= 0);
+    m_closeViewAction->setEnabled(index >= 0 && views.size() > 1);
+    m_moveViewLeftAction->setEnabled(index > 0);
+    m_moveViewRightAction->setEnabled(index >= 0 && index + 1 < views.size());
+}
+
+void MainWindow::toggleCanvasMaximized()
+{
+    if (!m_canvasMaximized) {
+        m_canvasWidgetVisibility.clear();
+        for (QDockWidget *dock : findChildren<QDockWidget *>()) {
+            m_canvasWidgetVisibility.push_back({dock, dock->isVisible()});
+            dock->hide();
+        }
+        for (QToolBar *toolBar : findChildren<QToolBar *>()) {
+            m_canvasWidgetVisibility.push_back({toolBar, toolBar->isVisible()});
+            toolBar->hide();
+        }
+        m_canvasMaximized = true;
+        return;
+    }
+    for (const auto &entry : m_canvasWidgetVisibility) {
+        if (entry.first)
+            entry.first->setVisible(entry.second);
+    }
+    m_canvasWidgetVisibility.clear();
+    m_canvasMaximized = false;
+}
+
+void MainWindow::duplicateViewWorkspace(qds::core::ViewId source, qds::core::ViewId copy)
+{
+    qds::io::ViewWorkspace workspace = source == m_sceneViewId
+        ? captureViewWorkspace(source) : m_viewWorkspaces.value(source);
+    workspace.viewId = copy;
+    m_viewWorkspaces.insert(copy, workspace);
 }
 
 void MainWindow::cycleView(int delta)
@@ -531,6 +632,8 @@ bool MainWindow::openFile(const QString &fileName)
 void MainWindow::closeEvent(QCloseEvent *event)
 {
     if (maybeSave()) {
+        if (m_canvasMaximized)
+            toggleCanvasMaximized();
         saveWindowLayout();
         m_simulation->reset();
         if (!m_dirty)
@@ -841,12 +944,34 @@ void MainWindow::createActions()
     connect(deleteAction, &QAction::triggered, m_scene, &DiagramScene::removeSelected);
     editToolBar->addAction(deleteAction);
     m_editingActions.push_back(deleteAction);
+    QAction *deleteModelAction = new QAction(actionIcon("delete"), tr("Delete from Model..."), this);
+    deleteModelAction->setObjectName(QStringLiteral("deleteFromModelAction"));
+    connect(deleteModelAction, &QAction::triggered, m_scene, &DiagramScene::deleteSelectedFromModel);
+    m_editingActions.push_back(deleteModelAction);
+    auto *copyToViewMenu = new QMenu(tr("Copy to View"), this);
+    copyToViewMenu->setObjectName(QStringLiteral("copyToViewMenu"));
+    connect(copyToViewMenu, &QMenu::aboutToShow, this, [this, copyToViewMenu]() {
+        copyToViewMenu->clear();
+        if (m_editingLocked || m_scene->selectedElementIds().isEmpty())
+            return;
+        for (const qds::core::ViewDefinition *view : m_controller->document().views()) {
+            if (view->id() == m_controller->activeViewId())
+                continue;
+            QAction *action = copyToViewMenu->addAction(view->name());
+            action->setData(static_cast<qulonglong>(view->id()));
+            connect(action, &QAction::triggered, this, [this, target = view->id()]() {
+                m_scene->copySelectedToView(target);
+            });
+        }
+    });
+    m_editingActions.push_back(copyToViewMenu->menuAction());
     QAction *selectAllAction = new QAction(actionIcon("select-all"), tr("Select all"), this);
     selectAllAction->setShortcut(QKeySequence::SelectAll);
     connect(selectAllAction, &QAction::triggered, m_scene, &DiagramScene::selectAllItems);
 
     editMenu->addSeparator();
-    for (QAction *action : {selectAllAction, cutAction, copyAction, copyPngAction, pasteAction, duplicateAction, deleteAction})
+    for (QAction *action : {selectAllAction, cutAction, copyAction, copyPngAction, copyToViewMenu->menuAction(),
+             pasteAction, duplicateAction, deleteAction, deleteModelAction})
         editMenu->addAction(action);
     editMenu->addSeparator();
     QMenu *layoutMenu = editMenu->addMenu(tr("Layout"));
@@ -932,6 +1057,13 @@ void MainWindow::createActions()
     m_panelsMenu->setObjectName(QStringLiteral("panelsMenu"));
     m_toolbarsMenu = viewMenu->addMenu(tr("Toolbars"));
     m_toolbarsMenu->setObjectName(QStringLiteral("toolbarsMenu"));
+    viewMenu->addSeparator();
+    for (QAction *action : {m_newViewAction, m_duplicateViewAction, m_renameViewAction, m_closeViewAction})
+        viewMenu->addAction(action);
+    viewMenu->addSeparator();
+    viewMenu->addAction(m_moveViewLeftAction);
+    viewMenu->addAction(m_moveViewRightAction);
+    connect(viewMenu, &QMenu::aboutToShow, this, [this]() { updateViewActions(); });
     viewMenu->addSeparator();
     addViewAction(viewMenu, tr("Zoom in"), QKeySequence::ZoomIn, &DiagramView::zoomIn, "zoom-in");
     addViewAction(viewMenu, tr("Zoom out"), QKeySequence::ZoomOut, &DiagramView::zoomOut, "zoom-out");
@@ -1466,6 +1598,15 @@ void MainWindow::updateEditingControls()
             && !dynamic_cast<RoutedItem *>(m_scene->item(selection.front()))
             && m_controller->canEditFromCanvas(selection.front()));
     }
+    bool hasModelSelection = false;
+    for (qds::core::EntityId id : selection) {
+        if (dynamic_cast<const qds::core::ModelElement *>(m_controller->document().find(id)))
+            hasModelSelection = true;
+    }
+    if (QAction *remove = findChild<QAction *>(QStringLiteral("deleteFromModelAction")))
+        remove->setEnabled(!m_editingLocked && hasModelSelection);
+    if (QMenu *copyMenu = findChild<QMenu *>(QStringLiteral("copyToViewMenu")))
+        copyMenu->setEnabled(!m_editingLocked && !selection.isEmpty() && m_controller->document().views().size() > 1);
     if (m_lockAction) {
         const QSignalBlocker blocker(m_lockAction);
         m_lockAction->setChecked(m_editingLocked);

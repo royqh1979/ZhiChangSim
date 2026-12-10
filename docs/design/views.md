@@ -64,6 +64,7 @@ ViewChangeRecord         View 元数据、创建/复制/删除和顺序变化
 - 查询：`views()`、`view(ViewId)`、全局 `find(EntityId)`、语义 `capture(EntityId)` 返回 ElementSnapshot、`captureProjection(ViewId, EntityId)` 返回 ElementViewSnapshot。
 - 创建：`createVariable(ViewId, kind, position)` 等显式目标 View；无投影语义对象只能通过受控语义构建/I/O 接口建立，不能用 ViewId 0 假装画布创建。
 - 投影：普通编辑使用 `addProjection(ViewId, EntityId, const ViewProjection &)`；undo/I/O 通过受控 `applyProjection(const ElementViewSnapshot &)` 恢复完整身份。`removeProjection(ViewId, EntityId)` 和 `projectionCascade(ViewId, ids)` 同样显式指定 View。
+- Copy to View：Controller 显式接收目标 ViewId 和完整选择；共享定义只新增目标投影，View 私有定义在目标克隆，全部使用目标活动 Layer 并复制源布局。一个 ChangeSet 原子提交，失败回滚；不切换活动 View、不修改剪贴板或编译修订。
 - 布局/Layer：全部接受显式 ViewId；不存在“省略 ViewId 即 Default”的重载。
 - Connector 最后投影删除时移除共享 ElementSnapshot；其它 View 仍有投影时保留定义。ModelElement/Cloud 无投影仍保留语义。
 - Delete from Model 按 EntityId 全局级联所有 View；Layer Locked 只限制所属 View 的局部发起路径。
@@ -71,7 +72,7 @@ ViewChangeRecord         View 元数据、创建/复制/删除和顺序变化
 ## 5. View CRUD 与 undo
 
 - New View：新 ViewId、唯一非空名称、一个独立 Default Layer，无投影。
-- Duplicate View：新 ViewId/LayerId；模型、Cloud、Connector 只复制 ElementViewSnapshot，Comment/LoopIdentifier 等 View 私有对象创建新 ElementSnapshot 和 ElementViewSnapshot。共享语义不复制。
+- Duplicate View：新 ViewId/LayerId；模型、Cloud、Connector 只复制 ElementViewSnapshot，Comment/LoopIdentifier 等 View 私有对象创建新 ElementSnapshot 和 ElementViewSnapshot。共享语义不复制。Controller 在切换活动 View 前发出 source/copy ViewId 通知，MainWindow 同步复制源 Workspace 的 zoom/center/scroll；选择集合不复制。
 - Rename View：只改名称，ViewId 不变；名称 trim 后非空并在 Document 内大小写不敏感唯一。
 - Close View：最后一个 View 不可删除；删除其中投影和 View 私有对象，不删除全局模型或 Run。
 - Move Left/Right：只改持久 View 顺序。
@@ -80,11 +81,11 @@ ViewChangeRecord         View 元数据、创建/复制/删除和顺序变化
 
 ## 6. 主窗口与 Scene 生命周期
 
-- 中央 QTabBar + 一个 DiagramView/DiagramScene；不增加 View Dock 或独立 View 工具栏。标签末尾 `+` 新建，双击改名，右键共享 New/Duplicate/Rename/Close/Move Left/Move Right。
-- Ctrl+Tab/Ctrl+Shift+Tab 与标签/菜单共享 Controller 切换入口；最后一个 View 不可 Close。
+- 中央 QTabBar + 一个 DiagramView/DiagramScene；不增加 View Dock 或独立 View 工具栏。标签末尾 `+` 新建，不显示内联 Close；双击有效标签最大化/恢复画布，双击空白和 `+` 无动作。View 菜单与右键共享 New/Duplicate/Rename/Close/Move Left/Move Right QAction，Rename 不绑定双击。
+- Ctrl+Tab/Ctrl+Shift+Tab 与标签/菜单共享 Controller 切换入口；所有 View Close 都必须先经用户确认，最后一个 View 的所有 Close 入口均禁用。画布最大化只保存并恢复 Dock/工具栏显隐，保留标签栏，不进入 Document/Undo；状态栏不重复 View 信息。
 - 首版只保留一个活动 Scene。切换前保存旧 View 的 zoom/center/scroll 和选择；Controller 切换活动 ViewId 后 Scene 清理旧投影/AssistLayer，按目标 View 重建，再恢复目标视口和合法选择。
 - 非活动 View 没有 Scene 后台重绘；分析高亮、拖动/连接预览和 Slider 在切换前清理。Worker 继续使用不可变 Plan，不依赖 Scene。documentReset 已由 Scene 完整重建时，后续 activeViewChanged 只恢复目标选择与视口，不重复重建。
-- LayerPanel、ModelPanel、画布 Action 和公式定位都显式读取活动 ViewId，其它 View 不自动增加投影。
+- LayerPanel、ModelPanel、画布 Action 和公式定位都显式读取活动 ViewId，其它 View 不自动增加投影。右击已选中图元保留完整多选；只有右击未选中图元才替换选择。
 
 ## 7. QDS 与 Workspace
 

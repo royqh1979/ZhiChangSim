@@ -1036,6 +1036,19 @@ void DiagramScene::clearCopyGhosts()
     m_copyGhosts.clear();
 }
 
+bool DiagramScene::copySelectedToView(ViewId targetViewId)
+{
+    if (!m_controller || m_editingLocked)
+        return false;
+    const QVector<EntityId> ids = selectedElementIds();
+    if (ids.isEmpty())
+        return false;
+    const bool copied = m_controller->copyElementsToView(targetViewId, ids);
+    if (!copied)
+        emit operationRejected(tr("Could not copy the selection. Check the target View's active Layer."));
+    return copied;
+}
+
 void DiagramScene::deleteSelectedFromModel()
 {
     if (!m_controller || m_editingLocked)
@@ -1044,7 +1057,7 @@ void DiagramScene::deleteSelectedFromModel()
     if (ids.isEmpty())
         return;
     const auto answer = QMessageBox::warning(nullptr, tr("Delete from model"),
-        tr("Delete the selected model element from the model and every view?"),
+        tr("Delete the selected model elements from the model and every view?"),
         QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
     if (answer == QMessageBox::Yes)
         m_controller->removeElements(ids);
@@ -1075,8 +1088,10 @@ void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
         return;
     }
 
-    clearSelection();
-    item->setSelected(true);
+    if (!item->isSelected()) {
+        clearSelection();
+        item->setSelected(true);
+    }
     const EntityId id = item->id();
     const DocumentElement *element = m_controller->document().find(id);
     auto *routed = dynamic_cast<RoutedItem *>(item);
@@ -1230,18 +1245,36 @@ void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
         action->setChecked(m_controller->document().view(m_controller->activeViewId()).layerId(id) == layer.id);
         action->setEnabled(!layer.locked);
         connect(action, &QAction::triggered, this, [this, id, layerId = layer.id]() {
-            m_controller->setElementsLayer({id}, layerId);
+            m_controller->setElementsLayer(selectedElementIds(), layerId);
         });
     }
+    QMenu *copyViewMenu = menu.addMenu(tr("Copy to View"));
+    copyViewMenu->setObjectName(QStringLiteral("copyToViewMenu"));
+    for (const ViewDefinition *view : m_controller->document().views()) {
+        if (view->id() == m_controller->activeViewId())
+            continue;
+        QAction *action = copyViewMenu->addAction(view->name());
+        action->setData(static_cast<qulonglong>(view->id()));
+        connect(action, &QAction::triggered, this, [this, target = view->id()]() {
+            copySelectedToView(target);
+        });
+    }
+    copyViewMenu->setEnabled(!m_editingLocked && !selectedElementIds().isEmpty()
+        && !copyViewMenu->actions().isEmpty());
     menu.addSeparator();
     QAction *remove = menu.addAction(QIcon(QStringLiteral(":/icons/delete.svg")), tr("Remove from View"));
     remove->setObjectName(QStringLiteral("removeFromViewAction"));
     remove->setEnabled(!m_editingLocked && m_controller->canEditFromCanvas(id));
     connect(remove, &QAction::triggered, this, &DiagramScene::removeSelected);
-    if (dynamic_cast<const ModelElement *>(element)) {
+    bool hasModelSelection = false;
+    for (EntityId selected : selectedElementIds()) {
+        if (dynamic_cast<const ModelElement *>(m_controller->document().find(selected)))
+            hasModelSelection = true;
+    }
+    if (hasModelSelection) {
         QAction *removeFromModel = menu.addAction(QIcon(QStringLiteral(":/icons/delete.svg")), tr("Delete from Model..."));
         removeFromModel->setObjectName(QStringLiteral("deleteFromModelAction"));
-        removeFromModel->setEnabled(!m_editingLocked && m_controller->canEditFromCanvas(id));
+        removeFromModel->setEnabled(!m_editingLocked);
         connect(removeFromModel, &QAction::triggered, this, &DiagramScene::deleteSelectedFromModel);
     }
     menu.addSeparator();
