@@ -18,16 +18,16 @@ int main(int argc, char **argv)
         return 2;
 
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock);
-    const EntityId cloud = document.createCloud();
-    const EntityId flow = document.createFlow(cloud, stock);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId flow = document.createFlow(kDefaultViewId, cloud, stock);
     document.rename(stock, "Stock");
     document.setInitialEquation(stock, "10");
     QVector<EntityId> literals;
     SimulationLiteralValues values;
     QStringList flowTerms;
     for (int index = 0; index < literalCount; ++index) {
-        const EntityId literal = document.createVariable(ElementKind::Variable);
+        const EntityId literal = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(literal, QStringLiteral("Literal%1").arg(index + 1));
         document.setEquation(literal, "1");
         literals.push_back(literal);
@@ -37,7 +37,7 @@ int main(int argc, char **argv)
     document.setEquation(flow, flowTerms.join(QStringLiteral(" + ")));
     QStringList targets;
     for (int index = 0; index < targetCount; ++index) {
-        const EntityId target = document.createVariable(ElementKind::Variable);
+        const EntityId target = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(target, QStringLiteral("Target%1").arg(index + 1));
         document.setEquation(target, QStringLiteral("stock * %1 + literal%2")
             .arg(index + 1).arg(index % literalCount + 1));

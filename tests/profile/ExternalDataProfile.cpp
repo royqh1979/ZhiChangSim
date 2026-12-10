@@ -22,7 +22,7 @@ struct Metrics {
 
 EntityId addExternal(Document &document, const QString &name)
 {
-    const EntityId id = document.createVariable(ElementKind::Data);
+    const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Data);
     document.rename(id, name);
     document.setEquation(id, "GET_DIRECT_DATA('input.csv', '', '1', 'B2')");
     return id;
@@ -58,7 +58,7 @@ Document makeArrayDocument(int elements)
 {
     Document document;
     document.defineDimension("N", elements);
-    const EntityId input = document.createVariable(ElementKind::Data);
+    const EntityId input = document.createVariable(kDefaultViewId, ElementKind::Data);
     document.rename(input, "input");
     document.setDimensions(input, {"N"});
     document.setEquation(input, "GET_DIRECT_DATA('array.csv', '', '1', 'B2')");

@@ -69,7 +69,7 @@ void verifyConnectedDocument(const Document &document, std::size_t expectedModel
     std::size_t connectorCount = 0;
     for (const DocumentElement &element : document.elements()) {
         if (element.kind() == ElementKind::Flow) {
-            QCOMPARE(document.diagram().route(element.id()).mode, RouteMode::Straight);
+            QCOMPARE(document.view(kDefaultViewId).route(element.id()).mode, RouteMode::Straight);
             const auto &flow = static_cast<const Flow &>(element);
             QVERIFY(flow.endpoints().from != 0 && flow.endpoints().to != 0);
             QVERIFY(document.find(flow.endpoints().from) && document.find(flow.endpoints().to));
@@ -77,7 +77,7 @@ void verifyConnectedDocument(const Document &document, std::size_t expectedModel
             connected.insert(flow.endpoints().from);
             connected.insert(flow.endpoints().to);
         } else if (element.kind() == ElementKind::Connector) {
-            QCOMPARE(document.diagram().route(element.id()).mode, RouteMode::Bezier);
+            QCOMPARE(document.view(kDefaultViewId).route(element.id()).mode, RouteMode::Bezier);
             ++connectorCount;
             const auto &connector = static_cast<const Connector &>(element);
             QVERIFY(connector.from() != 0 && connector.to() != 0);
@@ -86,15 +86,16 @@ void verifyConnectedDocument(const Document &document, std::size_t expectedModel
             connected.insert(connector.from());
             connected.insert(connector.to());
         }
+        if (element.kind() == ElementKind::Flow || element.kind() == ElementKind::Connector) {
+            const Route route = document.view(kDefaultViewId).route(element.id());
+            QVERIFY(!route.manual);
+            for (const RoutePoint &point : route.controlPoints)
+                QVERIFY(point.automatic);
+        }
     }
     QCOMPARE(connectorCount, expectedConnectorCount);
     for (const DocumentElement &element : document.elements())
         QVERIFY2(connected.count(element.id()) != 0, qPrintable(QString::number(element.id())));
-    for (const auto &entry : document.diagram().routes()) {
-        QVERIFY(!entry.second.manual);
-        for (const RoutePoint &point : entry.second.controlPoints)
-            QVERIFY(point.automatic);
-    }
 }
 
 } // namespace
@@ -130,43 +131,41 @@ void TestXmileFile::nativeRoundTrip()
     QVERIFY(directory.isValid());
     const QString path = directory.filePath(QStringLiteral("model.qds"));
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock, {120.5, 80.25});
-    const EntityId auxiliary = document.createVariable(ElementKind::Variable, {300.0, 240.0});
-    const EntityId constant = document.createVariable(ElementKind::Variable, {300.0, 360.0});
-    const EntityId data = document.createVariable(ElementKind::Variable, {300.0, 480.0});
-    const EntityId cloud = document.createCloud({450.0, 80.25});
-    document.createCloud({700.0, 500.0});
-    const EntityId note = document.createComment("\u6CE8\u91CA", {100.0, 300.0});
-    const EntityId secondNote = document.createComment("\u6CE8\u91CA", {500.0, 300.0});
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock, {120.5, 80.25});
+    const EntityId auxiliary = document.createVariable(kDefaultViewId, ElementKind::Variable, {300.0, 240.0});
+    const EntityId constant = document.createVariable(kDefaultViewId, ElementKind::Variable, {300.0, 360.0});
+    const EntityId data = document.createVariable(kDefaultViewId, ElementKind::Variable, {300.0, 480.0});
+    const EntityId cloud = document.createCloud(kDefaultViewId, {450.0, 80.25});
+    document.createCloud(kDefaultViewId, {700.0, 500.0});
+    const EntityId note = document.createComment(kDefaultViewId,"\u6CE8\u91CA", {100.0, 300.0});
+    const EntityId secondNote = document.createComment(kDefaultViewId,"\u6CE8\u91CA", {500.0, 300.0});
     QVERIFY(document.setCommentContent(note, "\u66F4\u65B0\u540E\u7684\u6CE8\u91CA"));
-    const EntityId flow = document.createFlow(stock, cloud);
+    const EntityId flow = document.createFlow(kDefaultViewId,stock, cloud);
     QVERIFY(document.rename(stock, "\u5E93\u5B58 & Population"));
     document.setInitialEquation(stock, "100");
     document.setUnit(stock, "people");
     document.setComment(stock, "Population stock");
-    document.setFontStyle(stock, {"Arial", 18});
-    document.setFontStyle(note, {"", 14});
-    document.setFontStyle(flow, {"Times New Roman", 16});
+    document.setFontStyle(kDefaultViewId,stock, {"Arial", 18});
+    document.setFontStyle(kDefaultViewId,note, {"", 14});
+    document.setFontStyle(kDefaultViewId,flow, {"Times New Roman", 16});
     document.setEquation(flow, "\u8F85\u52A9\u53D8\u91CF * 0.5");
     QVERIFY(document.rename(auxiliary, "\u8F85\u52A9\u53D8\u91CF"));
     QVERIFY(document.rename(constant, "\u5E38\u91CF"));
     QVERIFY(document.rename(data, "\u5916\u90E8\u6570\u636E"));
-    const EntityId automaticConnector = document.createConnector(stock, auxiliary);
+    const EntityId automaticConnector = document.createConnector(kDefaultViewId,stock, auxiliary);
     Route automaticRoute = defaultConnectorRoute();
     automaticRoute.controlPoints[0].relative.y = -automaticRoute.controlPoints[0].relative.y;
-    document.setRoute(automaticConnector, automaticRoute);
-    document.createConnector(auxiliary, flow);
-    document.createConnector(note, flow);
-    document.createConnector(secondNote, auxiliary);
+    document.setRoute(kDefaultViewId,automaticConnector, automaticRoute);
+    document.createConnector(kDefaultViewId,auxiliary, flow);
     Route route;
     route.manual = true;
     route.locked = true;
     route.mode = RouteMode::Bezier;
     route.controlPoints = {{0.5, 120.0}};
-    document.setRoute(flow, route);
+    document.setRoute(kDefaultViewId,flow, route);
     const SimulationSettings simulation {-2.5, 12.0, 0.25, 0.25, IntegrationMethod::RungeKutta4, QStringLiteral("Month"), true};
     QVERIFY(document.setSimulationSettings(simulation));
-    const qds::io::Workspace workspace {true, 0.66, {123.5, 456.25}};
+    const qds::io::Workspace workspace {kDefaultViewId, {{kDefaultViewId, true, 0.66, {123.5, 456.25}}}};
 
     QString error;
     QVERIFY2(qds::io::DocumentFile::save(path, document, workspace, &error), qPrintable(error));
@@ -178,9 +177,10 @@ void TestXmileFile::nativeRoundTrip()
     QCOMPARE(archive.count("PK\x03\x04"), 1);
     file.close();
     const QByteArray xml = extractDocumentXml(path);
-    QVERIFY(xml.contains("<qds-document version=\"1\">"));
+    QVERIFY(xml.contains("<qds-document version=\"2\">"));
     QVERIFY(xml.contains("<model>"));
-    QVERIFY(xml.contains("<diagram>"));
+    QVERIFY(xml.contains("<views>"));
+    QVERIFY(!xml.contains("<diagram>"));
     QVERIFY(xml.contains("<workspace"));
     QVERIFY(xml.contains("<simulation"));
     QVERIFY(xml.contains("start=\"-2.5\""));
@@ -223,54 +223,58 @@ void TestXmileFile::nativeRoundTrip()
         Q_UNUSED(element)
         ++modelCount;
     }
-    for (const ViewElement &element : loaded.diagram().elements()) {
-        if (element.kind() == ElementKind::Connector)
+    for (const ViewElement *element : loaded.view(kDefaultViewId).elements()) {
+        if (element->kind() == ElementKind::Connector)
             ++connectorCount;
     }
     QCOMPARE(modelCount, std::size_t(5));
-    QCOMPARE(connectorCount, std::size_t(4));
+    QCOMPARE(connectorCount, std::size_t(2));
     const auto *loadedStock = dynamic_cast<const ModelElement *>(loaded.findByName("\u5E93\u5B58 & Population"));
     QVERIFY(loadedStock);
     QCOMPARE(dynamic_cast<const Stock *>(loadedStock)->initialEquation(), QString("100"));
     QCOMPARE(loadedStock->unit(), QString("people"));
     QCOMPARE(loadedStock->comment(), QString("Population stock"));
-    QCOMPARE(loaded.diagram().position(loadedStock->id()), Vec2({120.5, 80.25}));
-    QCOMPARE(loaded.diagram().fontStyle(loadedStock->id()), (FontStyle {"Arial", 18}));
+    QCOMPARE(loaded.view(kDefaultViewId).position(loadedStock->id()), Vec2({120.5, 80.25}));
+    QCOMPARE(loaded.view(kDefaultViewId).fontStyle(loadedStock->id()), (FontStyle {"Arial", 18}));
     QCOMPARE(loaded.findByName("\u5E38\u91CF")->kind(), ElementKind::Variable);
     QCOMPARE(loaded.findByName("\u5916\u90E8\u6570\u636E")->kind(), ElementKind::Variable);
     QCOMPARE(loaded.findByName("\u8F85\u52A9\u53D8\u91CF")->kind(), ElementKind::Variable);
     const auto *loadedFlow = dynamic_cast<const Flow *>(loaded.findByName("Flow1"));
     QVERIFY(loadedFlow);
-    QCOMPARE(loaded.diagram().fontStyle(loadedFlow->id()), (FontStyle {"Times New Roman", 16}));
+    QCOMPARE(loaded.view(kDefaultViewId).fontStyle(loadedFlow->id()), (FontStyle {"Times New Roman", 16}));
     QCOMPARE(loadedFlow->equation(), QString("\u8F85\u52A9\u53D8\u91CF * 0.5"));
     QCOMPARE(loadedFlow->endpoints().from, loadedStock->id());
     QVERIFY(loadedFlow->endpoints().to != 0);
     QCOMPARE(loaded.find(loadedFlow->endpoints().to)->kind(), ElementKind::Cloud);
-    const Route loadedRoute = loaded.diagram().route(loadedFlow->id());
+    const Route loadedRoute = loaded.view(kDefaultViewId).route(loadedFlow->id());
     QVERIFY(loadedRoute.controlPoints == QVector<RoutePoint>({{0.5, 120.0}}));
     QCOMPARE(loadedRoute.mode, RouteMode::Bezier);
     QVERIFY(loadedRoute.locked);
-    QCOMPARE(loaded.diagram().position(loadedFlow->endpoints().to), Vec2({450.0, 80.25}));
+    QCOMPARE(loaded.view(kDefaultViewId).position(loadedFlow->endpoints().to), Vec2({450.0, 80.25}));
 
     int commentCount = 0;
     int commentConnectorCount = 0;
     int cloudCount = 0;
     bool standaloneCloudFound = false;
-    for (const ViewElement &element : loaded.diagram().elements()) {
-        if (element.kind() == ElementKind::Cloud) {
+    for (const ViewElement *element : loaded.view(kDefaultViewId).elements()) {
+        if (element->kind() == ElementKind::Cloud) {
             ++cloudCount;
             standaloneCloudFound = standaloneCloudFound
-                || loaded.diagram().position(element.id()) == Vec2({700.0, 500.0});
-        } else if (element.kind() == ElementKind::Comment) {
+                || loaded.view(kDefaultViewId).position(element->id()) == Vec2({700.0, 500.0});
+        } else if (element->kind() == ElementKind::Comment) {
             ++commentCount;
-            const bool first = loaded.diagram().position(element.id()) == Vec2({100.0, 300.0});
+            const bool first = loaded.view(kDefaultViewId).position(element->id()) == Vec2({100.0, 300.0});
             if (first)
-                QCOMPARE(loaded.diagram().fontStyle(element.id()), (FontStyle {"", 14}));
-            QCOMPARE(static_cast<const Comment &>(element).content(),
+                QCOMPARE(loaded.view(kDefaultViewId).fontStyle(element->id()), (FontStyle {"", 14}));
+            QCOMPARE(static_cast<const Comment &>(*element).content(),
                      first ? QString("\u66F4\u65B0\u540E\u7684\u6CE8\u91CA") : QString("\u6CE8\u91CA"));
-        } else if (element.kind() == ElementKind::Connector) {
-            const Route loadedConnectorRoute = loaded.diagram().route(element.id());
-            const Route expectedRoute = defaultConnectorRoute();
+        } else if (element->kind() == ElementKind::Connector) {
+            const auto &connector = static_cast<const Connector &>(*element);
+            const Route loadedConnectorRoute = loaded.view(kDefaultViewId).route(element->id());
+            Route expectedRoute = defaultConnectorRoute();
+            if (connector.from() == loadedStock->id()
+                && connector.to() == loaded.findByName("\u8F85\u52A9\u53D8\u91CF")->id())
+                expectedRoute = automaticRoute;
             QCOMPARE(loadedConnectorRoute.mode, expectedRoute.mode);
             QCOMPARE(loadedConnectorRoute.manual, expectedRoute.manual);
             QCOMPARE(loadedConnectorRoute.locked, expectedRoute.locked);
@@ -282,21 +286,13 @@ void TestXmileFile::nativeRoundTrip()
                 QVERIFY(qAbs(actualPoint.relative.x - expectedPoint.relative.x) < 1e-12);
                 QVERIFY(qAbs(actualPoint.relative.y - expectedPoint.relative.y) < 1e-12);
             }
-            const auto &connector = static_cast<const Connector &>(element);
-            const DocumentElement *from = loaded.find(connector.from());
-            if (from->kind() != ElementKind::Comment)
-                continue;
-            ++commentConnectorCount;
-            if (loaded.diagram().position(from->id()) == Vec2({100.0, 300.0}))
-                QCOMPARE(connector.to(), loadedFlow->id());
-            else {
-                QCOMPARE(loaded.diagram().position(from->id()), Vec2({500.0, 300.0}));
-                QCOMPARE(connector.to(), loaded.findByName("\u8F85\u52A9\u53D8\u91CF")->id());
-            }
+            if (loaded.find(connector.from())->kind() == ElementKind::Comment
+                || loaded.find(connector.to())->kind() == ElementKind::Comment)
+                ++commentConnectorCount;
         }
     }
     QCOMPARE(commentCount, 2);
-    QCOMPARE(commentConnectorCount, 2);
+    QCOMPARE(commentConnectorCount, 0);
     QCOMPARE(cloudCount, 2);
     QVERIFY(standaloneCloudFound);
 }
@@ -304,16 +300,16 @@ void TestXmileFile::nativeRoundTrip()
 void TestXmileFile::nativeLayers()
 {
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock, {100.0, 100.0});
-    const EntityId auxiliary = document.createVariable(ElementKind::Variable, {300.0, 100.0});
-    const EntityId connector = document.createConnector(stock, auxiliary);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock, {100.0, 100.0});
+    const EntityId auxiliary = document.createVariable(kDefaultViewId, ElementKind::Variable, {300.0, 100.0});
+    const EntityId connector = document.createConnector(kDefaultViewId,stock, auxiliary);
     QVERIFY(connector != 0);
-    const LayerId inputs = document.createLayer(QStringLiteral("Inputs"));
-    const LayerId analysis = document.createLayer(QStringLiteral("Analysis"));
+    const LayerId inputs = document.createLayer(kDefaultViewId,QStringLiteral("Inputs"));
+    const LayerId analysis = document.createLayer(kDefaultViewId,QStringLiteral("Analysis"));
     QVERIFY(inputs != 0 && analysis != 0);
-    QVERIFY(document.setLayerState(inputs, false, false, true));
-    QVERIFY(document.setElementLayer(stock, inputs));
-    QVERIFY(document.setElementLayer(auxiliary, analysis));
+    QVERIFY(document.setLayerState(kDefaultViewId,inputs, false, false, true));
+    QVERIFY(document.setElementLayer(kDefaultViewId,stock, inputs));
+    QVERIFY(document.setElementLayer(kDefaultViewId,auxiliary, analysis));
 
     QString error;
     const QByteArray xml = qds::io::DocumentFile::toXml(document, {}, &error);
@@ -323,42 +319,41 @@ void TestXmileFile::nativeLayers()
     Document native;
     qds::io::Workspace workspace;
     QVERIFY2(qds::io::DocumentFile::fromXml(xml, native, workspace, &error), qPrintable(error));
-    QCOMPARE(native.diagram().layers().size(), 3);
+    QCOMPARE(native.view(kDefaultViewId).layers().size(), 3);
     const ModelElement *nativeStock = native.findByName("Stock1");
     const ModelElement *nativeAuxiliary = native.findByName("Variable1");
     QVERIFY(nativeStock && nativeAuxiliary);
-    QCOMPARE(native.diagram().layerId(nativeStock->id()), inputs);
-    QCOMPARE(native.diagram().layerId(nativeAuxiliary->id()), analysis);
-    const LayerData *nativeInputs = native.diagram().findLayer(inputs);
-    QVERIFY(nativeInputs && !nativeInputs->visible && !nativeInputs->selectable && nativeInputs->locked);
+    const LayerData *nativeInputs = native.view(kDefaultViewId).findLayer(native.view(kDefaultViewId).layerId(nativeStock->id()));
+    const LayerData *nativeAnalysis = native.view(kDefaultViewId).findLayer(native.view(kDefaultViewId).layerId(nativeAuxiliary->id()));
+    QVERIFY(nativeInputs && nativeAnalysis);
+    QCOMPARE(nativeInputs->name, QStringLiteral("Inputs"));
+    QCOMPARE(nativeAnalysis->name, QStringLiteral("Analysis"));
+    QVERIFY(!nativeInputs->visible && !nativeInputs->selectable && nativeInputs->locked);
     const Connector *nativeConnector = nullptr;
-    for (const ViewElement &element : native.diagram().elements()) {
-        if (element.kind() == ElementKind::Connector)
-            nativeConnector = static_cast<const Connector *>(&element);
+    for (const ViewElement *element : native.view(kDefaultViewId).elements()) {
+        if (element->kind() == ElementKind::Connector)
+            nativeConnector = static_cast<const Connector *>(element);
     }
     QVERIFY(nativeConnector);
-    QCOMPARE(native.diagram().layerId(nativeConnector->id()), kDefaultLayerId);
+    QCOMPARE(native.view(kDefaultViewId).layerId(nativeConnector->id()), kDefaultLayerId);
 
     QByteArray invalidXml = xml;
     invalidXml.replace(QByteArrayLiteral("layer-id=\"2\""), QByteArrayLiteral("layer-id=\"99\""));
     Document invalid;
     QVERIFY(!qds::io::DocumentFile::fromXml(invalidXml, invalid, workspace, &error));
 
-    QByteArray legacy = xml;
-    const int layersBegin = legacy.indexOf("<layers>");
-    const int layersEnd = legacy.indexOf("</layers>");
-    QVERIFY(layersBegin >= 0 && layersEnd > layersBegin);
-    legacy.remove(layersBegin, layersEnd + int(QByteArray("</layers>").size()) - layersBegin);
-    legacy.replace(QByteArrayLiteral("layer-id=\"2\""), QByteArrayLiteral("hide-level=\"3\""));
-    legacy.replace(QByteArrayLiteral("layer-id=\"3\""), QByteArrayLiteral("hide-level=\"2\" hide-exact=\"1\""));
-    legacy.replace(QByteArrayLiteral(" layer-id=\"1\""), QByteArray());
+    const QByteArray legacy(
+        "<qds-document version=\"1\"><model>"
+        "<stock uid=\"10\" name=\"Stock1\" x=\"100\" y=\"100\" hide-level=\"3\"><initial>0</initial></stock>"
+        "<variable uid=\"11\" name=\"Variable1\" x=\"300\" y=\"100\" hide-level=\"2\" hide-exact=\"1\"><eqn>1</eqn></variable>"
+        "</model><diagram/><workspace/></qds-document>");
     Document upgraded;
     QVERIFY2(qds::io::DocumentFile::fromXml(legacy, upgraded, workspace, &error), qPrintable(error));
     const ModelElement *legacyStock = upgraded.findByName("Stock1");
     const ModelElement *legacyAuxiliary = upgraded.findByName("Variable1");
     QVERIFY(legacyStock && legacyAuxiliary);
-    const LayerData *legacyStockLayer = upgraded.diagram().findLayer(upgraded.diagram().layerId(legacyStock->id()));
-    const LayerData *legacyAuxLayer = upgraded.diagram().findLayer(upgraded.diagram().layerId(legacyAuxiliary->id()));
+    const LayerData *legacyStockLayer = upgraded.view(kDefaultViewId).findLayer(upgraded.view(kDefaultViewId).layerId(legacyStock->id()));
+    const LayerData *legacyAuxLayer = upgraded.view(kDefaultViewId).findLayer(upgraded.view(kDefaultViewId).layerId(legacyAuxiliary->id()));
     QVERIFY(legacyStockLayer && legacyAuxLayer);
     QCOMPARE(legacyStockLayer->name, QStringLiteral("Level 3"));
     QCOMPARE(legacyAuxLayer->name, QStringLiteral("Level 2"));
@@ -369,21 +364,21 @@ void TestXmileFile::nativeLayers()
 void TestXmileFile::nativeUnprojectedElements()
 {
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock, {0.0, 0.0});
-    const EntityId cloud = document.createCloud({200.0, 0.0});
-    const EntityId flow = document.createFlow(stock, cloud);
-    const EntityId auxiliary = document.createVariable(ElementKind::Variable, {0.0, 100.0});
-    QVERIFY(document.createConnector(auxiliary, stock) != 0);
-    QVERIFY(document.removeProjection(auxiliary));
-    QVERIFY(document.removeProjection(cloud));
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock, {0.0, 0.0});
+    const EntityId cloud = document.createCloud(kDefaultViewId, {200.0, 0.0});
+    const EntityId flow = document.createFlow(kDefaultViewId,stock, cloud);
+    const EntityId auxiliary = document.createVariable(kDefaultViewId, ElementKind::Variable, {0.0, 100.0});
+    QVERIFY(document.createConnector(kDefaultViewId,auxiliary, stock) != 0);
+    QVERIFY(document.removeProjection(kDefaultViewId,auxiliary));
+    QVERIFY(document.removeProjection(kDefaultViewId,cloud));
     QVERIFY(document.find(auxiliary) && document.find(flow) && document.find(cloud));
-    QVERIFY(!document.diagram().isProjected(flow));
-    QVERIFY(!document.diagram().isProjected(cloud));
+    QVERIFY(!document.view(kDefaultViewId).isProjected(flow));
+    QVERIFY(!document.view(kDefaultViewId).isProjected(cloud));
 
     QString error;
     const QByteArray xml = qds::io::DocumentFile::toXml(document, {}, &error);
     QVERIFY2(!xml.isEmpty(), qPrintable(error));
-    QVERIFY(xml.contains("projected=\"0\""));
+    QVERIFY(!xml.contains("projected=\"0\""));
     Document loaded;
     qds::io::Workspace workspace;
     QVERIFY2(qds::io::DocumentFile::fromXml(xml, loaded, workspace, &error), qPrintable(error));
@@ -391,26 +386,26 @@ void TestXmileFile::nativeUnprojectedElements()
     const ModelElement *loadedFlow = loaded.findByName(QStringLiteral("Flow1"));
     const ModelElement *loadedAuxiliary = loaded.findByName(QStringLiteral("Variable1"));
     QVERIFY(loadedStock && loadedFlow && loadedAuxiliary);
-    QVERIFY(loaded.diagram().isProjected(loadedStock->id()));
-    QVERIFY(!loaded.diagram().isProjected(loadedFlow->id()));
-    QVERIFY(!loaded.diagram().isProjected(loadedAuxiliary->id()));
+    QVERIFY(loaded.view(kDefaultViewId).isProjected(loadedStock->id()));
+    QVERIFY(!loaded.view(kDefaultViewId).isProjected(loadedFlow->id()));
+    QVERIFY(!loaded.view(kDefaultViewId).isProjected(loadedAuxiliary->id()));
     QCOMPARE(loadedAuxiliary->displayName(), QStringLiteral("Variable1"));
-    QCOMPARE(loaded.diagram().layerId(loadedAuxiliary->id()), LayerId(0));
+    QCOMPARE(loaded.view(kDefaultViewId).layerId(loadedAuxiliary->id()), LayerId(0));
     const Flow *restoredFlow = dynamic_cast<const Flow *>(loadedFlow);
     QVERIFY(restoredFlow);
-    QVERIFY(!loaded.diagram().isProjected(restoredFlow->endpoints().to));
+    QVERIFY(!loaded.view(kDefaultViewId).isProjected(restoredFlow->endpoints().to));
     QCOMPARE(loaded.find(restoredFlow->endpoints().to)->kind(), ElementKind::Cloud);
 }
 
 void TestXmileFile::lookupRoundTrip()
 {
     Document document;
-    const EntityId lookup = document.createLookup();
+    const EntityId lookup = document.createLookup(kDefaultViewId);
     QVERIFY(document.rename(lookup, "Rate Table"));
     const auto definition = LookupDefinition::create(
         {0.0, 1.0, 2.0}, {0.0, 2.0, 4.0}, LookupKind::Extrapolate);
     QVERIFY(definition && document.setLookup(lookup, definition));
-    const EntityId inlineVariable = document.createVariable(ElementKind::Variable);
+    const EntityId inlineVariable = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(inlineVariable, "Inline");
     document.setEquation(inlineVariable, "1");
     const auto inlineDefinition = LookupDefinition::create(
@@ -438,7 +433,7 @@ void TestXmileFile::lookupRoundTrip()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const QString path = directory.filePath(QStringLiteral("lookup.xmile"));
-    QVERIFY2(qds::io::XmileFile::exportFile(path, document, &error), qPrintable(error));
+    QVERIFY2(qds::io::XmileFile::exportFile(path, document, kDefaultViewId, &error), qPrintable(error));
     Document imported;
     QVERIFY2(qds::io::XmileFile::importFile(path, imported, &error), qPrintable(error));
     const ModelElement *importedLookup = imported.model().findByName("Rate Table");
@@ -452,9 +447,9 @@ void TestXmileFile::lookupRoundTrip()
 void TestXmileFile::connectorAnnotationFiles()
 {
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock, {100.0, 100.0});
-    const EntityId auxiliary = document.createVariable(ElementKind::Variable, {300.0, 100.0});
-    const EntityId connector = document.createConnector(stock, auxiliary, ConnectorPolarity::Positive);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock, {100.0, 100.0});
+    const EntityId auxiliary = document.createVariable(kDefaultViewId, ElementKind::Variable, {300.0, 100.0});
+    const EntityId connector = document.createConnector(kDefaultViewId,stock, auxiliary, ConnectorPolarity::Positive);
     QVERIFY(connector != 0);
     QVERIFY(document.setConnectorAnnotations(connector, ConnectorPolarity::Positive, true));
 
@@ -472,7 +467,7 @@ void TestXmileFile::connectorAnnotationFiles()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const QString path = directory.filePath(QStringLiteral("annotations.xmile"));
-    QVERIFY2(qds::io::XmileFile::exportFile(path, document, &error), qPrintable(error));
+    QVERIFY2(qds::io::XmileFile::exportFile(path, document, kDefaultViewId, &error), qPrintable(error));
     QFile file(path);
     QVERIFY(file.open(QIODevice::ReadOnly));
     QByteArray xmile = file.readAll();
@@ -480,9 +475,9 @@ void TestXmileFile::connectorAnnotationFiles()
     Document imported;
     QVERIFY2(qds::io::XmileFile::importFile(path, imported, &error), qPrintable(error));
     const Connector *importedConnector = nullptr;
-    for (const ViewElement &element : imported.diagram().elements()) {
-        if (element.kind() == ElementKind::Connector)
-            importedConnector = static_cast<const Connector *>(&element);
+    for (const ViewElement *element : imported.view(kDefaultViewId).elements()) {
+        if (element->kind() == ElementKind::Connector)
+            importedConnector = static_cast<const Connector *>(element);
     }
     QVERIFY(importedConnector);
     QCOMPARE(importedConnector->polarity(), ConnectorPolarity::Positive);
@@ -495,9 +490,9 @@ void TestXmileFile::connectorAnnotationFiles()
     file.close();
     Document negative;
     QVERIFY2(qds::io::XmileFile::importFile(path, negative, &error), qPrintable(error));
-    for (const ViewElement &element : negative.diagram().elements()) {
-        if (element.kind() == ElementKind::Connector)
-            QCOMPARE(static_cast<const Connector &>(element).polarity(), ConnectorPolarity::Negative);
+    for (const ViewElement *element : negative.view(kDefaultViewId).elements()) {
+        if (element->kind() == ElementKind::Connector)
+            QCOMPARE(static_cast<const Connector &>(*element).polarity(), ConnectorPolarity::Negative);
     }
 }
 
@@ -514,7 +509,7 @@ void TestXmileFile::plainXmlOpen()
                "</variables></model></xmile>");
     file.close();
     Document document;
-    qds::io::Workspace workspace {true, 2.0, {10.0, 20.0}};
+    qds::io::Workspace workspace {kDefaultViewId, {{kDefaultViewId, true, 2.0, {10.0, 20.0}}}};
     QString error;
     bool nativeFormat = true;
     QVERIFY2(qds::io::DocumentFile::open(path, document, workspace, &error, &nativeFormat), qPrintable(error));
@@ -528,10 +523,10 @@ void TestXmileFile::plainXmlOpen()
     QVERIFY(flow->endpoints().from != flow->endpoints().to);
     QCOMPARE(document.find(flow->endpoints().from)->kind(), ElementKind::Cloud);
     QCOMPARE(document.find(flow->endpoints().to)->kind(), ElementKind::Cloud);
-    QVERIFY(document.diagram().position(flow->endpoints().from).x > 0.0);
-    QVERIFY(document.diagram().position(flow->endpoints().to).x
-            > document.diagram().position(flow->endpoints().from).x);
-    QVERIFY(document.diagram().position(document.findByName("S")->id()).x > 0.0);
+    QVERIFY(document.view(kDefaultViewId).position(flow->endpoints().from).x > 0.0);
+    QVERIFY(document.view(kDefaultViewId).position(flow->endpoints().to).x
+            > document.view(kDefaultViewId).position(flow->endpoints().from).x);
+    QVERIFY(document.view(kDefaultViewId).position(document.findByName("S")->id()).x > 0.0);
 }
 
 void TestXmileFile::userFormulaImport()
@@ -585,7 +580,7 @@ void TestXmileFile::settingMirrorValidation()
              QStringLiteral("FINAL TIME"), QStringLiteral("SAVEPER")})
         QVERIFY(!document.findByName(name));
 
-    const EntityId existing = document.createVariable(ElementKind::Variable);
+    const EntityId existing = document.createVariable(kDefaultViewId, ElementKind::Variable);
     QVERIFY(document.rename(existing, QStringLiteral("Existing")));
     QVERIFY(write(QStringLiteral("2"), QStringLiteral("1")));
     QVERIFY(!qds::io::XmileFile::importFile(path, document, &error));
@@ -619,7 +614,7 @@ void TestXmileFile::sirModelImport()
 
     QTemporaryDir directory;
     const QString path = directory.filePath(QStringLiteral("sir-export.xmile"));
-    QVERIFY2(qds::io::XmileFile::exportFile(path, document, &error), qPrintable(error));
+    QVERIFY2(qds::io::XmileFile::exportFile(path, document, kDefaultViewId, &error), qPrintable(error));
     Document reimported;
     QVERIFY2(qds::io::XmileFile::importFile(path, reimported, &error), qPrintable(error));
     verifyConnectedDocument(reimported, 8, 6);
@@ -676,14 +671,14 @@ void TestXmileFile::xmileExport()
     QTemporaryDir directory;
     const QString path = directory.filePath(QStringLiteral("export.xmile"));
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock, {100.0, 100.0});
-    const EntityId cloud = document.createCloud({300.0, 100.0});
-    document.createFlow(stock, cloud);
-    document.createVariable(ElementKind::Variable, {100.0, 300.0});
-    document.createComment("Note", {400.0, 300.0});
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock, {100.0, 100.0});
+    const EntityId cloud = document.createCloud(kDefaultViewId, {300.0, 100.0});
+    document.createFlow(kDefaultViewId,stock, cloud);
+    document.createVariable(kDefaultViewId, ElementKind::Variable, {100.0, 300.0});
+    document.createComment(kDefaultViewId,"Note", {400.0, 300.0});
     QVERIFY(document.setSimulationSettings({2.0, 4.0, 0.25, 0.5, IntegrationMethod::RungeKutta4, QStringLiteral("Month")}));
     QString error;
-    QVERIFY2(qds::io::XmileFile::exportFile(path, document, &error), qPrintable(error));
+    QVERIFY2(qds::io::XmileFile::exportFile(path, document, kDefaultViewId, &error), qPrintable(error));
     QFile file(path);
     QVERIFY(file.open(QIODevice::ReadOnly));
     const QByteArray xml = file.readAll();
@@ -714,7 +709,7 @@ void TestXmileFile::xmileExport()
 
     file.close();
     QVERIFY(document.setSimulationSettings({0.0, 0.0, 0.25, 0.25}));
-    QVERIFY(!qds::io::XmileFile::exportFile(path, document, &error));
+    QVERIFY(!qds::io::XmileFile::exportFile(path, document, kDefaultViewId, &error));
     QVERIFY(!error.isEmpty());
     QVERIFY(file.open(QIODevice::ReadOnly));
     QCOMPARE(file.readAll(), xml);
@@ -725,7 +720,7 @@ void TestXmileFile::xmileRejectsZip()
     QTemporaryDir directory;
     const QString path = directory.filePath(QStringLiteral("native.qds"));
     Document document;
-    document.createVariable(ElementKind::Stock);
+    document.createVariable(kDefaultViewId, ElementKind::Stock);
     QString error;
     QVERIFY(qds::io::DocumentFile::save(path, document, qds::io::Workspace {}, &error));
     Document imported;
@@ -739,10 +734,10 @@ void TestXmileFile::vensimPulseExportRejected()
     QVERIFY(directory.isValid());
     const QString path = directory.filePath(QStringLiteral("vensim-pulse.xmile"));
     Document document;
-    const EntityId variable = document.createVariable(ElementKind::Variable);
+    const EntityId variable = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.setEquation(variable, "vensim_pulse(1,2)");
     QString error;
-    QVERIFY(!qds::io::XmileFile::exportFile(path, document, &error));
+    QVERIFY(!qds::io::XmileFile::exportFile(path, document, kDefaultViewId, &error));
     QVERIFY(error.contains("Vensim PULSE"));
     QVERIFY(!QFile::exists(path));
 }
@@ -774,8 +769,8 @@ void TestXmileFile::missingViewsAreCompleted()
     QCOMPARE(document.find(flow->endpoints().from)->kind(), ElementKind::Stock);
     QCOMPARE(document.find(flow->endpoints().to)->kind(), ElementKind::Stock);
     QCOMPARE(flow->endpoints().to, document.findByName("Target")->id());
-    QCOMPARE(document.diagram().position(flow->endpoints().from), Vec2({300.0, 200.0}));
-    QVERIFY(document.diagram().position(flow->endpoints().to).x > 0.0);
+    QCOMPARE(document.view(kDefaultViewId).position(flow->endpoints().from), Vec2({300.0, 200.0}));
+    QVERIFY(document.view(kDefaultViewId).position(flow->endpoints().to).x > 0.0);
 
     const auto *independent = dynamic_cast<const Flow *>(document.findByName("Independent"));
     QVERIFY(independent);
@@ -796,8 +791,8 @@ void TestXmileFile::workspaceValidation()
     QTemporaryDir directory;
     const QString path = directory.filePath(QStringLiteral("workspace.qds"));
     Document document;
-    document.createVariable(ElementKind::Stock);
-    const qds::io::Workspace valid {true, 1.5, {10.0, 20.0}, true, 30, 40};
+    document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const qds::io::Workspace valid {kDefaultViewId, {{kDefaultViewId, true, 1.5, {10.0, 20.0}, true, 30, 40}}};
     QString error;
     QVERIFY2(qds::io::DocumentFile::save(path, document, valid, &error), qPrintable(error));
     QFile file(path);
@@ -808,11 +803,11 @@ void TestXmileFile::workspaceValidation()
     QVector<qds::io::Workspace> invalidValues;
     for (double zoom : {0.0, -1.0, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
         qds::io::Workspace invalid = valid;
-        invalid.zoom = zoom;
+        invalid.views[0].zoom = zoom;
         invalidValues.push_back(invalid);
     }
     qds::io::Workspace invalidCenter = valid;
-    invalidCenter.center.x = std::numeric_limits<double>::infinity();
+    invalidCenter.views[0].center.x = std::numeric_limits<double>::infinity();
     invalidValues.push_back(invalidCenter);
     for (const qds::io::Workspace &invalid : invalidValues) {
         QVERIFY(!qds::io::DocumentFile::save(path, document, invalid, &error));
@@ -832,9 +827,9 @@ void TestXmileFile::invalidInput()
     file.write("<xmile><model>");
     file.close();
     Document document;
-    document.createVariable(ElementKind::Stock);
+    document.createVariable(kDefaultViewId, ElementKind::Stock);
     QString error;
-    qds::io::Workspace workspace {true, 2.0, {10.0, 20.0}};
+    qds::io::Workspace workspace {kDefaultViewId, {{kDefaultViewId, true, 2.0, {10.0, 20.0}}}};
     const qds::io::Workspace originalWorkspace = workspace;
     QVERIFY(!qds::io::DocumentFile::open(path, document, workspace, &error));
     QVERIFY(!error.isEmpty());
@@ -870,9 +865,9 @@ void TestXmileFile::duplicateNames()
                "</variables></model></xmile>");
     file.close();
     Document document;
-    document.createVariable(ElementKind::Stock);
+    document.createVariable(kDefaultViewId, ElementKind::Stock);
     QString error;
-    qds::io::Workspace workspace {true, 2.0, {10.0, 20.0}};
+    qds::io::Workspace workspace {kDefaultViewId, {{kDefaultViewId, true, 2.0, {10.0, 20.0}}}};
     const qds::io::Workspace originalWorkspace = workspace;
     QVERIFY(!qds::io::DocumentFile::open(path, document, workspace, &error));
     QVERIFY(!error.isEmpty());

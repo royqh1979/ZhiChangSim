@@ -446,7 +446,7 @@ void TestEditor::createUndoRedo()
     DiagramScene scene(&controller);
     const EntityId id = controller.createVariable(ElementKind::Stock, QPointF(10.0, 20.0));
     QVERIFY(scene.item(id));
-    QCOMPARE(controller.document().diagram().position(id), Vec2({10.0, 20.0}));
+    QCOMPARE(controller.document().view(kDefaultViewId).position(id), Vec2({10.0, 20.0}));
     controller.undoStack().undo();
     QVERIFY(controller.document().find(id) == nullptr);
     QVERIFY(scene.item(id) == nullptr);
@@ -584,11 +584,11 @@ void TestEditor::loopIdentifierToolsAndEditing()
     auto *importedScene = importedWindow.findChild<DiagramScene *>();
     QVERIFY(importedController && importedScene);
     int importedLoops = 0;
-    for (const ViewElement &element : importedController->document().diagram().elements()) {
-        if (element.kind() != ElementKind::LoopIdentifier)
+    for (const ViewElement *element : importedController->document().view(kDefaultViewId).elements()) {
+        if (element->kind() != ElementKind::LoopIdentifier)
             continue;
         ++importedLoops;
-        auto *importedItem = dynamic_cast<ViewObjectItem *>(importedScene->item(element.id()));
+        auto *importedItem = dynamic_cast<ViewObjectItem *>(importedScene->item(element->id()));
         QVERIFY(importedItem);
         QCOMPARE(importedItem->loopLabel(), QString("B1"));
         QCOMPARE(importedItem->loopDirection(), LoopDirection::Clockwise);
@@ -635,13 +635,9 @@ void TestEditor::connectorAnnotationUndoRedo()
 
     const EntityId comment = controller.createComment("Note", QPointF(-240.0, 0.0));
     const EntityId commentLink = controller.createConnector(comment, auxiliary, ConnectorPolarity::Negative);
-    QVERIFY(commentLink != 0);
-    QVERIFY(controller.setConnectorAnnotations(commentLink, ConnectorPolarity::Negative, true));
-    auto *commentArrow = dynamic_cast<ArrowItem *>(scene.item(commentLink));
-    QVERIFY(commentArrow);
-    QCOMPARE(commentArrow->lineStyle(), Qt::DashLine);
-    QCOMPARE(commentArrow->polarity(), ConnectorPolarity::Negative);
-    QVERIFY(commentArrow->hasDelayMark());
+    QCOMPARE(commentLink, EntityId(0));
+    QVERIFY(!scene.item(commentLink));
+    QVERIFY(dynamic_cast<const Comment *>(controller.document().find(comment)));
 }
 
 void TestEditor::connectorAnnotationTools()
@@ -812,7 +808,7 @@ void TestEditor::diagramChangeNotifications()
     QCOMPARE(last.diagramUpdated, QVector<EntityId> {flow});
     QVERIFY(controller.reconnectConnector(connector, variable, secondStock));
     QCOMPARE(last.diagramUpdated, QVector<EntityId> {connector});
-    Route route = controller.document().diagram().route(connector);
+    Route route = controller.document().view(kDefaultViewId).route(connector);
     route.locked = !route.locked;
     controller.setRoute(connector, route);
     QCOMPARE(last.diagramUpdated, QVector<EntityId> {connector});
@@ -1127,10 +1123,10 @@ void TestEditor::formulaEditorDialog()
     QCOMPARE(rangeDialog.result(), QDialog::Rejected);
 
     Document completionDocument;
-    const EntityId completionStock = completionDocument.createVariable(ElementKind::Stock);
-    const EntityId observedData = completionDocument.createVariable(ElementKind::Data);
+    const EntityId completionStock = completionDocument.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId observedData = completionDocument.createVariable(kDefaultViewId, ElementKind::Data);
     completionDocument.rename(observedData, "Observed Data");
-    const EntityId capacityLookup = completionDocument.createLookup();
+    const EntityId capacityLookup = completionDocument.createLookup(kDefaultViewId);
     completionDocument.rename(capacityLookup, "Capacity Table");
     MacroDefinitionData scale;
     scale.displayName = "Scale";
@@ -1353,7 +1349,7 @@ void TestEditor::definitionTypeSwitching()
     QCOMPARE(dialog.result(), QDialog::Accepted);
     QVERIFY(dynamic_cast<const DataVariable *>(controller.document().find(id)));
     QCOMPARE(static_cast<const ModelElement *>(controller.document().find(id))->equation(), QStringLiteral("2 + 3"));
-    QCOMPARE(controller.document().diagram().position(id), Vec2({23.0, 37.0}));
+    QCOMPARE(controller.document().view(kDefaultViewId).position(id), Vec2({23.0, 37.0}));
 
     ModelElementEditorDialog lookupDialog(&controller, id);
     lookupDialog.show();
@@ -1385,7 +1381,7 @@ void TestEditor::definitionTypeSwitching()
     qds::io::Workspace workspace;
     QVERIFY(qds::io::DocumentFile::open(path, loaded, workspace, &error));
     QVERIFY(dynamic_cast<const Lookup *>(loaded.find(id)));
-    QCOMPARE(loaded.diagram().position(id), Vec2({23.0, 37.0}));
+    QCOMPARE(loaded.view(kDefaultViewId).position(id), Vec2({23.0, 37.0}));
 
     ModelElementEditorDialog cancelDialog(&controller, id);
     cancelDialog.show();
@@ -1517,8 +1513,8 @@ void TestEditor::elementPropertyDialogActions()
     context.setScreenPos(screen);
     QApplication::sendEvent(scene, &context);
     QVERIFY(menuShown && displayShown);
-    QCOMPARE(controller->document().diagram().position(stock), Vec2({150.0, 0.0}));
-    QCOMPARE(controller->document().diagram().fontStyle(stock), (FontStyle {"Arial", 20}));
+    QCOMPARE(controller->document().view(kDefaultViewId).position(stock), Vec2({150.0, 0.0}));
+    QCOMPARE(controller->document().view(kDefaultViewId).fontStyle(stock), (FontStyle {"Arial", 20}));
 }
 
 void TestEditor::modelPanelDestruction()
@@ -1600,7 +1596,7 @@ void TestEditor::sceneBeforeDependentsDestruction()
     dialog->findChild<QDoubleSpinBox *>(QStringLiteral("xPosition"))->setValue(100.0);
     dialog->accept();
     QCOMPARE(dialog->result(), QDialog::Accepted);
-    QCOMPARE(controller->document().diagram().position(stock), Vec2({100.0, 0.0}));
+    QCOMPARE(controller->document().view(kDefaultViewId).position(stock), Vec2({100.0, 0.0}));
     QVERIFY(panel->findChild<QTreeWidget *>(QStringLiteral("modelTree"))->topLevelItemCount() > 0);
 
     delete dialog;
@@ -1611,8 +1607,8 @@ void TestEditor::sceneBeforeDependentsDestruction()
 void TestEditor::routedItemEndpointDestruction()
 {
     Document document;
-    const EntityId sourceId = document.createVariable(ElementKind::Stock, {0.0, 0.0});
-    const EntityId targetId = document.createVariable(ElementKind::Variable, {240.0, 0.0});
+    const EntityId sourceId = document.createVariable(kDefaultViewId, ElementKind::Stock, {0.0, 0.0});
+    const EntityId targetId = document.createVariable(kDefaultViewId, ElementKind::Variable, {240.0, 0.0});
     const auto *sourceModel = static_cast<const ModelElement *>(document.find(sourceId));
     const auto *targetModel = static_cast<const ModelElement *>(document.find(targetId));
     auto *source = new VariableItem(*sourceModel, QPointF(0.0, 0.0));
@@ -1660,22 +1656,22 @@ void TestEditor::fontStyleUndoRedo()
     stockDialog.findChild<QDoubleSpinBox *>(QStringLiteral("yPosition"))->setValue(80.0);
     stockDialog.accept();
     const FontStyle expected {"Arial", 18};
-    QCOMPARE(controller.document().diagram().fontStyle(stock), expected);
-    QCOMPARE(controller.document().diagram().position(stock), Vec2({120.0, 80.0}));
+    QCOMPARE(controller.document().view(kDefaultViewId).fontStyle(stock), expected);
+    QCOMPARE(controller.document().view(kDefaultViewId).position(stock), Vec2({120.0, 80.0}));
     QCOMPARE(scene.item(stock)->labelFont().family(), QStringLiteral("Arial"));
     QCOMPARE(scene.item(stock)->labelFont().pointSize(), 18);
     QCOMPARE(scene.item(stock)->pos(), QPointF(120.0, 80.0));
     controller.undoStack().undo();
-    QCOMPARE(controller.document().diagram().fontStyle(stock), FontStyle {});
-    QCOMPARE(controller.document().diagram().position(stock), Vec2({0.0, 0.0}));
+    QCOMPARE(controller.document().view(kDefaultViewId).fontStyle(stock), FontStyle {});
+    QCOMPARE(controller.document().view(kDefaultViewId).position(stock), Vec2({0.0, 0.0}));
     controller.undoStack().redo();
-    QCOMPARE(controller.document().diagram().fontStyle(stock), expected);
-    QCOMPARE(controller.document().diagram().position(stock), Vec2({120.0, 80.0}));
+    QCOMPARE(controller.document().view(kDefaultViewId).fontStyle(stock), expected);
+    QCOMPARE(controller.document().view(kDefaultViewId).position(stock), Vec2({120.0, 80.0}));
 
     const ClipboardData clipboard = controller.copyElements({stock});
     const QVector<EntityId> pasted = controller.pasteClipboard(clipboard, QPointF(100.0, 100.0));
     QCOMPARE(pasted.size(), std::size_t(1));
-    QCOMPARE(controller.document().diagram().fontStyle(pasted.front()), expected);
+    QCOMPARE(controller.document().view(kDefaultViewId).fontStyle(pasted.front()), expected);
     QCOMPARE(scene.item(pasted.front())->labelFont().pointSize(), 18);
     controller.undoStack().undo();
 
@@ -1687,15 +1683,15 @@ void TestEditor::fontStyleUndoRedo()
     commentDialog.findChild<QLineEdit *>(QStringLiteral("commentEdit"))->setText(QStringLiteral("Updated"));
     commentDialog.accept();
     const FontStyle commentFont {"Times New Roman", 16};
-    QCOMPARE(controller.document().diagram().fontStyle(comment), commentFont);
+    QCOMPARE(controller.document().view(kDefaultViewId).fontStyle(comment), commentFont);
     QCOMPARE(static_cast<const Comment *>(controller.document().find(comment))->content(), QString("Updated"));
     QCOMPARE(scene.item(comment)->labelFont().family(), QStringLiteral("Times New Roman"));
     QCOMPARE(scene.item(comment)->labelFont().pointSize(), 16);
     controller.undoStack().undo();
-    QCOMPARE(controller.document().diagram().fontStyle(comment), FontStyle {});
+    QCOMPARE(controller.document().view(kDefaultViewId).fontStyle(comment), FontStyle {});
     QCOMPARE(static_cast<const Comment *>(controller.document().find(comment))->content(), QString("Note"));
     controller.undoStack().redo();
-    QCOMPARE(controller.document().diagram().fontStyle(comment), commentFont);
+    QCOMPARE(controller.document().view(kDefaultViewId).fontStyle(comment), commentFont);
     QCOMPARE(static_cast<const Comment *>(controller.document().find(comment))->content(), QString("Updated"));
 }
 
@@ -1818,10 +1814,10 @@ void TestEditor::multipleFlowConnectorsMoveUndoRepaint()
     const ModelElement *succumbing = controller.document().findByName("succumbing");
     QVERIFY(contact && succumbing);
     ArrowItem *contactArrow = nullptr;
-    for (const ViewElement &element : controller.document().diagram().elements()) {
-        if (element.kind() != ElementKind::Connector)
+    for (const ViewElement *element : controller.document().view(kDefaultViewId).elements()) {
+        if (element->kind() != ElementKind::Connector)
             continue;
-        const auto &connector = static_cast<const Connector &>(element);
+        const auto &connector = static_cast<const Connector &>(*element);
         if (connector.from() == contact->id() && connector.to() == succumbing->id())
             contactArrow = dynamic_cast<ArrowItem *>(scene.item(connector.id()));
     }
@@ -1899,11 +1895,11 @@ void TestEditor::routeUndoRedo()
     route.manual = true;
     route.controlPoints = {{0.5, 50.0}};
     controller.setRoute(id, route);
-    QCOMPARE(controller.document().diagram().route(id), route);
+    QCOMPARE(controller.document().view(kDefaultViewId).route(id), route);
     controller.undoStack().undo();
-    QCOMPARE(controller.document().diagram().route(id), defaultRoute);
+    QCOMPARE(controller.document().view(kDefaultViewId).route(id), defaultRoute);
     controller.undoStack().redo();
-    QCOMPARE(controller.document().diagram().route(id), route);
+    QCOMPARE(controller.document().view(kDefaultViewId).route(id), route);
 }
 
 void TestEditor::replaceDocumentResetsScene()
@@ -1916,7 +1912,7 @@ void TestEditor::replaceDocumentResetsScene()
     const EntityId oldConnector = controller.createConnector(stock, auxiliary);
     scene.item(oldConnector)->setSelected(true);
     Document replacement;
-    const EntityId id = replacement.createVariable(ElementKind::Variable, {30.0, 40.0});
+    const EntityId id = replacement.createVariable(kDefaultViewId, ElementKind::Variable, {30.0, 40.0});
     controller.replaceDocument(std::move(replacement));
     QCOMPARE(scene.sceneLayerCount(), 1);
     QVERIFY(!scene.item(auxiliary));
@@ -1994,8 +1990,8 @@ void TestEditor::connectorValidation()
     const EntityId comment = controller.createComment(QStringLiteral("Note"), QPointF(100.0, 100.0));
     const EntityId otherComment = controller.createComment(QStringLiteral("Note"), QPointF(200.0, 100.0));
     const EntityId annotation = controller.createConnector(comment, stock);
-    QVERIFY(annotation != 0);
-    QCOMPARE(dynamic_cast<ArrowItem *>(scene.item(annotation))->lineStyle(), Qt::DashLine);
+    QCOMPARE(annotation, EntityId(0));
+    QVERIFY(!scene.item(annotation));
     QCOMPARE(controller.createConnector(comment, otherComment), EntityId(0));
 }
 
@@ -2298,24 +2294,24 @@ void TestEditor::routeModesAndGeometry()
     QVERIFY(!item->geometryPath().isEmpty());
     item->setSelected(true);
     scene.setSelectedRouteMode(RouteMode::Bezier);
-    QCOMPARE(controller.document().diagram().route(id).controlPoints.size(), std::size_t(1));
+    QCOMPARE(controller.document().view(kDefaultViewId).route(id).controlPoints.size(), std::size_t(1));
     QVERIFY(!item->geometryPath().isEmpty());
     QVERIFY(!item->arrowHead().isEmpty());
-    const auto controls = controller.document().diagram().route(id).controlPoints;
+    const auto controls = controller.document().view(kDefaultViewId).route(id).controlPoints;
     const QPointF handle = item->curveHandlePosition(controls.front());
     const QPointF expectedHandle = (scene.item(stock)->center() + 2.0 * item->scenePoint(controls.front())
         + scene.item(auxiliary)->center()) / 4.0;
     QVERIFY(QLineF(handle, expectedHandle).length() < 1e-9);
     controller.undoStack().undo();
-    QCOMPARE(controller.document().diagram().route(id).mode, RouteMode::Bezier);
+    QCOMPARE(controller.document().view(kDefaultViewId).route(id).mode, RouteMode::Bezier);
     scene.setSelectedRouteMode(RouteMode::Straight);
-    QVERIFY(controller.document().diagram().route(id).controlPoints.empty());
+    QVERIFY(controller.document().view(kDefaultViewId).route(id).controlPoints.empty());
     scene.resetSelectedRoute();
-    QCOMPARE(controller.document().diagram().route(id), defaultRoute);
+    QCOMPARE(controller.document().view(kDefaultViewId).route(id), defaultRoute);
     scene.toggleSelectedRouteLock();
-    QVERIFY(controller.document().diagram().route(id).locked);
+    QVERIFY(controller.document().view(kDefaultViewId).route(id).locked);
     controller.undoStack().undo();
-    QVERIFY(!controller.document().diagram().route(id).locked);
+    QVERIFY(!controller.document().view(kDefaultViewId).route(id).locked);
 }
 
 void TestEditor::bezierControlGeometry()
@@ -2375,7 +2371,7 @@ void TestEditor::bezierControlGeometry()
     Route twoPoints = route;
     twoPoints.controlPoints.push_back({0.75, -20.0});
     controller.setRoute(connector, twoPoints);
-    QCOMPARE(controller.document().diagram().route(connector).controlPoints.size(), std::size_t(1));
+    QCOMPARE(controller.document().view(kDefaultViewId).route(connector).controlPoints.size(), std::size_t(1));
 }
 
 void TestEditor::flowRoutesAndValveGeometry()
@@ -2439,7 +2435,7 @@ void TestEditor::flowRoutesAndValveGeometry()
     Route invalid;
     invalid.mode = RouteMode::Orthogonal;
     controller.setRoute(detached, invalid);
-    QCOMPARE(controller.document().diagram().route(detached).mode, RouteMode::Straight);
+    QCOMPARE(controller.document().view(kDefaultViewId).route(detached).mode, RouteMode::Straight);
 }
 
 void TestEditor::flowLabelRepaint()
@@ -2619,7 +2615,7 @@ void TestEditor::controlPointMouseRepaint()
     const EntityId infectious = controller.createVariable(ElementKind::Stock, QPointF(240.0, 180.0));
     const EntityId flow = controller.createFlow(susceptible, infectious);
     const EntityId connector = controller.createConnector(infectious, flow);
-    Route route = controller.document().diagram().route(connector);
+    Route route = controller.document().view(kDefaultViewId).route(connector);
     route.manual = true;
     route.controlPoints = {{0.44, 95.7873751542345}};
     controller.setRoute(connector, route);
@@ -2716,7 +2712,7 @@ void TestEditor::automaticControlPointMouseEdit()
     QMouseEvent release(QEvent::MouseButtonRelease, end, view.viewport()->mapToGlobal(end), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
     QApplication::sendEvent(view.viewport(), &release);
 
-    const Route edited = controller.document().diagram().route(connector);
+    const Route edited = controller.document().view(kDefaultViewId).route(connector);
     QVERIFY(edited.manual);
     QCOMPARE(edited.controlPoints.size(), std::size_t(1));
     QVERIFY(!edited.controlPoints.front().automatic);
@@ -2738,9 +2734,9 @@ void TestEditor::controlPointDoubleClick()
     event.setButtons(Qt::LeftButton);
     event.setScenePos(QPointF(120.0, 0.0));
     QApplication::sendEvent(&scene, &event);
-    QCOMPARE(controller.document().diagram().route(id).controlPoints.size(), std::size_t(1));
+    QCOMPARE(controller.document().view(kDefaultViewId).route(id).controlPoints.size(), std::size_t(1));
     controller.undoStack().undo();
-    QVERIFY(controller.document().diagram().route(id).controlPoints.empty());
+    QVERIFY(controller.document().view(kDefaultViewId).route(id).controlPoints.empty());
 
     QGraphicsScene handleScene;
     auto *handle = new ControlPointHandle(id, 0, ControlPointHandle::Role::ControlPoint, QPointF());
@@ -2804,11 +2800,11 @@ void TestEditor::sirCanvasConnections()
             || std::abs(localEndpoint.y() - 40.0) < 0.75;
     };
     int connectorCount = 0;
-    for (const ViewElement &element : controller.document().diagram().elements()) {
-        if (element.kind() != ElementKind::Connector)
+    for (const ViewElement *element : controller.document().view(kDefaultViewId).elements()) {
+        if (element->kind() != ElementKind::Connector)
             continue;
         ++connectorCount;
-        const auto &connector = static_cast<const Connector &>(element);
+        const auto &connector = static_cast<const Connector &>(*element);
         auto *arrow = dynamic_cast<ArrowItem *>(scene.item(connector.id()));
         QVERIFY(arrow && arrow->from() && arrow->to());
         for (DiagramItem *endpoint : {arrow->from(), arrow->to()}) {
@@ -2836,10 +2832,10 @@ void TestEditor::sirCanvasConnections()
         QPointF oldCenter;
     };
     QVector<DependentPath> dependentPaths;
-    for (const ViewElement &element : controller.document().diagram().elements()) {
-        if (element.kind() != ElementKind::Connector)
+    for (const ViewElement *element : controller.document().view(kDefaultViewId).elements()) {
+        if (element->kind() != ElementKind::Connector)
             continue;
-        auto *arrow = dynamic_cast<ArrowItem *>(scene.item(element.id()));
+        auto *arrow = dynamic_cast<ArrowItem *>(scene.item(element->id()));
         auto *flow = dynamic_cast<FlowItem *>(arrow->from());
         if (!flow)
             flow = dynamic_cast<FlowItem *>(arrow->to());
@@ -2854,7 +2850,7 @@ void TestEditor::sirCanvasConnections()
     QVERIFY(QTest::qWaitForWindowExposed(&view));
     view.fitInView(scene.itemsBoundingRect().adjusted(-40.0, -40.0, 40.0, 40.0), Qt::KeepAspectRatio);
     QTest::qWait(20);
-    const Vec2 infectiousPosition = controller.document().diagram().position(infectious->id());
+    const Vec2 infectiousPosition = controller.document().view(kDefaultViewId).position(infectious->id());
     controller.moveElements({{infectious->id(), QPointF(infectiousPosition.x + 80.0, infectiousPosition.y + 60.0)}});
     QTest::qWait(20);
 
@@ -3443,7 +3439,7 @@ void TestEditor::automaticAndRelativeRoutePoints()
             ++automaticHandles;
     }
     QCOMPARE(automaticHandles, 1);
-    const Route cShape = controller.document().diagram().route(connector);
+    const Route cShape = controller.document().view(kDefaultViewId).route(connector);
     QCOMPARE(cShape.controlPoints.size(), std::size_t(1));
     QCOMPARE(cShape.controlPoints.front().relative.x, 0.5);
     QCOMPARE(cShape.controlPoints.front().relative.y, -50.0);
@@ -3480,7 +3476,7 @@ void TestEditor::automaticAndRelativeRoutePoints()
     }
 
     scene.setSelectedRouteMode(RouteMode::Bezier);
-    const auto manualPoints = controller.document().diagram().route(connector).controlPoints;
+    const auto manualPoints = controller.document().view(kDefaultViewId).route(connector).controlPoints;
     QCOMPARE(manualPoints.size(), std::size_t(1));
     for (const RoutePoint &point : manualPoints)
         QVERIFY(!point.automatic);
@@ -3578,21 +3574,21 @@ void TestEditor::equationEditor()
 void TestEditor::semanticHighlighting()
 {
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
     document.rename(stock, QStringLiteral("Stock Name"));
     document.setInitialEquation(stock, QStringLiteral("0"));
-    const EntityId cloud = document.createCloud();
-    const EntityId flow = document.createFlow(stock, cloud);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId flow = document.createFlow(kDefaultViewId, stock, cloud);
     document.rename(flow, QStringLiteral("Flow Name"));
-    const EntityId variable = document.createVariable(ElementKind::Variable);
+    const EntityId variable = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(variable, QStringLiteral("Variable Name"));
     document.setEquation(variable, QStringLiteral("Stock Name"));
-    const EntityId constant = document.createVariable(ElementKind::Variable);
+    const EntityId constant = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(constant, QStringLiteral("Rate"));
     document.setEquation(constant, QStringLiteral("2"));
-    const EntityId lookup = document.createLookup();
+    const EntityId lookup = document.createLookup(kDefaultViewId);
     document.rename(lookup, QStringLiteral("Lookup Name"));
-    const EntityId data = document.createVariable(ElementKind::Data);
+    const EntityId data = document.createVariable(kDefaultViewId, ElementKind::Data);
     document.rename(data, QStringLiteral("Data Name"));
     document.setEquation(data, QStringLiteral("1"));
     MacroDefinitionData macro;
@@ -3664,7 +3660,7 @@ void TestEditor::clipboardOperations()
     QCOMPARE(clipboard.elements.size(), std::size_t(3));
     const auto pasted = controller.pasteClipboard(clipboard, QPointF(20.0, 20.0));
     QCOMPARE(pasted.size(), std::size_t(3));
-    QCOMPARE(controller.document().diagram().position(pasted[0]), Vec2({20.0, 20.0}));
+    QCOMPARE(controller.document().view(kDefaultViewId).position(pasted[0]), Vec2({20.0, 20.0}));
     controller.undoStack().undo();
     QVERIFY(controller.document().find(connector));
     for (EntityId id : pasted)
@@ -4343,8 +4339,8 @@ void TestEditor::rubberConnectionAndSelection()
     const FlowEndpoints blankEndpoints = static_cast<const Flow *>(document.find(blankFlow))->endpoints();
     QCOMPARE(document.find(blankEndpoints.from)->kind(), ElementKind::Cloud);
     QCOMPARE(document.find(blankEndpoints.to)->kind(), ElementKind::Cloud);
-    QCOMPARE(document.diagram().position(blankEndpoints.from), Vec2({600.0, 100.0}));
-    QCOMPARE(document.diagram().position(blankEndpoints.to), Vec2({800.0, 100.0}));
+    QCOMPARE(document.view(kDefaultViewId).position(blankEndpoints.from), Vec2({600.0, 100.0}));
+    QCOMPARE(document.view(kDefaultViewId).position(blankEndpoints.to), Vec2({800.0, 100.0}));
     controller.undoStack().undo();
     QVERIFY(!document.find(blankFlow) && !document.find(blankEndpoints.from) && !document.find(blankEndpoints.to));
     QVERIFY(!scene.item(blankFlow) && !scene.item(blankEndpoints.from) && !scene.item(blankEndpoints.to));
@@ -4440,7 +4436,7 @@ void TestEditor::connectToolTargetsFlow()
     QCOMPARE(nativeConnector->to(), nativeFlow->id());
 
     const QString xmilePath = directory.filePath(QStringLiteral("connector-to-flow.xmile"));
-    QVERIFY2(qds::io::XmileFile::exportFile(xmilePath, controller.document(), &error), qPrintable(error));
+    QVERIFY2(qds::io::XmileFile::exportFile(xmilePath, controller.document(), kDefaultViewId, &error), qPrintable(error));
     Document xmileLoaded;
     QVERIFY2(qds::io::XmileFile::importFile(xmilePath, xmileLoaded, &error), qPrintable(error));
     const ModelElement *xmileSource = xmileLoaded.findByName("Variable1");
@@ -4536,7 +4532,7 @@ void TestEditor::connectionContextMenu()
     QApplication::sendEvent(&scene, &event);
     QVERIFY(state->executed);
     QVERIFY(state->valid);
-    QCOMPARE(controller.document().diagram().route(id).mode, RouteMode::Straight);
+    QCOMPARE(controller.document().view(kDefaultViewId).route(id).mode, RouteMode::Straight);
 }
 
 void TestEditor::orthogonalArrowDirections()
@@ -4682,17 +4678,17 @@ void TestEditor::modifierDragOperations()
     };
 
     drag(QPointF(), QPointF(100.0, 80.0), Qt::ShiftModifier);
-    QCOMPARE(controller.document().diagram().position(stock), Vec2({100.0, 0.0}));
+    QCOMPARE(controller.document().view(kDefaultViewId).position(stock), Vec2({100.0, 0.0}));
     drag(QPointF(100.0, 0.0), QPointF(200.0, 80.0), Qt::ControlModifier | Qt::ShiftModifier);
-    QCOMPARE(controller.document().diagram().position(stock), Vec2({100.0, 0.0}));
+    QCOMPARE(controller.document().view(kDefaultViewId).position(stock), Vec2({100.0, 0.0}));
     const QVector<EntityId> selected = scene.selectedElementIds();
     QCOMPARE(selected.size(), std::size_t(1));
     QVERIFY(selected.front() != stock);
     const EntityId copy = selected.front();
-    QCOMPARE(controller.document().diagram().position(copy), Vec2({200.0, 0.0}));
+    QCOMPARE(controller.document().view(kDefaultViewId).position(copy), Vec2({200.0, 0.0}));
     controller.undoStack().undo();
     QVERIFY(controller.document().find(copy) == nullptr);
-    QCOMPARE(controller.document().diagram().position(stock), Vec2({100.0, 0.0}));
+    QCOMPARE(controller.document().view(kDefaultViewId).position(stock), Vec2({100.0, 0.0}));
     controller.undoStack().redo();
     QVERIFY(controller.document().find(copy));
 
@@ -4701,10 +4697,10 @@ void TestEditor::modifierDragOperations()
     QCOMPARE(secondSelection.size(), std::size_t(1));
     const EntityId secondCopy = secondSelection.front();
     QVERIFY(secondCopy != copy);
-    QCOMPARE(controller.document().diagram().position(copy), Vec2({200.0, 0.0}));
-    QCOMPARE(controller.document().diagram().position(secondCopy), Vec2({260.0, 80.0}));
+    QCOMPARE(controller.document().view(kDefaultViewId).position(copy), Vec2({200.0, 0.0}));
+    QCOMPARE(controller.document().view(kDefaultViewId).position(secondCopy), Vec2({260.0, 80.0}));
     drag(QPointF(260.0, 80.0), QPointF(300.0, 200.0), Qt::ShiftModifier);
-    QCOMPARE(controller.document().diagram().position(secondCopy), Vec2({260.0, 200.0}));
+    QCOMPARE(controller.document().view(kDefaultViewId).position(secondCopy), Vec2({260.0, 200.0}));
 }
 
 void TestEditor::ctrlDragCopyPreview()
@@ -4749,11 +4745,11 @@ void TestEditor::ctrlDragCopyPreview()
         if (auto *candidate = dynamic_cast<DiagramItem *>(sceneItem))
             QVERIFY(candidate->objectName() != QStringLiteral("copyDragPreview"));
     }
-    QCOMPARE(controller.document().diagram().position(stock), Vec2({0.0, 0.0}));
+    QCOMPARE(controller.document().view(kDefaultViewId).position(stock), Vec2({0.0, 0.0}));
     const QVector<EntityId> selected = scene.selectedElementIds();
     QCOMPARE(selected.size(), std::size_t(1));
     QVERIFY(selected.front() != stock);
-    QCOMPARE(controller.document().diagram().position(selected.front()), Vec2({100.0, 80.0}));
+    QCOMPARE(controller.document().view(kDefaultViewId).position(selected.front()), Vec2({100.0, 80.0}));
 
     const auto dragEvent = [&scene](QEvent::Type type, const QPointF &position, const QPointF &lastPosition,
                                 Qt::KeyboardModifiers modifiers) {
@@ -4785,17 +4781,17 @@ void TestEditor::ctrlDragCopyPreview()
     QCOMPARE(item->pos(), QPointF());
     QCOMPARE(ghostPosition(), QPointF(240.0, 80.0));
     dragEvent(QEvent::GraphicsSceneMouseRelease, QPointF(240.0, 80.0), QPointF(240.0, 80.0), Qt::ControlModifier);
-    QCOMPARE(controller.document().diagram().position(stock), Vec2({0.0, 0.0}));
+    QCOMPARE(controller.document().view(kDefaultViewId).position(stock), Vec2({0.0, 0.0}));
     const QVector<EntityId> secondCopy = scene.selectedElementIds();
     QCOMPARE(secondCopy.size(), std::size_t(1));
-    QCOMPARE(controller.document().diagram().position(secondCopy.front()), Vec2({240.0, 80.0}));
+    QCOMPARE(controller.document().view(kDefaultViewId).position(secondCopy.front()), Vec2({240.0, 80.0}));
 
     dragEvent(QEvent::GraphicsSceneMousePress, QPointF(), QPointF(), Qt::NoModifier);
     dragEvent(QEvent::GraphicsSceneMouseMove, QPointF(60.0, 60.0), QPointF(), Qt::ControlModifier);
     QCOMPARE(item->pos(), QPointF());
     dragEvent(QEvent::GraphicsSceneMouseMove, QPointF(120.0, 60.0), QPointF(60.0, 60.0), Qt::NoModifier);
     dragEvent(QEvent::GraphicsSceneMouseRelease, QPointF(120.0, 60.0), QPointF(120.0, 60.0), Qt::NoModifier);
-    QCOMPARE(controller.document().diagram().position(stock), Vec2({120.0, 60.0}));
+    QCOMPARE(controller.document().view(kDefaultViewId).position(stock), Vec2({120.0, 60.0}));
     QCOMPARE(scene.selectedElementIds().size(), std::size_t(1));
     QVERIFY(scene.selectedElementIds().front() == stock);
 }
@@ -4806,7 +4802,7 @@ void TestEditor::fileDropOpen()
     QVERIFY(directory.isValid());
     const QString path = directory.filePath(QStringLiteral("\u62D6\u653E\u6A21\u578B.qds"));
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock, {10.0, 20.0});
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock, {10.0, 20.0});
     document.rename(stock, "\u4E2D\u6587\u5E93\u5B58");
     QString error;
     QVERIFY2(qds::io::DocumentFile::save(path, document, qds::io::Workspace {}, &error), qPrintable(error));
@@ -5028,10 +5024,12 @@ void TestEditor::workspaceRestore()
     qds::io::Workspace workspace;
     QString error;
     QVERIFY2(qds::io::DocumentFile::open(path, document, workspace, &error), qPrintable(error));
-    QVERIFY(workspace.hasViewport);
-    QCOMPARE(workspace.zoom, expectedZoom);
-    QVERIFY(qAbs(workspace.center.x - expectedCenter.x()) < 1e-9);
-    QVERIFY(qAbs(workspace.center.y - expectedCenter.y()) < 1e-9);
+    QCOMPARE(workspace.views.size(), 1);
+    const qds::io::ViewWorkspace savedViewport = workspace.views.front();
+    QVERIFY(savedViewport.hasViewport);
+    QCOMPARE(savedViewport.zoom, expectedZoom);
+    QVERIFY(qAbs(savedViewport.center.x - expectedCenter.x()) < 1e-9);
+    QVERIFY(qAbs(savedViewport.center.y - expectedCenter.y()) < 1e-9);
 
     MainWindow restored;
     auto *restoredView = restored.findChild<DiagramView *>();
@@ -5416,12 +5414,12 @@ void TestEditor::wfinvLiteralSliderDrag()
     QVERIFY(controller && simulation && scene && view);
     const ModelElement *productivity = controller->document().findByName("productivity");
     QVERIFY(productivity);
-    const Vec2 importedPosition = controller->document().diagram().position(productivity->id());
+    const Vec2 importedPosition = controller->document().view(kDefaultViewId).position(productivity->id());
     QCOMPARE(importedPosition, Vec2({480.0, 120.0}));
     const int importCommandCount = controller->undoStack().count();
     QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier,
         view->mapFromScene(scene->item(productivity->id())->center()));
-    QCOMPARE(controller->document().diagram().position(productivity->id()), importedPosition);
+    QCOMPARE(controller->document().view(kDefaultViewId).position(productivity->id()), importedPosition);
     QCOMPARE(scene->item(productivity->id())->pos(), QPointF(480.0, 120.0));
     QCOMPARE(controller->undoStack().count(), importCommandCount);
     scene->item(productivity->id())->setSelected(true);
@@ -5564,8 +5562,12 @@ void TestEditor::stockDiagnosticPresentation()
     simulation->start("invalid-again");
     QTabBar *tabs = nullptr;
     for (QTabBar *candidate : window.findChildren<QTabBar *>()) {
-        if (candidate->isVisible() && candidate->count() >= 2)
-            tabs = candidate;
+        if (candidate->objectName() == QStringLiteral("viewTabBar") || !candidate->isVisible())
+            continue;
+        for (int index = 0; index < candidate->count(); ++index) {
+            if (candidate->tabText(index) == QStringLiteral("Model validation"))
+                tabs = candidate;
+        }
     }
     QVERIFY(tabs);
     QCOMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("Model validation"));
@@ -6011,8 +6013,8 @@ void TestEditor::loopAnalysisDialog()
     windowController->removeElements({forward, backward});
     QVERIFY(!scene->canSelectLoopLink(fullLoop.links.front()));
     scene->highlightCausalLinks(fullLoop.links);
-    for (const ViewElement &element : windowController->document().diagram().elements())
-        QVERIFY(element.kind() != ElementKind::Connector);
+    for (const ViewElement *element : windowController->document().view(kDefaultViewId).elements())
+        QVERIFY(element->kind() != ElementKind::Connector);
     windowController->replaceDocument(Document());
     QApplication::processEvents();
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
@@ -6576,7 +6578,7 @@ void TestEditor::recoveryRestoresWorkspace()
     QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
     QFile::remove(path);
     Document document;
-    document.createVariable(ElementKind::Stock, {123.5, 456.25});
+    document.createVariable(kDefaultViewId, ElementKind::Stock, {123.5, 456.25});
     MainWindow window;
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
@@ -6585,13 +6587,16 @@ void TestEditor::recoveryRestoresWorkspace()
     view->setTransform(QTransform::fromScale(0.66, 0.66));
     view->centerOn(QPointF(123.5, 456.25));
     qds::io::Workspace expected;
-    expected.hasViewport = true;
-    expected.zoom = view->transform().m11();
+    qds::io::ViewWorkspace expectedViewport;
+    expectedViewport.viewId = kDefaultViewId;
+    expectedViewport.hasViewport = true;
+    expectedViewport.zoom = view->transform().m11();
     const QPointF expectedCenter = view->mapToScene(view->viewport()->rect().center());
-    expected.center = {expectedCenter.x(), expectedCenter.y()};
-    expected.hasScrollValues = true;
-    expected.scrollX = 10000;
-    expected.scrollY = 10000;
+    expectedViewport.center = {expectedCenter.x(), expectedCenter.y()};
+    expectedViewport.hasScrollValues = true;
+    expectedViewport.scrollX = view->horizontalScrollBar()->value();
+    expectedViewport.scrollY = view->verticalScrollBar()->value();
+    expected.views.push_back(expectedViewport);
     QString error;
     QVERIFY2(qds::io::DocumentFile::save(path, document, expected, &error), qPrintable(error));
 
@@ -6603,7 +6608,7 @@ void TestEditor::recoveryRestoresWorkspace()
             message->button(QMessageBox::Yes)->click();
     });
     window.offerRecovery();
-    QCOMPARE(view->transform().m11(), expected.zoom);
+    QCOMPARE(view->transform().m11(), expectedViewport.zoom);
     const QPointF center = view->mapToScene(view->viewport()->rect().center());
     QVERIFY(QLineF(center, expectedCenter).length() < 4.0);
     const QRectF visibleScene = view->mapToScene(view->viewport()->rect()).boundingRect();

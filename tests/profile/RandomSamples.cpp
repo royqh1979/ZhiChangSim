@@ -13,11 +13,11 @@ int main(int argc, char **argv)
         return 2;
     Document document;
     const auto add = [&document](const QString &name, const QString &equation) {
-        const EntityId id = document.createVariable(ElementKind::Variable);
+        const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(id, name);
         document.setEquation(id, equation);
     };
-    const EntityId pdf = document.createLookup();
+    const EntityId pdf = document.createLookup(kDefaultViewId);
     document.rename(pdf, "pdf");
     document.setLookup(pdf, LookupDefinition::create({0.0, 1.0, 2.0}, {0.0, 1.0, 0.0}, LookupKind::Continuous));
     add("uniform", "RANDOM(0, 10)");

@@ -71,7 +71,7 @@ bool validLookupData(ElementKind kind, const std::optional<LookupDefinition> &lo
     return !lookup || kind == ElementKind::Variable || kind == ElementKind::Flow;
 }
 
-bool validSimulationRangeData(const ElementData &data)
+bool validSimulationRangeData(const ElementSnapshot &data)
 {
     if (!data.simulationRange)
         return true;
@@ -129,8 +129,8 @@ bool validDataDefinition(const Document &document, ElementKind kind, const QStri
 
 Document::Document()
     : m_model(*this)
-    , m_diagram(*this)
 {
+    m_views.push_back(std::make_unique<ViewDefinition>(*this, kDefaultViewId, QStringLiteral("Default"), 1));
 }
 
 Document::Document(Document &&other) noexcept
@@ -142,16 +142,16 @@ Document::Document(Document &&other) noexcept
     , m_nextNameSuffix(std::move(other.m_nextNameSuffix))
     , m_nextId(other.m_nextId)
     , m_model(*this)
-    , m_diagram(*this)
+    , m_nextViewId(other.m_nextViewId)
+    , m_nextLayerId(other.m_nextLayerId)
     , m_simulationSettings(other.m_simulationSettings)
 {
-    m_diagram.m_positions = std::move(other.m_diagram.m_positions);
-    m_diagram.m_routes = std::move(other.m_diagram.m_routes);
-    m_diagram.m_fontStyles = std::move(other.m_diagram.m_fontStyles);
-    m_diagram.m_layerIds = std::move(other.m_diagram.m_layerIds);
-    m_diagram.m_projections = std::move(other.m_diagram.m_projections);
-    m_diagram.m_layers = std::move(other.m_diagram.m_layers);
-    m_diagram.m_nextLayerId = other.m_diagram.m_nextLayerId;
+    for (auto &view : other.m_views) {
+        auto copy = std::make_unique<ViewDefinition>(*this, view->m_id, view->m_name, view->m_defaultLayerId);
+        copy->m_layers = std::move(view->m_layers);
+        copy->m_projections = std::move(view->m_projections);
+        m_views.push_back(std::move(copy));
+    }
 }
 
 Document &Document::operator=(Document &&other) noexcept
@@ -165,13 +165,15 @@ Document &Document::operator=(Document &&other) noexcept
     m_macros = std::move(other.m_macros);
     m_nextNameSuffix = std::move(other.m_nextNameSuffix);
     m_nextId = other.m_nextId;
-    m_diagram.m_positions = std::move(other.m_diagram.m_positions);
-    m_diagram.m_routes = std::move(other.m_diagram.m_routes);
-    m_diagram.m_fontStyles = std::move(other.m_diagram.m_fontStyles);
-    m_diagram.m_layerIds = std::move(other.m_diagram.m_layerIds);
-    m_diagram.m_projections = std::move(other.m_diagram.m_projections);
-    m_diagram.m_layers = std::move(other.m_diagram.m_layers);
-    m_diagram.m_nextLayerId = other.m_diagram.m_nextLayerId;
+    m_views.clear();
+    for (auto &view : other.m_views) {
+        auto copy = std::make_unique<ViewDefinition>(*this, view->m_id, view->m_name, view->m_defaultLayerId);
+        copy->m_layers = std::move(view->m_layers);
+        copy->m_projections = std::move(view->m_projections);
+        m_views.push_back(std::move(copy));
+    }
+    m_nextViewId = other.m_nextViewId;
+    m_nextLayerId = other.m_nextLayerId;
     m_simulationSettings = other.m_simulationSettings;
     return *this;
 }
@@ -236,7 +238,7 @@ bool Document::setNoiseSeed(std::optional<quint32> seed)
         return true;
     if (existing)
         return setEquation(existing->id(), QString::number(*seed));
-    ElementData data;
+    ElementSnapshot data;
     data.kind = ElementKind::Variable;
     data.displayName = QStringLiteral("NOISE SEED");
     data.equation = QString::number(*seed);
@@ -530,11 +532,12 @@ const MacroDefinition *Document::findMacroByNameKey(const QString &key, int argu
 }
 
 template <typename T>
-EntityId Document::insert(std::unique_ptr<T> element, Vec2 position)
+EntityId Document::insert(ViewId viewId, std::unique_ptr<T> element, Vec2 position)
 {
+    ViewDefinition *view = viewData(viewId);
     const EntityId id = element->id();
     const ElementKind kind = element->kind();
-    if (id == 0 || m_elements.count(id))
+    if (!view || id == 0 || m_elements.count(id))
         return 0;
     if (auto *model = dynamic_cast<ModelElement *>(element.get())) {
         if (model->nameKey().isEmpty()
@@ -545,146 +548,379 @@ EntityId Document::insert(std::unique_ptr<T> element, Vec2 position)
             m_invokableIndex.insert(model->nameKey(), {InvokableKind::Lookup, id});
         else
             m_namedIndex.insert(model->nameKey(), {NamedKind::ModelElement, id, -1});
-        }
-    m_elements.emplace(id, std::move(element));
-    m_diagram.m_projections.insert(id);
-    m_diagram.m_positions[id] = position;
-    if (kind == ElementKind::Flow || kind == ElementKind::Connector) {
-        Route route;
-        if (kind == ElementKind::Flow)
-            route.mode = RouteMode::Straight;
-        m_diagram.m_routes[id] = route;
     }
+    m_elements.emplace(id, std::move(element));
+    ViewProjection projection;
+    projection.position = position;
+    projection.layerId = view->m_defaultLayerId;
+    if (kind == ElementKind::Flow || kind == ElementKind::Connector)
+        projection.route = kind == ElementKind::Connector ? defaultConnectorRoute() : Route {};
+    view->m_projections[id] = projection;
     return id;
 }
 
-bool Document::validLayerName(LayerId id, const QString &name) const
+ViewDefinition *Document::viewData(ViewId id)
+{
+    for (auto &view : m_views) {
+        if (view->id() == id)
+            return view.get();
+    }
+    return nullptr;
+}
+
+const ViewDefinition *Document::viewData(ViewId id) const
+{
+    for (const auto &view : m_views) {
+        if (view->id() == id)
+            return view.get();
+    }
+    return nullptr;
+}
+
+QVector<const ViewDefinition *> Document::views() const
+{
+    QVector<const ViewDefinition *> result;
+    for (const auto &view : m_views)
+        result.push_back(view.get());
+    return result;
+}
+
+const ViewDefinition &Document::view(ViewId id) const
+{
+    const ViewDefinition *result = viewData(id);
+    Q_ASSERT(result);
+    return *result;
+}
+
+bool Document::validViewName(ViewId id, const QString &name) const
 {
     const QString trimmed = name.trimmed();
     if (trimmed.isEmpty())
         return false;
-    for (const LayerData &layer : m_diagram.m_layers) {
+    for (const auto &view : m_views) {
+        if (view->id() != id && view->name().compare(trimmed, Qt::CaseInsensitive) == 0)
+            return false;
+    }
+    return true;
+}
+
+ViewId Document::createView(const QString &name)
+{
+    QString candidate = name.trimmed();
+    if (candidate.isEmpty()) {
+        for (int suffix = 1;; ++suffix) {
+            candidate = QStringLiteral("View %1").arg(suffix);
+            if (validViewName(0, candidate))
+                break;
+        }
+    }
+    if (!validViewName(0, candidate))
+        return 0;
+    const ViewId id = m_nextViewId++;
+    const LayerId defaultLayerId = m_nextLayerId++;
+    m_views.push_back(std::make_unique<ViewDefinition>(*this, id, candidate, defaultLayerId));
+    return id;
+}
+
+bool Document::renameView(ViewId id, const QString &name)
+{
+    ViewDefinition *view = viewData(id);
+    if (!view || !validViewName(id, name))
+        return false;
+    view->m_name = name.trimmed();
+    return true;
+}
+
+bool Document::moveView(ViewId id, int newIndex)
+{
+    int oldIndex = -1;
+    for (int index = 0; index < m_views.size(); ++index) {
+        if (m_views[index]->id() == id)
+            oldIndex = index;
+    }
+    if (oldIndex < 0 || newIndex < 0 || newIndex >= m_views.size() || oldIndex == newIndex)
+        return false;
+    auto view = std::move(m_views[oldIndex]);
+    m_views.erase(m_views.begin() + oldIndex);
+    m_views.insert(m_views.begin() + newIndex, std::move(view));
+    return true;
+}
+
+ViewSnapshot Document::captureView(ViewId id) const
+{
+    const ViewDefinition *view = viewData(id);
+    if (!view)
+        return {};
+    ViewSnapshot snapshot;
+    snapshot.id = view->id();
+    snapshot.name = view->name();
+    snapshot.defaultLayerId = view->defaultLayerId();
+    snapshot.layers = view->layers();
+    for (const auto &entry : view->m_projections) {
+        snapshot.projections.push_back({id, entry.first, entry.second});
+        const DocumentElement *element = find(entry.first);
+        const bool shared = dynamic_cast<const ModelElement *>(element) || element->kind() == ElementKind::Cloud;
+        if (!shared)
+            snapshot.ownedElements.push_back(*capture(entry.first));
+    }
+    return snapshot;
+}
+
+bool Document::removeView(ViewId id)
+{
+    if (m_views.size() <= 1)
+        return false;
+    const ViewSnapshot snapshot = captureView(id);
+    if (snapshot.id == 0)
+        return false;
+    for (const ElementViewSnapshot &projection : snapshot.projections) {
+        const DocumentElement *element = find(projection.elementId);
+        if (!element)
+            continue;
+        if (dynamic_cast<const ModelElement *>(element) || element->kind() == ElementKind::Cloud) {
+            viewData(id)->m_projections.erase(projection.elementId);
+            continue;
+        }
+        bool projectedElsewhere = false;
+        for (const auto &other : m_views) {
+            if (other->id() != id && other->isProjected(projection.elementId))
+                projectedElsewhere = true;
+        }
+        if (projectedElsewhere)
+            viewData(id)->m_projections.erase(projection.elementId);
+        else
+            remove(projection.elementId);
+    }
+    for (int index = 0; index < m_views.size(); ++index) {
+        if (m_views[index]->id() == id) {
+            m_views.erase(m_views.begin() + index);
+            break;
+        }
+    }
+    return true;
+}
+
+bool Document::applyView(const ViewSnapshot &snapshot, int index)
+{
+    if (snapshot.id == 0 || snapshot.defaultLayerId == 0)
+        return false;
+    for (const ElementSnapshot &element : snapshot.ownedElements) {
+        if (!find(element.id) && !restore(element))
+            return false;
+    }
+    ViewDefinition *view = viewData(snapshot.id);
+    if (!view) {
+        auto created = std::make_unique<ViewDefinition>(*this, snapshot.id, snapshot.name, snapshot.defaultLayerId);
+        const int count = static_cast<int>(m_views.size());
+        const int target = index < 0 ? count : std::clamp(index, 0, count);
+        m_views.insert(m_views.begin() + target, std::move(created));
+        view = viewData(snapshot.id);
+    }
+    view->m_name = snapshot.name;
+    view->m_defaultLayerId = snapshot.defaultLayerId;
+    view->m_layers = snapshot.layers;
+    view->m_projections.clear();
+    for (const ElementViewSnapshot &projection : snapshot.projections) {
+        if (find(projection.elementId))
+            view->m_projections[projection.elementId] = projection.projection;
+    }
+    m_nextViewId = std::max(m_nextViewId, snapshot.id + 1);
+    for (const LayerData &layer : snapshot.layers)
+        m_nextLayerId = std::max(m_nextLayerId, layer.id + 1);
+    if (index >= 0) {
+        int current = 0;
+        while (current < m_views.size() && m_views[current]->id() != snapshot.id)
+            ++current;
+        const int target = std::clamp(index, 0, static_cast<int>(m_views.size()) - 1);
+        if (current < m_views.size() && current != target) {
+            auto moved = std::move(m_views[current]);
+            m_views.erase(m_views.begin() + current);
+            m_views.insert(m_views.begin() + target, std::move(moved));
+        }
+    }
+    return true;
+}
+
+ViewId Document::duplicateView(ViewId id)
+{
+    const ViewDefinition *source = viewData(id);
+    if (!source)
+        return 0;
+    QString name = source->name() + QStringLiteral(" Copy");
+    const QString base = name;
+    for (int suffix = 2; !validViewName(0, name); ++suffix)
+        name = base + QStringLiteral(" %1").arg(suffix);
+    const ViewId copy = createView(name);
+    if (copy == 0)
+        return 0;
+    ViewDefinition *target = viewData(copy);
+    QHash<LayerId, LayerId> layerMap {{source->defaultLayerId(), target->defaultLayerId()}};
+    target->m_layers.clear();
+    for (const LayerData &old : source->m_layers) {
+        LayerData replacement = old;
+        if (old.id != source->defaultLayerId())
+            replacement.id = m_nextLayerId++;
+        else
+            replacement.id = target->defaultLayerId();
+        layerMap.insert(old.id, replacement.id);
+        target->m_layers.push_back(replacement);
+    }
+    QVector<ElementViewSnapshot> projections;
+    for (const auto &entry : source->m_projections)
+        projections.push_back({id, entry.first, entry.second});
+    std::sort(projections.begin(), projections.end(), [this](const auto &left, const auto &right) {
+        const ElementKind a = find(left.elementId)->kind();
+        const ElementKind b = find(right.elementId)->kind();
+        const int ar = a == ElementKind::Connector ? 2 : a == ElementKind::Flow ? 1 : 0;
+        const int br = b == ElementKind::Connector ? 2 : b == ElementKind::Flow ? 1 : 0;
+        return ar != br ? ar < br : left.elementId < right.elementId;
+    });
+    for (ElementViewSnapshot projection : projections) {
+        const DocumentElement *element = find(projection.elementId);
+        EntityId targetId = projection.elementId;
+        if (element->kind() == ElementKind::Comment || element->kind() == ElementKind::LoopIdentifier) {
+            ElementSnapshot semantic = *capture(targetId);
+            semantic.id = m_nextId++;
+            if (!restore(semantic))
+                continue;
+            targetId = semantic.id;
+        }
+        projection.viewId = copy;
+        projection.elementId = targetId;
+        projection.projection.layerId = layerMap.value(projection.projection.layerId, target->defaultLayerId());
+        target->m_projections[targetId] = projection.projection;
+    }
+    return copy;
+}
+
+bool Document::validLayerName(ViewId viewId, LayerId id, const QString &name) const
+{
+    const ViewDefinition *view = viewData(viewId);
+    const QString trimmed = name.trimmed();
+    if (!view || trimmed.isEmpty())
+        return false;
+    for (const LayerData &layer : view->m_layers) {
         if (layer.id != id && layer.name.compare(trimmed, Qt::CaseInsensitive) == 0)
             return false;
     }
     return true;
 }
 
-LayerId Document::createLayer(const QString &name)
+LayerId Document::createLayer(ViewId viewId, const QString &name)
 {
-    QString candidate = name.trimmed();
-    if (!validLayerName(0, candidate))
+    ViewDefinition *view = viewData(viewId);
+    const QString candidate = name.trimmed();
+    if (!view || !validLayerName(viewId, 0, candidate))
         return 0;
-    const LayerId id = m_diagram.m_nextLayerId++;
-    m_diagram.m_layers.prepend({id, candidate, true, true, false});
+    const LayerId id = m_nextLayerId++;
+    view->m_layers.prepend({id, candidate, true, true, false});
     return id;
 }
 
-bool Document::restoreLayer(const LayerData &data, int index)
+bool Document::restoreLayer(ViewId viewId, const LayerData &data, int index)
 {
-    if (data.id == 0 || !validLayerName(data.id, data.name))
+    ViewDefinition *view = viewData(viewId);
+    if (!view || data.id == 0 || !validLayerName(viewId, data.id, data.name))
         return false;
-    const int current = m_diagram.layerIndex(data.id);
-    if (current < 0 && data.id != kDefaultLayerId) {
-        for (const LayerData &layer : m_diagram.m_layers) {
-            if (layer.id == data.id)
-                return false;
-        }
-    }
     LayerData normalized = data;
     normalized.name = normalized.name.trimmed();
-    if (current >= 0) {
-        m_diagram.m_layers.removeAt(current);
-        const int target = index < 0 ? current : std::min(index, m_diagram.m_layers.size());
-        m_diagram.m_layers.insert(target, normalized);
-        m_diagram.m_nextLayerId = std::max(m_diagram.m_nextLayerId, data.id + 1);
-        return true;
+    const int current = view->layerIndex(data.id);
+    if (current >= 0)
+        view->m_layers.removeAt(current);
+    const int target = index < 0 ? (current < 0 ? view->m_layers.size() : current)
+                                 : std::clamp(index, 0, view->m_layers.size());
+    view->m_layers.insert(target, normalized);
+    m_nextLayerId = std::max(m_nextLayerId, data.id + 1);
+    return true;
+}
+
+bool Document::renameLayer(ViewId viewId, LayerId id, const QString &name)
+{
+    ViewDefinition *view = viewData(viewId);
+    if (!view || !validLayerName(viewId, id, name))
+        return false;
+    view->m_layers[view->layerIndex(id)].name = name.trimmed();
+    return true;
+}
+
+bool Document::setLayerState(ViewId viewId, LayerId id, bool visible, bool selectable, bool locked)
+{
+    ViewDefinition *view = viewData(viewId);
+    if (!view)
+        return false;
+    for (LayerData &layer : view->m_layers) {
+        if (layer.id == id) {
+            layer.visible = visible;
+            layer.selectable = selectable;
+            layer.locked = locked;
+            return true;
+        }
     }
-    const int target = index < 0 ? m_diagram.m_layers.size() : std::clamp(index, 0, m_diagram.m_layers.size());
-    m_diagram.m_layers.insert(target, normalized);
-    m_diagram.m_nextLayerId = std::max(m_diagram.m_nextLayerId, data.id + 1);
-    return true;
+    return false;
 }
 
-bool Document::renameLayer(LayerId id, const QString &name)
+bool Document::moveLayer(ViewId viewId, LayerId id, int newIndex)
 {
-    const int index = m_diagram.layerIndex(id);
-    if (index < 0 || !validLayerName(id, name))
+    ViewDefinition *view = viewData(viewId);
+    if (!view)
         return false;
-    m_diagram.m_layers[index].name = name.trimmed();
+    const int oldIndex = view->layerIndex(id);
+    if (oldIndex < 0 || newIndex < 0 || newIndex >= view->m_layers.size() || oldIndex == newIndex)
+        return false;
+    const LayerData layer = view->m_layers.takeAt(oldIndex);
+    view->m_layers.insert(newIndex, layer);
     return true;
 }
 
-bool Document::setLayerState(LayerId id, bool visible, bool selectable, bool locked)
+bool Document::removeLayer(ViewId viewId, LayerId id)
 {
-    LayerData *layer = nullptr;
-    for (LayerData &candidate : m_diagram.m_layers) {
-        if (candidate.id == id)
-            layer = &candidate;
+    ViewDefinition *view = viewData(viewId);
+    if (!view || id == view->defaultLayerId())
+        return false;
+    const int index = view->layerIndex(id);
+    if (index < 0)
+        return false;
+    for (auto &entry : view->m_projections) {
+        if (entry.second.layerId == id)
+            entry.second.layerId = view->defaultLayerId();
     }
-    if (!layer)
-        return false;
-    layer->visible = visible;
-    layer->selectable = selectable;
-    layer->locked = locked;
+    view->m_layers.removeAt(index);
     return true;
 }
 
-bool Document::moveLayer(LayerId id, int newIndex)
+bool Document::setElementLayer(ViewId viewId, EntityId id, LayerId layerId)
 {
-    const int oldIndex = m_diagram.layerIndex(id);
-    if (oldIndex < 0 || newIndex < 0 || newIndex >= m_diagram.m_layers.size() || oldIndex == newIndex)
+    ViewDefinition *view = viewData(viewId);
+    if (!view || !view->isProjected(id) || !view->findLayer(layerId))
         return false;
-    const LayerData layer = m_diagram.m_layers.takeAt(oldIndex);
-    m_diagram.m_layers.insert(newIndex, layer);
+    view->m_projections[id].layerId = layerId;
     return true;
 }
 
-bool Document::removeLayer(LayerId id)
+QVector<EntityId> Document::projectionCascade(ViewId viewId, const QVector<EntityId> &ids) const
 {
-    const int index = m_diagram.layerIndex(id);
-    if (index < 0 || id == kDefaultLayerId)
-        return false;
-    for (EntityId element : m_diagram.m_projections) {
-        if (m_diagram.layerId(element) == id)
-            m_diagram.m_layerIds.erase(element);
-    }
-    m_diagram.m_layers.removeAt(index);
-    return true;
-}
-
-bool Document::setElementLayer(EntityId id, LayerId layerId)
-{
-    if (!m_diagram.isProjected(id) || !m_diagram.findLayer(layerId))
-        return false;
-    if (layerId == kDefaultLayerId)
-        m_diagram.m_layerIds.erase(id);
-    else
-        m_diagram.m_layerIds[id] = layerId;
-    return true;
-}
-
-QVector<EntityId> Document::projectionCascade(const QVector<EntityId> &ids) const
-{
+    const ViewDefinition *view = viewData(viewId);
+    if (!view)
+        return {};
     std::unordered_set<EntityId> included;
     QVector<EntityId> pending;
     for (EntityId id : ids) {
-        if (m_diagram.isProjected(id))
+        if (view->isProjected(id))
             pending.push_back(id);
     }
     for (int index = 0; index < pending.size(); ++index) {
         const EntityId current = pending[index];
         if (!included.insert(current).second)
             continue;
-        for (const DocumentElement &element : m_diagram.projectedElements()) {
-            if (element.kind() == ElementKind::Flow) {
-                const Flow &flow = static_cast<const Flow &>(element);
+        for (const DocumentElement *element : view->projectedElements()) {
+            if (element->kind() == ElementKind::Flow) {
+                const Flow &flow = static_cast<const Flow &>(*element);
                 if (flow.endpoints().from == current || flow.endpoints().to == current)
-                    pending.push_back(element.id());
-            } else if (element.kind() == ElementKind::Connector) {
-                const Connector &connector = static_cast<const Connector &>(element);
+                    pending.push_back(element->id());
+            } else if (element->kind() == ElementKind::Connector) {
+                const Connector &connector = static_cast<const Connector &>(*element);
                 if (connector.from() == current || connector.to() == current)
-                    pending.push_back(element.id());
+                    pending.push_back(element->id());
             }
         }
     }
@@ -697,47 +933,67 @@ QVector<EntityId> Document::projectionCascade(const QVector<EntityId> &ids) cons
     return removed;
 }
 
-bool Document::removeProjection(EntityId id)
+bool Document::removeProjection(ViewId viewId, EntityId id)
 {
-    if (!m_diagram.isProjected(id))
+    ViewDefinition *view = viewData(viewId);
+    if (!view || !view->isProjected(id))
         return false;
-    const QVector<EntityId> affected = projectionCascade({id});
+    const QVector<EntityId> affected = projectionCascade(viewId, {id});
     for (EntityId removed : affected) {
-        if (!find(removed) || !m_diagram.isProjected(removed))
+        if (!find(removed) || !view->isProjected(removed))
             continue;
         const ElementKind kind = find(removed)->kind();
-        if (kind == ElementKind::Connector || kind == ElementKind::Comment || kind == ElementKind::LoopIdentifier) {
+        if (kind == ElementKind::Comment || kind == ElementKind::LoopIdentifier) {
             remove(removed);
             continue;
         }
-        m_diagram.m_projections.erase(removed);
-        m_diagram.m_positions.erase(removed);
-        m_diagram.m_routes.erase(removed);
-        m_diagram.m_fontStyles.erase(removed);
-        m_diagram.m_layerIds.erase(removed);
+        bool projectedElsewhere = false;
+        if (kind == ElementKind::Connector) {
+            for (const auto &other : m_views) {
+                if (other->id() != viewId && other->isProjected(removed))
+                    projectedElsewhere = true;
+            }
+        }
+        view->m_projections.erase(removed);
+        if (kind == ElementKind::Connector && !projectedElsewhere)
+            remove(removed);
     }
     return true;
 }
 
-bool Document::addProjection(EntityId id, Vec2 position, LayerId layerId)
+bool Document::addProjection(ViewId viewId, EntityId id, const ViewProjection &projection)
 {
-    if (!find(id) || m_diagram.isProjected(id) || !m_diagram.findLayer(layerId))
+    ViewDefinition *view = viewData(viewId);
+    if (!view || !find(id) || view->isProjected(id) || !view->findLayer(projection.layerId))
         return false;
     if (const auto *flow = dynamic_cast<const Flow *>(find(id))) {
-        if (!m_diagram.isProjected(flow->endpoints().from) || !m_diagram.isProjected(flow->endpoints().to))
+        if (!view->isProjected(flow->endpoints().from) || !view->isProjected(flow->endpoints().to))
             return false;
     }
     if (const auto *connector = dynamic_cast<const Connector *>(find(id))) {
-        if (!m_diagram.isProjected(connector->from()) || !m_diagram.isProjected(connector->to()))
+        if (!view->isProjected(connector->from()) || !view->isProjected(connector->to()))
             return false;
     }
-    m_diagram.m_projections.insert(id);
-    m_diagram.m_positions[id] = position;
-    if (find(id)->kind() == ElementKind::Flow || find(id)->kind() == ElementKind::Connector) {
-        Route route = find(id)->kind() == ElementKind::Connector ? defaultConnectorRoute() : Route {};
-        m_diagram.m_routes[id] = route;
-    }
-    return setElementLayer(id, layerId);
+    view->m_projections[id] = projection;
+    return true;
+}
+
+std::optional<ElementViewSnapshot> Document::captureProjection(ViewId viewId, EntityId id) const
+{
+    const ViewDefinition *view = viewData(viewId);
+    const ViewProjection *projection = view ? view->projection(id) : nullptr;
+    if (!projection)
+        return std::nullopt;
+    return ElementViewSnapshot {viewId, id, *projection};
+}
+
+bool Document::applyProjection(const ElementViewSnapshot &snapshot)
+{
+    ViewDefinition *view = viewData(snapshot.viewId);
+    if (!view || !find(snapshot.elementId) || !view->findLayer(snapshot.projection.layerId))
+        return false;
+    view->m_projections[snapshot.elementId] = snapshot.projection;
+    return true;
 }
 
 EntityId Document::findConnector(EntityId from, EntityId to) const
@@ -752,7 +1008,7 @@ EntityId Document::findConnector(EntityId from, EntityId to) const
     return 0;
 }
 
-EntityId Document::createVariable(ElementKind kind, Vec2 position)
+EntityId Document::createVariable(ViewId viewId, ElementKind kind, Vec2 position)
 {
     if (kind != ElementKind::Stock && kind != ElementKind::Variable && kind != ElementKind::Data)
         return 0;
@@ -765,19 +1021,19 @@ EntityId Document::createVariable(ElementKind kind, Vec2 position)
         variable = std::make_unique<Variable>(m_nextId++, kind);
     const QString name = uniqueName(kind);
     variable->setName(name, normalizeIdentifier(name));
-    return insert(std::move(variable), position);
+    return insert(viewId, std::move(variable), position);
 }
 
-EntityId Document::createLookup(Vec2 position)
+EntityId Document::createLookup(ViewId viewId, Vec2 position)
 {
     auto lookup = std::make_unique<Lookup>(m_nextId++);
     const QString name = uniqueName(ElementKind::Lookup);
     lookup->setName(name, normalizeIdentifier(name));
     lookup->setLookup(LookupDefinition::create({0.0, 1.0}, {0.0, 1.0}, LookupKind::Continuous));
-    return insert(std::move(lookup), position);
+    return insert(viewId, std::move(lookup), position);
 }
 
-EntityId Document::createFlow(EntityId from, EntityId to)
+EntityId Document::createFlow(ViewId viewId, EntityId from, EntityId to)
 {
     if (!validFlowConnection(0, from, to))
         return 0;
@@ -785,54 +1041,52 @@ EntityId Document::createFlow(EntityId from, EntityId to)
     const QString name = uniqueName(ElementKind::Flow);
     flow->setName(name, normalizeIdentifier(name));
     flow->setEndpoints({from, to});
-    const Vec2 source = diagram().position(from);
-    const Vec2 target = diagram().position(to);
-    return insert(std::move(flow), {(source.x + target.x) / 2.0, (source.y + target.y) / 2.0});
+    const Vec2 source = view(viewId).position(from);
+    const Vec2 target = view(viewId).position(to);
+    return insert(viewId, std::move(flow), {(source.x + target.x) / 2.0, (source.y + target.y) / 2.0});
 }
 
-EntityId Document::createConnector(EntityId from, EntityId to, ConnectorPolarity polarity)
+EntityId Document::createConnector(ViewId viewId, EntityId from, EntityId to, ConnectorPolarity polarity)
 {
     if (!validConnectorConnection(0, from, to))
         return 0;
     auto connector = std::make_unique<Connector>(m_nextId++);
     connector->setEndpoints(from, to);
     connector->setAnnotations(polarity, false);
-    const EntityId id = insert(std::move(connector), {});
-    if (id != 0)
-        m_diagram.m_routes[id] = defaultConnectorRoute();
-    return id;
+    return insert(viewId, std::move(connector), {});
 }
 
-EntityId Document::createCloud(Vec2 position)
+EntityId Document::createCloud(ViewId viewId, Vec2 position)
 {
-    return insert(std::make_unique<Cloud>(m_nextId++), position);
+    return insert(viewId, std::make_unique<Cloud>(m_nextId++), position);
 }
 
-EntityId Document::createComment(const QString &text, Vec2 position)
+EntityId Document::createComment(ViewId viewId, const QString &text, Vec2 position)
 {
     auto comment = std::make_unique<Comment>(m_nextId++);
     comment->setContent(text);
-    return insert(std::move(comment), position);
+    return insert(viewId, std::move(comment), position);
 }
 
-EntityId Document::createLoopIdentifier(LoopKind kind, LoopDirection direction, QString name, Vec2 position)
+EntityId Document::createLoopIdentifier(ViewId viewId, LoopKind kind, LoopDirection direction,
+    QString name, Vec2 position)
 {
     int serial = 1;
-    for (const DocumentElement &element : elements()) {
-        const auto *loop = dynamic_cast<const LoopIdentifier *>(&element);
+    for (const DocumentElement *element : view(viewId).projectedElements()) {
+        const auto *loop = dynamic_cast<const LoopIdentifier *>(element);
         if (loop && loop->loopKind() == kind)
             serial = std::max(serial, loop->serial() + 1);
     }
     auto loop = std::make_unique<LoopIdentifier>(m_nextId++);
     loop->setData(kind, direction, std::move(name), serial);
-    return insert(std::move(loop), position);
+    return insert(viewId, std::move(loop), position);
 }
 
-void Document::renumberLoops(LoopKind kind)
+void Document::renumberLoops(ViewId viewId, LoopKind kind)
 {
     QVector<LoopIdentifier *> loops;
-    for (const DocumentElement &element : elements()) {
-        auto *loop = dynamic_cast<LoopIdentifier *>(findMutable(element.id()));
+    for (const DocumentElement *element : view(viewId).projectedElements()) {
+        auto *loop = dynamic_cast<LoopIdentifier *>(findMutable(element->id()));
         if (loop && loop->loopKind() == kind)
             loops.push_back(loop);
     }
@@ -877,48 +1131,32 @@ QVector<EntityId> Document::cascade(EntityId id) const
 QVector<EntityId> Document::remove(EntityId id)
 {
     const QVector<EntityId> removed = cascade(id);
-    QVector<LoopKind> affectedLoopKinds;
-    for (EntityId removedId : removed) {
-        const auto *loop = dynamic_cast<const LoopIdentifier *>(find(removedId));
-        if (loop && !affectedLoopKinds.contains(loop->loopKind()))
-            affectedLoopKinds.push_back(loop->loopKind());
-    }
     for (EntityId removedId : removed) {
         if (auto *model = dynamic_cast<ModelElement *>(findMutable(removedId))) {
             if (model->kind() == ElementKind::Lookup)
                 m_invokableIndex.remove(model->nameKey());
             else
                 m_namedIndex.remove(model->nameKey());
-                }
+        }
         m_elements.erase(removedId);
-        m_diagram.m_positions.erase(removedId);
-        m_diagram.m_routes.erase(removedId);
-        m_diagram.m_fontStyles.erase(removedId);
-        m_diagram.m_layerIds.erase(removedId);
-        m_diagram.m_projections.erase(removedId);
+        for (auto &view : m_views)
+            view->m_projections.erase(removedId);
     }
-    for (LoopKind kind : affectedLoopKinds)
-        renumberLoops(kind);
+    for (auto &view : m_views) {
+        for (LoopKind kind : {LoopKind::Generic, LoopKind::Reinforcing, LoopKind::Balancing})
+            renumberLoops(view->id(), kind);
+    }
     return removed;
 }
 
-std::optional<ElementData> Document::capture(EntityId id) const
+std::optional<ElementSnapshot> Document::capture(EntityId id) const
 {
     const DocumentElement *element = find(id);
     if (!element)
         return std::nullopt;
-    ElementData data;
+    ElementSnapshot data;
     data.id = id;
     data.kind = element->kind();
-    data.projected = diagram().isProjected(id);
-    if (data.projected) {
-        data.position = diagram().position(id);
-        data.route = diagram().route(id);
-        data.font = diagram().fontStyle(id);
-        data.layerId = diagram().layerId(id);
-    } else {
-        data.layerId = 0;
-    }
     if (auto *model = dynamic_cast<const ModelElement *>(element)) {
         data.displayName = model->displayName();
         data.equation = model->equation();
@@ -954,7 +1192,7 @@ std::optional<ElementData> Document::capture(EntityId id) const
     return data;
 }
 
-std::unique_ptr<DocumentElement> Document::makeElement(const ElementData &data, EntityId id, bool replacing)
+std::unique_ptr<DocumentElement> Document::makeElement(const ElementSnapshot &data, EntityId id, bool replacing)
 {
     const QString normalized = normalizeIdentifier(data.displayName);
     if (data.kind <= ElementKind::Lookup && (hasExplicitLineBreak(data.displayName)
@@ -965,17 +1203,9 @@ std::unique_ptr<DocumentElement> Document::makeElement(const ElementData &data, 
     if ((data.kind == ElementKind::LoopIdentifier && data.loopSerial <= 0)
         || (data.kind != ElementKind::LoopIdentifier && data.loopSerial != 0))
         return nullptr;
-    if ((data.projected && !m_diagram.findLayer(data.layerId))
-        || (!data.projected && (data.layerId != 0
-            || (data.kind > ElementKind::Lookup && data.kind != ElementKind::Cloud
-                && data.kind != ElementKind::Connector))))
-        return nullptr;
-    if (!validFontData(data.kind, data.font) || !validLookupData(data.kind, data.lookup)
+    if (!validLookupData(data.kind, data.lookup)
         || !validSimulationRangeData(data)
         || !validDataDefinition(*this, data.kind, data.equation, data.dimensions, data.rawSeries))
-        return nullptr;
-    if ((data.kind == ElementKind::Flow || data.kind == ElementKind::Connector)
-        && !validRouteData(data.kind, data.route))
         return nullptr;
     std::unique_ptr<DocumentElement> element;
     if (data.kind == ElementKind::Flow) {
@@ -1034,39 +1264,30 @@ std::unique_ptr<DocumentElement> Document::makeElement(const ElementData &data, 
     return element;
 }
 
-bool Document::restore(const ElementData &data)
+bool Document::restore(const ElementSnapshot &data)
 {
     const EntityId id = data.id == 0 ? m_nextId++ : data.id;
     if (find(id))
         return false;
-    Route route = data.route;
-    if (data.kind == ElementKind::Connector && !route.manual && route.mode == RouteMode::Bezier) {
-        const bool locked = route.locked;
-        route = defaultConnectorRoute();
-        route.locked = locked;
-    }
-    ElementData normalized = data;
-    normalized.route = route;
-    std::unique_ptr<DocumentElement> element = makeElement(normalized, id, false);
+    const QString normalized = normalizeIdentifier(data.displayName);
+    if (data.kind <= ElementKind::Lookup && isReservedIdentifier(normalized)
+        && !isConfigurationIdentifier(normalized))
+        return false;
+    std::unique_ptr<DocumentElement> element = makeElement(data, id, false);
     if (!element)
         return false;
-    if (insert(std::move(element), data.position) == 0)
-        return false;
-    if (!data.projected) {
-        m_diagram.m_projections.erase(id);
-        m_diagram.m_positions.erase(id);
-        m_diagram.m_routes.erase(id);
-        m_diagram.m_layerIds.erase(id);
-    } else {
-        setFontStyle(id, data.font);
-        setElementLayer(id, data.layerId);
+    if (auto *model = dynamic_cast<ModelElement *>(element.get())) {
+        if (model->kind() == ElementKind::Lookup)
+            m_invokableIndex.insert(model->nameKey(), {InvokableKind::Lookup, id});
+        else
+            m_namedIndex.insert(model->nameKey(), {NamedKind::ModelElement, id, -1});
     }
-    if (data.kind == ElementKind::Flow || data.kind == ElementKind::Connector)
-        m_diagram.m_routes[id] = route;
+    m_elements.emplace(id, std::move(element));
+    m_nextId = std::max(m_nextId, id + 1);
     return true;
 }
 
-bool Document::replaceDefinition(const ElementData &data)
+bool Document::replaceDefinition(const ElementSnapshot &data)
 {
     const ModelElement *current = dynamic_cast<const ModelElement *>(find(data.id));
     if (!current || !replaceableDefinitionKind(current->kind()) || !replaceableDefinitionKind(data.kind)
@@ -1087,24 +1308,12 @@ bool Document::replaceDefinition(const ElementData &data)
         m_invokableIndex.insert(model->nameKey(), {InvokableKind::Lookup, data.id});
     else
         m_namedIndex.insert(model->nameKey(), {NamedKind::ModelElement, data.id, -1});
-    if (data.projected) {
-        m_diagram.m_positions[data.id] = data.position;
-        m_diagram.m_projections.insert(data.id);
-        setFontStyle(data.id, data.font);
-        setElementLayer(data.id, data.layerId);
-    } else {
-        m_diagram.m_projections.erase(data.id);
-        m_diagram.m_positions.erase(data.id);
-        m_diagram.m_routes.erase(data.id);
-        m_diagram.m_fontStyles.erase(data.id);
-        m_diagram.m_layerIds.erase(data.id);
-    }
     if (oldName != model->displayName())
         updateReferences(data.id, oldName, model->displayName());
     return true;
 }
 
-bool Document::apply(const ElementData &data)
+bool Document::apply(const ElementSnapshot &data)
 {
     DocumentElement *element = findMutable(data.id);
     if (!element)
@@ -1114,16 +1323,7 @@ bool Document::apply(const ElementData &data)
     if ((data.kind == ElementKind::LoopIdentifier && data.loopSerial <= 0)
         || (data.kind != ElementKind::LoopIdentifier && data.loopSerial != 0))
         return false;
-    if ((data.projected && !m_diagram.findLayer(data.layerId))
-        || (!data.projected && (data.layerId != 0
-            || (data.kind > ElementKind::Lookup && data.kind != ElementKind::Cloud
-                && data.kind != ElementKind::Connector))))
-        return false;
-    if (!validFontData(data.kind, data.font)
-        || !validLookupData(data.kind, data.lookup) || !validSimulationRangeData(data))
-        return false;
-    if ((data.kind == ElementKind::Flow || data.kind == ElementKind::Connector)
-        && !validRouteData(data.kind, data.route))
+    if (!validLookupData(data.kind, data.lookup) || !validSimulationRangeData(data))
         return false;
     if (dynamic_cast<ModelElement *>(element)
         && (!validArrayData(data.dimensions, data.elementEquations,
@@ -1167,21 +1367,6 @@ bool Document::apply(const ElementData &data)
         if (connector->from() != data.from || connector->to() != data.to)
             reconnectConnector(data.id, data.from, data.to);
         connector->setAnnotations(data.polarity, data.delayMark);
-    }
-    if (data.projected) {
-        if (!m_diagram.isProjected(data.id))
-            addProjection(data.id, data.position, data.layerId);
-        setPosition(data.id, data.position);
-        setFontStyle(data.id, data.font);
-        setElementLayer(data.id, data.layerId);
-        if (data.kind == ElementKind::Flow || data.kind == ElementKind::Connector)
-            setRoute(data.id, data.route);
-    } else if (m_diagram.isProjected(data.id)) {
-        m_diagram.m_projections.erase(data.id);
-        m_diagram.m_positions.erase(data.id);
-        m_diagram.m_routes.erase(data.id);
-        m_diagram.m_fontStyles.erase(data.id);
-        m_diagram.m_layerIds.erase(data.id);
     }
     return true;
 }
@@ -1358,20 +1543,27 @@ bool Document::setLoopIdentifier(EntityId id, LoopKind kind, LoopDirection direc
     auto *loop = dynamic_cast<LoopIdentifier *>(findMutable(id));
     if (!loop)
         return false;
+    ViewId owner = 0;
+    for (const auto &view : m_views) {
+        if (view->isProjected(id))
+            owner = view->id();
+    }
+    if (owner == 0)
+        return false;
     const LoopKind previousKind = loop->loopKind();
     int serial = loop->serial();
     if (kind != previousKind) {
         serial = 1;
-        for (const DocumentElement &element : elements()) {
-            const auto *candidate = dynamic_cast<const LoopIdentifier *>(&element);
+        for (const DocumentElement *element : view(owner).projectedElements()) {
+            const auto *candidate = dynamic_cast<const LoopIdentifier *>(element);
             if (candidate && candidate->id() != id && candidate->loopKind() == kind)
                 serial = std::max(serial, candidate->serial() + 1);
         }
     }
     loop->setData(kind, direction, name, serial);
-    renumberLoops(previousKind);
+    renumberLoops(owner, previousKind);
     if (kind != previousKind)
-        renumberLoops(kind);
+        renumberLoops(owner, kind);
     return true;
 }
 
@@ -1393,33 +1585,34 @@ bool Document::setSimulationRange(EntityId id, const std::optional<SimulationRan
     return true;
 }
 
-bool Document::setPosition(EntityId id, Vec2 position)
+bool Document::setPosition(ViewId viewId, EntityId id, Vec2 position)
 {
-    if (!find(id))
+    ViewDefinition *view = viewData(viewId);
+    if (!view || !view->isProjected(id))
         return false;
-    m_diagram.m_positions[id] = position;
-    for (const DocumentElement &element : elements()) {
-        if (element.kind() != ElementKind::Flow)
+    view->m_projections[id].position = position;
+    for (const DocumentElement *element : view->projectedElements()) {
+        if (element->kind() != ElementKind::Flow)
             continue;
-        const Flow &flow = static_cast<const Flow &>(element);
+        const Flow &flow = static_cast<const Flow &>(*element);
         if (flow.endpoints().from != id && flow.endpoints().to != id)
             continue;
-        const Vec2 source = diagram().position(flow.endpoints().from);
-        const Vec2 target = diagram().position(flow.endpoints().to);
-        m_diagram.m_positions[element.id()] = {(source.x + target.x) / 2.0, (source.y + target.y) / 2.0};
+        if (!view->isProjected(flow.endpoints().from) || !view->isProjected(flow.endpoints().to))
+            continue;
+        const Vec2 source = view->position(flow.endpoints().from);
+        const Vec2 target = view->position(flow.endpoints().to);
+        view->m_projections[element->id()].position = {(source.x + target.x) / 2.0, (source.y + target.y) / 2.0};
     }
     return true;
 }
 
-bool Document::setFontStyle(EntityId id, const FontStyle &font)
+bool Document::setFontStyle(ViewId viewId, EntityId id, const FontStyle &font)
 {
+    ViewDefinition *view = viewData(viewId);
     const DocumentElement *element = find(id);
-    if (!element || !validFontData(element->kind(), font))
+    if (!view || !view->isProjected(id) || !element || !validFontData(element->kind(), font))
         return false;
-    if (font == FontStyle {})
-        m_diagram.m_fontStyles.erase(id);
-    else
-        m_diagram.m_fontStyles[id] = font;
+    view->m_projections[id].font = font;
     return true;
 }
 
@@ -1429,9 +1622,13 @@ bool Document::reconnectFlow(EntityId id, EntityId from, EntityId to)
     if (!flow || !validFlowConnection(id, from, to))
         return false;
     flow->setEndpoints({from, to});
-    const Vec2 source = diagram().position(from);
-    const Vec2 target = diagram().position(to);
-    m_diagram.m_positions[id] = {(source.x + target.x) / 2.0, (source.y + target.y) / 2.0};
+    for (auto &view : m_views) {
+        if (!view->isProjected(id) || !view->isProjected(from) || !view->isProjected(to))
+            continue;
+        const Vec2 source = view->position(from);
+        const Vec2 target = view->position(to);
+        view->m_projections[id].position = {(source.x + target.x) / 2.0, (source.y + target.y) / 2.0};
+    }
     return true;
 }
 
@@ -1453,12 +1650,13 @@ bool Document::setConnectorAnnotations(EntityId id, ConnectorPolarity polarity, 
     return true;
 }
 
-bool Document::setRoute(EntityId id, const Route &route)
+bool Document::setRoute(ViewId viewId, EntityId id, const Route &route)
 {
+    ViewDefinition *view = viewData(viewId);
     const DocumentElement *element = find(id);
-    if (!element || !validRouteData(element->kind(), route))
+    if (!view || !view->isProjected(id) || !element || !validRouteData(element->kind(), route))
         return false;
-    m_diagram.m_routes[id] = route;
+    view->m_projections[id].route = route;
     return true;
 }
 
@@ -1478,13 +1676,10 @@ void Document::clear()
     m_invokableIndex.clear();
     m_macros.clear();
     m_nextNameSuffix.clear();
-    m_diagram.m_positions.clear();
-    m_diagram.m_layerIds.clear();
-    m_diagram.m_projections.clear();
-    m_diagram.m_layers = {{kDefaultLayerId, QStringLiteral("Default"), true, true, false}};
-    m_diagram.m_nextLayerId = kDefaultLayerId + 1;
-    m_diagram.m_routes.clear();
-    m_diagram.m_fontStyles.clear();
+    m_views.clear();
+    m_views.push_back(std::make_unique<ViewDefinition>(*this, kDefaultViewId, QStringLiteral("Default"), 1));
+    m_nextViewId = kDefaultViewId + 1;
+    m_nextLayerId = 2;
     m_simulationSettings = {};
     m_nextId = 1;
 }
@@ -1581,10 +1776,8 @@ bool Document::validConnectorEndpoints(EntityId from, EntityId to) const
 {
     const DocumentElement *source = find(from);
     const DocumentElement *target = find(to);
-    if (!source || !target || from == to || source->kind() == ElementKind::Cloud || target->kind() == ElementKind::Cloud
-        || source->kind() == ElementKind::Connector || target->kind() == ElementKind::Connector)
-        return false;
-    return source->kind() != ElementKind::Comment || target->kind() != ElementKind::Comment;
+    return source && target && from != to
+        && dynamic_cast<const ModelElement *>(source) && dynamic_cast<const ModelElement *>(target);
 }
 
 bool Document::validConnectorConnection(EntityId ignoredId, EntityId from, EntityId to) const

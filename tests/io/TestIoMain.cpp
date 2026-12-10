@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 
 QObject *createTestXmileFile();
+QObject *createTestViewFiles();
 QObject *createTestMdlFile();
 QObject *createTestExternalData();
 QObject *createTestDatFile();
@@ -18,6 +19,7 @@ int main(int argc, char **argv)
     QCoreApplication application(argc, argv);
     qds::testing::TestSuiteRunner runner(argc, argv);
     runner.run(createTestXmileFile);
+    runner.run(createTestViewFiles);
     runner.run(createTestMdlFile);
     runner.run(createTestExternalData);
     runner.run(createTestDatFile);

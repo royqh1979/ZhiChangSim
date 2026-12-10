@@ -87,7 +87,7 @@ void TestMacros::definitionsAndOverloads()
     invalid.parameters = {parameter("x"), parameter("X")};
     QVERIFY(!document.defineMacro(invalid));
 
-    const EntityId variable = document.createVariable(ElementKind::Variable);
+    const EntityId variable = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(variable, "Variable");
     MacroDefinitionData conflict = scale;
     conflict.displayName = "Variable";
@@ -100,8 +100,8 @@ void TestMacros::definitionsAndOverloads()
 void TestMacros::expansionAndEvaluation()
 {
     Document document;
-    const EntityId offset = document.createVariable(ElementKind::Variable);
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId offset = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(offset, "Offset");
     document.rename(output, "Output");
 
@@ -142,7 +142,7 @@ void TestMacros::expansionAndEvaluation()
 void TestMacros::recursionAndErrors()
 {
     Document document;
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     MacroDefinitionData factorial;
     factorial.displayName = "Fact";
     factorial.parameters = {parameter("x")};
@@ -173,15 +173,15 @@ void TestMacros::expandedScopesAndOverloads()
 {
     Document document;
     document.defineDimension("N", 3);
-    const EntityId input = document.createVariable(ElementKind::Variable);
+    const EntityId input = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(input, "Input");
-    const EntityId globalA = document.createVariable(ElementKind::Variable);
+    const EntityId globalA = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(globalA, "A");
-    const EntityId globalOffset = document.createVariable(ElementKind::Variable);
+    const EntityId globalOffset = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(globalOffset, "Offset");
-    const EntityId values = document.createVariable(ElementKind::Variable);
+    const EntityId values = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(values, "Values");
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
 
     MacroDefinitionData twice {"Twice", {parameter("x")}, "x + x"};
     MacroDefinitionData addScaled {"AddScaled", {parameter("x"), parameter("y", "x * 2")}, "x + y"};
@@ -247,12 +247,12 @@ void TestMacros::expandedScopesAndOverloads()
 void TestMacros::dependencyClosure()
 {
     Document document;
-    const EntityId a = document.createVariable(ElementKind::Variable);
-    const EntityId b = document.createVariable(ElementKind::Variable);
+    const EntityId a = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId b = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(a, "A");
     document.rename(b, "B");
-    const EntityId withDefault = document.createVariable(ElementKind::Variable);
-    const EntityId explicitArgument = document.createVariable(ElementKind::Variable);
+    const EntityId withDefault = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId explicitArgument = document.createVariable(kDefaultViewId, ElementKind::Variable);
 
     MacroDefinitionData inner {"Inner", {parameter("x")}, "x + A"};
     MacroDefinitionData outer {"Outer", {parameter("x"), parameter("y", "Inner(x)")}, "y + B"};
@@ -279,9 +279,9 @@ void TestMacros::dependencyClosure()
 void TestMacros::multipleEquations()
 {
     Document document;
-    const EntityId offset = document.createVariable(ElementKind::Variable);
+    const EntityId offset = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(offset, "Offset");
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     MacroDefinitionData multi;
     multi.displayName = "Multi";
     multi.parameters = {parameter("x")};
@@ -325,7 +325,7 @@ void TestMacros::multipleEquations()
 void TestMacros::recursionRejectionAndModification()
 {
     Document document;
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     MacroDefinitionData down {"Down", {parameter("x")}, "IF x <= 0 THEN 0 ELSE Down(x - 1)"};
     MacroDefinitionData scale {"Scale", {parameter("x"), parameter("factor", "2")}, "x * factor"};
     QVERIFY(document.defineMacro(down));

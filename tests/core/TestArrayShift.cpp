@@ -12,7 +12,7 @@ namespace {
 
 EntityId add(Document &document, const QString &name, const QString &equation, ElementKind kind = ElementKind::Variable)
 {
-    const EntityId id = document.createVariable(kind);
+    const EntityId id = document.createVariable(kDefaultViewId, kind);
     document.rename(id, name);
     document.setEquation(id, equation);
     return id;
@@ -20,7 +20,7 @@ EntityId add(Document &document, const QString &name, const QString &equation, E
 
 EntityId addStock(Document &document, const QString &name, const QString &initial, const QVector<QString> &dimensions = {})
 {
-    const EntityId id = document.createVariable(ElementKind::Stock);
+    const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Stock);
     document.rename(id, name);
     document.setDimensions(id, dimensions);
     document.setInitialEquation(id, initial);

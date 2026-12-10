@@ -29,6 +29,6 @@ struct CausalGraph {
 };
 
 CausalGraph buildCausalGraph(const Document &document, const AnalysisReport &analysis);
-CausalGraph buildSketchCausalGraph(const Document &document);
+CausalGraph buildSketchCausalGraph(const Document &document, ViewId viewId);
 
 } // namespace qds::core

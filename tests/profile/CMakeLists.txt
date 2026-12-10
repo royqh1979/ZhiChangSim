@@ -208,6 +208,12 @@ add_executable(profile-loop-interaction
 target_link_libraries(profile-loop-interaction PRIVATE QDS::Editor Qt5::Widgets)
 add_dependencies(all-profile-targets profile-loop-interaction)
 
+add_executable(profile-views
+    ViewProfile.cpp
+)
+target_link_libraries(profile-views PRIVATE QDS::Editor Qt5::Widgets)
+add_dependencies(all-profile-targets profile-views)
+
 add_executable(profile-recovery-layout
     RecoveryLayoutProfile.cpp
 )

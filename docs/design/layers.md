@@ -1,6 +1,6 @@
 # Layer 核心模型、面板与分析投影设计
 
-状态：已实现并验收。本文是当前目标与实现语义；迁移步骤与验收记录见 [Layer 重构计划](../history/2026-12-08-scene-layers-done.md)。多 View、Chart/Slider Group 与 Run 呈现见 [可视化工作区、Run 管理与多 View 设计](visualization-workspace.md)，不在本阶段实施。
+状态：Layer 与多 View 均已实现；多 View 阶段等待验收。迁移步骤与 Layer 验收记录见 [Layer 重构计划](../history/2026-12-08-scene-layers-done.md)，当前多 View 语义见 [多 View 详细设计](views.md)。
 
 ## 1. 目标与现状问题
 
@@ -26,11 +26,10 @@ struct LayerData {
 ```
 
 - `LayerId` 在 Document 内稳定且唯一，独立于 EntityId 和 ViewId；名称和叠放顺序都不是身份。Layer 名称去除首尾空白后必须非空，并在所属 View 内按大小写不敏感规则唯一；Default 改名也遵循同一约束。
-- 每个 ViewDefinition 持有自己的有序 Layer 集合，顺序即该 View 的用户叠放顺序；重排只改变顺序，不改 ID。
-- 当前单视图 Layer 迁移先把集合放入现有 DiagramDefinition，视为一个隐式 Default View；多 View 阶段再泛化为 ViewDefinition 集合，不先建立 Document 全局 Layer。
+- 每个 ViewDefinition 持有自己的有序 Layer 集合，顺序即该 View 的用户叠放顺序；重排只改变顺序，不改 ID。Document 已持有有序 ViewDefinition 集合，不存在 Document 全局 Layer。
 - 每个模型/Cloud 投影或 View 私有对象在所属 View 中恰好属于一个 Layer。同一模型实体在不同 View 的投影可以归入不同 Layer，不引入一个投影多 Layer 归属。
 - 每个 View 自动存在一个 Default Layer，ID 在该 View 内固定，默认名为 `Default`，visible/selectable=true、locked=false。Default Layer 不可删除，可以改名和调整属性/顺序。
-- 新建投影或 View 私有对象默认归入该 View 的当前活动 Layer；没有活动 Layer 时归入 Default。活动 Layer 必须 Visible 且未 Locked 才允许从画布创建，Selectable=false 不阻止创建；不满足时拒绝创建并提示用户选择其它 Layer，不静默改投 Default。复制粘贴、Duplicate View、跨文档粘贴和撤销/重做通过既有 ElementData/Controller 通道携带并重新校验 LayerId。
+- 新建投影或 View 私有对象默认归入该 View 的当前活动 Layer；没有活动 Layer 时归入 Default。活动 Layer 必须 Visible 且未 Locked 才允许从画布创建，Selectable=false 不阻止创建；不满足时拒绝创建并提示用户选择其它 Layer，不静默改投 Default。复制粘贴、Duplicate View、跨文档粘贴和撤销/重做通过既有 ElementSnapshot + ElementViewSnapshot/Controller 通道携带并重新校验 LayerId。
 - 对象通过画布 `Move to Layer` 子菜单改归属；源对象 Locked 或目标 Layer Locked 时拒绝，目标隐藏不阻止显式移动。移动后按目标 Layer 的 Visible/Selectable 重新计算真实选择。
 
 删除非 Default Layer 时由用户选择：默认把对象移动到该 View 的 Default Layer，或从当前 View 移除对象。后者只执行投影删除和必要的 Connector 存在级联，不删除模型语义、其它 View 的投影或 Run；不把提升为 Delete from Model 混作普通 Layer 删除选项。所选对象处理与 Layer 删除是一个原子 undo 命令。
@@ -46,7 +45,7 @@ struct LayerData {
 ## 3. Layer 操作与锁边界
 
 - 新增 Layer 分配新 LayerId，默认位于所属 View 的用户叠放顺序顶部。
-- 改名、显隐、Selectable、Locked 和上下移动均通过 DocumentController 命令，支持 undo/redo。ChangeSet 使用独立 LayerChangeRecord 表达 Layer 身份、前后值和前后顺序；元素 LayerId 继续使用 ElementData，删除 Layer 与对象重归属合入同一 ChangeSet，不把 Layer 伪装成 EntityId 对象。
+- 改名、显隐、Selectable、Locked 和上下移动均通过 DocumentController 命令，支持 undo/redo。ChangeSet 使用独立 LayerChangeRecord 表达 Layer 身份、前后值和前后顺序；元素 LayerId 使用 ElementViewChangeRecord，删除 Layer 与对象重归属合入同一 ChangeSet，不把 Layer 伪装成 EntityId 对象。
 - 修改 Layer 顺序只影响所属 View 的绘制与命中，不影响公式依赖、仿真、路由语义或 Loop 分析图。
 - 删除 Layer 支持 Move objects to Default Layer 或 Remove objects from this View 两种显式选择；Default 不允许删除。投影移除会级联移除当前 View 缺少端点的 Flow/Connector 投影，不受 Layer 边界影响；若波及其它 Locked Layer 的 Connector 投影则拒绝局部操作。隐藏 Layer 不执行存在级联。
 - Locked 禁止从所属 View 移动、删除、重连、修改 Route，以及从锁定投影发起名称、公式、单位、注释或标注编辑。创建或删除其它 Layer 中独立对象不视为修改锁定对象；若操作会修改锁定对象的数据则必须拒绝。
@@ -58,11 +57,11 @@ struct LayerData {
 
 ### 4.1 所有权
 
-- ViewDefinition/DiagramDefinition 拥有用户 Layer 元数据及投影归属；对应 DiagramScene 拥有该 View 的全部渲染 Layer 和 QGraphicsItem。
+- ViewDefinition 拥有用户 Layer 元数据及投影归属；活动 DiagramScene 拥有该 View 的全部渲染 Layer 和 QGraphicsItem。
 - 统一渲染容器类型为 `SceneLayer`，不建立 `AnalysisLayer`/`TempLayer` 子类；辅助渲染实例命名为 `m_assistLayer`，可承载 Loop 高亮、辅助线和其它只读覆盖内容。
 - 渲染 Layer 的寿命等于所属 Scene；分析内容的寿命等于当前请求/文档版本。不得让对话框拥有渲染 Layer 或保存长期裸图元指针。
 - 不设置 `temporary` 字段，不在绘制、选择、编辑中增加 Temporary 分支。
-- 多 View 中每个 Scene 只读取自己的 ViewId；非活动 Scene 不读写活动 View 的 Layer 或选择状态。
+- 首版 MainWindow 只保留一个活动 Scene，切换 View 时清理旧 Item/AssistLayer 并按目标 ViewId 重建；非活动 View 没有 Scene，不后台读写 Layer 或选择状态。
 
 ### 4.2 AssistLayer
 
@@ -87,7 +86,7 @@ struct LayerData {
 
 ### 6.1 QDS
 
-- 当前单视图 QDS 在 diagram 所属区域保存 Layer 列表、各字段、顺序和对象 LayerId；多 View 阶段按 View 保存，不增加 Document 全局 Layer 列表。
+- QDS version 2 在每个 `<view>` 内保存 Layer 列表、各字段、顺序和投影 LayerId；不存在 Document 全局 Layer 列表。version 1 的 diagram/Layer 数据仅在读取边界升级。
 - Default Layer 缺失、重复 ID、未知对象 LayerId、跨 View 错归或空集合均拒绝。
 - 旧 QDS 的 hideLevel/exactLevel 只允许在 I/O 读取边界一次性升级到 Default View，升级后不再保留旧字段或双语义。
 
@@ -100,7 +99,7 @@ struct LayerData {
 
 ## 7. 必须删除的旧路径
 
-- Document/Diagram 的 hideLevel、exactLevel、全局 View Level 及其 ElementData 字段和运行时读写入口。
+- Document/Diagram 的 hideLevel、exactLevel、全局 View Level 及其 ElementSnapshot 字段和运行时读写入口。
 - View 菜单和状态栏的 View Level 控件、Hide to Level / Only Appear on Level 菜单。
 - Scene 的 elementVisible/hideLevel 专用逻辑与独立 Loop 高亮临时图元列表，统一迁移到渲染 Layer 容器。
 - 不在 Core、Controller、Scene 或 I/O 保留运行时兼容层、Document 全局 Layer 或双写状态。

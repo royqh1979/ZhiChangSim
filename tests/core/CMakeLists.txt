@@ -1,11 +1,13 @@
 add_executable(test-core
     TestCoreMain.cpp
     TestDocument.cpp
+    TestViews.cpp
     TestArrays.cpp
 )
 target_link_libraries(test-core PRIVATE QDS::Core Qt5::Test)
 qds_configure_test_target(test-core)
 qds_add_suite_test(core-document test-core TestDocument)
+qds_add_suite_test(core-views test-core TestViews)
 qds_add_suite_test(core-arrays test-core TestArrays)
 
 add_executable(test-formula

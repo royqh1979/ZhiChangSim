@@ -86,10 +86,10 @@ const Flow *flow(const Document &document, const QString &name)
 
 const Connector *connector(const Document &document, EntityId from, EntityId to)
 {
-    for (const ViewElement &element : document.diagram().elements()) {
-        if (element.kind() != ElementKind::Connector)
+    for (const ViewElement *element : document.view(kDefaultViewId).elements()) {
+        if (element->kind() != ElementKind::Connector)
             continue;
-        const auto *candidate = static_cast<const Connector *>(&element);
+        const auto *candidate = static_cast<const Connector *>(element);
         if (candidate->from() == from && candidate->to() == to)
             return candidate;
     }
@@ -99,8 +99,8 @@ const Connector *connector(const Document &document, EntityId from, EntityId to)
 int connectorCount(const Document &document)
 {
     int result = 0;
-    for (const ViewElement &element : document.diagram().elements())
-        result += element.kind() == ElementKind::Connector ? 1 : 0;
+    for (const ViewElement *element : document.view(kDefaultViewId).elements())
+        result += element->kind() == ElementKind::Connector ? 1 : 0;
     return result;
 }
 
@@ -238,8 +238,8 @@ void TestMdlFile::teacupModel()
     QCOMPARE(heatLoss->equation(), QString("(Teacup Temperature - Room Temperature) / Characteristic Time"));
     QCOMPARE(document.find(heatLoss->endpoints().from)->id(), stock->id());
     QCOMPARE(document.find(heatLoss->endpoints().to)->kind(), ElementKind::Cloud);
-    QCOMPARE(document.diagram().position(stock->id()).x, 300.0);
-    QCOMPARE(document.diagram().position(heatLoss->endpoints().to).x, 480.0);
+    QCOMPARE(document.view(kDefaultViewId).position(stock->id()).x, 300.0);
+    QCOMPARE(document.view(kDefaultViewId).position(heatLoss->endpoints().to).x, 480.0);
     const ModelElement *room = document.findByName("Room Temperature");
     const ModelElement *characteristic = document.findByName("Characteristic Time");
     QVERIFY(connector(document, stock->id(), heatLoss->id()));
@@ -292,21 +292,21 @@ void TestMdlFile::rabbitModel()
     QCOMPARE(document.find(deaths->endpoints().to)->kind(), ElementKind::Cloud);
     const Connector *birthRateArrow = connector(document, birthRate->id(), births->id());
     QVERIFY(birthRateArrow);
-    QCOMPARE(document.diagram().route(birthRateArrow->id()).mode, RouteMode::Bezier);
-    QCOMPARE(document.diagram().route(birthRateArrow->id()).controlPoints.size(), 1);
+    QCOMPARE(document.view(kDefaultViewId).route(birthRateArrow->id()).mode, RouteMode::Bezier);
+    QCOMPARE(document.view(kDefaultViewId).route(birthRateArrow->id()).controlPoints.size(), 1);
     QVERIFY(connector(document, lifetime->id(), deaths->id()));
     QVERIFY(connector(document, population->id(), births->id()));
     QVERIFY(connector(document, population->id(), deaths->id()));
     QCOMPARE(connectorCount(document), 4);
     QCOMPARE(cloudCount(document), 2);
     QCOMPARE(unconnectedCloudCount(document), 0);
-    QCOMPARE(document.diagram().position(births->endpoints().from).x, 100.0);
-    QCOMPARE(document.diagram().position(deaths->endpoints().to).x, 480.0);
+    QCOMPARE(document.view(kDefaultViewId).position(births->endpoints().from).x, 100.0);
+    QCOMPARE(document.view(kDefaultViewId).position(deaths->endpoints().to).x, 480.0);
     int comments = 0;
-    for (const ViewElement &element : document.diagram().elements()) {
-        if (element.kind() == ElementKind::Comment) {
+    for (const ViewElement *element : document.view(kDefaultViewId).elements()) {
+        if (element->kind() == ElementKind::Comment) {
             ++comments;
-            QCOMPARE(static_cast<const Comment &>(element).content(), QString("Comment"));
+            QCOMPARE(static_cast<const Comment &>(*element).content(), QString("Comment"));
         }
     }
     QCOMPARE(comments, 1);
@@ -358,12 +358,12 @@ void TestMdlFile::loopIdentifiers()
         "///---\\\\\\\n"));
     QVector<const LoopIdentifier *> loops;
     int comments = 0;
-    for (const ViewElement &element : document.diagram().elements()) {
-        if (element.kind() == ElementKind::LoopIdentifier)
-            loops.push_back(static_cast<const LoopIdentifier *>(&element));
-        if (element.kind() == ElementKind::Comment) {
+    for (const ViewElement *element : document.view(kDefaultViewId).elements()) {
+        if (element->kind() == ElementKind::LoopIdentifier)
+            loops.push_back(static_cast<const LoopIdentifier *>(element));
+        if (element->kind() == ElementKind::Comment) {
             ++comments;
-            QCOMPARE(static_cast<const Comment &>(element).content(), QString("Ordinary comment"));
+            QCOMPARE(static_cast<const Comment &>(*element).content(), QString("Ordinary comment"));
         }
     }
     QCOMPARE(loops.size(), 4);
@@ -381,23 +381,23 @@ void TestMdlFile::loopIdentifiers()
     QCOMPARE(loops[3]->loopKind(), LoopKind::Generic);
     QCOMPARE(loops[3]->serial(), 1);
     QCOMPARE(loops[1]->direction(), LoopDirection::Clockwise);
-    QCOMPARE(document.diagram().position(loops[1]->id()), Vec2({40.0, 40.0}));
+    QCOMPARE(document.view(kDefaultViewId).position(loops[1]->id()), Vec2({40.0, 40.0}));
     QVERIFY(loops[0]->name().isEmpty());
 
     Document wfinv = importFile(QStringLiteral(QDS_WFINV_MDL_PATH));
     int wfinvLoops = 0;
     int emptyComments = 0;
-    for (const ViewElement &element : wfinv.diagram().elements()) {
-        if (element.kind() == ElementKind::Comment && static_cast<const Comment &>(element).content().isEmpty())
+    for (const ViewElement *element : wfinv.view(kDefaultViewId).elements()) {
+        if (element->kind() == ElementKind::Comment && static_cast<const Comment &>(*element).content().isEmpty())
             ++emptyComments;
-        const auto *loop = dynamic_cast<const LoopIdentifier *>(&element);
+        const auto *loop = dynamic_cast<const LoopIdentifier *>(element);
         if (!loop)
             continue;
         ++wfinvLoops;
         QCOMPARE(loop->loopKind(), LoopKind::Balancing);
         QCOMPARE(loop->serial(), 1);
         QCOMPARE(loop->direction(), LoopDirection::Clockwise);
-        QCOMPARE(wfinv.diagram().position(loop->id()), Vec2({600.0, 160.0}));
+        QCOMPARE(wfinv.view(kDefaultViewId).position(loop->id()), Vec2({600.0, 160.0}));
     }
     QCOMPARE(wfinvLoops, 1);
     QCOMPARE(emptyComments, 0);
@@ -406,12 +406,12 @@ void TestMdlFile::loopIdentifiers()
 void TestMdlFile::loopIdentifierDocumentRoundTrip()
 {
     Document document;
-    const EntityId loop = document.createLoopIdentifier(
+    const EntityId loop = document.createLoopIdentifier(kDefaultViewId,
         LoopKind::Reinforcing, LoopDirection::CounterClockwise, "Growth\nEngine", {12.0, 34.0});
     QVERIFY(loop != 0);
-    QVERIFY(document.setFontStyle(loop, {"Arial", 16}));
-    const LayerId annotations = document.createLayer(QStringLiteral("Annotations"));
-    QVERIFY(document.setElementLayer(loop, annotations));
+    QVERIFY(document.setFontStyle(kDefaultViewId, loop, {"Arial", 16}));
+    const LayerId annotations = document.createLayer(kDefaultViewId, QStringLiteral("Annotations"));
+    QVERIFY(document.setElementLayer(kDefaultViewId, loop, annotations));
     const QByteArray xml = qds::io::DocumentFile::toXml(document, {}, nullptr);
     QVERIFY(!xml.isEmpty());
     Document loaded;
@@ -424,9 +424,9 @@ void TestMdlFile::loopIdentifierDocumentRoundTrip()
     QCOMPARE(restored->direction(), LoopDirection::CounterClockwise);
     QCOMPARE(restored->serial(), 1);
     QCOMPARE(restored->name(), QString("Growth\nEngine"));
-    QCOMPARE(loaded.diagram().position(loop), Vec2({12.0, 34.0}));
-    QCOMPARE(loaded.diagram().fontStyle(loop), FontStyle({"Arial", 16}));
-    QCOMPARE(loaded.diagram().layerId(loop), annotations);
+    QCOMPARE(loaded.view(kDefaultViewId).position(loop), Vec2({12.0, 34.0}));
+    QCOMPARE(loaded.view(kDefaultViewId).fontStyle(loop), FontStyle({"Arial", 16}));
+    QCOMPARE(loaded.view(kDefaultViewId).layerId(loop), annotations);
 
     QByteArray invalid = xml;
     invalid.replace("serial=\"1\"", "serial=\"2\"");
@@ -446,7 +446,7 @@ void TestMdlFile::additionalSketchViewIgnored()
         "*View 2\n"
         "10,1,x,900,800,20,8,8,3,0,0,0,0,0,0\n"
         "///---\\\\\\\n"), document, &error, &warnings), qPrintable(error));
-    QCOMPARE(document.diagram().position(document.findByName("x")->id()).x, 100.0);
+    QCOMPARE(document.view(kDefaultViewId).position(document.findByName("x")->id()).x, 100.0);
     QCOMPARE(warnings.size(), 1);
     QCOMPARE(warnings.front().code, QString("mdl-additional-view-ignored"));
 }
@@ -657,13 +657,13 @@ void TestMdlFile::layerMapping()
     const ModelElement *c = document.findByName("c");
     QVERIFY(a && b && c);
     const auto layerName = [&document](EntityId id) {
-        const LayerData *layer = document.diagram().findLayer(document.diagram().layerId(id));
+        const LayerData *layer = document.view(kDefaultViewId).findLayer(document.view(kDefaultViewId).layerId(id));
         return layer ? layer->name : QString();
     };
-    QCOMPARE(document.diagram().layerId(a->id()), kDefaultLayerId);
+    QCOMPARE(document.view(kDefaultViewId).layerId(a->id()), kDefaultLayerId);
     QCOMPARE(layerName(b->id()), QStringLiteral("Level 5"));
-    QCOMPARE(document.diagram().layerId(c->id()), kDefaultLayerId);
-    const LayerData *level5 = document.diagram().findLayer(document.diagram().layerId(b->id()));
+    QCOMPARE(document.view(kDefaultViewId).layerId(c->id()), kDefaultLayerId);
+    const LayerData *level5 = document.view(kDefaultViewId).findLayer(document.view(kDefaultViewId).layerId(b->id()));
     QVERIFY(level5 && !level5->visible && level5->selectable);
 
     const Connector *visible = connector(document, a->id(), b->id());
@@ -671,7 +671,7 @@ void TestMdlFile::layerMapping()
     const Connector *exact = connector(document, c->id(), b->id());
     const Connector *clamped = connector(document, b->id(), c->id());
     QVERIFY(visible && hidden && exact && clamped);
-    QCOMPARE(document.diagram().layerId(visible->id()), kDefaultLayerId);
+    QCOMPARE(document.view(kDefaultViewId).layerId(visible->id()), kDefaultLayerId);
     QCOMPARE(layerName(hidden->id()), QStringLiteral("Level 1"));
     QCOMPARE(layerName(exact->id()), QStringLiteral("Level 1"));
     QCOMPARE(layerName(clamped->id()), QStringLiteral("Level 16"));
@@ -701,7 +701,7 @@ void TestMdlFile::openCloudLifecycle()
     const auto expectStraightWithoutPoints = [&document](const QString &from, const QString &to) {
         const Connector *arrow = connector(document, document.findByName(from)->id(), document.findByName(to)->id());
         QVERIFY(arrow);
-        const Route route = document.diagram().route(arrow->id());
+        const Route route = document.view(kDefaultViewId).route(arrow->id());
         QCOMPARE(route.mode, RouteMode::Straight);
         QVERIFY(route.controlPoints.empty());
     };
@@ -711,10 +711,10 @@ void TestMdlFile::openCloudLifecycle()
 
     int straightArrows = 0;
     int bezierArrows = 0;
-    for (const ViewElement &element : document.diagram().elements()) {
-        if (element.kind() != ElementKind::Connector)
+    for (const ViewElement *element : document.view(kDefaultViewId).elements()) {
+        if (element->kind() != ElementKind::Connector)
             continue;
-        const Route route = document.diagram().route(element.id());
+        const Route route = document.view(kDefaultViewId).route(element->id());
         straightArrows += route.mode == RouteMode::Straight ? 1 : 0;
         bezierArrows += route.mode == RouteMode::Bezier ? 1 : 0;
     }
@@ -723,11 +723,11 @@ void TestMdlFile::openCloudLifecycle()
 
     const Connector *initialLink = connector(document, document.findByName("target workforce")->id(), workforce->id());
     QVERIFY(initialLink);
-    const LayerData *initialLayer = document.diagram().findLayer(document.diagram().layerId(initialLink->id()));
+    const LayerData *initialLayer = document.view(kDefaultViewId).findLayer(document.view(kDefaultViewId).layerId(initialLink->id()));
     QVERIFY(initialLayer);
     QCOMPARE(initialLayer->name, QStringLiteral("Level 1"));
     QVERIFY(!initialLayer->visible && initialLayer->selectable);
-    QCOMPARE(document.diagram().layerId(workforce->id()), kDefaultLayerId);
+    QCOMPARE(document.view(kDefaultViewId).layerId(workforce->id()), kDefaultLayerId);
     QCOMPARE(warnings.size(), 1);
 }
 
@@ -764,7 +764,7 @@ void TestMdlFile::invalidInput()
 {
     QFETCH(QString, text);
     Document document;
-    const EntityId existing = document.createVariable(ElementKind::Variable);
+    const EntityId existing = document.createVariable(kDefaultViewId, ElementKind::Variable);
     QVERIFY(document.rename(existing, "Existing"));
     QString error;
     QVector<ModelIssue> warnings;
@@ -1012,7 +1012,7 @@ void TestMdlFile::loopAnalysis()
     const ModelElement *workforce = document.findByName("Workforce");
     const ModelElement *hireRate = document.findByName("net hire rate");
     QVERIFY(workforce && hireRate);
-    const LoopAnalysisResult result = analyzeLoops(document, workforce->id());
+    const LoopAnalysisResult result = analyzeLoops(document, workforce->id(), 50, LoopAnalysisSource::Equations, kDefaultViewId);
     QVERIFY(!result.loops.isEmpty());
     bool found = false;
     for (const ModelLoop &loop : result.loops) {

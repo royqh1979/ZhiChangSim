@@ -3,7 +3,9 @@
 #include "DiagramScene.h"
 #include "RecentFiles.h"
 #include <core/Validation.h>
+#include <io/DocumentFile.h>
 
+#include <QHash>
 #include <QMainWindow>
 #include <QPointer>
 
@@ -19,6 +21,7 @@ class QMenu;
 class QTimer;
 class QToolBar;
 class QToolButton;
+class QTabBar;
 class DiagramView;
 class DocumentController;
 class ConstantsTable;
@@ -29,10 +32,6 @@ class SimulationController;
 class SimulationResultsWidget;
 class SensitivityDialog;
 struct AppearanceSettings;
-
-namespace qds::io {
-struct Workspace;
-}
 
 class MainWindow : public QMainWindow
 {
@@ -61,6 +60,15 @@ private:
         void (DiagramView::*method)(), const char *iconName);
     void addRouteMode(QMenu *routeMenu, const QString &text, qds::core::RouteMode mode, const char *iconName);
     void createDockWidgets();
+    void createViewTabs();
+    void refreshViewTabs();
+    void switchActiveView(qds::core::ViewId id);
+    void showViewTabMenu(const QPoint &position);
+    void renameViewTab(int index);
+    void cycleView(int delta);
+    void activateElement(qds::core::EntityId id);
+    qds::io::ViewWorkspace captureViewWorkspace(qds::core::ViewId id) const;
+    void restoreViewWorkspace(qds::core::ViewId id);
     void editFormula(qds::core::EntityId id);
     void editLookup(qds::core::EntityId id);
     void editData(qds::core::EntityId id);
@@ -112,7 +120,7 @@ private:
     void updateRunNameChoices();
     QString nextAvailableRunName() const;
     void showCompilationIssues(const QVector<qds::core::ModelIssue> &issues);
-    qds::io::Workspace currentWorkspace() const;
+    qds::io::Workspace currentWorkspace();
     void applyWorkspace(const qds::io::Workspace &workspace);
     void autoSave();
     QString recoveryFileName() const;
@@ -128,6 +136,10 @@ private:
     QDockWidget *m_resultsDock = nullptr;
     DiagramScene *m_scene;
     DiagramView *m_view;
+    QTabBar *m_viewTabs = nullptr;
+    qds::core::ViewId m_sceneViewId = qds::core::kDefaultViewId;
+    QHash<qds::core::ViewId, qds::io::ViewWorkspace> m_viewWorkspaces;
+    QHash<qds::core::ViewId, QVector<qds::core::EntityId>> m_viewSelections;
     QListWidget *m_issueList = nullptr;
     QMenu *m_recentMenu = nullptr;
     QMenu *m_panelsMenu = nullptr;

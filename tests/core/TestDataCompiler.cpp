@@ -13,7 +13,7 @@ namespace {
 EntityId addRaw(Document &document, const QString &name, const QVector<double> &times, const QVector<double> &values,
     DataInterpolationMode mode = DataInterpolationMode::Interpolate)
 {
-    const EntityId id = document.createVariable(ElementKind::Data);
+    const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Data);
     document.rename(id, name);
     QVector<Value> samples;
     for (const double value : values)
@@ -26,7 +26,7 @@ EntityId addRaw(Document &document, const QString &name, const QVector<double> &
 
 EntityId addDerived(Document &document, const QString &name, const QString &equation)
 {
-    const EntityId id = document.createVariable(ElementKind::Data);
+    const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Data);
     document.rename(id, name);
     return document.setEquation(id, equation) ? id : 0;
 }
@@ -106,14 +106,14 @@ void TestDataCompiler::arrays()
 {
     Document document;
     QVERIFY(document.defineDimension("N", 2));
-    const EntityId input = document.createVariable(ElementKind::Data);
+    const EntityId input = document.createVariable(kDefaultViewId, ElementKind::Data);
     document.rename(input, "input");
     document.setDimensions(input, {"N"});
     const auto series = DataSeries::create({0.0, 1.0}, {
         Value(ArrayValue {{"n"}, {2}, {1.0, 2.0}}), Value(ArrayValue {{"n"}, {2}, {3.0, 4.0}})});
     QVERIFY(series);
     QVERIFY(document.setRawSeries(input, *series));
-    const EntityId output = document.createVariable(ElementKind::Data);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Data);
     document.rename(output, "output");
     document.setDimensions(output, {"N"});
     document.setEquation(output, "input * 2");
@@ -123,7 +123,7 @@ void TestDataCompiler::arrays()
     QCOMPARE(run.arraySeries("output")[0].values(), (QVector<double> {2.0, 4.0}));
     QCOMPARE(run.arraySeries("output")[1].values(), (QVector<double> {6.0, 8.0}));
 
-    const EntityId elements = document.createVariable(ElementKind::Data);
+    const EntityId elements = document.createVariable(kDefaultViewId, ElementKind::Data);
     document.rename(elements, "elements");
     document.setDimensions(elements, {"N"});
     QVERIFY(document.setElementEquation(elements, {0}, "input[1] + 10"));
@@ -146,7 +146,7 @@ void TestDataCompiler::diagnostics()
     }));
 
     Document invalid;
-    const EntityId dynamic = invalid.createVariable(ElementKind::Variable);
+    const EntityId dynamic = invalid.createVariable(kDefaultViewId, ElementKind::Variable);
     invalid.rename(dynamic, "dynamic");
     invalid.setEquation(dynamic, "TIME");
     QVERIFY(addDerived(invalid, "result", "dynamic"));
@@ -174,7 +174,7 @@ void TestDataCompiler::diagnostics()
 
     Document external;
     QVERIFY(external.defineDimension("N", 2));
-    const EntityId externalInput = external.createVariable(ElementKind::Data);
+    const EntityId externalInput = external.createVariable(kDefaultViewId, ElementKind::Data);
     external.rename(externalInput, "input");
     external.setDimensions(externalInput, {"N"});
     external.setEquation(externalInput, "GET_DIRECT_DATA('input.csv', '', '1', 'B2')");

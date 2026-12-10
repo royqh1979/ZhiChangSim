@@ -16,8 +16,8 @@
 
 - `Connector`（core/Diagram.h）新增只读访问器 `polarity()` / `hasDelayMark()`，私有 setter 由 Document 持有（沿用现有 friend 模式）。
 - 新增枚举 `ConnectorPolarity { None, Positive, Negative }`；delay 用 bool。
-- `ElementData`（core/Document.h:20）增加 `ConnectorPolarity polarity` 与 `bool delayMark` 字段并纳入 `operator==`；`capture()`/restore 自动覆盖，撤销/重做、复制粘贴不增加新代码路径。
-- `Document` 新增 `bool setConnectorAnnotations(EntityId, ConnectorPolarity, bool delayMark)`：校验目标是普通因果 Connector（Comment 虚线连接同样允许标注，与 XMILE 一致），值不变返回 false。
+- `ElementSnapshot`（core/Document.h:20）增加 `ConnectorPolarity polarity` 与 `bool delayMark` 字段并纳入 `operator==`；`capture()`/restore 自动覆盖，撤销/重做、复制粘贴不增加新代码路径。
+- `Document` 新增 `bool setConnectorAnnotations(EntityId, ConnectorPolarity, bool delayMark)`：校验目标是普通因果 Connector；Comment/LoopIdentifier 不能作为 Connector 端点，值不变返回 false。
 - `DocumentController` 新增同签名命令入口，沿用 capture before → mutate → capture after → pushChanges 模式；`createConnector(from, to, polarity = None)` 在创建命令内直接带极性，保证"创建+标注"一步撤销。
 - 变更分类：`polarity`/`delayMark` 属于画布渲染状态，加入 `diagramUpdated` 权威分类（同步更新 sfd-item-architecture.md §6.2 的分类清单）。
 
@@ -41,7 +41,7 @@
 
 ## 6. 测试与 profile
 
-- Core：标注读写、undo/redo、复制粘贴、Comment 虚线连接标注、QDS 往返、非法值拒绝。
+- Core：标注读写、undo/redo、复制粘贴、非法 Comment/LoopIdentifier 端点拒绝、QDS 往返、非法值拒绝。
 - IO：XMILE 导入导出 polarity；MDL `+/-`、`S/s`、`O/0` 极性映射；Delay 的 QDS 往返及 XMILE 丢弃边界。
 - App：下拉组选择改变后续创建的极性、创建后保持工具、右键子菜单/checkable 修改并经 undo 恢复、锁定禁用、`diagramUpdated` 触发重绘（极性符号随命令出现/消失）、菜单勾选状态与文档一致。
 - profile：纯视图增量，沿用 [Icons profile](../profile/icons.md) 类负载——构造含大量已标注 Connector（500 条）的文档，测量打开、全量重绘与标注切换的耗时，Release 前台运行并记录结论；完成后 Release 后 Debug 全量回归。

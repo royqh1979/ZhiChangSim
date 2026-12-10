@@ -153,7 +153,7 @@ int main(int argc, char **argv)
 
     timer.restart();
     for (EntityId id : connectionIds) {
-        Route route = controller.document().diagram().route(id);
+        Route route = controller.document().view(kDefaultViewId).route(id);
         route.manual = true;
         route.controlPoints = {{0.5, 60.0}};
         controller.setRoute(id, route);
@@ -429,10 +429,12 @@ int main(int argc, char **argv)
     const EntityId guideComment = guideController.createComment(QStringLiteral("Note"), QPointF(100.0, 100.0));
     const EntityId guideAnnotation = guideController.createConnector(guideComment, guideFrom);
     auto *annotationItem = dynamic_cast<ArrowItem *>(guideScene.item(guideAnnotation));
+    if (guideAnnotation != 0 || annotationItem)
+        return 250;
     timer.restart();
     int lineStyleChecksum = 0;
     for (int index = 0; index < 1000; ++index)
-        lineStyleChecksum += guideItem->lineStyle() + annotationItem->lineStyle();
+        lineStyleChecksum += guideItem->lineStyle();
     const qint64 connectorStyleNs = timer.nsecsElapsed();
 
     Route automaticRoute;
@@ -451,7 +453,7 @@ int main(int argc, char **argv)
     const qint64 automaticRouteNs = timer.nsecsElapsed();
     guideItem->setSelected(true);
     guideScene.setSelectedRouteMode(RouteMode::Bezier);
-    Route guideRoute = guideController.document().diagram().route(guideConnection);
+    Route guideRoute = guideController.document().view(kDefaultViewId).route(guideConnection);
     timer.restart();
     int guideCount = 0;
     for (int index = 0; index < 1000; ++index) {
@@ -764,7 +766,7 @@ int main(int argc, char **argv)
     const EntityId dragStock = dragController.createVariable(ElementKind::Stock, QPointF());
     timer.restart();
     for (int index = 0; index < 1000; ++index) {
-        const Vec2 current = dragController.document().diagram().position(dragStock);
+        const Vec2 current = dragController.document().view(kDefaultViewId).position(dragStock);
         const QPointF start(current.x, current.y);
         QGraphicsSceneMouseEvent press(QEvent::GraphicsSceneMousePress);
         press.setButton(Qt::LeftButton);
@@ -785,7 +787,7 @@ int main(int argc, char **argv)
         QApplication::sendEvent(&dragScene, &release);
     }
     const qint64 modifierDragNs = timer.nsecsElapsed();
-    if (dragController.document().diagram().position(dragStock).y != 0.0)
+    if (dragController.document().view(kDefaultViewId).position(dragStock).y != 0.0)
         return 6;
 
     DocumentController blankController;
@@ -842,7 +844,7 @@ int main(int argc, char **argv)
         fontController.setFontStyle(fontStock, font);
         fontStyleNs += timer.nsecsElapsed();
         const FontStyle expected {font.family(), font.pointSize()};
-        if (fontController.document().diagram().fontStyle(fontStock) != expected
+        if (fontController.document().view(kDefaultViewId).fontStyle(fontStock) != expected
             || fontScene.item(fontStock)->labelFont().family() != font.family()
             || fontScene.item(fontStock)->labelFont().pointSize() != font.pointSize())
             return 28;
@@ -851,9 +853,9 @@ int main(int argc, char **argv)
     }
 
     Document workspaceDocument;
-    const EntityId workspaceStock = workspaceDocument.createVariable(ElementKind::Stock);
+    const EntityId workspaceStock = workspaceDocument.createVariable(kDefaultViewId, ElementKind::Stock);
     Q_UNUSED(workspaceStock)
-    const qds::io::Workspace workspace {true, 0.66, {123.5, 456.25}};
+    const qds::io::Workspace workspace {kDefaultViewId, {{kDefaultViewId, true, 0.66, {123.5, 456.25}}}};
     QTemporaryDir workspaceDirectory;
     if (!workspaceDirectory.isValid())
         return 40;
@@ -1015,7 +1017,7 @@ int main(int argc, char **argv)
 
     const QString xmilePath = directory.filePath(QStringLiteral("profile.xmile"));
     timer.restart();
-    if (!qds::io::XmileFile::exportFile(xmilePath, controller.document(), &error))
+    if (!qds::io::XmileFile::exportFile(xmilePath, controller.document(), kDefaultViewId, &error))
         return 11;
     const qint64 exportNs = timer.nsecsElapsed();
     Document exported;
@@ -1039,14 +1041,15 @@ int main(int argc, char **argv)
         Q_UNUSED(element)
         ++sirModelCount;
     }
-    for (const ViewElement &element : sir.diagram().elements()) {
-        if (element.kind() == ElementKind::Connector)
+    for (const ViewElement *element : sir.view(kDefaultViewId).elements()) {
+        if (element->kind() == ElementKind::Connector)
             ++sirConnectorCount;
-    }
-    for (const auto &entry : sir.diagram().routes()) {
-        sirRoutesAutomatic = sirRoutesAutomatic && !entry.second.manual;
-        for (const RoutePoint &point : entry.second.controlPoints)
-            sirRoutesAutomatic = sirRoutesAutomatic && point.automatic;
+        if (element->kind() == ElementKind::Flow || element->kind() == ElementKind::Connector) {
+            const Route route = sir.view(kDefaultViewId).route(element->id());
+            sirRoutesAutomatic = sirRoutesAutomatic && !route.manual;
+            for (const RoutePoint &point : route.controlPoints)
+                sirRoutesAutomatic = sirRoutesAutomatic && point.automatic;
+        }
     }
 
     DocumentController sirController;
@@ -1056,10 +1059,10 @@ int main(int argc, char **argv)
     if (!infectious)
         return 14;
     QVector<ArrowItem *> dependentArrows;
-    for (const ViewElement &element : sirController.document().diagram().elements()) {
-        if (element.kind() != ElementKind::Connector)
+    for (const ViewElement *element : sirController.document().view(kDefaultViewId).elements()) {
+        if (element->kind() != ElementKind::Connector)
             continue;
-        auto *arrow = dynamic_cast<ArrowItem *>(sirScene.item(element.id()));
+        auto *arrow = dynamic_cast<ArrowItem *>(sirScene.item(element->id()));
         const auto *sourceFlow = dynamic_cast<FlowItem *>(arrow->from());
         const auto *targetFlow = dynamic_cast<FlowItem *>(arrow->to());
         if ((sourceFlow && sourceFlow->connects(infectious->id()))
@@ -1068,7 +1071,7 @@ int main(int argc, char **argv)
     }
     timer.restart();
     double dependentEndpointChecksum = 0.0;
-    const Vec2 initialInfectiousPosition = sirController.document().diagram().position(infectious->id());
+    const Vec2 initialInfectiousPosition = sirController.document().view(kDefaultViewId).position(infectious->id());
     const QPointF infectiousPosition(initialInfectiousPosition.x, initialInfectiousPosition.y);
     for (int index = 0; index < 1000; ++index) {
         const QPointF offset(index % 2 == 0 ? 80.0 : 0.0, index % 2 == 0 ? 60.0 : 0.0);
@@ -1094,10 +1097,10 @@ int main(int argc, char **argv)
 
     DocumentController sessionDocument;
     Document sessionModel;
-    const EntityId sessionStock = sessionModel.createVariable(ElementKind::Stock);
-    const EntityId sessionCloud = sessionModel.createCloud();
-    sessionModel.createFlow(sessionCloud, sessionStock);
-    const EntityId sessionParameter = sessionModel.createVariable(ElementKind::Variable);
+    const EntityId sessionStock = sessionModel.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId sessionCloud = sessionModel.createCloud(kDefaultViewId);
+    sessionModel.createFlow(kDefaultViewId,sessionCloud, sessionStock);
+    const EntityId sessionParameter = sessionModel.createVariable(kDefaultViewId, ElementKind::Variable);
     sessionModel.rename(sessionParameter, "parameter");
     sessionModel.setEquation(sessionParameter, "1");
     sessionModel.setInitialEquation(sessionStock, "0");
@@ -1255,7 +1258,7 @@ int main(int argc, char **argv)
 
     Document chartDocument;
     for (int index = 0; index < 10; ++index) {
-        const EntityId id = chartDocument.createVariable(ElementKind::Variable);
+        const EntityId id = chartDocument.createVariable(kDefaultViewId, ElementKind::Variable);
         chartDocument.setEquation(id, QString::number(index));
     }
     chartDocument.setSimulationSettings({0.0, 99999.0, 1.0, 1.0});
@@ -1441,9 +1444,9 @@ int main(int argc, char **argv)
     ModelPanel resetPanel(&resetController);
     for (int index = 0; index < lifetimeIterations; ++index) {
         Document replacement;
-        const EntityId stock = replacement.createVariable(ElementKind::Stock, {0.0, 0.0});
-        const EntityId auxiliary = replacement.createVariable(ElementKind::Variable, {240.0, 0.0});
-        const EntityId connector = replacement.createConnector(stock, auxiliary);
+        const EntityId stock = replacement.createVariable(kDefaultViewId, ElementKind::Stock, {0.0, 0.0});
+        const EntityId auxiliary = replacement.createVariable(kDefaultViewId, ElementKind::Variable, {240.0, 0.0});
+        const EntityId connector = replacement.createConnector(kDefaultViewId,stock, auxiliary);
         resetController.replaceDocument(std::move(replacement));
         resetScene.item(connector)->setSelected(true);
         QApplication::processEvents();
@@ -1452,8 +1455,8 @@ int main(int argc, char **argv)
     const qint64 documentResetLifetimeNs = timer.nsecsElapsed();
 
     Document endpointDocument;
-    const EntityId endpointSourceId = endpointDocument.createVariable(ElementKind::Stock, {0.0, 0.0});
-    const EntityId endpointTargetId = endpointDocument.createVariable(ElementKind::Variable, {240.0, 0.0});
+    const EntityId endpointSourceId = endpointDocument.createVariable(kDefaultViewId, ElementKind::Stock, {0.0, 0.0});
+    const EntityId endpointTargetId = endpointDocument.createVariable(kDefaultViewId, ElementKind::Variable, {240.0, 0.0});
     const auto *endpointSourceModel = static_cast<const ModelElement *>(endpointDocument.find(endpointSourceId));
     const auto *endpointTargetModel = static_cast<const ModelElement *>(endpointDocument.find(endpointTargetId));
     timer.restart();
@@ -1592,7 +1595,7 @@ int main(int argc, char **argv)
         && translationLoadCount == count && workspaceCount == workspaceIterations
         && pngRenderCount == pngIterations && pngSelectionRenderCount == pngIterations && pngSelectionSmaller
         && pngFileCount == pngFileIterations && pngClipboardCount == pngIterations && pngChecksum != 0
-        && loaded.diagram().fontStyle(loadedFontStock->id()) == (FontStyle {"Arial", 18})
+        && loaded.view(kDefaultViewId).fontStyle(loadedFontStock->id()) == (FontStyle {"Arial", 18})
         && exportedModelCount == originalModelCount && sirModelCount == 8 && sirConnectorCount == 6 && sirRoutesAutomatic
         && !dependentArrows.empty() && dependentEndpointChecksum != 0.0
         && sessionCount == count && sessionSamples == count * 2 && tableRowCount == count * 2

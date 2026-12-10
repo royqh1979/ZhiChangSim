@@ -10,7 +10,8 @@ class XmileFile
 {
 public:
     static bool importFile(const QString &fileName, core::Document &document, QString *errorMessage = nullptr);
-    static bool exportFile(const QString &fileName, const core::Document &document, QString *errorMessage = nullptr);
+    static bool exportFile(const QString &fileName, const core::Document &document, core::ViewId viewId,
+        QString *errorMessage = nullptr);
 };
 
 } // namespace qds::io

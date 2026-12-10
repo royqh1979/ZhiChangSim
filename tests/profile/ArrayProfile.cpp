@@ -75,7 +75,7 @@ int main(int argc, char **argv)
             return 3;
     }
 
-    const EntityId macroOutput = document.createVariable(ElementKind::Variable);
+    const EntityId macroOutput = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.setDimensions(macroOutput, {"N"});
     document.setEquation(macroOutput, "Identity16(input)");
     MacroExpansionResult macroExpanded = expandSimulationModel(document);

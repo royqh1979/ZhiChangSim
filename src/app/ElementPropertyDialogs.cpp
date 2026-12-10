@@ -47,13 +47,13 @@ DisplayPropertiesDialog::DisplayPropertiesDialog(DocumentController *controller,
     const auto *comment = dynamic_cast<const Comment *>(element);
     const auto *loop = dynamic_cast<const LoopIdentifier *>(element);
     if (m_controller) {
-        const Vec2 position = m_controller->document().diagram().position(id);
+        const Vec2 position = m_controller->document().view(m_controller->activeViewId()).position(id);
         m_xPosition->setValue(position.x);
         m_yPosition->setValue(position.y);
     }
     QFont font = QApplication::font();
     if (m_controller) {
-        const FontStyle style = m_controller->document().diagram().fontStyle(id);
+        const FontStyle style = m_controller->document().view(m_controller->activeViewId()).fontStyle(id);
         if (!style.family.isEmpty())
             font.setFamily(style.family);
         if (style.pointSize > 0)

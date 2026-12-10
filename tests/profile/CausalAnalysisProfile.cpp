@@ -33,7 +33,7 @@ int main(int argc, char **argv)
     constexpr int columns = 25;
     for (int level = 0; level < levels; ++level) {
         for (int column = 0; column < columns; ++column) {
-            const EntityId id = document.createVariable(ElementKind::Variable);
+            const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
             if (level == 0)
                 document.setEquation(id, "1");
             else

@@ -3,6 +3,7 @@ find_package(Qt5 5.12 QUIET COMPONENTS Zlib)
 set(test_io_sources
     TestIoMain.cpp
     TestXmileFile.cpp
+    TestViewFiles.cpp
     TestMdlFile.cpp
     TestExternalData.cpp
     TestDatFile.cpp
@@ -134,6 +135,7 @@ endif()
 
 qds_configure_test_target(test-io)
 qds_add_suite_test(io-xmile test-io TestXmileFile)
+qds_add_suite_test(io-view-files test-io TestViewFiles)
 qds_add_suite_test(io-mdl test-io TestMdlFile)
 qds_add_suite_test(io-external-data test-io TestExternalData)
 qds_add_suite_test(io-dat-file test-io TestDatFile)

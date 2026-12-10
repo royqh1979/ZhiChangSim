@@ -85,51 +85,78 @@ private:
     bool m_firstRedo = true;
 };
 
-LayerChangeRecord layerSnapshot(const Document &document, LayerId id)
+bool hasView(const Document &document, ViewId id)
+{
+    for (const ViewDefinition *view : document.views()) {
+        if (view->id() == id)
+            return true;
+    }
+    return false;
+}
+
+int viewIndex(const Document &document, ViewId id)
+{
+    const QVector<const ViewDefinition *> views = document.views();
+    for (int index = 0; index < views.size(); ++index) {
+        if (views[index]->id() == id)
+            return index;
+    }
+    return -1;
+}
+
+LayerChangeRecord layerSnapshot(const Document &document, ViewId viewId, LayerId id)
 {
     LayerChangeRecord record;
+    record.viewId = viewId;
     record.id = id;
-    record.beforeIndex = document.diagram().layerIndex(id);
-    if (const LayerData *layer = document.diagram().findLayer(id))
+    const ViewDefinition &view = document.view(viewId);
+    record.beforeIndex = view.layerIndex(id);
+    if (const LayerData *layer = view.findLayer(id))
         record.before = *layer;
     return record;
 }
 
-ChangeRecord addedRecord(const Document &document, EntityId id)
+void appendAddedRecord(const Document &document, ViewId viewId, EntityId id, ChangeSet &changes)
 {
-    ChangeRecord record;
-    record.id = id;
-    record.kind = document.find(id)->kind();
-    record.after = document.capture(id);
-    return record;
+    ElementChangeRecord semantic;
+    semantic.id = id;
+    semantic.kind = document.find(id)->kind();
+    semantic.after = document.capture(id);
+    changes.records.push_back(std::move(semantic));
+
+    ElementViewChangeRecord projection;
+    projection.viewId = viewId;
+    projection.id = id;
+    projection.after = document.captureProjection(viewId, id);
+    changes.projectionRecords.push_back(std::move(projection));
 }
 
-ChangeRecord removedRecord(const Document &document, EntityId id)
+ElementChangeRecord removedRecord(const Document &document, EntityId id)
 {
-    ChangeRecord record;
+    ElementChangeRecord record;
     record.id = id;
     record.kind = document.find(id)->kind();
     record.before = document.capture(id);
     return record;
 }
 
-QHash<EntityId, ElementData> loopSnapshots(const Document &document)
+QHash<EntityId, ElementSnapshot> loopSnapshots(const Document &document)
 {
-    QHash<EntityId, ElementData> snapshots;
-    for (const ViewElement &element : document.diagram().elements()) {
+    QHash<EntityId, ElementSnapshot> snapshots;
+    for (const DocumentElement &element : document.elements()) {
         if (element.kind() == ElementKind::LoopIdentifier)
             snapshots.insert(element.id(), *document.capture(element.id()));
     }
     return snapshots;
 }
 
-void appendLoopUpdates(const Document &document, const QHash<EntityId, ElementData> &before, ChangeSet &changes)
+void appendLoopUpdates(const Document &document, const QHash<EntityId, ElementSnapshot> &before, ChangeSet &changes)
 {
     for (auto it = before.constBegin(); it != before.constEnd(); ++it) {
-        const std::optional<ElementData> after = document.capture(it.key());
+        const std::optional<ElementSnapshot> after = document.capture(it.key());
         if (!after || *after == it.value())
             continue;
-        ChangeRecord record;
+        ElementChangeRecord record;
         record.id = it.key();
         record.kind = ElementKind::LoopIdentifier;
         record.before = it.value();
@@ -138,38 +165,43 @@ void appendLoopUpdates(const Document &document, const QHash<EntityId, ElementDa
     }
 }
 
-bool diagramChanged(const ElementData &before, const ElementData &after)
+bool diagramChanged(const ElementSnapshot &before, const ElementSnapshot &after)
 {
     return before.kind != after.kind || before.displayName != after.displayName
         || before.content != after.content || before.flowEndpoints != after.flowEndpoints
         || before.loopKind != after.loopKind || before.loopDirection != after.loopDirection
         || before.loopName != after.loopName || before.loopSerial != after.loopSerial
         || before.polarity != after.polarity || before.delayMark != after.delayMark
-        || before.from != after.from || before.to != after.to || before.position != after.position
-        || before.route != after.route || before.font != after.font
-        || before.projected != after.projected || before.layerId != after.layerId;
+        || before.from != after.from || before.to != after.to;
 }
 
-void appendUpdatedNotification(const ChangeRecord &record, ChangeNotification &notification)
+void appendUnique(QVector<EntityId> &ids, EntityId id)
 {
-    notification.updated.push_back(record.id);
-    if (record.before && record.after && diagramChanged(*record.before, *record.after))
-        notification.diagramUpdated.push_back(record.id);
+    if (!ids.contains(id))
+        ids.push_back(id);
 }
 
-void appendChangeNotification(const ChangeRecord &record, ChangeNotification &notification)
+void appendSemanticNotification(const ElementChangeRecord &record, ViewId activeViewId,
+    const Document &document, ChangeNotification &notification)
 {
-    if (!record.after) {
-        notification.removed.push_back(record.id);
-    } else if (!record.before) {
-        notification.added.push_back(record.id);
-    } else if (record.before->projected && !record.after->projected) {
-        notification.removed.push_back(record.id);
-    } else if (!record.before->projected && record.after->projected) {
-        notification.added.push_back(record.id);
-    } else {
-        appendUpdatedNotification(record, notification);
-    }
+    if (!record.before || !record.after)
+        return;
+    appendUnique(notification.updated, record.id);
+    if (diagramChanged(*record.before, *record.after) && document.view(activeViewId).isProjected(record.id))
+        appendUnique(notification.diagramUpdated, record.id);
+}
+
+void appendProjectionNotification(const ElementViewChangeRecord &record, ViewId activeViewId,
+    ChangeNotification &notification)
+{
+    if (record.viewId != activeViewId)
+        return;
+    if (!record.after)
+        appendUnique(notification.removed, record.id);
+    else if (!record.before)
+        appendUnique(notification.added, record.id);
+    else if (*record.before != *record.after)
+        appendUnique(notification.diagramUpdated, record.id);
 }
 
 int removalRank(ElementKind kind)
@@ -208,14 +240,14 @@ enum class SimulationChange {
     Structural
 };
 
-bool isScalarLiteralData(const ElementData &data)
+bool isScalarLiteralData(const ElementSnapshot &data)
 {
     return data.kind == ElementKind::Variable && data.dimensions.isEmpty()
         && normalizeIdentifier(data.displayName) != QStringLiteral("noise_seed")
         && isNumericLiteralFormula(analyzeFormula(data.equation));
 }
 
-SimulationChange simulationChange(const ChangeRecord &record)
+SimulationChange simulationChange(const ElementChangeRecord &record)
 {
     if (record.kind >= ElementKind::Connector)
         return SimulationChange::None;
@@ -223,8 +255,8 @@ SimulationChange simulationChange(const ChangeRecord &record)
         return SimulationChange::Structural;
     if (!record.before)
         return SimulationChange::None;
-    const ElementData &before = *record.before;
-    const ElementData &after = *record.after;
+    const ElementSnapshot &before = *record.before;
+    const ElementSnapshot &after = *record.after;
     if (before.kind != after.kind || before.displayName != after.displayName
         || before.dimensions != after.dimensions || before.elementEquations != after.elementEquations
         || before.unit != after.unit || before.initialEquation != after.initialEquation
@@ -239,7 +271,7 @@ SimulationChange simulationChange(const ChangeRecord &record)
 SimulationChange combinedSimulationChange(const ChangeSet &changes)
 {
     SimulationChange combined = SimulationChange::None;
-    for (const ChangeRecord &record : changes.records) {
+    for (const ElementChangeRecord &record : changes.records) {
         const SimulationChange change = simulationChange(record);
         if (change == SimulationChange::Structural)
             return change;
@@ -247,6 +279,15 @@ SimulationChange combinedSimulationChange(const ChangeSet &changes)
             combined = change;
     }
     return combined;
+}
+
+bool commandCreatesElement(const ChangeSet &changes, EntityId id)
+{
+    for (const ElementChangeRecord &record : changes.records) {
+        if (record.id == id && !record.before && record.after)
+            return true;
+    }
+    return false;
 }
 
 } // namespace
@@ -269,6 +310,8 @@ void ChangeCommand::redo()
 DocumentController::DocumentController(QObject *parent)
     : QObject(parent)
 {
+    qRegisterMetaType<ViewId>("qds::core::ViewId");
+    m_activeLayerIds.insert(m_activeViewId, m_document.view(m_activeViewId).defaultLayerId());
 }
 
 const Document &DocumentController::document() const
@@ -281,19 +324,125 @@ QUndoStack &DocumentController::undoStack()
     return m_undoStack;
 }
 
+bool DocumentController::setActiveViewId(ViewId id)
+{
+    if (!hasView(m_document, id))
+        return false;
+    if (m_activeViewId == id)
+        return true;
+    m_activeViewId = id;
+    if (!m_activeLayerIds.contains(id))
+        m_activeLayerIds.insert(id, m_document.view(id).defaultLayerId());
+    emit activeViewChanged(id);
+    return true;
+}
+
+ViewId DocumentController::createView(const QString &name)
+{
+    const ViewId id = m_document.createView(name);
+    if (id == 0)
+        return 0;
+    ViewChangeRecord record;
+    record.id = id;
+    record.after = m_document.captureView(id);
+    record.beforeIndex = -1;
+    record.afterIndex = viewIndex(m_document, id);
+    m_activeLayerIds.insert(id, m_document.view(id).defaultLayerId());
+    setActiveViewId(id);
+    pushChanges(ChangeSet {{}, {}, {}, {record}}, true);
+    return id;
+}
+
+ViewId DocumentController::duplicateView(ViewId id)
+{
+    const ViewId copy = m_document.duplicateView(id);
+    if (copy == 0)
+        return 0;
+    ViewChangeRecord record;
+    record.id = copy;
+    record.after = m_document.captureView(copy);
+    record.beforeIndex = -1;
+    record.afterIndex = viewIndex(m_document, copy);
+    m_activeLayerIds.insert(copy, m_document.view(copy).defaultLayerId());
+    setActiveViewId(copy);
+    pushChanges(ChangeSet {{}, {}, {}, {record}}, true);
+    return copy;
+}
+
+bool DocumentController::renameView(ViewId id, const QString &name)
+{
+    if (!hasView(m_document, id))
+        return false;
+    ViewChangeRecord record;
+    record.id = id;
+    record.before = m_document.captureView(id);
+    record.beforeIndex = viewIndex(m_document, id);
+    if (!m_document.renameView(id, name))
+        return false;
+    record.after = m_document.captureView(id);
+    record.afterIndex = record.beforeIndex;
+    if (record.before->name == record.after->name)
+        return true;
+    pushChanges(ChangeSet {{}, {}, {}, {record}}, true);
+    return true;
+}
+
+bool DocumentController::moveView(ViewId id, int newIndex)
+{
+    if (!hasView(m_document, id))
+        return false;
+    ViewChangeRecord record;
+    record.id = id;
+    record.before = m_document.captureView(id);
+    record.beforeIndex = viewIndex(m_document, id);
+    if (!m_document.moveView(id, newIndex))
+        return false;
+    record.after = m_document.captureView(id);
+    record.afterIndex = viewIndex(m_document, id);
+    pushChanges(ChangeSet {{}, {}, {}, {record}}, true);
+    return true;
+}
+
+bool DocumentController::deleteView(ViewId id)
+{
+    if (!hasView(m_document, id) || m_document.views().size() <= 1)
+        return false;
+    ViewChangeRecord record;
+    record.id = id;
+    record.before = m_document.captureView(id);
+    record.beforeIndex = viewIndex(m_document, id);
+    record.afterIndex = -1;
+    const QVector<const ViewDefinition *> views = m_document.views();
+    ViewId replacement = 0;
+    if (m_activeViewId == id) {
+        const int replacementIndex = record.beforeIndex + 1 < views.size()
+            ? record.beforeIndex + 1 : record.beforeIndex - 1;
+        replacement = views[replacementIndex]->id();
+    }
+    if (!m_document.removeView(id))
+        return false;
+    m_activeLayerIds.remove(id);
+    if (replacement != 0)
+        setActiveViewId(replacement);
+    pushChanges(ChangeSet {{}, {}, {}, {record}}, true);
+    return true;
+}
+
 bool DocumentController::assignActiveLayer(EntityId id)
 {
-    return id != 0 && m_document.setElementLayer(id, m_activeLayerId);
+    return id != 0 && m_document.setElementLayer(m_activeViewId, id, activeLayerId());
 }
 
 EntityId DocumentController::createVariable(ElementKind kind, const QPointF &position)
 {
     if (!canCreateInActiveLayer())
         return 0;
-    const EntityId id = m_document.createVariable(kind, vec(position));
+    const EntityId id = m_document.createVariable(m_activeViewId, kind, vec(position));
     if (id != 0 && assignActiveLayer(id)) {
         m_newPlaceholders.insert(id);
-        pushChanges(ChangeSet {{addedRecord(m_document, id)}}, true);
+        ChangeSet changes;
+        appendAddedRecord(m_document, m_activeViewId, id, changes);
+        pushChanges(changes, true);
         return id;
     }
     return 0;
@@ -303,10 +452,12 @@ EntityId DocumentController::createLookup(const QPointF &position)
 {
     if (!canCreateInActiveLayer())
         return 0;
-    const EntityId id = m_document.createLookup(vec(position));
+    const EntityId id = m_document.createLookup(m_activeViewId, vec(position));
     if (id != 0 && assignActiveLayer(id)) {
         m_newPlaceholders.insert(id);
-        pushChanges(ChangeSet {{addedRecord(m_document, id)}}, true);
+        ChangeSet changes;
+        appendAddedRecord(m_document, m_activeViewId, id, changes);
+        pushChanges(changes, true);
         return id;
     }
     return 0;
@@ -332,15 +483,15 @@ EntityId DocumentController::createFlow(
     EntityId createdFrom = 0;
     EntityId createdTo = 0;
     if (from == 0) {
-        from = m_document.createCloud(vec(*fromPosition));
+        from = m_document.createCloud(m_activeViewId, vec(*fromPosition));
         if (from == 0)
             return 0;
         createdFrom = from;
         assignActiveLayer(from);
-        changes.records.push_back(addedRecord(m_document, from));
+        appendAddedRecord(m_document, m_activeViewId, from, changes);
     }
     if (to == 0) {
-        to = m_document.createCloud(vec(*toPosition));
+        to = m_document.createCloud(m_activeViewId, vec(*toPosition));
         if (to == 0) {
             if (createdFrom != 0)
                 m_document.remove(createdFrom);
@@ -348,9 +499,9 @@ EntityId DocumentController::createFlow(
         }
         createdTo = to;
         assignActiveLayer(to);
-        changes.records.push_back(addedRecord(m_document, to));
+        appendAddedRecord(m_document, m_activeViewId, to, changes);
     }
-    const EntityId id = m_document.createFlow(from, to);
+    const EntityId id = m_document.createFlow(m_activeViewId, from, to);
     if (id == 0) {
         if (createdFrom != 0)
             m_document.remove(createdFrom);
@@ -358,9 +509,8 @@ EntityId DocumentController::createFlow(
             m_document.remove(createdTo);
         return 0;
     }
-    changes.records.push_back(addedRecord(m_document, id));
     assignActiveLayer(id);
-    changes.records.back().after = m_document.capture(id);
+    appendAddedRecord(m_document, m_activeViewId, id, changes);
     appendAutomaticConnectors({id}, changes);
     pushChanges(changes, true);
     return id;
@@ -375,25 +525,39 @@ EntityId DocumentController::createConnector(EntityId from, EntityId to, Connect
     const EntityId existing = m_document.findConnector(from, to);
     if (existing != 0) {
         ChangeSet changes;
-        ChangeRecord record;
-        record.id = existing;
-        record.kind = ElementKind::Connector;
-        record.before = m_document.capture(existing);
-        if (!m_document.diagram().isProjected(existing))
-            m_document.addProjection(existing, {}, m_activeLayerId);
-        const auto *connector = dynamic_cast<const Connector *>(m_document.find(existing));
-        if (connector && connector->polarity() != polarity)
-            m_document.setConnectorAnnotations(existing, polarity, connector->hasDelayMark());
-        record.after = m_document.capture(existing);
-        if (record.before && record.after && *record.before != *record.after) {
-            changes.records.push_back(std::move(record));
-            pushChanges(changes, true);
+        const ViewDefinition &view = m_document.view(m_activeViewId);
+        if (!view.isProjected(existing)) {
+            ViewProjection projection;
+            projection.layerId = activeLayerId();
+            projection.route = defaultConnectorRoute();
+            ElementViewChangeRecord record;
+            record.viewId = m_activeViewId;
+            record.id = existing;
+            if (m_document.addProjection(m_activeViewId, existing, projection)) {
+                record.after = m_document.captureProjection(m_activeViewId, existing);
+                changes.projectionRecords.push_back(std::move(record));
+            }
         }
+        const auto *connector = dynamic_cast<const Connector *>(m_document.find(existing));
+        if (connector && connector->polarity() != polarity) {
+            ElementChangeRecord record;
+            record.id = existing;
+            record.kind = ElementKind::Connector;
+            record.before = m_document.capture(existing);
+            m_document.setConnectorAnnotations(existing, polarity, connector->hasDelayMark());
+            record.after = m_document.capture(existing);
+            changes.records.push_back(std::move(record));
+        }
+        if (!changes.records.isEmpty() || !changes.projectionRecords.isEmpty())
+            pushChanges(changes, true);
         return existing;
     }
-    const EntityId id = m_document.createConnector(from, to, polarity);
-    if (id != 0 && assignActiveLayer(id))
-        pushChanges(ChangeSet {{addedRecord(m_document, id)}}, true);
+    const EntityId id = m_document.createConnector(m_activeViewId, from, to, polarity);
+    if (id != 0 && assignActiveLayer(id)) {
+        ChangeSet changes;
+        appendAddedRecord(m_document, m_activeViewId, id, changes);
+        pushChanges(changes, true);
+    }
     return id;
 }
 
@@ -401,9 +565,12 @@ EntityId DocumentController::createCloud(const QPointF &position)
 {
     if (!canCreateInActiveLayer())
         return 0;
-    const EntityId id = m_document.createCloud(vec(position));
-    if (id != 0 && assignActiveLayer(id))
-        pushChanges(ChangeSet {{addedRecord(m_document, id)}}, true);
+    const EntityId id = m_document.createCloud(m_activeViewId, vec(position));
+    if (id != 0 && assignActiveLayer(id)) {
+        ChangeSet changes;
+        appendAddedRecord(m_document, m_activeViewId, id, changes);
+        pushChanges(changes, true);
+    }
     return id;
 }
 
@@ -411,9 +578,12 @@ EntityId DocumentController::createComment(const QString &text, const QPointF &p
 {
     if (!canCreateInActiveLayer())
         return 0;
-    const EntityId id = m_document.createComment(text, vec(position));
-    if (id != 0 && assignActiveLayer(id))
-        pushChanges(ChangeSet {{addedRecord(m_document, id)}}, true);
+    const EntityId id = m_document.createComment(m_activeViewId, text, vec(position));
+    if (id != 0 && assignActiveLayer(id)) {
+        ChangeSet changes;
+        appendAddedRecord(m_document, m_activeViewId, id, changes);
+        pushChanges(changes, true);
+    }
     return id;
 }
 
@@ -422,26 +592,44 @@ EntityId DocumentController::createLoopIdentifier(
 {
     if (!canCreateInActiveLayer())
         return 0;
-    const EntityId id = m_document.createLoopIdentifier(kind, direction, name, vec(position));
-    if (id != 0 && assignActiveLayer(id))
-        pushChanges(ChangeSet {{addedRecord(m_document, id)}}, true);
+    const EntityId id = m_document.createLoopIdentifier(m_activeViewId, kind, direction, name, vec(position));
+    if (id != 0 && assignActiveLayer(id)) {
+        ChangeSet changes;
+        appendAddedRecord(m_document, m_activeViewId, id, changes);
+        pushChanges(changes, true);
+    }
     return id;
 }
 
 void DocumentController::removeElements(const QVector<EntityId> &ids)
 {
-    const QHash<EntityId, ElementData> loopsBefore = loopSnapshots(m_document);
+    const QHash<EntityId, ElementSnapshot> loopsBefore = loopSnapshots(m_document);
     ChangeSet changes;
+    QHash<EntityId, ElementKind> kinds;
     std::unordered_set<EntityId> included;
     for (EntityId id : ids) {
         for (EntityId affected : m_document.cascade(id)) {
+            kinds.insert(affected, m_document.find(affected)->kind());
             if (included.insert(affected).second)
                 changes.records.push_back(removedRecord(m_document, affected));
         }
     }
-    std::stable_sort(changes.records.begin(), changes.records.end(), [](const ChangeRecord &left, const ChangeRecord &right) {
+    std::stable_sort(changes.records.begin(), changes.records.end(), [](const ElementChangeRecord &left,
+        const ElementChangeRecord &right) {
         return removalRank(left.kind) < removalRank(right.kind);
     });
+    for (const ElementChangeRecord &record : changes.records) {
+        for (const ViewDefinition *view : m_document.views()) {
+            const auto projection = m_document.captureProjection(view->id(), record.id);
+            if (!projection)
+                continue;
+            changes.projectionRecords.push_back({view->id(), record.id, projection, std::nullopt});
+        }
+    }
+    std::stable_sort(changes.projectionRecords.begin(), changes.projectionRecords.end(),
+        [&kinds](const ElementViewChangeRecord &left, const ElementViewChangeRecord &right) {
+            return removalRank(kinds.value(left.id)) < removalRank(kinds.value(right.id));
+        });
     for (EntityId id : ids)
         m_document.remove(id);
     appendLoopUpdates(m_document, loopsBefore, changes);
@@ -453,7 +641,7 @@ bool DocumentController::renameElement(EntityId id, const QString &name)
 {
     if (!m_document.find(id))
         return false;
-    ChangeRecord record;
+    ElementChangeRecord record;
     record.id = id;
     record.kind = m_document.find(id)->kind();
     record.before = m_document.capture(id);
@@ -471,7 +659,7 @@ void DocumentController::setEquation(EntityId id, const QString &equation)
 {
     if (!m_document.find(id))
         return;
-    ChangeRecord record;
+    ElementChangeRecord record;
     record.id = id;
     record.kind = m_document.find(id)->kind();
     record.before = m_document.capture(id);
@@ -494,7 +682,7 @@ void DocumentController::setInitialEquation(EntityId id, const QString &equation
 {
     if (!m_document.find(id))
         return;
-    ChangeRecord record;
+    ElementChangeRecord record;
     record.id = id;
     record.kind = m_document.find(id)->kind();
     record.before = m_document.capture(id);
@@ -509,7 +697,7 @@ void DocumentController::setUnit(EntityId id, const QString &unit)
 {
     if (!m_document.find(id))
         return;
-    ChangeRecord record;
+    ElementChangeRecord record;
     record.id = id;
     record.kind = m_document.find(id)->kind();
     record.before = m_document.capture(id);
@@ -523,7 +711,7 @@ void DocumentController::setComment(EntityId id, const QString &comment)
 {
     if (!m_document.find(id))
         return;
-    ChangeRecord record;
+    ElementChangeRecord record;
     record.id = id;
     record.kind = m_document.find(id)->kind();
     record.before = m_document.capture(id);
@@ -538,7 +726,7 @@ void DocumentController::setCommentContent(EntityId id, const QString &content)
     const auto *comment = dynamic_cast<const Comment *>(m_document.find(id));
     if (!comment || comment->content() == content)
         return;
-    ChangeRecord record;
+    ElementChangeRecord record;
     record.id = id;
     record.kind = ElementKind::Comment;
     record.before = m_document.capture(id);
@@ -556,7 +744,7 @@ bool DocumentController::setLoopIdentifier(
         return false;
     if (loop->loopKind() == kind && loop->direction() == direction && loop->name() == name)
         return true;
-    const QHash<EntityId, ElementData> before = loopSnapshots(m_document);
+    const QHash<EntityId, ElementSnapshot> before = loopSnapshots(m_document);
     if (!m_document.setLoopIdentifier(id, kind, direction, name))
         return false;
     ChangeSet changes;
@@ -570,7 +758,7 @@ bool DocumentController::setLookup(EntityId id, const std::optional<LookupDefini
 {
     if (!m_document.find(id))
         return false;
-    ChangeRecord record;
+    ElementChangeRecord record;
     record.id = id;
     record.kind = m_document.find(id)->kind();
     record.before = m_document.capture(id);
@@ -586,7 +774,7 @@ bool DocumentController::setDataDefinition(EntityId id, const QString &equation,
 {
     if (!m_document.find(id))
         return false;
-    ChangeRecord record;
+    ElementChangeRecord record;
     record.id = id;
     record.kind = m_document.find(id)->kind();
     record.before = m_document.capture(id);
@@ -597,12 +785,12 @@ bool DocumentController::setDataDefinition(EntityId id, const QString &equation,
     return true;
 }
 
-bool DocumentController::applyDefinition(const ElementData &data)
+bool DocumentController::applyDefinition(const ElementSnapshot &data)
 {
     const DocumentElement *element = m_document.find(data.id);
     if (!element)
         return false;
-    ChangeRecord record;
+    ElementChangeRecord record;
     record.id = data.id;
     record.kind = element->kind();
     record.before = m_document.capture(data.id);
@@ -689,7 +877,7 @@ bool DocumentController::setSimulationRange(EntityId id, const std::optional<Sim
 {
     if (!m_document.find(id))
         return false;
-    ChangeRecord record;
+    ElementChangeRecord record;
     record.id = id;
     record.kind = m_document.find(id)->kind();
     record.before = m_document.capture(id);
@@ -726,7 +914,7 @@ bool DocumentController::setNoiseSeed(std::optional<quint32> seed)
     if (m_document.noiseSeed() == seed)
         return true;
     const ModelElement *existing = m_document.findByNameKey(QStringLiteral("noise_seed"));
-    ChangeRecord record;
+    ElementChangeRecord record;
     record.kind = ElementKind::Variable;
     if (existing)
         record.before = m_document.capture(existing->id());
@@ -745,36 +933,37 @@ void DocumentController::setFontStyle(EntityId id, const QFont &font)
     const QFont defaultFont;
     const FontStyle style = font.family() == defaultFont.family() && font.pointSize() == defaultFont.pointSize()
         ? FontStyle {} : FontStyle {font.family(), font.pointSize()};
-    if (!m_document.find(id) || m_document.diagram().fontStyle(id) == style)
+    const ViewDefinition &view = m_document.view(m_activeViewId);
+    if (!m_document.find(id) || view.fontStyle(id) == style)
         return;
-    ChangeRecord record;
+    ElementViewChangeRecord record;
+    record.viewId = m_activeViewId;
     record.id = id;
-    record.kind = m_document.find(id)->kind();
-    record.before = m_document.capture(id);
-    if (!m_document.setFontStyle(id, style))
+    record.before = m_document.captureProjection(m_activeViewId, id);
+    if (!m_document.setFontStyle(m_activeViewId, id, style))
         return;
-    record.after = m_document.capture(id);
-    pushChanges(ChangeSet {{std::move(record)}}, true);
+    record.after = m_document.captureProjection(m_activeViewId, id);
+    pushChanges(ChangeSet {{}, {std::move(record)}}, true);
 }
 
 void DocumentController::moveElements(const QVector<std::pair<EntityId, QPointF>> &positions)
 {
-    ChangeSet changes;
+    const ViewDefinition &view = m_document.view(m_activeViewId);
+    QHash<EntityId, ElementViewSnapshot> before;
+    for (const DocumentElement *element : view.projectedElements())
+        before.insert(element->id(), *m_document.captureProjection(m_activeViewId, element->id()));
     for (const auto &entry : positions) {
-        if (!m_document.find(entry.first))
-            continue;
-        const QPointF current = point(m_document.diagram().position(entry.first));
-        if (current == entry.second)
-            continue;
-        ChangeRecord record;
-        record.id = entry.first;
-        record.kind = m_document.find(entry.first)->kind();
-        record.before = m_document.capture(entry.first);
-        m_document.setPosition(entry.first, vec(entry.second));
-        record.after = m_document.capture(entry.first);
-        changes.records.push_back(std::move(record));
+        if (view.isProjected(entry.first) && point(view.position(entry.first)) != entry.second)
+            m_document.setPosition(m_activeViewId, entry.first, vec(entry.second));
     }
-    if (!changes.records.empty())
+    ChangeSet changes;
+    for (auto it = before.constBegin(); it != before.constEnd(); ++it) {
+        const auto after = m_document.captureProjection(m_activeViewId, it.key());
+        if (!after || *after == it.value())
+            continue;
+        changes.projectionRecords.push_back({m_activeViewId, it.key(), it.value(), after});
+    }
+    if (!changes.projectionRecords.empty())
         pushChanges(changes, true);
 }
 
@@ -785,14 +974,28 @@ bool DocumentController::reconnectFlow(EntityId id, EntityId from, EntityId to)
         return false;
     if (flow->endpoints().from == from && flow->endpoints().to == to)
         return true;
-    ChangeRecord record;
+    ChangeSet changes;
+    for (const ViewDefinition *view : m_document.views()) {
+        const auto before = m_document.captureProjection(view->id(), id);
+        if (before)
+            changes.projectionRecords.push_back({view->id(), id, before, std::nullopt});
+    }
+    ElementChangeRecord record;
     record.id = id;
     record.kind = ElementKind::Flow;
     record.before = m_document.capture(id);
     if (!m_document.reconnectFlow(id, from, to))
         return false;
     record.after = m_document.capture(id);
-    pushChanges(ChangeSet {{std::move(record)}}, true);
+    changes.records.push_back(std::move(record));
+    for (auto it = changes.projectionRecords.begin(); it != changes.projectionRecords.end();) {
+        it->after = m_document.captureProjection(it->viewId, id);
+        if (it->before && it->after && *it->before == *it->after)
+            it = changes.projectionRecords.erase(it);
+        else
+            ++it;
+    }
+    pushChanges(changes, true);
     return true;
 }
 
@@ -803,7 +1006,7 @@ bool DocumentController::reconnectConnector(EntityId id, EntityId from, EntityId
         return false;
     if (connector->from() == from && connector->to() == to)
         return true;
-    ChangeRecord record;
+    ElementChangeRecord record;
     record.id = id;
     record.kind = ElementKind::Connector;
     record.before = m_document.capture(id);
@@ -821,7 +1024,7 @@ bool DocumentController::setConnectorAnnotations(EntityId id, ConnectorPolarity 
         return false;
     if (connector->polarity() == polarity && connector->hasDelayMark() == delayMark)
         return true;
-    ChangeRecord record;
+    ElementChangeRecord record;
     record.id = id;
     record.kind = ElementKind::Connector;
     record.before = m_document.capture(id);
@@ -834,46 +1037,54 @@ bool DocumentController::setConnectorAnnotations(EntityId id, ConnectorPolarity 
 
 void DocumentController::setRoute(EntityId id, const Route &route)
 {
-    if (!m_document.find(id) || m_document.diagram().route(id) == route)
+    const ViewDefinition &view = m_document.view(m_activeViewId);
+    if (!m_document.find(id) || view.route(id) == route)
         return;
-    ChangeRecord record;
+    ElementViewChangeRecord record;
+    record.viewId = m_activeViewId;
     record.id = id;
-    record.kind = m_document.find(id)->kind();
-    record.before = m_document.capture(id);
-    if (!m_document.setRoute(id, route))
+    record.before = m_document.captureProjection(m_activeViewId, id);
+    if (!m_document.setRoute(m_activeViewId, id, route))
         return;
-    record.after = m_document.capture(id);
-    pushChanges(ChangeSet {{std::move(record)}}, true);
+    record.after = m_document.captureProjection(m_activeViewId, id);
+    pushChanges(ChangeSet {{}, {std::move(record)}}, true);
+}
+
+LayerId DocumentController::activeLayerId() const
+{
+    return m_activeLayerIds.value(m_activeViewId, m_document.view(m_activeViewId).defaultLayerId());
 }
 
 bool DocumentController::setActiveLayerId(LayerId id)
 {
-    if (!m_document.diagram().findLayer(id))
+    if (!m_document.view(m_activeViewId).findLayer(id))
         return false;
-    m_activeLayerId = id;
+    m_activeLayerIds.insert(m_activeViewId, id);
     return true;
 }
 
 bool DocumentController::canCreateInActiveLayer() const
 {
-    const LayerData *layer = m_document.diagram().findLayer(m_activeLayerId);
+    const LayerData *layer = m_document.view(m_activeViewId).findLayer(activeLayerId());
     return layer && layer->visible && !layer->locked;
 }
 
 bool DocumentController::canEditFromCanvas(EntityId id) const
 {
-    const LayerData *layer = m_document.diagram().findLayer(m_document.diagram().layerId(id));
-    return m_document.diagram().isProjected(id) && layer && !layer->locked;
+    const ViewDefinition &view = m_document.view(m_activeViewId);
+    const LayerData *layer = view.findLayer(view.layerId(id));
+    return view.isProjected(id) && layer && !layer->locked;
 }
 
 LayerId DocumentController::createLayer(const QString &name)
 {
     QString candidate = name.trimmed();
+    const ViewDefinition &view = m_document.view(m_activeViewId);
     if (candidate.isEmpty()) {
         for (int suffix = 1;; ++suffix) {
             candidate = QStringLiteral("Layer %1").arg(suffix);
             bool used = false;
-            for (const LayerData &layer : m_document.diagram().layers()) {
+            for (const LayerData &layer : view.layers()) {
                 if (layer.name.compare(candidate, Qt::CaseInsensitive) == 0)
                     used = true;
             }
@@ -881,63 +1092,67 @@ LayerId DocumentController::createLayer(const QString &name)
                 break;
         }
     }
-    const LayerId id = m_document.createLayer(candidate);
+    const LayerId id = m_document.createLayer(m_activeViewId, candidate);
     if (id == 0)
         return 0;
     LayerChangeRecord record;
+    record.viewId = m_activeViewId;
     record.id = id;
-    record.after = *m_document.diagram().findLayer(id);
-    record.afterIndex = m_document.diagram().layerIndex(id);
-    pushChanges(ChangeSet {{}, {record}}, true);
+    record.after = *view.findLayer(id);
+    record.afterIndex = view.layerIndex(id);
+    pushChanges(ChangeSet {{}, {}, {record}}, true);
     return id;
 }
 
 bool DocumentController::renameLayer(LayerId id, const QString &name)
 {
-    LayerChangeRecord record = layerSnapshot(m_document, id);
-    if (!record.before || !m_document.renameLayer(id, name))
+    LayerChangeRecord record = layerSnapshot(m_document, m_activeViewId, id);
+    if (!record.before || !m_document.renameLayer(m_activeViewId, id, name))
         return false;
-    record.after = *m_document.diagram().findLayer(id);
-    record.afterIndex = m_document.diagram().layerIndex(id);
+    const ViewDefinition &view = m_document.view(m_activeViewId);
+    record.after = *view.findLayer(id);
+    record.afterIndex = view.layerIndex(id);
     if (*record.before == *record.after)
         return true;
-    pushChanges(ChangeSet {{}, {record}}, true);
+    pushChanges(ChangeSet {{}, {}, {record}}, true);
     return true;
 }
 
 bool DocumentController::setLayerState(LayerId id, bool visible, bool selectable, bool locked)
 {
-    LayerChangeRecord record = layerSnapshot(m_document, id);
-    if (!record.before || !m_document.setLayerState(id, visible, selectable, locked))
+    LayerChangeRecord record = layerSnapshot(m_document, m_activeViewId, id);
+    if (!record.before || !m_document.setLayerState(m_activeViewId, id, visible, selectable, locked))
         return false;
-    record.after = *m_document.diagram().findLayer(id);
-    record.afterIndex = m_document.diagram().layerIndex(id);
+    const ViewDefinition &view = m_document.view(m_activeViewId);
+    record.after = *view.findLayer(id);
+    record.afterIndex = view.layerIndex(id);
     if (*record.before == *record.after)
         return true;
-    pushChanges(ChangeSet {{}, {record}}, true);
+    pushChanges(ChangeSet {{}, {}, {record}}, true);
     return true;
 }
 
 bool DocumentController::moveLayer(LayerId id, int newIndex)
 {
-    LayerChangeRecord record = layerSnapshot(m_document, id);
-    if (!record.before || !m_document.moveLayer(id, newIndex))
+    LayerChangeRecord record = layerSnapshot(m_document, m_activeViewId, id);
+    if (!record.before || !m_document.moveLayer(m_activeViewId, id, newIndex))
         return false;
+    const ViewDefinition &view = m_document.view(m_activeViewId);
     record.after = record.before;
-    record.afterIndex = newIndex;
-    pushChanges(ChangeSet {{}, {record}}, true);
+    record.afterIndex = view.layerIndex(id);
+    pushChanges(ChangeSet {{}, {}, {record}}, true);
     return true;
 }
 
 bool DocumentController::reorderLayers(const QVector<LayerId> &orderedIds)
 {
-    const auto &layers = m_document.diagram().layers();
+    const auto &layers = m_document.view(m_activeViewId).layers();
     if (orderedIds.size() != layers.size())
         return false;
     QSet<LayerId> unique;
     bool unchanged = true;
     for (int index = 0; index < orderedIds.size(); ++index) {
-        if (!m_document.diagram().findLayer(orderedIds[index]) || unique.contains(orderedIds[index]))
+        if (!m_document.view(m_activeViewId).findLayer(orderedIds[index]) || unique.contains(orderedIds[index]))
             return false;
         unique.insert(orderedIds[index]);
         unchanged = unchanged && layers[index].id == orderedIds[index];
@@ -948,16 +1163,17 @@ bool DocumentController::reorderLayers(const QVector<LayerId> &orderedIds)
     ChangeSet changes;
     for (const LayerData &layer : layers) {
         LayerChangeRecord record;
+        record.viewId = m_activeViewId;
         record.id = layer.id;
         record.before = layer;
-        record.beforeIndex = m_document.diagram().layerIndex(layer.id);
+        record.beforeIndex = m_document.view(m_activeViewId).layerIndex(layer.id);
         changes.layerRecords.push_back(std::move(record));
     }
     for (int index = 0; index < orderedIds.size(); ++index)
-        m_document.moveLayer(orderedIds[index], index);
+        m_document.moveLayer(m_activeViewId, orderedIds[index], index);
     for (LayerChangeRecord &record : changes.layerRecords) {
-        record.after = *m_document.diagram().findLayer(record.id);
-        record.afterIndex = m_document.diagram().layerIndex(record.id);
+        record.after = *m_document.view(m_activeViewId).findLayer(record.id);
+        record.afterIndex = m_document.view(m_activeViewId).layerIndex(record.id);
     }
     pushChanges(changes, true);
     return true;
@@ -967,6 +1183,7 @@ void DocumentController::appendLayerRecord(LayerId id, const LayerData &before, 
     ChangeSet &changes)
 {
     LayerChangeRecord record;
+    record.viewId = m_activeViewId;
     record.id = id;
     record.before = before;
     record.beforeIndex = beforeIndex;
@@ -976,24 +1193,29 @@ void DocumentController::appendLayerRecord(LayerId id, const LayerData &before, 
 
 void DocumentController::appendProjectionRemoval(const QVector<EntityId> &ids, ChangeSet &changes)
 {
-    const QHash<EntityId, ElementData> loopsBefore = loopSnapshots(m_document);
-    const QVector<EntityId> affected = m_document.projectionCascade(ids);
-    QHash<EntityId, ElementData> before;
-    for (EntityId id : affected)
+    const QHash<EntityId, ElementSnapshot> loopsBefore = loopSnapshots(m_document);
+    const QVector<EntityId> affected = m_document.projectionCascade(m_activeViewId, ids);
+    QHash<EntityId, ElementSnapshot> before;
+    QHash<EntityId, ElementViewSnapshot> projectionsBefore;
+    for (EntityId id : affected) {
         before.insert(id, *m_document.capture(id));
-    for (EntityId id : affected) {
-        if (!m_document.find(id) || !m_document.diagram().isProjected(id))
-            continue;
-        m_document.removeProjection(id);
-        m_newPlaceholders.remove(id);
+        projectionsBefore.insert(id, *m_document.captureProjection(m_activeViewId, id));
     }
+    for (EntityId id : ids)
+        m_document.removeProjection(m_activeViewId, id);
     for (EntityId id : affected) {
-        ChangeRecord record;
-        record.id = id;
-        record.kind = before[id].kind;
-        record.before = before[id];
-        record.after = m_document.capture(id);
-        changes.records.push_back(std::move(record));
+        if (!m_document.view(m_activeViewId).isProjected(id))
+            m_newPlaceholders.remove(id);
+        changes.projectionRecords.push_back({m_activeViewId, id, projectionsBefore[id],
+            m_document.captureProjection(m_activeViewId, id)});
+        const std::optional<ElementSnapshot> after = m_document.capture(id);
+        if (!after) {
+            ElementChangeRecord semantic;
+            semantic.id = id;
+            semantic.kind = before[id].kind;
+            semantic.before = before[id];
+            changes.records.push_back(std::move(semantic));
+        }
     }
     appendLoopUpdates(m_document, loopsBefore, changes);
 }
@@ -1001,33 +1223,34 @@ void DocumentController::appendProjectionRemoval(const QVector<EntityId> &ids, C
 void DocumentController::removeProjections(const QVector<EntityId> &ids)
 {
     const QSet<EntityId> explicitIds(ids.begin(), ids.end());
-    const QVector<EntityId> affected = m_document.projectionCascade(ids);
+    const QVector<EntityId> affected = m_document.projectionCascade(m_activeViewId, ids);
     for (EntityId id : affected) {
         if (!explicitIds.contains(id) && !canEditFromCanvas(id))
             return;
     }
     ChangeSet changes;
     appendProjectionRemoval(ids, changes);
-    if (!changes.records.isEmpty())
+    if (!changes.records.isEmpty() || !changes.projectionRecords.isEmpty())
         pushChanges(changes, true);
 }
 
 bool DocumentController::deleteLayer(LayerId id, LayerDeletionMode mode)
 {
-    if (id == kDefaultLayerId)
+    const ViewDefinition &view = m_document.view(m_activeViewId);
+    if (id == view.defaultLayerId())
         return false;
-    const LayerChangeRecord before = layerSnapshot(m_document, id);
+    const LayerChangeRecord before = layerSnapshot(m_document, m_activeViewId, id);
     if (!before.before)
         return false;
     QVector<EntityId> elements;
-    for (const DocumentElement &element : m_document.diagram().projectedElements()) {
-        if (m_document.diagram().layerId(element.id()) == id)
-            elements.push_back(element.id());
+    for (const DocumentElement *element : view.projectedElements()) {
+        if (view.layerId(element->id()) == id)
+            elements.push_back(element->id());
     }
     ChangeSet changes;
     if (mode == LayerDeletionMode::RemoveProjections) {
         const QSet<EntityId> explicitIds(elements.begin(), elements.end());
-        const QVector<EntityId> affected = m_document.projectionCascade(elements);
+        const QVector<EntityId> affected = m_document.projectionCascade(m_activeViewId, elements);
         for (EntityId element : affected) {
             if (!explicitIds.contains(element) && !canEditFromCanvas(element))
                 return false;
@@ -1035,97 +1258,104 @@ bool DocumentController::deleteLayer(LayerId id, LayerDeletionMode mode)
         appendProjectionRemoval(elements, changes);
     } else {
         for (EntityId element : elements) {
-            ChangeRecord record;
+            ElementViewChangeRecord record;
+            record.viewId = m_activeViewId;
             record.id = element;
-            record.kind = m_document.find(element)->kind();
-            record.before = m_document.capture(element);
-            m_document.setElementLayer(element, kDefaultLayerId);
-            record.after = m_document.capture(element);
-            changes.records.push_back(std::move(record));
+            record.before = m_document.captureProjection(m_activeViewId, element);
+            m_document.setElementLayer(m_activeViewId, element, view.defaultLayerId());
+            record.after = m_document.captureProjection(m_activeViewId, element);
+            changes.projectionRecords.push_back(std::move(record));
         }
     }
     appendLayerRecord(id, *before.before, before.beforeIndex, changes);
-    if (!m_document.removeLayer(id))
+    if (!m_document.removeLayer(m_activeViewId, id))
         return false;
-    if (m_activeLayerId == id)
-        m_activeLayerId = kDefaultLayerId;
+    if (activeLayerId() == id)
+        m_activeLayerIds.insert(m_activeViewId, view.defaultLayerId());
     pushChanges(changes, true);
     return true;
 }
 
 void DocumentController::setElementsLayer(const QVector<EntityId> &ids, LayerId layerId)
 {
-    const LayerData *target = m_document.diagram().findLayer(layerId);
+    const ViewDefinition &view = m_document.view(m_activeViewId);
+    const LayerData *target = view.findLayer(layerId);
     if (!target || target->locked)
         return;
     ChangeSet changes;
     for (EntityId id : ids) {
-        if (!canEditFromCanvas(id) || m_document.diagram().layerId(id) == layerId)
+        if (!canEditFromCanvas(id) || view.layerId(id) == layerId)
             continue;
-        ChangeRecord record;
+        ElementViewChangeRecord record;
+        record.viewId = m_activeViewId;
         record.id = id;
-        record.kind = m_document.find(id)->kind();
-        record.before = m_document.capture(id);
-        m_document.setElementLayer(id, layerId);
-        record.after = m_document.capture(id);
-        changes.records.push_back(std::move(record));
+        record.before = m_document.captureProjection(m_activeViewId, id);
+        m_document.setElementLayer(m_activeViewId, id, layerId);
+        record.after = m_document.captureProjection(m_activeViewId, id);
+        changes.projectionRecords.push_back(std::move(record));
     }
-    if (!changes.records.isEmpty())
+    if (!changes.projectionRecords.isEmpty())
         pushChanges(changes, true);
 }
 
 void DocumentController::appendAutomaticConnectors(const QVector<EntityId> &ids, ChangeSet &changes)
 {
     const QSet<EntityId> added(ids.begin(), ids.end());
+    const ViewDefinition &view = m_document.view(m_activeViewId);
     QVector<EntityId> connectors;
     for (const DocumentElement &element : m_document.elements()) {
-        if (element.kind() != ElementKind::Connector || m_document.diagram().isProjected(element.id()))
+        if (element.kind() != ElementKind::Connector || view.isProjected(element.id()))
             continue;
         const Connector &connector = static_cast<const Connector &>(element);
         if ((!added.contains(connector.from()) && !added.contains(connector.to()))
-            || !m_document.diagram().isProjected(connector.from())
-            || !m_document.diagram().isProjected(connector.to()))
+            || !view.isProjected(connector.from()) || !view.isProjected(connector.to()))
             continue;
         connectors.push_back(element.id());
     }
     std::sort(connectors.begin(), connectors.end());
     for (EntityId id : connectors) {
-        ChangeRecord record;
+        ViewProjection projection;
+        projection.layerId = activeLayerId();
+        projection.route = defaultConnectorRoute();
+        ElementViewChangeRecord record;
+        record.viewId = m_activeViewId;
         record.id = id;
-        record.kind = ElementKind::Connector;
-        record.before = m_document.capture(id);
-        m_document.addProjection(id, {}, m_activeLayerId);
-        record.after = m_document.capture(id);
-        changes.records.push_back(std::move(record));
+        m_document.addProjection(m_activeViewId, id, projection);
+        record.after = m_document.captureProjection(m_activeViewId, id);
+        changes.projectionRecords.push_back(std::move(record));
     }
 }
 
 bool DocumentController::appendAddedProjection(EntityId id, const QPointF &position,
     ChangeSet &changes, QVector<EntityId> &added)
 {
-    if (!m_document.find(id) || m_document.diagram().isProjected(id))
+    if (!m_document.find(id) || m_document.view(m_activeViewId).isProjected(id))
         return false;
-    ChangeRecord record;
+    ViewProjection projection;
+    projection.position = vec(position);
+    projection.layerId = activeLayerId();
+    if (m_document.find(id)->kind() == ElementKind::Connector)
+        projection.route = defaultConnectorRoute();
+    ElementViewChangeRecord record;
+    record.viewId = m_activeViewId;
     record.id = id;
-    record.kind = m_document.find(id)->kind();
-    record.before = m_document.capture(id);
-    if (!m_document.addProjection(id, vec(position), m_activeLayerId))
+    if (!m_document.addProjection(m_activeViewId, id, projection))
         return false;
-    record.after = m_document.capture(id);
-    changes.records.push_back(std::move(record));
+    record.after = m_document.captureProjection(m_activeViewId, id);
+    changes.projectionRecords.push_back(std::move(record));
     added.push_back(id);
     return true;
 }
 
 bool DocumentController::addProjection(EntityId id, const QPointF &position)
 {
-    if (!m_document.find(id) || m_document.diagram().isProjected(id) || !canCreateInActiveLayer())
+    if (!m_document.find(id) || m_document.view(m_activeViewId).isProjected(id) || !canCreateInActiveLayer())
         return false;
     QVector<EntityId> added;
     ChangeSet changes;
     if (const auto *flow = dynamic_cast<const Flow *>(m_document.find(id))) {
         for (EntityId endpoint : {flow->endpoints().from, flow->endpoints().to}) {
-            if (!m_document.diagram().isProjected(endpoint))
+            if (!m_document.view(m_activeViewId).isProjected(endpoint))
                 appendAddedProjection(endpoint, position, changes, added);
         }
     }
@@ -1141,7 +1371,7 @@ bool DocumentController::canAssociateNewElement(EntityId id, const QString &name
     if (!m_newPlaceholders.contains(id) || !m_document.find(id))
         return false;
     const ModelElement *existing = m_document.findByName(name);
-    return existing && existing->id() != id && !m_document.diagram().isProjected(existing->id());
+    return existing && existing->id() != id && !m_document.view(m_activeViewId).isProjected(existing->id());
 }
 
 bool DocumentController::associateNewElement(EntityId id, const QString &name)
@@ -1150,22 +1380,16 @@ bool DocumentController::associateNewElement(EntityId id, const QString &name)
         return false;
     const ModelElement *existingModel = m_document.findByName(name);
     const EntityId existing = existingModel->id();
-    const ElementData placeholder = *m_document.capture(id);
+    const ElementSnapshot placeholder = *m_document.capture(id);
+    const ElementViewSnapshot placeholderProjection = *m_document.captureProjection(m_activeViewId, id);
     ChangeSet changes;
-    ChangeRecord removed;
-    removed.id = id;
-    removed.kind = placeholder.kind;
-    removed.before = placeholder;
+    changes.records.push_back({id, placeholder.kind, placeholder, std::nullopt});
+    changes.projectionRecords.push_back({m_activeViewId, id, placeholderProjection, std::nullopt});
     m_document.remove(id);
-    changes.records.push_back(std::move(removed));
 
-    ChangeRecord added;
-    added.id = existing;
-    added.kind = existingModel->kind();
-    added.before = m_document.capture(existing);
-    m_document.addProjection(existing, placeholder.position, placeholder.layerId);
-    added.after = m_document.capture(existing);
-    changes.records.push_back(std::move(added));
+    m_document.addProjection(m_activeViewId, existing, placeholderProjection.projection);
+    changes.projectionRecords.push_back({m_activeViewId, existing, std::nullopt,
+        m_document.captureProjection(m_activeViewId, existing)});
     appendAutomaticConnectors({existing}, changes);
     m_newPlaceholders.remove(id);
     pushChanges(changes, true);
@@ -1176,13 +1400,17 @@ void DocumentController::replaceDocument(Document document)
 {
     m_document = std::move(document);
     m_newPlaceholders.clear();
-    m_activeLayerId = kDefaultLayerId;
+    m_activeLayerIds.clear();
+    m_activeViewId = m_document.views().first()->id();
+    m_activeLayerIds.insert(m_activeViewId, m_document.view(m_activeViewId).defaultLayerId());
     ++m_simulationRevision;
     ++m_compilationRevision;
     m_undoStack.clear();
     ChangeNotification notification;
+    notification.viewId = m_activeViewId;
     notification.documentReset = true;
     notify(notification);
+    emit activeViewChanged(m_activeViewId);
 }
 
 ClipboardData DocumentController::copyElements(const QVector<EntityId> &ids) const
@@ -1204,6 +1432,7 @@ ClipboardData DocumentController::copyElements(const QVector<EntityId> &ids) con
                 continue;
         }
         clipboard.elements.push_back(*m_document.capture(id));
+        clipboard.projections.push_back(*m_document.captureProjection(m_activeViewId, id));
     }
     return clipboard;
 }
@@ -1218,45 +1447,47 @@ QVector<EntityId> DocumentController::pasteClipboard(const ClipboardData &clipbo
 {
     if (!canCreateInActiveLayer())
         return {};
+    QHash<EntityId, ElementViewSnapshot> sourceProjections;
+    for (const ElementViewSnapshot &projection : clipboard.projections)
+        sourceProjections.insert(projection.elementId, projection);
     ChangeSet changes;
     QVector<EntityId> created;
     std::unordered_map<EntityId, EntityId> idMap;
     for (int pass = 0; pass < 3; ++pass) {
-        for (const ElementData &source : clipboard.elements) {
+        for (const ElementSnapshot &source : clipboard.elements) {
             const bool routed = source.kind == ElementKind::Flow || source.kind == ElementKind::Connector;
             if ((pass == 0 && routed) || (pass == 1 && source.kind != ElementKind::Flow)
                 || (pass == 2 && source.kind != ElementKind::Connector))
                 continue;
+            const ViewProjection sourceProjection = sourceProjections.value(source.id).projection;
+            const Vec2 position = sourceProjection.position + Vec2({offset.x(), offset.y()});
             EntityId id = 0;
             if (source.kind == ElementKind::Flow) {
                 if (!idMap.count(source.flowEndpoints.from) || !idMap.count(source.flowEndpoints.to))
                     continue;
-                id = m_document.createFlow(idMap[source.flowEndpoints.from], idMap[source.flowEndpoints.to]);
+                id = m_document.createFlow(m_activeViewId, idMap[source.flowEndpoints.from], idMap[source.flowEndpoints.to]);
             } else if (source.kind == ElementKind::Connector) {
                 if (!idMap.count(source.from) || !idMap.count(source.to))
                     continue;
-                id = m_document.createConnector(idMap[source.from], idMap[source.to]);
+                id = m_document.createConnector(m_activeViewId, idMap[source.from], idMap[source.to]);
             } else if (source.kind == ElementKind::Cloud) {
-                id = m_document.createCloud(source.position + Vec2({offset.x(), offset.y()}));
+                id = m_document.createCloud(m_activeViewId, position);
             } else if (source.kind == ElementKind::Comment) {
-                id = m_document.createComment(source.content, source.position + Vec2({offset.x(), offset.y()}));
+                id = m_document.createComment(m_activeViewId, source.content, position);
             } else if (source.kind == ElementKind::LoopIdentifier) {
-                id = m_document.createLoopIdentifier(source.loopKind, source.loopDirection, source.loopName,
-                    source.position + Vec2({offset.x(), offset.y()}));
+                id = m_document.createLoopIdentifier(m_activeViewId, source.loopKind, source.loopDirection,
+                    source.loopName, position);
             } else if (source.kind == ElementKind::Lookup) {
-                id = m_document.createLookup(source.position + Vec2({offset.x(), offset.y()}));
+                id = m_document.createLookup(m_activeViewId, position);
             } else {
-                id = m_document.createVariable(source.kind, source.position + Vec2({offset.x(), offset.y()}));
+                id = m_document.createVariable(m_activeViewId, source.kind, position);
             }
             if (id == 0) {
                 rollbackCreated(created);
                 return {};
             }
-            ElementData target = source;
+            ElementSnapshot target = source;
             target.id = id;
-            target.projected = true;
-            target.layerId = m_activeLayerId;
-            target.position = source.position + Vec2({offset.x(), offset.y()});
             if (source.kind == ElementKind::LoopIdentifier)
                 target.loopSerial = static_cast<const LoopIdentifier *>(m_document.find(id))->serial();
             if (source.kind <= ElementKind::Lookup)
@@ -1271,9 +1502,16 @@ QVector<EntityId> DocumentController::pasteClipboard(const ClipboardData &clipbo
                 rollbackCreated(created);
                 return {};
             }
+            ViewProjection projection = sourceProjection;
+            projection.position = position;
+            projection.layerId = activeLayerId();
+            if (!m_document.applyProjection({m_activeViewId, id, projection})) {
+                rollbackCreated(created);
+                return {};
+            }
             idMap[source.id] = id;
             created.push_back(id);
-            changes.records.push_back(addedRecord(m_document, id));
+            appendAddedRecord(m_document, m_activeViewId, id, changes);
         }
     }
     if (!changes.records.empty())
@@ -1303,26 +1541,46 @@ void DocumentController::pushChanges(const ChangeSet &changes, bool alreadyAppli
     if (alreadyApplied) {
         ChangeNotification notification;
         notification.layersChanged = !changes.layerRecords.isEmpty();
-        for (const ChangeRecord &record : changes.records)
-            appendChangeNotification(record, notification);
+        notification.viewsChanged = !changes.viewRecords.isEmpty();
+        for (const ElementChangeRecord &record : changes.records)
+            appendSemanticNotification(record, m_activeViewId, m_document, notification);
+        for (const ElementViewChangeRecord &record : changes.projectionRecords)
+            appendProjectionNotification(record, m_activeViewId, notification);
         notify(notification);
     }
 }
 
-void DocumentController::applyRecord(const ChangeRecord &record, bool after, ChangeNotification &notification)
+void DocumentController::applyRecord(const ElementChangeRecord &record, bool after, ChangeNotification &notification)
 {
     const auto &value = after ? record.after : record.before;
     if (value) {
         const bool existed = m_document.find(record.id) != nullptr;
-        if (m_document.apply(*value)) {
-            if (existed)
-                appendChangeNotification(record, notification);
-            else if (value->projected)
-                notification.added.push_back(record.id);
-        }
+        if (m_document.apply(*value) && existed)
+            appendSemanticNotification(record, m_activeViewId, m_document, notification);
     } else {
         m_document.remove(record.id);
-        notification.removed.push_back(record.id);
+    }
+}
+
+void DocumentController::applyProjectionRecord(const ElementViewChangeRecord &record, bool after,
+    bool preserveDefinition, ChangeNotification &notification)
+{
+    const auto &value = after ? record.after : record.before;
+    if (value) {
+        m_document.applyProjection(*value);
+    } else if (hasView(m_document, record.viewId) && m_document.view(record.viewId).isProjected(record.id)) {
+        const std::optional<ElementSnapshot> definition = preserveDefinition
+            ? m_document.capture(record.id) : std::nullopt;
+        m_document.removeProjection(record.viewId, record.id);
+        if (definition && !m_document.find(record.id))
+            m_document.restore(*definition);
+    }
+    if (after) {
+        appendProjectionNotification(record, m_activeViewId, notification);
+    } else {
+        ElementViewChangeRecord applied = record;
+        std::swap(applied.before, applied.after);
+        appendProjectionNotification(applied, m_activeViewId, notification);
     }
 }
 
@@ -1332,12 +1590,41 @@ void DocumentController::applyLayerRecord(const LayerChangeRecord &record, bool 
     const auto &value = after ? record.after : record.before;
     const int index = after ? record.afterIndex : record.beforeIndex;
     if (value)
-        m_document.restoreLayer(*value, index);
+        m_document.restoreLayer(record.viewId, *value, index);
+    else if (hasView(m_document, record.viewId))
+        m_document.removeLayer(record.viewId, record.id);
+    if (m_activeViewId == record.viewId
+        && !m_document.view(m_activeViewId).findLayer(activeLayerId()))
+        m_activeLayerIds.insert(m_activeViewId, m_document.view(m_activeViewId).defaultLayerId());
+    notification.layersChanged = notification.layersChanged || record.viewId == m_activeViewId;
+}
+
+void DocumentController::applyViewRecord(const ViewChangeRecord &record, bool after,
+    ChangeNotification &notification)
+{
+    const auto &value = after ? record.after : record.before;
+    const int index = after ? record.afterIndex : record.beforeIndex;
+    const bool existed = hasView(m_document, record.id);
+    ViewId replacement = 0;
+    if (!value && m_activeViewId == record.id) {
+        const QVector<const ViewDefinition *> views = m_document.views();
+        const int replacementIndex = index + 1 < views.size() ? index + 1 : index - 1;
+        if (replacementIndex >= 0 && replacementIndex < views.size())
+            replacement = views[replacementIndex]->id();
+    }
+    if (value)
+        m_document.applyView(*value, index);
     else
-        m_document.removeLayer(record.id);
-    if (!m_document.diagram().findLayer(m_activeLayerId))
-        m_activeLayerId = kDefaultLayerId;
-    notification.layersChanged = true;
+        m_document.removeView(record.id);
+    if (value && !existed) {
+        m_activeLayerIds.insert(record.id, value->defaultLayerId);
+        setActiveViewId(record.id);
+    } else if (!value) {
+        m_activeLayerIds.remove(record.id);
+        if (replacement != 0)
+            setActiveViewId(replacement);
+    }
+    notification.viewsChanged = true;
 }
 
 void DocumentController::applyChanges(const ChangeSet &changes, bool after)
@@ -1345,32 +1632,57 @@ void DocumentController::applyChanges(const ChangeSet &changes, bool after)
     updateSimulationRevisions(changes);
     ChangeNotification notification;
     if (after) {
+        for (const ViewChangeRecord &record : changes.viewRecords) {
+            if (record.after)
+                applyViewRecord(record, true, notification);
+        }
         for (const LayerChangeRecord &record : changes.layerRecords) {
             if (record.after)
                 applyLayerRecord(record, true, notification);
         }
-        for (const ChangeRecord &record : changes.records)
+        for (const ElementChangeRecord &record : changes.records)
             applyRecord(record, true, notification);
+        for (const ElementViewChangeRecord &record : changes.projectionRecords)
+            applyProjectionRecord(record, true, false, notification);
         for (const LayerChangeRecord &record : changes.layerRecords) {
             if (!record.after)
                 applyLayerRecord(record, true, notification);
         }
+        for (const ViewChangeRecord &record : changes.viewRecords) {
+            if (!record.after)
+                applyViewRecord(record, true, notification);
+        }
     } else {
+        for (auto it = changes.viewRecords.rbegin(); it != changes.viewRecords.rend(); ++it) {
+            if (it->before)
+                applyViewRecord(*it, false, notification);
+        }
         for (auto it = changes.layerRecords.rbegin(); it != changes.layerRecords.rend(); ++it) {
             if (it->before)
                 applyLayerRecord(*it, false, notification);
         }
         for (auto it = changes.records.rbegin(); it != changes.records.rend(); ++it)
             applyRecord(*it, false, notification);
+        for (auto it = changes.projectionRecords.rbegin(); it != changes.projectionRecords.rend(); ++it) {
+            const bool preserveDefinition = !it->before && it->after && !commandCreatesElement(changes, it->id);
+            applyProjectionRecord(*it, false, preserveDefinition, notification);
+        }
         for (auto it = changes.layerRecords.rbegin(); it != changes.layerRecords.rend(); ++it) {
             if (!it->before)
                 applyLayerRecord(*it, false, notification);
+        }
+        for (auto it = changes.viewRecords.rbegin(); it != changes.viewRecords.rend(); ++it) {
+            if (!it->before)
+                applyViewRecord(*it, false, notification);
         }
     }
     notify(notification);
 }
 
-void DocumentController::notify(const ChangeNotification &notification)
+void DocumentController::notify(const qds::core::ChangeNotification &notification)
 {
-    emit documentChanged(notification);
+    ChangeNotification targeted = notification;
+    if (targeted.viewId == 0)
+        targeted.viewId = m_activeViewId;
+    emit documentChanged(targeted);
 }

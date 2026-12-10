@@ -1,6 +1,6 @@
 # 可视化工作区、Run 管理与多 View 设计
 
-状态：已定稿，分阶段实施中。第一阶段单隐式 View 的 Layer、投影、删除和模型剪贴板已实现，待验收；其余阶段未获实施授权。现有 Run results、Constants Dock 和单 DiagramDefinition 的未迁移部分仍代表现状；实施边界与迁移顺序见 [可视化工作区重构计划](../history/2026-12-10-visualization-workspace.md)。Layer 当前设计见 [Layer 核心模型、面板与分析投影设计](layers.md)。
+状态：已定稿，分阶段实施中。Layer 与完整多 View 核心、View 标签管理、单活动 Scene、QDS version 2 和逐 View Workspace 已实现，当前等待多 View 阶段验收；RunCatalog、Chart、Slider Group 和交互模拟等后续阶段未获实施授权。现有 Run results 和 Constants Dock 仍未迁移，实施边界与顺序见 [可视化工作区重构计划](../history/2026-12-10-visualization-workspace.md)。
 
 ## 1. 目标与基本原则
 
@@ -62,7 +62,7 @@ Document
 ├─ 全局 EntityId 与对象所有权
 └─ 有序 ViewDefinition 集合
    └─ ViewDefinition { ViewId, name }
-      ├─ DiagramDefinition
+      ├─ ViewDefinition
       │  ├─ 模型 / Cloud / Connector 的共享定义投影及逐 View 布局
       │  ├─ Comment / LoopIdentifier 等 View 私有对象
       │  └─ Chart / Slider Group 定义
@@ -74,7 +74,7 @@ SimulationController（文档会话，不进入 Document undo）
 
 `ViewId`、`LayerId` 与 `EntityId` 是不同身份空间。ViewId 和 LayerId 在 Document 内稳定且唯一；名称、标签顺序和 Layer 叠放顺序都不是身份。复制 View 分配新的 ViewId、LayerId 和 View 私有对象 EntityId，不复制共享模型实体。
 
-当前单视图 Layer 迁移先把 Layer 归属放进现有 DiagramDefinition，形成“一个隐式 Default View”；多 View 阶段再把单一 DiagramDefinition 泛化为有序 ViewDefinition 集合，不先建立 Document 全局 Layer 再反向迁移。
+多 View 已把单一 ViewDefinition 泛化为 Document 有序集合；Layer 始终属于各自 View，不经过 Document 全局 Layer 中间模型。
 
 ### 3.2 共享实体与独立投影
 
@@ -253,7 +253,7 @@ Slider Group 是持久化 ViewElement，不是 Constants Dock 的替代品副本
 
 ### 10.1 QDS
 
-QDS 完整保存有序 View、ViewId/名称、逐 View DiagramDefinition、用户 Layer、投影归属、View 私有对象、Chart/Slider Group 定义，以及 Workspace 中的活动 View 和逐 View 视口。
+QDS 完整保存有序 View、ViewId/名称、逐 View ViewDefinition、用户 Layer、投影归属、View 私有对象、Chart/Slider Group 定义，以及 Workspace 中的活动 View 和逐 View 视口。
 
 旧单视图 QDS 在 I/O 边界一次性升级为一个 Default View；当前 hideLevel/exactLevel 的升级仍遵循 Layer 设计。运行时不得同时保留单 Diagram 与多 View 两套可写路径。
 

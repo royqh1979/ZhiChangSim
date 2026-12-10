@@ -15,7 +15,7 @@ int main(int argc, char **argv)
     const int iterations = argc > 1 ? qMax(1, QString::fromLocal8Bit(argv[1]).toInt()) : 20;
     Document document;
     for (int index = 0; index < 500; ++index) {
-        const EntityId id = document.createVariable(ElementKind::Variable);
+        const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.setEquation(id, index == 0 ? QStringLiteral("1") : QStringLiteral("Variable%1").arg(index));
     }
     DocumentController controller;

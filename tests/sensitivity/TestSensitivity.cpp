@@ -43,18 +43,18 @@ struct Fixture {
 Fixture createFixture()
 {
     Fixture fixture;
-    fixture.stock = fixture.document.createVariable(ElementKind::Stock);
+    fixture.stock = fixture.document.createVariable(kDefaultViewId, ElementKind::Stock);
     fixture.document.rename(fixture.stock, "Stock");
     fixture.document.setInitialEquation(fixture.stock, "10");
-    const EntityId cloud = fixture.document.createCloud();
-    fixture.flow = fixture.document.createFlow(cloud, fixture.stock);
-    fixture.output = fixture.document.createVariable(ElementKind::Variable);
+    const EntityId cloud = fixture.document.createCloud(kDefaultViewId);
+    fixture.flow = fixture.document.createFlow(kDefaultViewId, cloud, fixture.stock);
+    fixture.output = fixture.document.createVariable(kDefaultViewId, ElementKind::Variable);
     fixture.document.rename(fixture.output, "Output");
-    fixture.rate = fixture.document.createVariable(ElementKind::Variable);
+    fixture.rate = fixture.document.createVariable(kDefaultViewId, ElementKind::Variable);
     fixture.document.rename(fixture.rate, "Rate");
-    fixture.unused = fixture.document.createVariable(ElementKind::Variable);
+    fixture.unused = fixture.document.createVariable(kDefaultViewId, ElementKind::Variable);
     fixture.document.rename(fixture.unused, "Unused");
-    fixture.zero = fixture.document.createVariable(ElementKind::Variable);
+    fixture.zero = fixture.document.createVariable(kDefaultViewId, ElementKind::Variable);
     fixture.document.rename(fixture.zero, "Zero");
     fixture.document.setEquation(fixture.flow, "Rate");
     fixture.document.setEquation(fixture.output, "Stock * Rate + Zero * 0");
@@ -177,7 +177,7 @@ void TestSensitivity::perturbationAndRanking()
 void TestSensitivity::negativeAndZeroLiterals()
 {
     Document document;
-    const EntityId negative = document.createVariable(ElementKind::Variable);
+    const EntityId negative = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(negative, "Negative");
     document.setEquation(negative, "-2");
     document.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
@@ -193,7 +193,7 @@ void TestSensitivity::negativeAndZeroLiterals()
     QCOMPARE(result.bars().front().score, 0.2);
 
     document.setEquation(negative, "0");
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(output, "Output");
     document.setEquation(output, "Negative + 1");
     compiled = compileSimulation(document);
@@ -207,7 +207,7 @@ void TestSensitivity::negativeAndZeroLiterals()
 void TestSensitivity::emptyCancellationAndFailures()
 {
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
     document.setInitialEquation(stock, "1");
     document.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
     SimulationCompileResult compiled = compileSimulation(document);
@@ -233,7 +233,7 @@ void TestSensitivity::rejectsArrayAndMissingTargets()
 {
     Document document;
     document.defineDimension("N", 2);
-    const EntityId array = document.createVariable(ElementKind::Variable);
+    const EntityId array = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.setDimensions(array, {"N"});
     document.setEquation(array, "1");
     document.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
@@ -244,7 +244,7 @@ void TestSensitivity::rejectsArrayAndMissingTargets()
     QVERIFY(arrayResult.bars().isEmpty());
     QCOMPARE(arrayResult.issues.front().code, QStringLiteral("unsupported-sensitivity-target"));
 
-    const EntityId missing = document.createVariable(ElementKind::Variable);
+    const EntityId missing = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.setEquation(missing, "INITIAL(:NA:)");
     compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
@@ -257,9 +257,9 @@ void TestSensitivity::rejectsArrayAndMissingTargets()
 void TestSensitivity::targetFailureIsolation()
 {
     Document document;
-    const EntityId literal = document.createVariable(ElementKind::Variable);
-    const EntityId good = document.createVariable(ElementKind::Variable);
-    const EntityId bad = document.createVariable(ElementKind::Variable);
+    const EntityId literal = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId good = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId bad = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(literal, "Rate");
     document.rename(good, "Good");
     document.rename(bad, "Bad");
@@ -286,8 +286,8 @@ void TestSensitivity::targetFailureIsolation()
 void TestSensitivity::commonRandomBatchSeed()
 {
     Document document;
-    const EntityId literal = document.createVariable(ElementKind::Variable);
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId literal = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(literal, "Rate");
     document.rename(output, "Output");
     document.setEquation(literal, "2");
@@ -320,7 +320,7 @@ void TestSensitivity::analyticDynamicMetrics()
     QString error;
     QVector<ModelIssue> warnings;
     QVERIFY(qds::io::MdlFile::importFile(QStringLiteral(QDS_TEACUP_MDL_PATH), document, &error, &warnings));
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(output, "Output");
     document.setEquation(output, "Teacup Temperature * 2");
     document.setSimulationSettings({0.0, 30.0, 0.125, 0.125, IntegrationMethod::RungeKutta4});

@@ -1,6 +1,6 @@
 # CLD Loop Identifier 详细设计
 
-状态：已定稿。功能定位与不变量见 [模型分析与验证工具设计](model-analysis.md) §3；本文档覆盖 Loop Identifier 视图元素及 MDL 导入。Connector 极性/Delay、图-方程一致性检查和自动 Loop 分析均不在本功能范围。多 View 目标中 LoopIdentifier 改为 View 私有对象，序号的“同组”解释为所属 View 内同类型组，Duplicate View 复制序号但后续各 View 独立重排；见 [可视化工作区、Run 管理与多 View 设计](visualization-workspace.md)（待评审）。当前单视图实现的同组范围等同于整个 Document。
+状态：已定稿。LoopIdentifier 是 View 私有对象，序号同组范围为所属 View 内同类型组，Duplicate View 复制序号但后续各 View 独立重排；详见 [多 View 详细设计](views.md)。Connector 极性/Delay、图-方程一致性检查和自动 Loop 分析均不在本文范围。
 
 ## 1. 范围与语义
 
@@ -13,7 +13,7 @@
 ## 2. Core 与撤销边界
 
 - `ElementKind` 新增 `LoopIdentifier`；`LoopIdentifier` 保存 `LoopKind`、`LoopDirection`、`name` 和正整数 `serial`。
-- `ElementData` 增加对应字段并纳入相等比较、`capture()`、`apply()`/`restore()` 和 `diagramChanged()`，使现有布局、Layer 归属、字体与通知路径复用同一权威数据。
+- `ElementSnapshot` 增加对应字段并纳入相等比较、`capture()`、`apply()`/`restore()` 和 `diagramChanged()`，使现有布局、Layer 归属、字体与通知路径复用同一权威数据。
 - `Document::createLoopIdentifier()` 分配同组最大序号加一；`setLoopIdentifier()` 修改类型、方向或名称，并在类型变化时重排原组和新组；`remove()` 后重排原组。
 - `apply()`/`restore()` 应用单条历史快照，不对其他元素隐式重排。DocumentController 在创建以外的 Loop 编辑/删除前捕获可能受影响的同组元素，操作后按实际差异生成修改记录；因此历史回放不会因应用顺序产生暂时重号或额外副作用。
 - 复制粘贴通过 `createLoopIdentifier()` 进入目标文档，保留类型、方向和名称，重新分配目标组序号；不得把源序号覆盖到新元素。

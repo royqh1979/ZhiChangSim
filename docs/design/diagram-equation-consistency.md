@@ -9,7 +9,7 @@ Check Model 在同一诊断面板中补充两类问题，帮助发现图面和�
 - **Warning / `connector-not-in-equation`**：普通因果 Connector A→B 已画出，但 B 的公式未引用 A。诊断定位到 B，文本同时给出 A、B 的显示名。
 - **Note / `equation-reference-not-connected`**：B 的公式引用了 A，但未画普通因果 Connector A→B。诊断定位到 B，文本同时给出 A、B 的显示名。
 - B 的公式为空时两个方向都不检查。数组变量只要 apply-to-all 公式或任一 element equation 非空就参与检查，引用集合按变量级汇总。
-- Comment 虚线连接、Flow 物料管线及其端点不参与；Connector 极性和 Delay 只是标注，不改变本检查。Loop Identifier 不参与。
+- Comment/LoopIdentifier 不能作为 Connector 端点；Flow 物料管线及其端点不参与本检查。Connector 极性和 Delay 只是标注，不改变本检查。
 - 同一变量对每类至多一条诊断。Note 低于 Warning，展示排序为 Error、Warning、Note，再按既有 element/code/span/message 规则排序。
 - Note/Warning 不阻止 Run，不进入公式编辑器内联错误，不引入按类或按变量对抑制。
 

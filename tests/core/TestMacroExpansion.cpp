@@ -48,15 +48,15 @@ void TestMacroExpansion::independentInstances()
     scale.equations = {{"Scale", "x * 2"}, {"extra", "x + 1"}};
     scale.outputs = {{"extra"}};
     QVERIFY(document.defineMacro(scale));
-    const EntityId first = document.createVariable(ElementKind::Variable);
+    const EntityId first = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(first, "first");
     document.setEquation(first, "Scale(3:first_extra)");
-    const EntityId second = document.createVariable(ElementKind::Variable);
+    const EntityId second = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(second, "second");
     document.setEquation(second, "Scale(4:second_extra)");
-    const EntityId firstExtra = document.createVariable(ElementKind::Variable);
+    const EntityId firstExtra = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(firstExtra, "first_extra");
-    const EntityId secondExtra = document.createVariable(ElementKind::Variable);
+    const EntityId secondExtra = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(secondExtra, "second_extra");
 
     MacroExpansionResult expanded = expandSimulationModel(document);
@@ -80,10 +80,10 @@ void TestMacroExpansion::statefulExpansion()
 {
     Document document;
     QVERIFY(document.defineMacro(smoothMacro()));
-    const EntityId first = document.createVariable(ElementKind::Variable);
+    const EntityId first = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(first, "first");
     document.setEquation(first, "VSMOOTH(3, 2)");
-    const EntityId second = document.createVariable(ElementKind::Variable);
+    const EntityId second = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(second, "second");
     document.setEquation(second, "VSMOOTH(4, 2)");
 
@@ -115,10 +115,10 @@ void TestMacroExpansion::outputsReferenceProducers()
     macro.equations = {{"StateOut", "x"}, {"state", "INTEG(x, x)"}};
     macro.outputs = {{"state"}};
     QVERIFY(document.defineMacro(macro));
-    const EntityId main = document.createVariable(ElementKind::Variable);
+    const EntityId main = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(main, "main");
     document.setEquation(main, "StateOut(1:output)");
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(output, "output");
 
     const MacroExpansionResult expanded = expandSimulationModel(document);
@@ -145,10 +145,10 @@ void TestMacroExpansion::generatedAliasChainsAreForwarded()
     MacroDefinitionData nested {"Nested", {{"x", {}}}, "Identity(x)"};
     QVERIFY(document.defineMacro(identity));
     QVERIFY(document.defineMacro(nested));
-    const EntityId input = document.createVariable(ElementKind::Variable);
+    const EntityId input = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(input, "input");
     document.setEquation(input, "5");
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(output, "output");
     document.setEquation(output, "Nested(input)");
 
@@ -174,17 +174,17 @@ void TestMacroExpansion::originalModelElementsAreRetained()
     Document document;
     MacroDefinitionData identity {"Identity", {{"x", {}}}, "x"};
     QVERIFY(document.defineMacro(identity));
-    const EntityId global = document.createVariable(ElementKind::Variable);
+    const EntityId global = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(global, "global");
     document.setEquation(global, "7");
-    const EntityId stock = document.createVariable(ElementKind::Stock);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
     document.rename(stock, "stock");
     document.setInitialEquation(stock, "Identity(global)");
-    const EntityId cloud = document.createCloud();
-    const EntityId flow = document.createFlow(cloud, stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId flow = document.createFlow(kDefaultViewId, cloud, stock);
     document.rename(flow, "flow");
     document.setEquation(flow, "Identity(global)");
-    const EntityId alias = document.createVariable(ElementKind::Variable);
+    const EntityId alias = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(alias, "alias");
     document.setEquation(alias, "global");
     document.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
@@ -211,10 +211,10 @@ void TestMacroExpansion::singleUsePureFormulasAreInlined()
     Document document;
     MacroDefinitionData scale {"Scale", {{"x", {}}, {"factor", "2"}}, "x * factor"};
     QVERIFY(document.defineMacro(scale));
-    const EntityId input = document.createVariable(ElementKind::Variable);
+    const EntityId input = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(input, "input");
     document.setEquation(input, "3");
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(output, "output");
     document.setEquation(output, "Scale(input)");
     document.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
@@ -237,7 +237,7 @@ void TestMacroExpansion::singleUsePureCallsAreInlined()
     Document document;
     MacroDefinitionData twice {"Twice", {{"x", {}}}, "x * 2"};
     QVERIFY(document.defineMacro(twice));
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(output, "output");
     document.setEquation(output, "Twice(ABS(-3))");
     document.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
@@ -252,7 +252,7 @@ void TestMacroExpansion::singleUseRandomCallsAreRetained()
     Document document;
     MacroDefinitionData identity {"Identity", {{"x", {}}}, "x"};
     QVERIFY(document.defineMacro(identity));
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(output, "output");
     document.setEquation(output, "Identity(RANDOM(0, 1))");
     document.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
@@ -273,7 +273,7 @@ void TestMacroExpansion::conditionalAndSharedArgumentsAreRetained()
     Document shared;
     MacroDefinitionData square {"Square", {{"x", {}}}, "x * x"};
     QVERIFY(shared.defineMacro(square));
-    const EntityId sharedOutput = shared.createVariable(ElementKind::Variable);
+    const EntityId sharedOutput = shared.createVariable(kDefaultViewId, ElementKind::Variable);
     shared.rename(sharedOutput, "output");
     shared.setEquation(sharedOutput, "Square(1 + 2)");
     shared.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
@@ -292,7 +292,7 @@ void TestMacroExpansion::conditionalAndSharedArgumentsAreRetained()
     MacroDefinitionData choice {"Choice", {{"x", {}}, {"condition", {}}},
         "IF condition THEN x ELSE 0"};
     QVERIFY(conditional.defineMacro(choice));
-    const EntityId conditionalOutput = conditional.createVariable(ElementKind::Variable);
+    const EntityId conditionalOutput = conditional.createVariable(kDefaultViewId, ElementKind::Variable);
     conditional.rename(conditionalOutput, "output");
     conditional.setEquation(conditionalOutput, "Choice(1 / 0, 0)");
     conditional.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
@@ -306,7 +306,7 @@ void TestMacroExpansion::conditionalAndSharedArgumentsAreRetained()
 void TestMacroExpansion::defaultArgumentsUsePreviousParameterScope()
 {
     Document document;
-    const EntityId global = document.createVariable(ElementKind::Variable);
+    const EntityId global = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(global, "Helper");
     document.setEquation(global, "100");
 
@@ -315,7 +315,7 @@ void TestMacroExpansion::defaultArgumentsUsePreviousParameterScope()
     macro.parameters = {{"x", {}}, {"y", "x + 1"}, {"z", "Helper"}};
     macro.equations = {{"DefaultScope", "x + y + z"}, {"Helper", "1"}};
     QVERIFY(document.defineMacro(macro));
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(output, "output");
     document.setEquation(output, "DefaultScope(2)");
 
@@ -338,19 +338,19 @@ void TestMacroExpansion::constantMetadataUsesOnlySourceLiterals()
     macro.equations = {{"Constants", "x"}, {"extra", "2"}};
     macro.outputs = {{"extra"}};
     QVERIFY(document.defineMacro(macro));
-    const EntityId literal = document.createVariable(ElementKind::Variable);
+    const EntityId literal = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(literal, "literal");
     document.setEquation(literal, "1");
-    const EntityId expression = document.createVariable(ElementKind::Variable);
+    const EntityId expression = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(expression, "expression");
     document.setEquation(expression, "1 + 2");
-    const EntityId reference = document.createVariable(ElementKind::Variable);
+    const EntityId reference = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(reference, "reference");
     document.setEquation(reference, "literal");
-    const EntityId main = document.createVariable(ElementKind::Variable);
+    const EntityId main = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(main, "main");
     document.setEquation(main, "Constants(1:macro_output)");
-    const EntityId macroOutput = document.createVariable(ElementKind::Variable);
+    const EntityId macroOutput = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(macroOutput, "macro_output");
     document.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
 
@@ -383,10 +383,10 @@ void TestMacroExpansion::outputErrorsBelongToProducer()
     macro.equations = {{"BrokenOutput", "x"}, {"extra", "1 +"}};
     macro.outputs = {{"extra"}};
     QVERIFY(document.defineMacro(macro));
-    const EntityId main = document.createVariable(ElementKind::Variable);
+    const EntityId main = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(main, "main");
     document.setEquation(main, "BrokenOutput(0:output)");
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(output, "output");
 
     const MacroExpansionResult expanded = expandSimulationModel(document);
@@ -410,7 +410,7 @@ void TestMacroExpansion::recursionRejected()
     fact.parameters = {{"x", {}}};
     fact.equations = {{"Fact", "IF x <= 1 THEN 1 ELSE x * Fact(x - 1)"}};
     QVERIFY(direct.defineMacro(fact));
-    const EntityId result = direct.createVariable(ElementKind::Variable);
+    const EntityId result = direct.createVariable(kDefaultViewId, ElementKind::Variable);
     direct.rename(result, "result");
     direct.setEquation(result, "Fact(3)");
     const MacroExpansionResult directExpanded = expandSimulationModel(direct);
@@ -429,7 +429,7 @@ void TestMacroExpansion::recursionRejected()
     b.equations = {{"B", "IF x <= 0 THEN 0 ELSE x + A(x - 1)"}};
     QVERIFY(indirect.defineMacro(a));
     QVERIFY(indirect.defineMacro(b));
-    const EntityId indirectResult = indirect.createVariable(ElementKind::Variable);
+    const EntityId indirectResult = indirect.createVariable(kDefaultViewId, ElementKind::Variable);
     indirect.rename(indirectResult, "result");
     indirect.setEquation(indirectResult, "A(3)");
     const MacroExpansionResult indirectExpanded = expandSimulationModel(indirect);

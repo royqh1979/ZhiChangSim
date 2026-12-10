@@ -516,12 +516,14 @@ QHash<EntityId, LoopPolarity> inferCausalPolarities(const Document &document, En
     return result;
 }
 
-LoopAnalysisResult analyzeLoops(const Document &document, EntityId selected, int resultLimit, LoopAnalysisSource source)
+LoopAnalysisResult analyzeLoops(const Document &document, EntityId selected, int resultLimit,
+    LoopAnalysisSource source, ViewId viewId)
 {
-    if (resultLimit <= 0 || (selected != 0 && !dynamic_cast<const ModelElement *>(document.find(selected))))
+    if (resultLimit <= 0 || (selected != 0 && !dynamic_cast<const ModelElement *>(document.find(selected)))
+        || (source == LoopAnalysisSource::Sketch && viewId == 0))
         return {};
     CausalGraph graph = source == LoopAnalysisSource::Sketch
-        ? buildSketchCausalGraph(document) : buildCausalGraph(document, analyzeDocument(document));
+        ? buildSketchCausalGraph(document, viewId) : buildCausalGraph(document, analyzeDocument(document));
     if (selected != 0) {
         QSet<EntityId> relevant = reachableNodes(graph.downstream, selected);
         relevant.intersect(reachableNodes(graph.upstream, selected));

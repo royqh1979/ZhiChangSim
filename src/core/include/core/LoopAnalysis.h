@@ -37,7 +37,7 @@ struct LoopAnalysisResult {
 };
 
 QHash<EntityId, LoopPolarity> inferCausalPolarities(const Document &document, EntityId dependent);
-LoopAnalysisResult analyzeLoops(const Document &document, EntityId selected = 0, int resultLimit = 50,
-    LoopAnalysisSource source = LoopAnalysisSource::Equations);
+LoopAnalysisResult analyzeLoops(const Document &document, EntityId selected, int resultLimit,
+    LoopAnalysisSource source, ViewId viewId);
 
 } // namespace qds::core

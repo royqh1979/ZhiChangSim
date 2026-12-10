@@ -133,17 +133,17 @@ void TestSensitivityDialog::ctrlClickTogglesSelection()
 void TestSensitivityDialog::targetSelectionAndDisabledReasons()
 {
     Document document;
-    const EntityId variable = document.createVariable(ElementKind::Variable);
-    const EntityId stock = document.createVariable(ElementKind::Stock);
-    const EntityId data = document.createVariable(ElementKind::Data);
-    const EntityId lookup = document.createLookup();
-    const EntityId array = document.createVariable(ElementKind::Variable);
+    const EntityId variable = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId data = document.createVariable(kDefaultViewId, ElementKind::Data);
+    const EntityId lookup = document.createLookup(kDefaultViewId);
+    const EntityId array = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.setInitialEquation(stock, "1");
     document.defineDimension("N", 2);
     document.setDimensions(array, {"N"});
-    const EntityId comment = document.createComment("Comment", {});
-    const EntityId cloud = document.createCloud();
-    const EntityId connector = document.createConnector(variable, stock);
+    const EntityId comment = document.createComment(kDefaultViewId, "Comment", {});
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId connector = document.createConnector(kDefaultViewId, variable, stock);
     SensitivityTargetDialog dialog(document, {variable, stock, data, lookup, array, comment, cloud, connector});
     QTableWidget *table = dialog.findChild<QTableWidget *>(QStringLiteral("sensitivityTargetTable"));
     QPushButton *run = dialog.findChild<QPushButton *>(QStringLiteral("runSensitivity"));
@@ -175,12 +175,12 @@ void TestSensitivityDialog::targetSelectionAndDisabledReasons()
 void TestSensitivityDialog::resultMetricsAndReport()
 {
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock);
-    const EntityId cloud = document.createCloud();
-    const EntityId flow = document.createFlow(cloud, stock);
-    const EntityId output = document.createVariable(ElementKind::Variable);
-    const EntityId rate = document.createVariable(ElementKind::Variable);
-    const EntityId unused = document.createVariable(ElementKind::Variable);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId flow = document.createFlow(kDefaultViewId, cloud, stock);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId rate = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId unused = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(stock, "Stock");
     document.rename(output, "Output");
     document.rename(rate, "Rate");

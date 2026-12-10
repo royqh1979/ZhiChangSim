@@ -63,7 +63,7 @@ void TestDatFile::documentAndPersistence()
     const DatImportResult imported = importDatText("population\n0 10\n1 20\n2 30\n");
     QVERIFY(imported.issues.isEmpty());
     Document document;
-    const EntityId population = document.createVariable(ElementKind::Data);
+    const EntityId population = document.createVariable(kDefaultViewId, ElementKind::Data);
     document.rename(population, "population");
     QVERIFY(document.setRawSeries(population, imported.series.value("population")));
     document.setDataInterpolationMode(population, DataInterpolationMode::Raw);

@@ -16,14 +16,14 @@ struct ModelFixture {
 ModelFixture createModel(int literalCount, int targetCount, int steps)
 {
     ModelFixture fixture;
-    const EntityId stock = fixture.document.createVariable(ElementKind::Stock);
-    const EntityId cloud = fixture.document.createCloud();
-    const EntityId flow = fixture.document.createFlow(cloud, stock);
+    const EntityId stock = fixture.document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = fixture.document.createCloud(kDefaultViewId);
+    const EntityId flow = fixture.document.createFlow(kDefaultViewId, cloud, stock);
     fixture.document.rename(stock, "Stock");
     fixture.document.setInitialEquation(stock, "10");
     QStringList flowTerms;
     for (int index = 0; index < literalCount; ++index) {
-        const EntityId literal = fixture.document.createVariable(ElementKind::Variable);
+        const EntityId literal = fixture.document.createVariable(kDefaultViewId, ElementKind::Variable);
         const QString name = QStringLiteral("Literal%1").arg(index + 1);
         fixture.document.rename(literal, name);
         fixture.document.setEquation(literal, "1");
@@ -32,7 +32,7 @@ ModelFixture createModel(int literalCount, int targetCount, int steps)
     }
     fixture.document.setEquation(flow, flowTerms.join(QStringLiteral(" + ")));
     for (int index = 0; index < targetCount; ++index) {
-        const EntityId target = fixture.document.createVariable(ElementKind::Variable);
+        const EntityId target = fixture.document.createVariable(kDefaultViewId, ElementKind::Variable);
         fixture.document.rename(target, QStringLiteral("Target%1").arg(index + 1));
         fixture.document.setEquation(target, QStringLiteral("stock * %1 + literal%2")
             .arg(index + 1).arg(index % literalCount + 1));

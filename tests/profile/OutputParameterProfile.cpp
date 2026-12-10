@@ -61,14 +61,14 @@ namespace {
 Document scenarioDocument(const Scenario &scenario, int steps)
 {
     Document document;
-    const EntityId input = document.createVariable(ElementKind::Variable);
+    const EntityId input = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(input, "input");
     document.setEquation(input, "1 + TIME");
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(output, "output");
     if (scenario.delayP) {
         document.setEquation(output, "delayp(input, 3:pipeline)");
-        const EntityId pipeline = document.createVariable(ElementKind::Variable);
+        const EntityId pipeline = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(pipeline, "pipeline");
     } else {
         if (scenario.directFormulas) {
@@ -99,12 +99,12 @@ Document scenarioDocument(const Scenario &scenario, int steps)
             document.setEquation(output, equation);
         }
         if (scenario.outputMacro) {
-            const EntityId extra = document.createVariable(ElementKind::Variable);
+            const EntityId extra = document.createVariable(kDefaultViewId, ElementKind::Variable);
             document.rename(extra, "extra");
             if (scenario.directFormulas)
                 document.setEquation(extra, "input");
             for (int index = 0; index < scenario.additionalOutputs; ++index) {
-                const EntityId additional = document.createVariable(ElementKind::Variable);
+                const EntityId additional = document.createVariable(kDefaultViewId, ElementKind::Variable);
                 document.rename(additional, QString("extra%1").arg(index + 2));
                 if (scenario.directFormulas)
                     document.setEquation(additional, "input");

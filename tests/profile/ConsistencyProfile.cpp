@@ -13,7 +13,7 @@ int main(int argc, char **argv)
     Document document;
     constexpr int variableCount = 500;
     for (int index = 0; index < variableCount; ++index) {
-        const EntityId id = document.createVariable(ElementKind::Variable);
+        const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
         if (index == 0)
             document.setEquation(id, "1 + Variable2");
         else if (index < 250)
@@ -22,9 +22,9 @@ int main(int argc, char **argv)
             document.setEquation(id, QStringLiteral("Variable%1 + Variable%2").arg(index).arg(index == 499 ? 1 : index + 1));
     }
     for (int index = 0; index < 250; ++index)
-        document.createConnector(index + 1, index + 2);
+        document.createConnector(kDefaultViewId, index + 1, index + 2);
     for (int index = 250; index < 500; ++index)
-        document.createConnector(index + 1, (index + 2) % 500 + 1);
+        document.createConnector(kDefaultViewId, index + 1, (index + 2) % 500 + 1);
 
     const AnalysisReport validation = analyzeDocument(document);
     int warnings = 0;

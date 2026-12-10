@@ -13,11 +13,11 @@ Document queueDocument(bool array, IntegrationMethod method, int steps, int arra
     Document document;
     if (array)
         document.defineDimension("N", arraySize);
-    const EntityId profile = document.createLookup();
+    const EntityId profile = document.createLookup(kDefaultViewId);
     document.rename(profile, "profile");
     document.setLookup(profile, LookupDefinition::create({0.0, 1.0}, {1.0, 1.0}, LookupKind::Continuous));
     const auto add = [&document, array](const QString &name, const QString &equation) {
-        const EntityId id = document.createVariable(ElementKind::Variable);
+        const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(id, name);
         document.setEquation(id, equation);
         if (array)

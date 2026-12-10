@@ -164,6 +164,8 @@ LoopAnalysisDialog::LoopAnalysisDialog(DocumentController *controller, EntityId 
         connect(&menu, &QMenu::aboutToHide, &menu, &QObject::deleteLater);
         menu.popup(m_loops->viewport()->mapToGlobal(position));
     });
+    if (m_controller)
+        connect(m_controller, &DocumentController::activeViewChanged, this, &LoopAnalysisDialog::refreshLoops);
     refreshLoops();
 }
 
@@ -181,7 +183,7 @@ void LoopAnalysisDialog::refreshLoops()
     setCanvasMessage(QString());
     m_loops->clear();
     m_result = analyzeLoops(m_controller->document(), m_scope->currentData().toULongLong(), m_loopLimit->value(),
-        static_cast<LoopAnalysisSource>(m_source->currentData().toInt()));
+        static_cast<LoopAnalysisSource>(m_source->currentData().toInt()), m_controller->activeViewId());
     const Document &document = m_controller->document();
     for (int index = 0; index < m_result.loops.size(); ++index) {
         const ModelLoop &loop = m_result.loops[index];

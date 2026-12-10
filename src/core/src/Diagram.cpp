@@ -2,46 +2,11 @@
 
 #include <core/Document.h>
 
+#include <algorithm>
+
 namespace qds::core {
 
-ViewRange DiagramDefinition::elements() const
-{
-    return ViewRange(m_document.m_elements, &m_projections);
-}
-
-ElementRange<DocumentElement> DiagramDefinition::projectedElements() const
-{
-    return ElementRange<DocumentElement>(m_document.m_elements, &m_projections);
-}
-
-bool DiagramDefinition::isProjected(EntityId id) const
-{
-    return m_projections.count(id) != 0;
-}
-
-Vec2 DiagramDefinition::position(EntityId id) const
-{
-    const auto it = m_positions.find(id);
-    return it == m_positions.end() ? Vec2 {} : it->second;
-}
-
-Route DiagramDefinition::route(EntityId id) const
-{
-    Route result;
-    const DocumentElement *element = m_document.find(id);
-    if (element && element->kind() == ElementKind::Flow)
-        result.mode = RouteMode::Straight;
-    const auto it = m_routes.find(id);
-    return it == m_routes.end() ? result : it->second;
-}
-
-FontStyle DiagramDefinition::fontStyle(EntityId id) const
-{
-    const auto it = m_fontStyles.find(id);
-    return it == m_fontStyles.end() ? FontStyle {} : it->second;
-}
-
-const LayerData *DiagramDefinition::findLayer(LayerId id) const
+const LayerData *ViewDefinition::findLayer(LayerId id) const
 {
     for (const LayerData &layer : m_layers) {
         if (layer.id == id)
@@ -50,7 +15,7 @@ const LayerData *DiagramDefinition::findLayer(LayerId id) const
     return nullptr;
 }
 
-int DiagramDefinition::layerIndex(LayerId id) const
+int ViewDefinition::layerIndex(LayerId id) const
 {
     for (int index = 0; index < m_layers.size(); ++index) {
         if (m_layers[index].id == id)
@@ -59,22 +24,74 @@ int DiagramDefinition::layerIndex(LayerId id) const
     return -1;
 }
 
-LayerId DiagramDefinition::layerId(EntityId id) const
+bool ViewDefinition::isProjected(EntityId id) const
 {
-    if (!isProjected(id))
-        return 0;
-    const auto it = m_layerIds.find(id);
-    return it == m_layerIds.end() ? kDefaultLayerId : it->second;
+    return m_projections.find(id) != m_projections.end();
 }
 
-int DiagramDefinition::layerElementCount(LayerId id) const
+const ViewProjection *ViewDefinition::projection(EntityId id) const
+{
+    const auto found = m_projections.find(id);
+    return found == m_projections.end() ? nullptr : &found->second;
+}
+
+LayerId ViewDefinition::layerId(EntityId id) const
+{
+    const ViewProjection *value = projection(id);
+    return value ? value->layerId : 0;
+}
+
+Vec2 ViewDefinition::position(EntityId id) const
+{
+    const ViewProjection *value = projection(id);
+    return value ? value->position : Vec2 {};
+}
+
+Route ViewDefinition::route(EntityId id) const
+{
+    const ViewProjection *value = projection(id);
+    if (!value)
+        return {};
+    return value->route;
+}
+
+FontStyle ViewDefinition::fontStyle(EntityId id) const
+{
+    const ViewProjection *value = projection(id);
+    return value ? value->font : FontStyle {};
+}
+
+int ViewDefinition::layerElementCount(LayerId id) const
 {
     int count = 0;
-    for (EntityId element : m_projections) {
-        if (layerId(element) == id)
+    for (const auto &entry : m_projections) {
+        if (entry.second.layerId == id)
             ++count;
     }
     return count;
+}
+
+QVector<const DocumentElement *> ViewDefinition::projectedElements() const
+{
+    QVector<const DocumentElement *> result;
+    for (const auto &entry : m_projections) {
+        if (const DocumentElement *element = m_document.find(entry.first))
+            result.push_back(element);
+    }
+    std::sort(result.begin(), result.end(), [](const DocumentElement *left, const DocumentElement *right) {
+        return left->id() < right->id();
+    });
+    return result;
+}
+
+QVector<const ViewElement *> ViewDefinition::elements() const
+{
+    QVector<const ViewElement *> result;
+    for (const DocumentElement *element : projectedElements()) {
+        if (const auto *view = dynamic_cast<const ViewElement *>(element))
+            result.push_back(view);
+    }
+    return result;
 }
 
 Route defaultConnectorRoute()

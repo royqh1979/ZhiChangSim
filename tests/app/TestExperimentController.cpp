@@ -19,10 +19,10 @@ ExperimentSpec experimentSpec()
 void createModel(DocumentController &document, double stop = 2.0)
 {
     Document model;
-    const EntityId stock = model.createVariable(ElementKind::Stock);
-    const EntityId cloud = model.createCloud();
-    const EntityId flow = model.createFlow(cloud, stock);
-    const EntityId rate = model.createVariable(ElementKind::Variable);
+    const EntityId stock = model.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = model.createCloud(kDefaultViewId);
+    const EntityId flow = model.createFlow(kDefaultViewId,cloud, stock);
+    const EntityId rate = model.createVariable(kDefaultViewId, ElementKind::Variable);
     model.rename(stock, "Stock");
     model.rename(rate, "Rate");
     model.setInitialEquation(stock, "0");

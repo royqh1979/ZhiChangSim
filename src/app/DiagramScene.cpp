@@ -65,12 +65,14 @@ DiagramItem *nodeAt(QGraphicsScene &scene, const QPointF &position)
     return nullptr;
 }
 
-DiagramItem *connectionEndpointAt(QGraphicsScene &scene, const QPointF &position)
+DiagramItem *connectionEndpointAt(QGraphicsScene &scene, const QPointF &position, bool connector)
 {
     const QList<QGraphicsItem *> candidates = scene.items(position);
     for (QGraphicsItem *candidate : candidates) {
         auto *item = dynamic_cast<DiagramItem *>(candidate);
-        if (item && !dynamic_cast<ArrowItem *>(item))
+        if (!item || dynamic_cast<ArrowItem *>(item))
+            continue;
+        if (!connector || dynamic_cast<VariableItem *>(item) || dynamic_cast<FlowItem *>(item))
             return item;
     }
     return nullptr;
@@ -402,9 +404,9 @@ QVector<EntityId> DiagramScene::findElements(const QString &text) const
     QVector<EntityId> matches;
     if (!m_controller)
         return matches;
-    for (const DocumentElement &element : m_controller->document().diagram().projectedElements()) {
-        if (documentElementName(element).contains(text, Qt::CaseInsensitive))
-            matches.push_back(element.id());
+    for (const DocumentElement *element : m_controller->document().view(m_controller->activeViewId()).projectedElements()) {
+        if (documentElementName(*element).contains(text, Qt::CaseInsensitive))
+            matches.push_back(element->id());
     }
     return matches;
 }
@@ -598,7 +600,7 @@ void DiagramScene::refreshAppearance()
         return;
     for (DiagramItem *item : m_items) {
         const EntityId id = item->id();
-        item->setFontStyle(m_controller->document().diagram().fontStyle(id));
+        item->setFontStyle(m_controller->document().view(m_controller->activeViewId()).fontStyle(id));
         if (!dynamic_cast<RoutedItem *>(item))
             m_obstacles.upsert(id, item->sceneBoundingRect().adjusted(-12.0, -12.0, 12.0, 12.0));
         updateDependentRoutes(id);
@@ -629,7 +631,7 @@ void DiagramScene::setSelectedRouteMode(RouteMode mode)
         if (!routed || !m_controller->canEditFromCanvas(routed->id())
             || (routed->type() == FlowItem::Type && mode == RouteMode::Orthogonal))
             continue;
-        Route route = m_controller->document().diagram().route(routed->id());
+        Route route = m_controller->document().view(m_controller->activeViewId()).route(routed->id());
         route.mode = mode;
         route.manual = true;
         if (mode == RouteMode::Straight)
@@ -673,10 +675,10 @@ DiagramItem *DiagramScene::realLinkItem(const LoopLink &link) const
         return nullptr;
     if (const DocumentElement *source = m_controller->document().find(link.source); source && source->kind() == ElementKind::Flow)
         return m_items.value(link.source);
-    for (const ViewElement &element : m_controller->document().diagram().elements()) {
-        if (element.kind() != ElementKind::Connector)
+    for (const ViewElement *element : m_controller->document().view(m_controller->activeViewId()).elements()) {
+        if (element->kind() != ElementKind::Connector)
             continue;
-        const Connector &connector = static_cast<const Connector &>(element);
+        const Connector &connector = static_cast<const Connector &>(*element);
         if (connector.from() == link.source && connector.to() == link.target)
             return m_items.value(connector.id());
     }
@@ -871,7 +873,7 @@ void DiagramScene::mousePressEvent(QGraphicsSceneMouseEvent *event)
     }
 
     if (event->button() == Qt::LeftButton && isRouteTool(m_tool)) {
-        DiagramItem *item = connectionEndpointAt(*this, event->scenePos());
+        DiagramItem *item = connectionEndpointAt(*this, event->scenePos(), m_tool == Tool::Connect);
         if (m_tool == Tool::AddFlow && item && !isFlowEndpoint(item)) {
             event->accept();
             return;
@@ -934,7 +936,7 @@ void DiagramScene::mouseMoveEvent(QGraphicsSceneMouseEvent *event)
     if (m_rubberLine) {
         DiagramItem *source = m_items.value(m_connectionSource);
         m_rubberLine->setLine(QLineF(source ? source->center() : m_connectionStart, event->scenePos()));
-        DiagramItem *target = connectionEndpointAt(*this, event->scenePos());
+        DiagramItem *target = connectionEndpointAt(*this, event->scenePos(), m_tool == Tool::Connect);
         const bool validTarget = target && (m_tool != Tool::AddFlow || isFlowEndpoint(target));
         setEndpointTarget(validTarget && target->id() != m_connectionSource ? target : nullptr);
         event->accept();
@@ -1133,7 +1135,7 @@ void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
         routeMenu->setEnabled(!m_editingLocked && m_controller->canEditFromCanvas(id));
         auto *modes = new QActionGroup(&menu);
         modes->setExclusive(true);
-        const Route current = m_controller->document().diagram().route(id);
+        const Route current = m_controller->document().view(m_controller->activeViewId()).route(id);
         const struct {
             QString text;
             RouteMode mode;
@@ -1165,7 +1167,7 @@ void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
         connect(locked, &QAction::toggled, this, [this, id](bool checked) {
             if (!m_controller)
                 return;
-            Route route = m_controller->document().diagram().route(id);
+            Route route = m_controller->document().view(m_controller->activeViewId()).route(id);
             route.locked = checked;
             m_controller->setRoute(id, route);
         });
@@ -1222,10 +1224,10 @@ void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
     QMenu *layerMenu = menu.addMenu(tr("Move to Layer"));
     layerMenu->setObjectName(QStringLiteral("moveToLayerMenu"));
     layerMenu->setEnabled(!m_editingLocked && m_controller->canEditFromCanvas(id));
-    for (const LayerData &layer : m_controller->document().diagram().layers()) {
+    for (const LayerData &layer : m_controller->document().view(m_controller->activeViewId()).layers()) {
         QAction *action = layerMenu->addAction(layer.name);
         action->setCheckable(true);
-        action->setChecked(m_controller->document().diagram().layerId(id) == layer.id);
+        action->setChecked(m_controller->document().view(m_controller->activeViewId()).layerId(id) == layer.id);
         action->setEnabled(!layer.locked);
         connect(action, &QAction::triggered, this, [this, id, layerId = layer.id]() {
             m_controller->setElementsLayer({id}, layerId);
@@ -1283,7 +1285,7 @@ void DiagramScene::mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event)
     auto *routed = dynamic_cast<RoutedItem *>(item);
     if (routed && m_controller->canEditFromCanvas(routed->id())
         && (routed->type() != FlowItem::Type || routed->route().mode == RouteMode::Bezier)) {
-        Route route = m_controller->document().diagram().route(routed->id());
+        Route route = m_controller->document().view(m_controller->activeViewId()).route(routed->id());
         const QPointF point = snapPoint(event->scenePos());
         route.controlPoints.push_back(routed->routePointFromScene(point));
         makeControlPointsManual(route);
@@ -1294,36 +1296,46 @@ void DiagramScene::mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event)
     QGraphicsScene::mouseDoubleClickEvent(event);
 }
 
+void DiagramScene::rebuildActiveView()
+{
+    if (!m_controller)
+        return;
+    m_bulkClear = true;
+    finishInlineEdit(false);
+    clearLinkHighlights();
+    m_controlHandles.clear();
+    m_obstacles.clear();
+    m_rubberLine = nullptr;
+    m_endpointPreviewItem.clear();
+    m_endpointTarget.clear();
+    m_literalEditor.clear();
+    m_literalSlider = nullptr;
+    clearCreationPreview();
+    clearCopyGhosts();
+    m_items.clear();
+    m_sceneLayers.clear();
+    m_assistLayer = nullptr;
+    clear();
+    syncSceneLayers();
+    m_bulkClear = false;
+    m_connectionSource = 0;
+    m_areaSelecting = false;
+    QVector<EntityId> ids;
+    for (const DocumentElement *element : m_controller->document().view(m_controller->activeViewId()).projectedElements())
+        ids.push_back(element->id());
+    createCanvasItems(std::move(ids));
+    refreshVisibility();
+    updateSceneRect();
+    syncLiteralEditor();
+}
+
 void DiagramScene::applyChangeNotification(const ChangeNotification &notification)
 {
     clearLinkHighlights();
     if (!m_controller)
         return;
     if (notification.documentReset) {
-        m_bulkClear = true;
-        finishInlineEdit(false);
-        m_controlHandles.clear();
-        m_obstacles.clear();
-        m_rubberLine = nullptr;
-        m_endpointPreviewItem.clear();
-        m_endpointTarget.clear();
-        clearCreationPreview();
-        clearCopyGhosts();
-        m_items.clear();
-        m_sceneLayers.clear();
-        m_assistLayer = nullptr;
-        clear();
-        syncSceneLayers();
-        m_bulkClear = false;
-        m_connectionSource = 0;
-        m_areaSelecting = false;
-        QVector<EntityId> ids;
-        for (const DocumentElement &element : m_controller->document().diagram().projectedElements())
-            ids.push_back(element.id());
-        createCanvasItems(std::move(ids));
-        refreshVisibility();
-        updateSceneRect();
-        syncLiteralEditor();
+        rebuildActiveView();
         return;
     }
     if (notification.added.isEmpty() && notification.removed.isEmpty() && notification.diagramUpdated.isEmpty()
@@ -1345,8 +1357,8 @@ void DiagramScene::applyChangeNotification(const ChangeNotification &notificatio
         const DocumentElement *element = m_controller->document().find(id);
         if (!item || !element)
             continue;
-        const QPointF position = QPointF(m_controller->document().diagram().position(id).x,
-                                         m_controller->document().diagram().position(id).y);
+        const QPointF position = QPointF(m_controller->document().view(m_controller->activeViewId()).position(id).x,
+                                         m_controller->document().view(m_controller->activeViewId()).position(id).y);
         if (auto *variable = dynamic_cast<VariableItem *>(item)) {
             variable->refresh(*static_cast<const ModelElement *>(element), position);
             m_obstacles.upsert(id, variable->sceneBoundingRect().adjusted(-12.0, -12.0, 12.0, 12.0));
@@ -1356,15 +1368,15 @@ void DiagramScene::applyChangeNotification(const ChangeNotification &notificatio
         } else if (auto *flow = dynamic_cast<FlowItem *>(item)) {
             const auto &value = static_cast<const Flow &>(*element);
             flow->refresh(value, m_items.value(value.endpoints().from), m_items.value(value.endpoints().to), position);
-            flow->setRoute(m_controller->document().diagram().route(id));
+            flow->setRoute(m_controller->document().view(m_controller->activeViewId()).route(id));
         } else if (auto *arrow = dynamic_cast<ArrowItem *>(item)) {
             const auto &value = static_cast<const Connector &>(*element);
             arrow->refresh(value);
             arrow->rebind(m_items.value(value.from()), m_items.value(value.to()));
-            arrow->setRoute(m_controller->document().diagram().route(id));
+            arrow->setRoute(m_controller->document().view(m_controller->activeViewId()).route(id));
             updateAutomaticRoute(arrow);
         }
-        item->setFontStyle(m_controller->document().diagram().fontStyle(id));
+        item->setFontStyle(m_controller->document().view(m_controller->activeViewId()).fontStyle(id));
         updateDependentRoutes(id);
     }
     refreshVisibility();
@@ -1375,13 +1387,13 @@ void DiagramScene::applyChangeNotification(const ChangeNotification &notificatio
 
 bool DiagramScene::elementVisible(EntityId id) const
 {
-    const LayerData *layer = m_controller->document().diagram().findLayer(m_controller->document().diagram().layerId(id));
+    const LayerData *layer = m_controller->document().view(m_controller->activeViewId()).findLayer(m_controller->document().view(m_controller->activeViewId()).layerId(id));
     return layer && layer->visible;
 }
 
 bool DiagramScene::elementSelectable(EntityId id) const
 {
-    const LayerData *layer = m_controller->document().diagram().findLayer(m_controller->document().diagram().layerId(id));
+    const LayerData *layer = m_controller->document().view(m_controller->activeViewId()).findLayer(m_controller->document().view(m_controller->activeViewId()).layerId(id));
     return layer && layer->selectable;
 }
 
@@ -1389,7 +1401,7 @@ void DiagramScene::syncSceneLayers()
 {
     if (!m_controller)
         return;
-    const auto &layers = m_controller->document().diagram().layers();
+    const auto &layers = m_controller->document().view(m_controller->activeViewId()).layers();
     for (int index = 0; index < layers.size(); ++index) {
         const LayerData &layer = layers[index];
         ::SceneLayer *sceneLayer = m_sceneLayers.value(layer.id);
@@ -1413,7 +1425,7 @@ void DiagramScene::assignItemLayer(DiagramItem *item)
 {
     if (!item || !m_controller)
         return;
-    const LayerId layerId = m_controller->document().diagram().layerId(item->id());
+    const LayerId layerId = m_controller->document().view(m_controller->activeViewId()).layerId(item->id());
     ::SceneLayer *target = m_sceneLayers.value(layerId);
     if (!target)
         return;
@@ -1426,7 +1438,7 @@ void DiagramScene::assignItemLayer(DiagramItem *item)
 void DiagramScene::pruneSceneLayers()
 {
     for (auto it = m_sceneLayers.begin(); it != m_sceneLayers.end();) {
-        if (m_controller && m_controller->document().diagram().findLayer(it.key())) {
+        if (m_controller && m_controller->document().view(m_controller->activeViewId()).findLayer(it.key())) {
             ++it;
             continue;
         }
@@ -1471,19 +1483,19 @@ DiagramItem *DiagramScene::createCanvasItem(EntityId id)
     if (!m_controller)
         return nullptr;
     const DocumentElement *element = m_controller->document().find(id);
-    if (!element || !m_controller->document().diagram().isProjected(id) || m_items.contains(id))
+    if (!element || !m_controller->document().view(m_controller->activeViewId()).isProjected(id) || m_items.contains(id))
         return m_items.value(id);
-    const Vec2 positionValue = m_controller->document().diagram().position(id);
+    const Vec2 positionValue = m_controller->document().view(m_controller->activeViewId()).position(id);
     const QPointF position(positionValue.x, positionValue.y);
     DiagramItem *item = nullptr;
     if (element->kind() == ElementKind::Flow) {
         const auto &flow = static_cast<const Flow &>(*element);
         item = new FlowItem(flow, m_items.value(flow.endpoints().from), m_items.value(flow.endpoints().to),
-                            m_controller->document().diagram().route(id), position);
+                            m_controller->document().view(m_controller->activeViewId()).route(id), position);
     } else if (element->kind() == ElementKind::Connector) {
         const auto &connector = static_cast<const Connector &>(*element);
         auto *arrow = new ArrowItem(id, m_items.value(connector.from()), m_items.value(connector.to()),
-            m_controller->document().diagram().route(id));
+            m_controller->document().view(m_controller->activeViewId()).route(id));
         arrow->refresh(connector);
         item = arrow;
     } else if (const auto *model = dynamic_cast<const ModelElement *>(element)) {
@@ -1491,7 +1503,7 @@ DiagramItem *DiagramScene::createCanvasItem(EntityId id)
     } else {
         item = new ViewObjectItem(*static_cast<const ViewElement *>(element), position);
     }
-    item->setFontStyle(m_controller->document().diagram().fontStyle(id));
+    item->setFontStyle(m_controller->document().view(m_controller->activeViewId()).fontStyle(id));
     if (!dynamic_cast<RoutedItem *>(item))
         item->setFlag(QGraphicsItem::ItemIsMovable, !m_editingLocked);
     addItem(item);
@@ -1579,7 +1591,7 @@ void DiagramScene::syncControlPoints()
     RoutedItem *selected = m_editingLocked ? nullptr : selectedRoutedItem();
     if (selected && m_controller && !m_controller->canEditFromCanvas(selected->id()))
         selected = nullptr;
-    const Route route = selected && m_controller ? m_controller->document().diagram().route(selected->id()) : Route();
+    const Route route = selected && m_controller ? m_controller->document().view(m_controller->activeViewId()).route(selected->id()) : Route();
     int required = 0;
 
 
@@ -1638,7 +1650,7 @@ void DiagramScene::previewControlPoint(EntityId id, int index, const QPointF &po
             return;
         m_endpointPreviewItem = item;
         m_endpointPreviewItem->previewEndpoint(index, position);
-        setEndpointTarget(connectionEndpointAt(*this, position));
+        setEndpointTarget(connectionEndpointAt(*this, position, dynamic_cast<ArrowItem *>(item) != nullptr));
         repositionPeerHandles(item, index, index == -1 ? ControlPointHandle::Role::Source : ControlPointHandle::Role::Target);
         updateDependentRoutes(id);
         return;
@@ -1646,7 +1658,7 @@ void DiagramScene::previewControlPoint(EntityId id, int index, const QPointF &po
     auto *item = dynamic_cast<RoutedItem *>(m_items.value(id));
     if (!item)
         return;
-    Route route = m_controller->document().diagram().route(id);
+    Route route = m_controller->document().view(m_controller->activeViewId()).route(id);
     if (index >= static_cast<int>(route.controlPoints.size()))
         return;
     route.controlPoints[static_cast<std::size_t>(index)] = route.mode == RouteMode::Bezier
@@ -1667,7 +1679,7 @@ void DiagramScene::finishControlPoint(EntityId id, int index, const QPointF &pos
     if (index < 0)
         cancelEndpointPreview();
     if (index >= 0) {
-        Route route = m_controller->document().diagram().route(id);
+        Route route = m_controller->document().view(m_controller->activeViewId()).route(id);
         if (index >= static_cast<int>(route.controlPoints.size()))
             return;
         const QPointF snapped = snapPoint(position);
@@ -1678,7 +1690,7 @@ void DiagramScene::finishControlPoint(EntityId id, int index, const QPointF &pos
         return;
     }
 
-    DiagramItem *target = connectionEndpointAt(*this, position);
+    DiagramItem *target = connectionEndpointAt(*this, position, element->kind() == ElementKind::Connector);
     if (!target) {
         syncControlPoints();
         return;
@@ -1703,7 +1715,7 @@ void DiagramScene::removeControlPoint(EntityId id, int index)
 {
     if (!m_controller || m_editingLocked || !m_controller->canEditFromCanvas(id))
         return;
-    Route route = m_controller->document().diagram().route(id);
+    Route route = m_controller->document().view(m_controller->activeViewId()).route(id);
     if (index < 0 || index >= static_cast<int>(route.controlPoints.size()))
         return;
     route.controlPoints.erase(route.controlPoints.begin() + index);
@@ -1724,7 +1736,7 @@ void DiagramScene::setEndpointTarget(DiagramItem *target)
 
 void DiagramScene::finishConnection(const QPointF &scenePos)
 {
-    DiagramItem *target = connectionEndpointAt(*this, scenePos);
+    DiagramItem *target = connectionEndpointAt(*this, scenePos, m_tool == Tool::Connect);
     const bool invalidFlowTarget = m_tool == Tool::AddFlow && target && !isFlowEndpoint(target);
     const bool differentTarget = target && target->id() != m_connectionSource && !invalidFlowTarget;
     EntityId created = 0;
@@ -1851,7 +1863,7 @@ void DiagramScene::updateAutomaticRoute(RoutedItem *item)
 {
     if (!m_controller || !item || item->type() != ArrowItem::Type || !item->from() || !item->to())
         return;
-    const Route route = m_controller->document().diagram().route(item->id());
+    const Route route = m_controller->document().view(m_controller->activeViewId()).route(item->id());
     if (route.manual || route.locked || route.mode != RouteMode::Orthogonal)
         return;
     item->setAutomaticRoute(m_router.route(item->from()->center(), item->to()->center(), item->from()->id(), item->to()->id(), m_obstacles));
@@ -1875,7 +1887,7 @@ void DiagramScene::toggleSelectedRouteLock()
         if (auto *routed = dynamic_cast<RoutedItem *>(item)) {
             if (!m_controller->canEditFromCanvas(routed->id()))
                 continue;
-            Route route = m_controller->document().diagram().route(routed->id());
+            Route route = m_controller->document().view(m_controller->activeViewId()).route(routed->id());
             route.locked = !route.locked;
             m_controller->setRoute(routed->id(), route);
         }
@@ -1896,7 +1908,7 @@ void DiagramScene::finishMove(EntityId id, const QPointF &position, Qt::Keyboard
         return;
     const QList<QGraphicsItem *> selection = selectedItems();
     if (modifiers & Qt::ControlModifier) {
-        const Vec2 origin = m_controller->document().diagram().position(id);
+        const Vec2 origin = m_controller->document().view(m_controller->activeViewId()).position(id);
         const QPointF anchor = m_copyGhosts.value(id) ? m_copyGhosts.value(id)->pos() : position;
         const QPointF offset = snapPoint(anchor) - QPointF(origin.x, origin.y);
         if (offset.isNull())
@@ -1910,7 +1922,7 @@ void DiagramScene::finishMove(EntityId id, const QPointF &position, Qt::Keyboard
         const QVector<EntityId> copies = m_controller->pasteClipboard(clipboard, offset);
         for (EntityId original : ids) {
             DiagramItem *item = m_items.value(original);
-            const Vec2 originalPosition = m_controller->document().diagram().position(original);
+            const Vec2 originalPosition = m_controller->document().view(m_controller->activeViewId()).position(original);
             if (item)
                 item->setPos(QPointF(originalPosition.x, originalPosition.y));
         }

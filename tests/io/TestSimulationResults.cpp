@@ -314,7 +314,7 @@ void TestSimulationResults::naModel()
     QCOMPARE(restoredRun.series("variable"), run.series("variable"));
 
     Document lookupDocument;
-    const EntityId lookup = lookupDocument.createLookup();
+    const EntityId lookup = lookupDocument.createLookup(kDefaultViewId);
     const auto definition = LookupDefinition::create({0.0, 1.0}, {0.0, missingValue()}, LookupKind::Continuous);
     QVERIFY(definition);
     QVERIFY(lookupDocument.setLookup(lookup, definition));
@@ -331,7 +331,7 @@ void TestSimulationResults::dataModel()
 {
     Document document;
     QVERIFY(document.defineDimension("N", 2));
-    const EntityId array = document.createVariable(ElementKind::Data);
+    const EntityId array = document.createVariable(kDefaultViewId, ElementKind::Data);
     document.rename(array, "array_data");
     document.setDimensions(array, {"N"});
     const auto arraySeries = DataSeries::create({0.0, 1.0}, {
@@ -339,13 +339,13 @@ void TestSimulationResults::dataModel()
     QVERIFY(arraySeries);
     QVERIFY(document.setRawSeries(array, *arraySeries));
     QVERIFY(document.setDataInterpolationMode(array, DataInterpolationMode::HoldBackward));
-    const EntityId scalar = document.createVariable(ElementKind::Data);
+    const EntityId scalar = document.createVariable(kDefaultViewId, ElementKind::Data);
     document.rename(scalar, "scalar_data");
     const auto scalarSeries = DataSeries::create({0.0, 1.0}, {5.0, missingValue()});
     QVERIFY(scalarSeries);
     QVERIFY(document.setRawSeries(scalar, *scalarSeries));
     QVERIFY(document.setDataInterpolationMode(scalar, DataInterpolationMode::Raw));
-    const EntityId derived = document.createVariable(ElementKind::Data);
+    const EntityId derived = document.createVariable(kDefaultViewId, ElementKind::Data);
     document.rename(derived, "derived_data");
     document.setDimensions(derived, {"N"});
     document.setEquation(derived, "array_data * 2");
@@ -386,7 +386,7 @@ void TestSimulationResults::dataModel()
     QCOMPARE(run.series("scalar_data")[1], missingValue());
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    QVERIFY(!XmileFile::exportFile(directory.filePath(QStringLiteral("data.xmile")), restored, &error));
+    QVERIFY(!XmileFile::exportFile(directory.filePath(QStringLiteral("data.xmile")), restored, kDefaultViewId, &error));
     QVERIFY(!error.isEmpty());
 }
 
@@ -431,15 +431,15 @@ void TestSimulationResults::supplyAtPriceModel()
     Document document;
     QVERIFY(document.defineDimension("Supplier", 3));
     QVERIFY(document.defineDimension("PProfile", 4));
-    const EntityId capacity = document.createVariable(ElementKind::Variable);
+    const EntityId capacity = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(capacity, "capacity");
     document.setDimensions(capacity, {"Supplier"});
     document.setEquation(capacity, "500, 300, 750");
-    const EntityId profile = document.createVariable(ElementKind::Variable);
+    const EntityId profile = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(profile, "profile");
     document.setDimensions(profile, {"Supplier", "PProfile"});
     document.setEquation(profile, "2,2,2,0,2,2,2,0,2,2,2,0");
-    const EntityId supply = document.createVariable(ElementKind::Variable);
+    const EntityId supply = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(supply, "supply");
     document.setDimensions(supply, {"Supplier"});
     document.setEquation(supply, "SUPPLY_AT_PRICE(capacity, profile, 1.5)");
@@ -466,15 +466,15 @@ void TestSimulationResults::npvModel()
 {
     Document document;
     QVERIFY(document.defineDimension("N", 2));
-    const EntityId stream = document.createVariable(ElementKind::Variable);
+    const EntityId stream = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(stream, "stream");
     document.setDimensions(stream, {"N"});
     document.setEquation(stream, "STEP(100 + 10 * N, 1)");
-    const EntityId npv = document.createVariable(ElementKind::Variable);
+    const EntityId npv = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(npv, "npv_result");
     document.setDimensions(npv, {"N"});
     document.setEquation(npv, "NPV(stream, 0.1, N, TIME + N)");
-    const EntityId npve = document.createVariable(ElementKind::Variable);
+    const EntityId npve = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(npve, "npve_result");
     document.setDimensions(npve, {"N"});
     document.setEquation(npve, "NPVE(stream, 0.1, N, TIME + N)");

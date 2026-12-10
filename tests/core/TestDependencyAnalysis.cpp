@@ -250,7 +250,7 @@ void TestDependencyAnalysis::arrayElementFormulas()
 void TestDependencyAnalysis::splitSchedulingDetection()
 {
     Document plain;
-    const EntityId plainOutput = plain.createVariable(ElementKind::Variable);
+    const EntityId plainOutput = plain.createVariable(kDefaultViewId, ElementKind::Variable);
     plain.setEquation(plainOutput, "active_initial(TIME, 0)");
     const SimulationCompileResult plainCompiled = compileSimulation(plain);
     QVERIFY2(plainCompiled.plan.has_value(),
@@ -258,7 +258,7 @@ void TestDependencyAnalysis::splitSchedulingDetection()
     QVERIFY(!plainCompiled.plan->requiresSplitScheduling());
 
     Document delay;
-    const EntityId delayOutput = delay.createVariable(ElementKind::Variable);
+    const EntityId delayOutput = delay.createVariable(kDefaultViewId, ElementKind::Variable);
     delay.setEquation(delayOutput, "SMOOTH(TIME, 1)");
     const SimulationCompileResult delayCompiled = compileSimulation(delay);
     QVERIFY(delayCompiled.plan);
@@ -270,7 +270,7 @@ void TestDependencyAnalysis::splitSchedulingDetection()
     definition.parameters = {{"x", {}}};
     definition.equations = {{definition.displayName, "SMOOTH(x, 1)"}};
     QVERIFY(macro.defineMacro(definition));
-    const EntityId macroOutput = macro.createVariable(ElementKind::Variable);
+    const EntityId macroOutput = macro.createVariable(kDefaultViewId, ElementKind::Variable);
     macro.setEquation(macroOutput, "MySmooth(TIME)");
     const SimulationCompileResult macroCompiled = compileSimulation(macro);
     QVERIFY(macroCompiled.plan);
@@ -280,7 +280,7 @@ void TestDependencyAnalysis::splitSchedulingDetection()
 void TestDependencyAnalysis::cachedValueFeedbackModels()
 {
     const auto add = [](Document &document, const QString &name, const QString &equation) {
-        const EntityId id = document.createVariable(ElementKind::Variable);
+        const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(id, name);
         document.setEquation(id, equation);
         return id;
@@ -420,7 +420,7 @@ void TestDependencyAnalysis::delayAnalysisTasks()
 void TestDependencyAnalysis::delayFeedbackModels()
 {
     const auto add = [](Document &document, const QString &name, const QString &equation) {
-        const EntityId id = document.createVariable(ElementKind::Variable);
+        const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(id, name);
         document.setEquation(id, equation);
         return id;
@@ -501,7 +501,7 @@ void TestDependencyAnalysis::delayFeedbackModels()
     Document pipeline;
     add(pipeline, "a", "active_initial(d + TIME, 1)");
     add(pipeline, "d", "DELAYP(a, 1:p)");
-    const EntityId pipelineOutput = pipeline.createVariable(ElementKind::Variable);
+    const EntityId pipelineOutput = pipeline.createVariable(kDefaultViewId, ElementKind::Variable);
     pipeline.rename(pipelineOutput, "p");
     pipeline.setSimulationSettings({0.0, 1.0, 0.25, 0.25});
     const SimulationCompileResult pipelineCompiled = compileSimulation(pipeline);
@@ -515,7 +515,7 @@ void TestDependencyAnalysis::delayFeedbackModels()
 void TestDependencyAnalysis::adjacentDelayFusion()
 {
     const auto add = [](Document &document, const QString &name, const QString &equation) {
-        const EntityId id = document.createVariable(ElementKind::Variable);
+        const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(id, name);
         document.setEquation(id, equation);
         return id;

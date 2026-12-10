@@ -20,14 +20,17 @@ int main(int argc, char **argv)
     if (!directory.isValid())
         return 2;
     Document document;
-    document.createVariable(ElementKind::Stock, {123.5, 456.25});
+    document.createVariable(kDefaultViewId, ElementKind::Stock, {123.5, 456.25});
+    qds::io::ViewWorkspace viewport;
+    viewport.viewId = kDefaultViewId;
+    viewport.hasViewport = true;
+    viewport.zoom = 0.66;
+    viewport.center = {123.5, 456.25};
+    viewport.hasScrollValues = true;
+    viewport.scrollX = 0;
+    viewport.scrollY = 0;
     qds::io::Workspace workspace;
-    workspace.hasViewport = true;
-    workspace.zoom = 0.66;
-    workspace.center = {123.5, 456.25};
-    workspace.hasScrollValues = true;
-    workspace.scrollX = 10000;
-    workspace.scrollY = 10000;
+    workspace.views.push_back(viewport);
     const QString path = directory.filePath(QStringLiteral("workspace.qds"));
     QString error;
     if (!qds::io::DocumentFile::save(path, document, workspace, &error))

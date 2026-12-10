@@ -10,7 +10,7 @@ namespace {
 
 EntityId add(Document &document, const QString &name, const QString &equation, ElementKind kind = ElementKind::Variable)
 {
-    const EntityId id = document.createVariable(kind);
+    const EntityId id = document.createVariable(kDefaultViewId, kind);
     document.rename(id, name);
     document.setEquation(id, equation);
     return id;
@@ -18,7 +18,7 @@ EntityId add(Document &document, const QString &name, const QString &equation, E
 
 void addUniformProfile(Document &document)
 {
-    const EntityId profile = document.createLookup();
+    const EntityId profile = document.createLookup(kDefaultViewId);
     document.rename(profile, "profile");
     document.setLookup(profile, LookupDefinition::create({0.0, 1.0}, {1.0, 1.0}, LookupKind::Continuous));
 }

@@ -50,6 +50,7 @@ public:
     bool spacePressed() const { return m_spacePressed; }
     void clearSpacePressed() { m_spacePressed = false; }
     qds::core::EntityId createElementAt(qds::core::ElementKind kind, const QPointF &position);
+    void rebuildActiveView();
 
 signals:
     void editingFinished();

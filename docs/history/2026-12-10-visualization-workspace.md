@@ -53,21 +53,27 @@
 - 本计划及各阶段设计不构成代码修改授权。任何 Document、I/O、Simulation、Analysis 相关实现、接口、格式或语义修改，都必须在动手前取得用户明确同意；未经同意只能阅读、分析和提出方案。
 - 每次实施严格限于用户当次批准的一个功能及其明确范围，不自动执行后续阶段。发现需要扩大范围或触及上述子系统时立即停止，报告原因、受影响位置和替代方案，由用户决定是否纳入；不得以局部补丁、平行模型或兼容层绕过授权。
 
+本次多 View 授权：在 `feature/multi-view` 修改 Document/Diagram、DocumentController、QDS I/O、Scene/ModelPanel、Analysis 的 View 定位与 Sketch 来源及对应测试/profile。不得修改 Simulation 数值语义，不进入 RunCatalog、Chart、Slider Group 或交互模拟。
+
+设计复审修正：不保留 `Document::diagram()` 或 Default View 便捷重载；真实投影状态命名为 ViewProjection，定义/逐 View 快照分别命名为 ElementSnapshot/ElementViewSnapshot，ChangeSet 分别记录语义、投影、Layer 和 View 变化。该方案在 `docs/design/views.md` 复审通过前不得写生产代码或测试。
+
+实施边界复审：用户明确取消既有 Comment Junction/注释虚线 Connector 功能。Connector 端点统一限定为 ModelElement/Flow，Comment 与 LoopIdentifier 均不可连接，因而共享 Connector 不引用 View 私有对象；MDL/XMILE 的注释连线只在导入边界忽略，QDS version 2 不保存此类定义。该决定同步到 SFD、CLD 和互操作设计，不引入 View 私有 Connector 平行类型。
+
 ## 5. 分阶段迁移
 
 每个阶段都是独立功能和独立审核门禁；不得因本计划已评审就自动连续实施。每阶段按项目规则建立/使用明确分支，先定稿对应详细设计，再实现、测试和 profile。
 
 1. **前置 Layer 垂直迁移**：已由 `2026-12-08-scene-layers-done` 完成，Layer 归属采用当前 DiagramDefinition/未来 ViewDefinition，Locked 为 View 局部；未实现多 View。
-2. **RunCatalog 与管理器**：统一 Discovered/Loaded 会话目录，实现模态 RunManagerDialog、文件操作及加载错误；解除 loaded 的全局图显隐含义。
-3. **逐 Chart 图例**：现有 TimeSeriesChartWidget 增加本图 Run 显隐、tooltip 和管理入口；Table/Causes/Compare 改用局部选择，不保留 Datasets 全局开关。
-4. **Chart 画布对象**：建立 Core ChartDefinition、Controller 命令、Scene 代理和 QDS 往返；Graph 改为活动 View 创建 Chart，删除结果 Dock 的平行 Graph 路径。
-5. **Slider Group 与交互工作区**：持久化分组 Literal 控件，接入统一 Interactive Run；移除 Constants Dock，保留单变量 Slider 与全局 Lock 规则。
-6. **分析对话框迁移**：Table、Causes Strip、Runs Compare 成为非模态对话框；删除 Run results Dock，最终 Panels 只剩三个 Dock。
-7. **多 View 核心垂直迁移**：把现有 DiagramDefinition 泛化为 Document 有序 ViewDefinition，建立投影键、View 私有对象归属、逐 View Layer/Route/字体和全局级联；不在中间状态保留单/多 View 双写。
-8. **View 管理与 Scene 生命周期**：实现标签栏、管理动作、逐 View Workspace、Model 面板 Add/Remove projection、分析定位和非活动 Scene 更新策略。
+2. **多 View 核心垂直迁移**：把现有 DiagramDefinition 泛化为 Document 有序 ViewDefinition，建立投影键、View 私有对象归属、逐 View Layer/Route/字体和全局级联；不在中间状态保留单/多 View 双写。
+3. **View 管理与 Scene 生命周期**：实现标签栏、管理动作、逐 View Workspace、Model 面板 Add/Remove projection、分析定位和非活动 Scene 更新策略。
+4. **RunCatalog 与管理器**：统一 Discovered/Loaded 会话目录，实现模态 RunManagerDialog、文件操作及加载错误；解除 loaded 的全局图显隐含义。
+5. **逐 Chart 图例**：现有 TimeSeriesChartWidget 增加本图 Run 显隐、tooltip 和管理入口；Table/Causes/Compare 改用局部选择，不保留 Datasets 全局开关。
+6. **Chart 画布对象**：建立 Core ChartDefinition、Controller 命令、Scene 代理和 QDS 往返；Graph 改为活动 View 创建 Chart，删除结果 Dock 的平行 Graph 路径。
+7. **Slider Group 与交互工作区**：持久化分组 Literal 控件，接入统一 Interactive Run；移除 Constants Dock，保留单变量 Slider 与全局 Lock 规则。
+8. **分析对话框迁移**：Table、Causes Strip、Runs Compare 成为非模态对话框；删除 Run results Dock，最终 Panels 只剩三个 Dock。
 9. **互操作与收尾**：旧 QDS 升级、MDL/XMILE 明确丢弃警告、全量翻译/NEWS/设计/profile 更新；只有明确授权才提交、合并或推送。
 
-阶段 2–6 的单视图成果必须直接进入最终 View 模型，不建立另一套临时持久化格式。若依赖关系要求调整顺序，先更新本计划及目标设计并重新评审。
+多 View 必须先于 Run/Chart：后续画布对象直接落入正确 View 归属，不先实现单视图临时持久化再迁移。若依赖关系要求再次调整顺序，先更新本计划及目标设计并重新评审。
 
 ## 6. 关键不变量
 
@@ -97,3 +103,12 @@
 - 首版不跨会话恢复逐 Chart RunId 选择是否是可接受的明确限制。
 - 代理 Chart/Slider 在非活动 View、文档 reset 和 View 删除时是否安全且无重复重绘。
 - 迁移后是否完全删除旧 Dock、全局 Datasets 可见语义和单/多 View 平行路径。
+
+## 9. 多 View 实施记录
+
+- Document/Controller 已迁移为显式 ViewId、语义与投影分离及四类 ChangeRecord；删除 `diagram()`、Default View 便捷重载和混合布局 DTO。Core/App 覆盖连续 Duplicate 命名、非首行 Default Layer 复制、跨 View 删除和 undo/redo 通知方向。
+- MainWindow 使用 QTabBar + 单活动 Scene，支持 New/Duplicate/Rename/Close/Move、Ctrl+Tab、逐 View 选择/视口和分析定位；LayerPanel/ModelPanel/LoopAnalysis 使用活动 ViewId。
+- QDS version 2 统一保存全局语义、有序 views、逐 View Layer/投影/私有对象和 Workspace；version 1 仅在读取边界升级。多 View 往返、空 View、UID 重映射和非法引用测试位于 `TestViewFiles`。
+- 用户决定取消 Comment Connector 后，端点统一限定为 ModelElement/Flow，LoopIdentifier 也不可连接；MDL/XMILE 与旧 QDS 展示连线在导入边界忽略，不引入私有 Connector 类型。
+- `docs/profile/views.md` 固定 5 View、100 Variable、500 Connector、3000 投影。基线完整 QDS 打开为 29.619 ms / 22069 次分配，纯解析为 13.436 ms / 5585 次分配；据此发现 Reset 后 Active 通知重复重建 Scene。去除第二次重建后两轮为 22.924/23.594 ms、15854 次分配，通知和稳定校验和不变，纯 View 操作无额外编译或 Run。
+- 最终验收：Release 与 Debug 的 `all-test-targets` 均构建成功，CTest 各 42/42 通过；显式开启 `QDS_ENABLE_XMILE_CORPUS_TESTS` 后 67 个 XMILE 文件全部通过。全部 Profile 目标可构建，`profile-views 3` 最终校验和与修订/Run 不变量有效。未提交、未合并、未进入 Run 管理。

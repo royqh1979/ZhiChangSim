@@ -32,7 +32,7 @@ int main(int argc, char **argv)
     Document document;
     EntityId first = 0;
     for (int index = 0; index < count; ++index) {
-        const EntityId id = document.createLoopIdentifier(LoopKind::Balancing, LoopDirection::Clockwise,
+        const EntityId id = document.createLoopIdentifier(kDefaultViewId, LoopKind::Balancing, LoopDirection::Clockwise,
             QStringLiteral("Loop %1").arg(index + 1), {(index % 25) * 150.0, (index / 25) * 110.0});
         if (id == 0)
             return 2;

@@ -29,7 +29,7 @@
 - `normalizeIdentifier()` 是用户/显示名称到编码 nameKey 的单向规范化入口；`normalizeParsedIdentifier()` 只规范化已经处于内部语法中的标识符，不再次编码 `$` 序列。Parser 使用后者，Document 和转换器使用前者，避免双重转义。
 - Parser 的输入必须已经是 parsedSource，AST 构建器、Resolver、宏展开、DataCompiler 和 Simulation 编译器只接触编码 nameKey，不读取用户 source 或 displayName 做语义分词。用户文本只存在于 Formula 外围、编辑器和持久化边界；名称提示/诊断显示在 UI 边界通过 Document 元数据完成。
 - `Document/Model::findByName()` 接收用户名称并执行规范化；`findByNameKey()` 只接受已经编码的精确 key。`findDimension()`/`findDimensionByKey()` 和 `findMacro()`/`findMacroByNameKey()` 同样分离。Resolver、DataCompiler、MacroExpansion、SimulationController 等内部调用使用 key 接口，不把编码文本误当作用户原名。
-- ElementData 是编辑/撤销/导入 DTO，其 dimensions 保存用户显示名；ModelElement、ArrayValue 和执行计划内部保存编码 key。Capture 把内部维度 key 转回 displayName，Restore/Apply/setDimensions 再统一规范化，避免 DTO 中混入两种坐标。
+- ElementSnapshot 是编辑/撤销/导入 DTO，其 dimensions 保存用户显示名；ModelElement、ArrayValue 和执行计划内部保存编码 key。Capture 把内部维度 key 转回 displayName，Restore/Apply/setDimensions 再统一规范化，避免 DTO 中混入两种坐标。
 - nameKey 编码不要求可反向取得 displayName；Document 始终同时保存原始显示名。字面量 `$` 写为 `$$`，其它不安全字符写为 `$hhhh`，非法内部转义不能进入 Document。
 - 显式换行在 Model/Macro/Dimension 名称校验中统一拒绝，不能因内部转义能力而绕过官方规则。
 - 维度元素同时提供裸元素和完整限定名匹配，二者都输出完整内部 key：`Boston → location.boston`、`Location.Boston → location.boston`，完整限定名优先；不得分两次输出成 `location.location.boston`。Binder 继续只接受完整 dimension.element。带引号输入按符号 displayName 与精确 key 分别匹配，避免对 key 二次编码。

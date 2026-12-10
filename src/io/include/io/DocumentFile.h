@@ -7,7 +7,8 @@ class QString;
 
 namespace qds::io {
 
-struct Workspace {
+struct ViewWorkspace {
+    core::ViewId viewId = 0;
     bool hasViewport = false;
     double zoom = 1.0;
     core::Vec2 center;
@@ -15,10 +16,22 @@ struct Workspace {
     int scrollX = 0;
     int scrollY = 0;
 
+    bool operator==(const ViewWorkspace &other) const
+    {
+        return viewId == other.viewId && hasViewport == other.hasViewport && zoom == other.zoom
+            && center == other.center && hasScrollValues == other.hasScrollValues
+            && scrollX == other.scrollX && scrollY == other.scrollY;
+    }
+    bool operator!=(const ViewWorkspace &other) const { return !(*this == other); }
+};
+
+struct Workspace {
+    core::ViewId activeViewId = core::kDefaultViewId;
+    QVector<ViewWorkspace> views;
+
     bool operator==(const Workspace &other) const
     {
-        return hasViewport == other.hasViewport && zoom == other.zoom && center == other.center
-            && hasScrollValues == other.hasScrollValues && scrollX == other.scrollX && scrollY == other.scrollY;
+        return activeViewId == other.activeViewId && views == other.views;
     }
     bool operator!=(const Workspace &other) const { return !(*this == other); }
 };

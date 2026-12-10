@@ -7,14 +7,22 @@
 
 namespace qds::core {
 
-struct ChangeRecord {
+struct ElementChangeRecord {
     EntityId id = 0;
     ElementKind kind = ElementKind::Stock;
-    std::optional<ElementData> before;
-    std::optional<ElementData> after;
+    std::optional<ElementSnapshot> before;
+    std::optional<ElementSnapshot> after;
+};
+
+struct ElementViewChangeRecord {
+    ViewId viewId = 0;
+    EntityId id = 0;
+    std::optional<ElementViewSnapshot> before;
+    std::optional<ElementViewSnapshot> after;
 };
 
 struct LayerChangeRecord {
+    ViewId viewId = 0;
     LayerId id = 0;
     std::optional<LayerData> before;
     std::optional<LayerData> after;
@@ -22,17 +30,29 @@ struct LayerChangeRecord {
     int afterIndex = -1;
 };
 
+struct ViewChangeRecord {
+    ViewId id = 0;
+    std::optional<ViewSnapshot> before;
+    std::optional<ViewSnapshot> after;
+    int beforeIndex = -1;
+    int afterIndex = -1;
+};
+
 struct ChangeSet {
-    QVector<ChangeRecord> records;
+    QVector<ElementChangeRecord> records;
+    QVector<ElementViewChangeRecord> projectionRecords;
     QVector<LayerChangeRecord> layerRecords;
+    QVector<ViewChangeRecord> viewRecords;
 };
 
 struct ChangeNotification {
+    ViewId viewId = 0;
     QVector<EntityId> added;
     QVector<EntityId> updated;
     QVector<EntityId> diagramUpdated;
     QVector<EntityId> removed;
     bool layersChanged = false;
+    bool viewsChanged = false;
     bool documentReset = false;
 };
 

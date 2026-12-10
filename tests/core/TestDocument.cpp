@@ -44,18 +44,18 @@ private slots:
 void TestDocument::createAndLookup()
 {
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock, {10.0, 20.0});
-    const EntityId stock2 = document.createVariable(ElementKind::Stock, {30.0, 40.0});
-    const EntityId cloud = document.createCloud({100.0, 20.0});
-    const EntityId flow = document.createFlow(stock, cloud);
-    const EntityId connector = document.createConnector(stock, flow);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock, {10.0, 20.0});
+    const EntityId stock2 = document.createVariable(kDefaultViewId, ElementKind::Stock, {30.0, 40.0});
+    const EntityId cloud = document.createCloud(kDefaultViewId, {100.0, 20.0});
+    const EntityId flow = document.createFlow(kDefaultViewId, stock, cloud);
+    const EntityId connector = document.createConnector(kDefaultViewId, stock, flow);
     QVERIFY(stock != 0 && stock2 != 0 && stock != stock2);
     QCOMPARE(flow, EntityId(4));
     QCOMPARE(connector, EntityId(5));
     QCOMPARE(document.find(stock)->kind(), ElementKind::Stock);
     QCOMPARE(document.find(flow)->kind(), ElementKind::Flow);
     QCOMPARE(document.find(connector)->kind(), ElementKind::Connector);
-    QCOMPARE(document.diagram().position(stock), Vec2({10.0, 20.0}));
+    QCOMPARE(document.view(kDefaultViewId).position(stock), Vec2({10.0, 20.0}));
     QVERIFY(document.rename(stock, "Population"));
     QCOMPARE(document.model().findByName("population")->id(), stock);
     QCOMPARE(document.model().findByName("POPULATION")->id(), stock);
@@ -76,9 +76,9 @@ void TestDocument::createAndLookup()
 void TestDocument::namingNormalization()
 {
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock);
-    const EntityId cloud = document.createCloud();
-    const EntityId flow = document.createFlow(stock, cloud);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId flow = document.createFlow(kDefaultViewId, stock, cloud);
     QVERIFY(!document.canRename(stock, "flow1"));
     QVERIFY(document.canRename(stock, "\u5E93\u5B58"));
     QVERIFY(!document.rename(stock, "flow1"));
@@ -88,8 +88,8 @@ void TestDocument::namingNormalization()
     QVERIFY(document.rename(stock, "\u5E93\u5B58"));
     QVERIFY(!document.rename(stock, "\u6D41\u5165_\u901F\u7387"));
 
-    const EntityId auxiliary = document.createVariable(ElementKind::Variable);
-    const EntityId second = document.createVariable(ElementKind::Variable);
+    const EntityId auxiliary = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId second = document.createVariable(kDefaultViewId, ElementKind::Variable);
     QVERIFY(document.rename(auxiliary, "birth rate"));
     QVERIFY(!document.canRename(second, "birth_rate"));
     QVERIFY(!document.rename(second, "birth_rate"));
@@ -99,7 +99,7 @@ void TestDocument::namingNormalization()
              QString("\u6D41\u5165_\u901F\u7387 * 2"));
     QVERIFY(document.rename(auxiliary, "BIRTH RATE"));
     QCOMPARE(static_cast<const ModelElement *>(document.find(auxiliary))->displayName(), QString("BIRTH RATE"));
-    const EntityId comment = document.createComment("\u5E93\u5B58");
+    const EntityId comment = document.createComment(kDefaultViewId, "\u5E93\u5B58");
     QVERIFY(document.find(comment));
     QVERIFY(document.rename(stock, "Population"));
     QCOMPARE(static_cast<const ModelElement *>(document.find(auxiliary))->equation(),
@@ -126,13 +126,13 @@ void TestDocument::officialNameEncoding()
         QStringLiteral("A.B"), QStringLiteral("A$002EB"), QStringLiteral("d'action"), QStringLiteral("1st")
     };
     for (const QString &name : names) {
-        const EntityId id = document.createVariable(ElementKind::Variable);
+        const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
         QVERIFY2(document.rename(id, name), qPrintable(name));
         QCOMPARE(document.findByName(name)->id(), id);
         QCOMPARE(document.findByNameKey(normalizeIdentifier(name))->id(), id);
         ids.push_back(id);
     }
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     QVERIFY(document.setEquation(output,
         QStringLiteral("Total Population + \"A+B\" + \"A+EB\" + \"A.B\" + \"A$002EB\" + d'action + \"1st\"")));
     QCOMPARE(document.find(output)->kind(), ElementKind::Variable);
@@ -167,14 +167,14 @@ void TestDocument::reservedIdentifiers()
     QVERIFY(!isReservedIdentifier("custom name"));
 
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
     QVERIFY(!document.rename(stock, "SIN"));
     QCOMPARE(document.model().findByName("Stock1")->displayName(), QString("Stock1"));
     QVERIFY(!document.rename(stock, "TIME STEP"));
     QVERIFY(!document.rename(stock, "NOISE SEED"));
     QCOMPARE(document.model().findByName("Stock1")->displayName(), QString("Stock1"));
 
-    const EntityId lookup = document.createLookup();
+    const EntityId lookup = document.createLookup(kDefaultViewId);
     QVERIFY(!document.rename(lookup, "LOOKUP"));
     QVERIFY(document.rename(lookup, "Rate Table"));
 
@@ -188,7 +188,7 @@ void TestDocument::reservedIdentifiers()
     QVERIFY(!document.defineDimension("EXP", 2));
     QVERIFY(document.defineDimension("Control Group", 2));
 
-    ElementData reserved = *document.capture(stock);
+    ElementSnapshot reserved = *document.capture(stock);
     reserved.displayName = "EXP";
     Document restored;
     QVERIFY(!restored.restore(reserved));
@@ -198,16 +198,16 @@ void TestDocument::reservedIdentifiers()
 void TestDocument::generatedNamesUseNameKeyIndex()
 {
     Document document;
-    const EntityId firstStock = document.createVariable(ElementKind::Stock);
-    const EntityId secondStock = document.createVariable(ElementKind::Stock);
-    const EntityId auxiliary = document.createVariable(ElementKind::Variable);
+    const EntityId firstStock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId secondStock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId auxiliary = document.createVariable(kDefaultViewId, ElementKind::Variable);
     QCOMPARE(static_cast<const ModelElement *>(document.find(firstStock))->displayName(), QString("Stock1"));
     QCOMPARE(static_cast<const ModelElement *>(document.find(secondStock))->displayName(), QString("Stock2"));
     QCOMPARE(static_cast<const ModelElement *>(document.find(auxiliary))->displayName(), QString("Variable1"));
     QCOMPARE(static_cast<const ModelElement *>(document.find(firstStock))->nameKey(), QString("stock1"));
 
     QVERIFY(document.rename(auxiliary, "Stock3"));
-    const EntityId thirdStock = document.createVariable(ElementKind::Stock);
+    const EntityId thirdStock = document.createVariable(kDefaultViewId, ElementKind::Stock);
     QCOMPARE(static_cast<const ModelElement *>(document.find(thirdStock))->displayName(), QString("Stock4"));
     QVERIFY(document.model().findByName("stock4"));
     QCOMPARE(document.model().findByName("stock3")->id(), auxiliary);
@@ -220,30 +220,30 @@ void TestDocument::generatedNamesUseNameKeyIndex()
 void TestDocument::rejectInvalidOperations()
 {
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock);
-    const EntityId auxiliary = document.createVariable(ElementKind::Variable);
-    QCOMPARE(document.createVariable(ElementKind::Flow), EntityId(0));
-    QCOMPARE(document.createFlow(auxiliary, stock), EntityId(0));
-    QCOMPARE(document.createFlow(stock, stock), EntityId(0));
-    QCOMPARE(document.createFlow(0, 0), EntityId(0));
-    QCOMPARE(document.createFlow(stock, 0), EntityId(0));
-    QCOMPARE(document.createConnector(stock, stock), EntityId(0));
-    QCOMPARE(document.createConnector(stock, 9999), EntityId(0));
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId auxiliary = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    QCOMPARE(document.createVariable(kDefaultViewId, ElementKind::Flow), EntityId(0));
+    QCOMPARE(document.createFlow(kDefaultViewId, auxiliary, stock), EntityId(0));
+    QCOMPARE(document.createFlow(kDefaultViewId, stock, stock), EntityId(0));
+    QCOMPARE(document.createFlow(kDefaultViewId, 0, 0), EntityId(0));
+    QCOMPARE(document.createFlow(kDefaultViewId, stock, 0), EntityId(0));
+    QCOMPARE(document.createConnector(kDefaultViewId, stock, stock), EntityId(0));
+    QCOMPARE(document.createConnector(kDefaultViewId, stock, 9999), EntityId(0));
     QVERIFY(!document.rename(stock, " "));
     QVERIFY(!document.rename(9999, "Valid"));
     QVERIFY(!document.setEquation(9999, "1"));
-    QVERIFY(!document.setPosition(9999, {1.0, 2.0}));
-    QVERIFY(!document.setRoute(9999, Route {}));
+    QVERIFY(!document.setPosition(kDefaultViewId, 9999, {1.0, 2.0}));
+    QVERIFY(!document.setRoute(kDefaultViewId, 9999, Route {}));
 }
 
 void TestDocument::removeCascades()
 {
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock);
-    const EntityId cloud = document.createCloud();
-    const EntityId flow = document.createFlow(stock, cloud);
-    const EntityId auxiliary = document.createVariable(ElementKind::Variable);
-    const EntityId connector = document.createConnector(auxiliary, flow);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId flow = document.createFlow(kDefaultViewId, stock, cloud);
+    const EntityId auxiliary = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId connector = document.createConnector(kDefaultViewId, auxiliary, flow);
     const QVector<EntityId> removed = document.remove(stock);
     QVERIFY(document.find(stock) == nullptr);
     QVERIFY(document.find(flow) == nullptr);
@@ -251,17 +251,18 @@ void TestDocument::removeCascades()
     QVERIFY(document.find(auxiliary));
     QVERIFY(document.find(cloud));
     QCOMPARE(removed.front(), connector);
-    QVERIFY(document.diagram().routes().empty());
+    QVERIFY(!document.captureProjection(kDefaultViewId, flow));
+    QVERIFY(!document.captureProjection(kDefaultViewId, connector));
     QVERIFY(document.remove(stock).empty());
 }
 
 void TestDocument::loopIdentifierLifecycle()
 {
     Document document;
-    const EntityId b1 = document.createLoopIdentifier(LoopKind::Balancing, LoopDirection::Clockwise, "Workforce", {10.0, 20.0});
-    const EntityId b2 = document.createLoopIdentifier(LoopKind::Balancing, LoopDirection::CounterClockwise);
-    const EntityId r1 = document.createLoopIdentifier(LoopKind::Reinforcing, LoopDirection::Clockwise);
-    const EntityId l1 = document.createLoopIdentifier(LoopKind::Generic, LoopDirection::CounterClockwise);
+    const EntityId b1 = document.createLoopIdentifier(kDefaultViewId, LoopKind::Balancing, LoopDirection::Clockwise, "Workforce", {10.0, 20.0});
+    const EntityId b2 = document.createLoopIdentifier(kDefaultViewId, LoopKind::Balancing, LoopDirection::CounterClockwise);
+    const EntityId r1 = document.createLoopIdentifier(kDefaultViewId, LoopKind::Reinforcing, LoopDirection::Clockwise);
+    const EntityId l1 = document.createLoopIdentifier(kDefaultViewId, LoopKind::Generic, LoopDirection::CounterClockwise);
     QVERIFY(b1 != 0 && b2 != 0 && r1 != 0 && l1 != 0);
     const auto *balancing1 = dynamic_cast<const LoopIdentifier *>(document.find(b1));
     const auto *balancing2 = dynamic_cast<const LoopIdentifier *>(document.find(b2));
@@ -272,7 +273,7 @@ void TestDocument::loopIdentifierLifecycle()
     QCOMPARE(reinforcing1->serial(), 1);
     QCOMPARE(balancing1->name(), QString("Workforce"));
     QCOMPARE(balancing1->direction(), LoopDirection::Clockwise);
-    QCOMPARE(document.diagram().position(b1), Vec2({10.0, 20.0}));
+    QCOMPARE(document.view(kDefaultViewId).position(b1), Vec2({10.0, 20.0}));
 
     QVERIFY(document.setLoopIdentifier(b1, LoopKind::Reinforcing, LoopDirection::CounterClockwise, "Growth"));
     QCOMPARE(balancing2->serial(), 1);
@@ -284,7 +285,7 @@ void TestDocument::loopIdentifierLifecycle()
     QVERIFY(document.remove(r1).contains(r1));
     QCOMPARE(balancing1->serial(), 1);
 
-    const ElementData snapshot = *document.capture(b1);
+    const ElementSnapshot snapshot = *document.capture(b1);
     Document restored;
     QVERIFY(restored.restore(snapshot));
     const auto *copy = dynamic_cast<const LoopIdentifier *>(restored.find(b1));
@@ -293,7 +294,7 @@ void TestDocument::loopIdentifierLifecycle()
     QCOMPARE(copy->direction(), LoopDirection::CounterClockwise);
     QCOMPARE(copy->name(), QString("Growth"));
     QCOMPARE(copy->serial(), 1);
-    ElementData invalid = snapshot;
+    ElementSnapshot invalid = snapshot;
     invalid.id = 0;
     invalid.loopSerial = 0;
     QVERIFY(!restored.restore(invalid));
@@ -303,201 +304,216 @@ void TestDocument::loopIdentifierLifecycle()
 void TestDocument::restoreWithStableIds()
 {
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock, {15.0, 25.0});
-    const EntityId cloud = document.createCloud({200.0, 25.0});
-    const EntityId flow = document.createFlow(stock, cloud);
-    const EntityId auxiliary = document.createVariable(ElementKind::Variable);
-    const EntityId connector = document.createConnector(auxiliary, flow);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock, {15.0, 25.0});
+    const EntityId cloud = document.createCloud(kDefaultViewId, {200.0, 25.0});
+    const EntityId flow = document.createFlow(kDefaultViewId, stock, cloud);
+    const EntityId auxiliary = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId connector = document.createConnector(kDefaultViewId, auxiliary, flow);
     Route route;
     route.mode = RouteMode::Bezier;
     route.manual = true;
     route.controlPoints = {{0.5, 25.0}};
-    QVERIFY(document.setRoute(flow, route));
-    std::unordered_map<EntityId, ElementData> records;
-    for (EntityId id : {stock, flow, connector})
+    QVERIFY(document.setRoute(kDefaultViewId, flow, route));
+    std::unordered_map<EntityId, ElementSnapshot> records;
+    std::unordered_map<EntityId, ElementViewSnapshot> projections;
+    for (EntityId id : {stock, flow, connector}) {
         records[id] = *document.capture(id);
+        projections[id] = *document.captureProjection(kDefaultViewId, id);
+    }
 
     const auto removed = document.remove(stock);
     for (auto it = removed.rbegin(); it != removed.rend(); ++it)
         QVERIFY(document.restore(records[*it]));
+    for (EntityId id : {stock, flow, connector})
+        QVERIFY(document.applyProjection(projections[id]));
     QCOMPARE(document.find(flow)->id(), flow);
     QCOMPARE(static_cast<const Flow *>(document.find(flow))->endpoints().from, stock);
     QCOMPARE(static_cast<const Connector *>(document.find(connector))->to(), flow);
-    QCOMPARE(document.diagram().route(flow), route);
-    const EntityId next = document.createVariable(ElementKind::Stock);
+    QCOMPARE(document.view(kDefaultViewId).route(flow), route);
+    const EntityId next = document.createVariable(kDefaultViewId, ElementKind::Stock);
     QVERIFY(next > connector);
 }
 
 void TestDocument::routeAndPositionState()
 {
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock);
-    const EntityId cloud = document.createCloud({200.0, 0.0});
-    const EntityId flow = document.createFlow(stock, cloud);
-    QCOMPARE(document.diagram().route(flow).mode, RouteMode::Straight);
-    const EntityId auxiliary = document.createVariable(ElementKind::Variable);
-    const EntityId connector = document.createConnector(auxiliary, flow);
-    QCOMPARE(document.diagram().route(connector), defaultConnectorRoute());
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId, {200.0, 0.0});
+    const EntityId flow = document.createFlow(kDefaultViewId, stock, cloud);
+    QCOMPARE(document.view(kDefaultViewId).route(flow).mode, RouteMode::Straight);
+    const EntityId auxiliary = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId connector = document.createConnector(kDefaultViewId, auxiliary, flow);
+    QCOMPARE(document.view(kDefaultViewId).route(connector), defaultConnectorRoute());
     Route route;
     route.mode = RouteMode::Bezier;
     route.manual = true;
     route.locked = true;
     route.controlPoints = {{0.5, 2.0}};
-    QVERIFY(document.setPosition(stock, {99.0, 100.0}));
-    QCOMPARE(document.diagram().position(flow), Vec2({149.5, 50.0}));
-    QVERIFY(document.setRoute(flow, route));
-    QCOMPARE(document.diagram().route(flow), route);
+    QVERIFY(document.setPosition(kDefaultViewId, stock, {99.0, 100.0}));
+    QCOMPARE(document.view(kDefaultViewId).position(flow), Vec2({149.5, 50.0}));
+    QVERIFY(document.setRoute(kDefaultViewId, flow, route));
+    QCOMPARE(document.view(kDefaultViewId).route(flow), route);
     Route twoPoints = route;
     twoPoints.controlPoints.push_back({0.75, 4.0});
-    QVERIFY(!document.setRoute(flow, twoPoints));
-    QCOMPARE(document.diagram().route(flow), route);
+    QVERIFY(!document.setRoute(kDefaultViewId, flow, twoPoints));
+    QCOMPARE(document.view(kDefaultViewId).route(flow), route);
     Route orthogonal = route;
     orthogonal.mode = RouteMode::Orthogonal;
-    QVERIFY(!document.setRoute(flow, orthogonal));
-    QCOMPARE(document.diagram().route(flow).mode, RouteMode::Bezier);
+    QVERIFY(!document.setRoute(kDefaultViewId, flow, orthogonal));
+    QCOMPARE(document.view(kDefaultViewId).route(flow).mode, RouteMode::Bezier);
 }
 
 void TestDocument::fontStyleState()
 {
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock);
-    const EntityId comment = document.createComment("Note");
-    const EntityId cloud = document.createCloud();
-    QCOMPARE(document.diagram().fontStyle(stock), FontStyle {});
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId comment = document.createComment(kDefaultViewId, "Note");
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    QCOMPARE(document.view(kDefaultViewId).fontStyle(stock), FontStyle {});
     const FontStyle stockFont {"Arial", 18};
-    QVERIFY(document.setFontStyle(stock, stockFont));
-    QCOMPARE(document.diagram().fontStyle(stock), stockFont);
+    QVERIFY(document.setFontStyle(kDefaultViewId, stock, stockFont));
+    QCOMPARE(document.view(kDefaultViewId).fontStyle(stock), stockFont);
     const FontStyle commentFont {"", 14};
-    QVERIFY(document.setFontStyle(comment, commentFont));
-    QCOMPARE(document.diagram().fontStyle(comment), commentFont);
-    QVERIFY(!document.setFontStyle(cloud, stockFont));
-    QVERIFY(!document.setFontStyle(stock, {"Arial", -1}));
-    QVERIFY(!document.setFontStyle(9999, stockFont));
+    QVERIFY(document.setFontStyle(kDefaultViewId, comment, commentFont));
+    QCOMPARE(document.view(kDefaultViewId).fontStyle(comment), commentFont);
+    QVERIFY(!document.setFontStyle(kDefaultViewId, cloud, stockFont));
+    QVERIFY(!document.setFontStyle(kDefaultViewId, stock, {"Arial", -1}));
+    QVERIFY(!document.setFontStyle(kDefaultViewId, 9999, stockFont));
 
-    const ElementData captured = *document.capture(stock);
-    QCOMPARE(captured.font, stockFont);
+    const ElementSnapshot semantic = *document.capture(stock);
+    const ElementViewSnapshot captured = *document.captureProjection(kDefaultViewId, stock);
+    QCOMPARE(captured.projection.font, stockFont);
     document.remove(stock);
-    QVERIFY(document.diagram().fontStyles().empty() || document.diagram().fontStyle(stock) == FontStyle {});
-    QVERIFY(document.restore(captured));
-    QCOMPARE(document.diagram().fontStyle(stock), stockFont);
-    QVERIFY(document.setFontStyle(stock, FontStyle {}));
-    QCOMPARE(document.diagram().fontStyle(stock), FontStyle {});
+    QVERIFY(!document.captureProjection(kDefaultViewId, stock));
+    QVERIFY(document.restore(semantic));
+    QVERIFY(document.applyProjection(captured));
+    QCOMPARE(document.view(kDefaultViewId).fontStyle(stock), stockFont);
+    QVERIFY(document.setFontStyle(kDefaultViewId, stock, FontStyle {}));
+    QCOMPARE(document.view(kDefaultViewId).fontStyle(stock), FontStyle {});
 }
 
 void TestDocument::layerLifecycle()
 {
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock);
-    const EntityId cloud = document.createCloud();
-    QCOMPARE(document.diagram().layers().size(), 1);
-    QCOMPARE(document.diagram().defaultLayerId(), kDefaultLayerId);
-    QCOMPARE(document.diagram().layerId(stock), kDefaultLayerId);
-    QVERIFY(document.diagram().isProjected(stock));
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    QCOMPARE(document.view(kDefaultViewId).layers().size(), 1);
+    QCOMPARE(document.view(kDefaultViewId).defaultLayerId(), kDefaultLayerId);
+    QCOMPARE(document.view(kDefaultViewId).layerId(stock), kDefaultLayerId);
+    QVERIFY(document.view(kDefaultViewId).isProjected(stock));
 
-    const LayerId inputs = document.createLayer(QStringLiteral("  Inputs  "));
+    const LayerId inputs = document.createLayer(kDefaultViewId, QStringLiteral("  Inputs  "));
     QVERIFY(inputs > kDefaultLayerId);
-    QCOMPARE(document.diagram().findLayer(inputs)->name, QStringLiteral("Inputs"));
-    QCOMPARE(document.diagram().layers().front().id, inputs);
-    QCOMPARE(document.createLayer(QStringLiteral("inputs")), LayerId(0));
-    QCOMPARE(document.createLayer(QStringLiteral("  ")), LayerId(0));
-    QVERIFY(document.setElementLayer(stock, inputs));
-    QCOMPARE(document.diagram().layerId(stock), inputs);
-    QCOMPARE(document.diagram().layerId(cloud), kDefaultLayerId);
-    QVERIFY(!document.setElementLayer(stock, 9999));
-    QVERIFY(!document.setElementLayer(9999, inputs));
+    QCOMPARE(document.view(kDefaultViewId).findLayer(inputs)->name, QStringLiteral("Inputs"));
+    QCOMPARE(document.view(kDefaultViewId).layers().front().id, inputs);
+    QCOMPARE(document.createLayer(kDefaultViewId, QStringLiteral("inputs")), LayerId(0));
+    QCOMPARE(document.createLayer(kDefaultViewId, QStringLiteral("  ")), LayerId(0));
+    QVERIFY(document.setElementLayer(kDefaultViewId, stock, inputs));
+    QCOMPARE(document.view(kDefaultViewId).layerId(stock), inputs);
+    QCOMPARE(document.view(kDefaultViewId).layerId(cloud), kDefaultLayerId);
+    QVERIFY(!document.setElementLayer(kDefaultViewId, stock, 9999));
+    QVERIFY(!document.setElementLayer(kDefaultViewId, 9999, inputs));
 
-    QVERIFY(document.renameLayer(inputs, QStringLiteral("Parameters")));
-    QVERIFY(!document.renameLayer(inputs, QStringLiteral("Default")));
-    QVERIFY(document.setLayerState(inputs, false, false, true));
-    const LayerData *layer = document.diagram().findLayer(inputs);
+    QVERIFY(document.renameLayer(kDefaultViewId, inputs, QStringLiteral("Parameters")));
+    QVERIFY(!document.renameLayer(kDefaultViewId, inputs, QStringLiteral("Default")));
+    QVERIFY(document.setLayerState(kDefaultViewId, inputs, false, false, true));
+    const LayerData *layer = document.view(kDefaultViewId).findLayer(inputs);
     QVERIFY(layer && !layer->visible && !layer->selectable && layer->locked);
     const LayerData removedLayer = *layer;
-    QVERIFY(document.moveLayer(inputs, 1));
-    QCOMPARE(document.diagram().layers().back().id, inputs);
-    QVERIFY(!document.moveLayer(inputs, 2));
-    QVERIFY(!document.removeLayer(kDefaultLayerId));
+    QVERIFY(document.moveLayer(kDefaultViewId, inputs, 1));
+    QCOMPARE(document.view(kDefaultViewId).layers().back().id, inputs);
+    QVERIFY(!document.moveLayer(kDefaultViewId, inputs, 2));
+    QVERIFY(!document.removeLayer(kDefaultViewId, kDefaultLayerId));
 
-    const ElementData captured = *document.capture(stock);
-    QCOMPARE(captured.layerId, inputs);
-    QVERIFY(captured.projected);
-    QVERIFY(document.removeLayer(inputs));
-    QCOMPARE(document.diagram().layerId(stock), kDefaultLayerId);
-    QVERIFY(document.restoreLayer(removedLayer, 1));
-    QVERIFY(document.setElementLayer(stock, inputs));
+    const ElementSnapshot semantic = *document.capture(stock);
+    const ElementViewSnapshot captured = *document.captureProjection(kDefaultViewId, stock);
+    QCOMPARE(captured.projection.layerId, inputs);
+    QVERIFY(document.removeLayer(kDefaultViewId, inputs));
+    QCOMPARE(document.view(kDefaultViewId).layerId(stock), kDefaultLayerId);
+    QVERIFY(document.restoreLayer(kDefaultViewId, removedLayer, 1));
+    QVERIFY(document.setElementLayer(kDefaultViewId, stock, inputs));
     document.remove(stock);
-    QVERIFY(document.restore(captured));
-    QCOMPARE(document.diagram().layerId(stock), inputs);
+    QVERIFY(document.restore(semantic));
+    QVERIFY(document.applyProjection(captured));
+    QCOMPARE(document.view(kDefaultViewId).layerId(stock), inputs);
 
-    ElementData invalid = captured;
-    invalid.id = 0;
-    invalid.layerId = 9999;
-    QVERIFY(!document.restore(invalid));
+    ElementViewSnapshot invalid = captured;
+    invalid.elementId = 0;
+    invalid.projection.layerId = 9999;
+    QVERIFY(!document.applyProjection(invalid));
 }
 
 void TestDocument::projectionLifecycle()
 {
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock, {10.0, 20.0});
-    const EntityId cloud = document.createCloud({200.0, 20.0});
-    const EntityId flow = document.createFlow(stock, cloud);
-    const EntityId auxiliary = document.createVariable(ElementKind::Variable);
-    EntityId connector = document.createConnector(auxiliary, flow);
-    const QVector<EntityId> cascade = document.projectionCascade({stock});
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock, {10.0, 20.0});
+    const EntityId cloud = document.createCloud(kDefaultViewId, {200.0, 20.0});
+    const EntityId flow = document.createFlow(kDefaultViewId, stock, cloud);
+    const EntityId auxiliary = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    EntityId connector = document.createConnector(kDefaultViewId, auxiliary, flow);
+    const QVector<EntityId> cascade = document.projectionCascade(kDefaultViewId, {stock});
     QVERIFY(cascade.contains(stock));
     QVERIFY(cascade.contains(flow));
     QVERIFY(cascade.contains(connector));
     QVERIFY(!cascade.contains(auxiliary));
 
-    QVERIFY(document.removeProjection(stock));
+    QVERIFY(document.removeProjection(kDefaultViewId, stock));
     QVERIFY(document.find(stock));
     QVERIFY(document.model().findByName(QStringLiteral("stock1")));
-    QVERIFY(!document.diagram().isProjected(stock));
-    QVERIFY(!document.diagram().isProjected(flow));
+    QVERIFY(!document.view(kDefaultViewId).isProjected(stock));
+    QVERIFY(!document.view(kDefaultViewId).isProjected(flow));
     QVERIFY(!document.find(connector));
-    QCOMPARE(document.capture(stock)->projected, false);
-    QCOMPARE(document.capture(stock)->layerId, LayerId(0));
-    QVERIFY(document.addProjection(stock, {30.0, 40.0}, kDefaultLayerId));
-    QVERIFY(document.addProjection(flow, {100.0, 40.0}, kDefaultLayerId));
-    connector = document.createConnector(auxiliary, flow);
-    QCOMPARE(document.diagram().position(stock), Vec2({30.0, 40.0}));
+    QVERIFY(!document.captureProjection(kDefaultViewId, stock));
+    ViewProjection stockProjection;
+    stockProjection.position = {30.0, 40.0};
+    stockProjection.layerId = kDefaultLayerId;
+    ViewProjection flowProjection;
+    flowProjection.position = {100.0, 40.0};
+    flowProjection.layerId = kDefaultLayerId;
+    QVERIFY(document.addProjection(kDefaultViewId, stock, stockProjection));
+    QVERIFY(document.addProjection(kDefaultViewId, flow, flowProjection));
+    connector = document.createConnector(kDefaultViewId, auxiliary, flow);
+    QCOMPARE(document.view(kDefaultViewId).position(stock), Vec2({30.0, 40.0}));
 
-    QVERIFY(document.removeProjection(connector));
+    QVERIFY(document.removeProjection(kDefaultViewId, connector));
     QVERIFY(!document.find(connector));
     QVERIFY(document.find(flow));
-    QVERIFY(document.removeProjection(cloud));
+    QVERIFY(document.removeProjection(kDefaultViewId, cloud));
     QVERIFY(document.find(cloud));
-    QVERIFY(!document.diagram().isProjected(cloud));
+    QVERIFY(!document.view(kDefaultViewId).isProjected(cloud));
     QVERIFY(document.find(flow));
 
-    QVERIFY(document.removeProjection(auxiliary));
-    const ElementData unprojected = *document.capture(auxiliary);
+    QVERIFY(document.removeProjection(kDefaultViewId, auxiliary));
+    const ElementSnapshot unprojected = *document.capture(auxiliary);
     Document restored;
     QVERIFY(restored.restore(unprojected));
     QVERIFY(restored.find(auxiliary));
-    QVERIFY(!restored.diagram().isProjected(auxiliary));
-    QVERIFY(restored.addProjection(auxiliary, {5.0, 6.0}, kDefaultLayerId));
-    QCOMPARE(restored.diagram().position(auxiliary), Vec2({5.0, 6.0}));
+    QVERIFY(!restored.view(kDefaultViewId).isProjected(auxiliary));
+    ViewProjection auxiliaryProjection;
+    auxiliaryProjection.position = {5.0, 6.0};
+    auxiliaryProjection.layerId = kDefaultLayerId;
+    QVERIFY(restored.addProjection(kDefaultViewId, auxiliary, auxiliaryProjection));
+    QCOMPARE(restored.view(kDefaultViewId).position(auxiliary), Vec2({5.0, 6.0}));
 }
 
 void TestDocument::clearDocument()
 {
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock);
-    const EntityId cloud = document.createCloud();
-    document.createFlow(stock, cloud);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    document.createFlow(kDefaultViewId, stock, cloud);
     document.clear();
     QVERIFY(document.elements().empty());
-    QVERIFY(document.diagram().positions().empty());
-    QVERIFY(document.diagram().routes().empty());
-    QCOMPARE(document.createVariable(ElementKind::Stock), EntityId(1));
+    QVERIFY(document.view(kDefaultViewId).projectedElements().empty());
+    QCOMPARE(document.createVariable(kDefaultViewId, ElementKind::Stock), EntityId(1));
 }
 
 void TestDocument::nameIndexAcrossInvokables()
 {
     Document source;
-    const EntityId stock = source.createVariable(ElementKind::Stock);
+    const EntityId stock = source.createVariable(kDefaultViewId, ElementKind::Stock);
     QVERIFY(source.rename(stock, "Stock"));
-    const EntityId lookup = source.createLookup();
+    const EntityId lookup = source.createLookup(kDefaultViewId);
     QVERIFY(source.rename(lookup, "Rate Table"));
     QVERIFY(source.defineDimension("Kind", 2));
     MacroDefinitionData macro;
@@ -515,7 +531,7 @@ void TestDocument::nameIndexAcrossInvokables()
     conflict.displayName = "Rate Table";
     QVERIFY(!moved.defineMacro(conflict));
     QVERIFY(!moved.defineDimension("Scale", 2));
-    const EntityId variable = moved.createVariable(ElementKind::Variable);
+    const EntityId variable = moved.createVariable(kDefaultViewId, ElementKind::Variable);
     QVERIFY(!moved.rename(variable, "Stock"));
     QVERIFY(!moved.rename(variable, "Rate Table"));
     QVERIFY(!moved.rename(variable, "Kind"));
@@ -541,44 +557,46 @@ void TestDocument::nameIndexAcrossInvokables()
 void TestDocument::entityAndConnectorTypes()
 {
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock);
-    const EntityId auxiliary = document.createVariable(ElementKind::Variable);
-    const EntityId constant = document.createVariable(ElementKind::Variable);
-    const EntityId data = document.createVariable(ElementKind::Variable);
-    const EntityId cloud = document.createCloud();
-    const EntityId secondCloud = document.createCloud();
-    const EntityId comment = document.createComment("Note");
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId auxiliary = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId constant = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId data = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId secondCloud = document.createCloud(kDefaultViewId);
+    const EntityId comment = document.createComment(kDefaultViewId, "Note");
     QVERIFY(constant && data && cloud && secondCloud && comment);
     QCOMPARE(static_cast<const Comment *>(document.find(comment))->content(), QString("Note"));
-    const EntityId secondComment = document.createComment("Note");
+    const EntityId secondComment = document.createComment(kDefaultViewId, "Note");
     QVERIFY(secondComment != 0);
     QCOMPARE(static_cast<const Comment *>(document.find(secondComment))->content(), QString("Note"));
     QVERIFY(document.setCommentContent(secondComment, "Updated note"));
     QCOMPARE(static_cast<const Comment *>(document.find(secondComment))->content(), QString("Updated note"));
     QVERIFY(!document.setCommentContent(stock, "Invalid"));
-    const EntityId flow = document.createFlow(stock, cloud);
+    const EntityId flow = document.createFlow(kDefaultViewId, stock, cloud);
     QVERIFY(flow != 0);
     QCOMPARE(static_cast<const Flow *>(document.find(flow))->endpoints().from, stock);
-    const EntityId arrow = document.createConnector(stock, auxiliary);
+    const EntityId arrow = document.createConnector(kDefaultViewId, stock, auxiliary);
     QVERIFY(arrow != 0);
-    QCOMPARE(document.createConnector(stock, auxiliary), EntityId(0));
-    QVERIFY(document.createConnector(comment, flow) != 0);
-    QCOMPARE(document.createConnector(comment, secondComment), EntityId(0));
-    ElementData invalidCommentLink;
+    QCOMPARE(document.createConnector(kDefaultViewId, stock, auxiliary), EntityId(0));
+    QCOMPARE(document.createConnector(kDefaultViewId, comment, flow), EntityId(0));
+    QCOMPARE(document.createConnector(kDefaultViewId, comment, secondComment), EntityId(0));
+    const EntityId loop = document.createLoopIdentifier(kDefaultViewId, LoopKind::Generic, LoopDirection::Clockwise);
+    QCOMPARE(document.createConnector(kDefaultViewId, loop, auxiliary), EntityId(0));
+    ElementSnapshot invalidCommentLink;
     invalidCommentLink.kind = ElementKind::Connector;
     invalidCommentLink.from = comment;
-    invalidCommentLink.to = secondComment;
+    invalidCommentLink.to = auxiliary;
     QVERIFY(!document.restore(invalidCommentLink));
-    QCOMPARE(document.createConnector(cloud, auxiliary), EntityId(0));
+    QCOMPARE(document.createConnector(kDefaultViewId, cloud, auxiliary), EntityId(0));
 }
 
 void TestDocument::connectorAnnotations()
 {
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock);
-    const EntityId auxiliary = document.createVariable(ElementKind::Variable);
-    const EntityId comment = document.createComment("Note");
-    const EntityId connector = document.createConnector(stock, auxiliary, ConnectorPolarity::Positive);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId auxiliary = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId comment = document.createComment(kDefaultViewId, "Note");
+    const EntityId connector = document.createConnector(kDefaultViewId, stock, auxiliary, ConnectorPolarity::Positive);
     QVERIFY(connector != 0);
     const auto *arrow = dynamic_cast<const Connector *>(document.find(connector));
     QVERIFY(arrow);
@@ -587,12 +605,11 @@ void TestDocument::connectorAnnotations()
     QVERIFY(document.setConnectorAnnotations(connector, ConnectorPolarity::Negative, true));
     QCOMPARE(arrow->polarity(), ConnectorPolarity::Negative);
     QVERIFY(arrow->hasDelayMark());
-    const EntityId commentLink = document.createConnector(comment, auxiliary, ConnectorPolarity::Negative);
-    QVERIFY(commentLink != 0);
-    QVERIFY(document.setConnectorAnnotations(commentLink, ConnectorPolarity::None, true));
+    const EntityId commentLink = document.createConnector(kDefaultViewId, comment, auxiliary, ConnectorPolarity::Negative);
+    QCOMPARE(commentLink, EntityId(0));
     QVERIFY(!document.setConnectorAnnotations(stock, ConnectorPolarity::Positive, false));
 
-    const ElementData snapshot = *document.capture(connector);
+    const ElementSnapshot snapshot = *document.capture(connector);
     Document restored;
     QVERIFY(restored.restore(*document.capture(stock)));
     QVERIFY(restored.restore(*document.capture(auxiliary)));
@@ -608,15 +625,15 @@ void TestDocument::connectorAnnotations()
 void TestDocument::reconnectRoutes()
 {
     Document document;
-    const EntityId first = document.createVariable(ElementKind::Stock);
-    const EntityId second = document.createVariable(ElementKind::Stock);
-    const EntityId cloud = document.createCloud();
-    const EntityId auxiliary = document.createVariable(ElementKind::Variable);
-    const EntityId connector = document.createConnector(first, auxiliary);
+    const EntityId first = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId second = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId auxiliary = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId connector = document.createConnector(kDefaultViewId, first, auxiliary);
     QVERIFY(document.reconnectConnector(connector, second, auxiliary));
     QCOMPARE(static_cast<const Connector *>(document.find(connector))->from(), second);
     QVERIFY(!document.reconnectConnector(connector, 9999, auxiliary));
-    const EntityId flow = document.createFlow(first, cloud);
+    const EntityId flow = document.createFlow(kDefaultViewId, first, cloud);
     QVERIFY(document.reconnectFlow(flow, second, cloud));
     QCOMPARE(static_cast<const Flow *>(document.find(flow))->endpoints().from, second);
     QVERIFY(!document.reconnectFlow(flow, auxiliary, cloud));
@@ -625,7 +642,7 @@ void TestDocument::reconnectRoutes()
 void TestDocument::metadata()
 {
     Document document;
-    const EntityId id = document.createVariable(ElementKind::Stock);
+    const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Stock);
     QVERIFY(document.setUnit(id, "people"));
     QVERIFY(document.setComment(id, "Population stock"));
     const auto *model = static_cast<const ModelElement *>(document.find(id));
@@ -638,7 +655,7 @@ void TestDocument::metadata()
 void TestDocument::simulationRangeMetadata()
 {
     Document document;
-    const EntityId literal = document.createVariable(ElementKind::Variable);
+    const EntityId literal = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.setEquation(literal, "2");
     const SimulationRange range {0.0, 10.0, 0.5};
     QVERIFY(document.setSimulationRange(literal, range));
@@ -647,18 +664,18 @@ void TestDocument::simulationRangeMetadata()
     QCOMPARE(*model->simulationRange(), range);
     QVERIFY(!document.setSimulationRange(literal, SimulationRange {0.0, 10.0, 0.0}));
     QVERIFY(!document.setSimulationRange(literal, SimulationRange {10.0, 0.0, 0.5}));
-    const EntityId stock = document.createVariable(ElementKind::Stock);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
     document.setInitialEquation(stock, "1");
     QVERIFY(!document.setSimulationRange(stock, range));
     QVERIFY(!document.setSimulationRange(9999, range));
 
-    const ElementData captured = *document.capture(literal);
+    const ElementSnapshot captured = *document.capture(literal);
     Document restored;
     QVERIFY(restored.restore(captured));
     const auto *restoredModel = static_cast<const ModelElement *>(restored.find(literal));
     QVERIFY(restoredModel && restoredModel->simulationRange());
     QCOMPARE(*restoredModel->simulationRange(), range);
-    ElementData invalid = captured;
+    ElementSnapshot invalid = captured;
     invalid.simulationRange->step = 0.0;
     Document rejected;
     QVERIFY(!rejected.restore(invalid));
@@ -669,9 +686,9 @@ void TestDocument::simulationRangeMetadata()
 void TestDocument::constantVariableClassification()
 {
     Document document;
-    const EntityId literal = document.createVariable(ElementKind::Variable);
-    const EntityId expression = document.createVariable(ElementKind::Variable);
-    const EntityId reference = document.createVariable(ElementKind::Variable);
+    const EntityId literal = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId expression = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId reference = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.setEquation(literal, "+8.123e-10");
     document.setEquation(expression, "1 + 2");
     document.setEquation(reference, "Variable1");
@@ -689,17 +706,17 @@ void TestDocument::constantVariableClassification()
     QVERIFY(document.setEquation(literal, "1 +"));
     QVERIFY(!document.isLiteralVariable(literal));
 
-    const EntityId array = document.createVariable(ElementKind::Variable);
+    const EntityId array = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.setEquation(array, "1, -2");
     QVERIFY(document.isLiteralVariable(array));
     QVERIFY(!document.isScalarLiteralVariable(array));
-    const EntityId dimensioned = document.createVariable(ElementKind::Variable);
+    const EntityId dimensioned = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.setEquation(dimensioned, "1");
     QVERIFY(document.defineDimension("N", 2));
     QVERIFY(document.setDimensions(dimensioned, {"N"}));
     QVERIFY(document.isLiteralVariable(dimensioned));
     QVERIFY(!document.isScalarLiteralVariable(dimensioned));
-    const EntityId stock = document.createVariable(ElementKind::Stock);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
     document.setInitialEquation(stock, "1");
     QVERIFY(!document.isLiteralVariable(stock));
     QVERIFY(!document.isLiteralVariable(9999));
@@ -708,59 +725,59 @@ void TestDocument::constantVariableClassification()
 void TestDocument::applyFailureIsAtomic()
 {
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock);
-    const EntityId otherStock = document.createVariable(ElementKind::Stock);
-    const EntityId cloud = document.createCloud();
-    const EntityId flow = document.createFlow(stock, cloud);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId otherStock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId flow = document.createFlow(kDefaultViewId, stock, cloud);
     QVERIFY(document.rename(stock, "Population"));
     QVERIFY(document.setInitialEquation(stock, "100"));
     QVERIFY(document.setUnit(stock, "people"));
     QVERIFY(document.setComment(stock, "Initial"));
-    QVERIFY(document.setFontStyle(stock, {"Arial", 18}));
+    QVERIFY(document.setFontStyle(kDefaultViewId, stock, {"Arial", 18}));
 
-    const ElementData original = *document.capture(stock);
-    ElementData edit = original;
+    const ElementSnapshot original = *document.capture(stock);
+    ElementSnapshot edit = original;
     edit.displayName = "Stock2";
     edit.initialEquation = "200";
     edit.unit = "invalid";
     QVERIFY(!document.apply(edit));
     QCOMPARE(*document.capture(stock), original);
 
-    edit = original;
-    edit.font = {"Arial", -1};
-    edit.equation = "300";
-    QVERIFY(!document.apply(edit));
-    QCOMPARE(*document.capture(stock), original);
+    const ElementViewSnapshot originalProjection = *document.captureProjection(kDefaultViewId, stock);
+    ElementViewSnapshot projectionEdit = originalProjection;
+    projectionEdit.projection.font = {"Arial", -1};
+    QVERIFY(!document.setFontStyle(kDefaultViewId, stock, projectionEdit.projection.font));
+    QCOMPARE(*document.captureProjection(kDefaultViewId, stock), originalProjection);
 
     edit = original;
     edit.equation = "400";
     edit.displayName = "Updated";
-    edit.position = {50.0, 75.0};
     QVERIFY(document.apply(edit));
     QCOMPARE(*document.capture(stock), edit);
     QVERIFY(document.model().findByName("updated"));
+    QVERIFY(document.setPosition(kDefaultViewId, stock, {50.0, 75.0}));
+    QCOMPARE(document.view(kDefaultViewId).position(stock), Vec2({50.0, 75.0}));
 
-    const ElementData originalFlow = *document.capture(flow);
-    ElementData flowEdit = originalFlow;
-    flowEdit.flowEndpoints = {otherStock, cloud};
-    flowEdit.route.mode = RouteMode::Orthogonal;
+    const ElementSnapshot originalFlow = *document.capture(flow);
+    ElementSnapshot flowEdit = originalFlow;
+    flowEdit.flowEndpoints = {0, cloud};
     QVERIFY(!document.apply(flowEdit));
     QCOMPARE(*document.capture(flow), originalFlow);
+    flowEdit = originalFlow;
+    flowEdit.flowEndpoints = {otherStock, cloud};
 
-    const EntityId otherFlow = document.createFlow(otherStock, cloud);
+    const EntityId otherFlow = document.createFlow(kDefaultViewId, otherStock, cloud);
     QVERIFY(otherFlow != 0);
-    const ElementData originalOtherFlow = *document.capture(otherFlow);
-    flowEdit.route.mode = RouteMode::Straight;
+    const ElementSnapshot originalOtherFlow = *document.capture(otherFlow);
     QVERIFY(!document.apply(flowEdit));
     QCOMPARE(*document.capture(flow), originalFlow);
     QCOMPARE(*document.capture(otherFlow), originalOtherFlow);
 
-    const EntityId auxiliary = document.createVariable(ElementKind::Variable);
-    const EntityId connector = document.createConnector(stock, auxiliary);
-    const ElementData originalConnector = *document.capture(connector);
-    ElementData connectorEdit = originalConnector;
+    const EntityId auxiliary = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId connector = document.createConnector(kDefaultViewId, stock, auxiliary);
+    const ElementSnapshot originalConnector = *document.capture(connector);
+    ElementSnapshot connectorEdit = originalConnector;
     connectorEdit.from = 0;
-    connectorEdit.position = {500.0, 500.0};
     QVERIFY(!document.apply(connectorEdit));
     QCOMPARE(*document.capture(connector), originalConnector);
 
@@ -768,7 +785,7 @@ void TestDocument::applyFailureIsAtomic()
     QVERIFY(document.setDimensions(stock, {"dim"}));
     QVERIFY(document.setElementEquation(stock, {0}, "1"));
     QVERIFY(document.setElementEquation(stock, {1}, "2"));
-    const ElementData originalArray = *document.capture(stock);
+    const ElementSnapshot originalArray = *document.capture(stock);
     edit = originalArray;
     edit.equation = "1";
     QVERIFY(!document.apply(edit));
@@ -778,26 +795,26 @@ void TestDocument::applyFailureIsAtomic()
 void TestDocument::definitionTypeReplacement()
 {
     Document document;
-    const EntityId id = document.createVariable(ElementKind::Variable, {23.0, 37.0});
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable, {23.0, 37.0});
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     QVERIFY(document.rename(id, "Input Value"));
     QVERIFY(document.setEquation(id, "2 + 3"));
     QVERIFY(document.setEquation(output, "Input Value * 2"));
 
-    ElementData data = *document.capture(id);
+    ElementSnapshot data = *document.capture(id);
     data.kind = ElementKind::Data;
     data.dataInterpolation = DataInterpolationMode::HoldBackward;
     QVERIFY(document.apply(data));
     QVERIFY(dynamic_cast<const DataVariable *>(document.find(id)));
     QCOMPARE(document.find(id)->id(), id);
     QCOMPARE(document.findByName("Input Value")->id(), id);
-    QCOMPARE(document.diagram().position(id), Vec2({23.0, 37.0}));
+    QCOMPARE(document.view(kDefaultViewId).position(id), Vec2({23.0, 37.0}));
     QCOMPARE(static_cast<const ModelElement *>(document.find(id))->equation(), QStringLiteral("2 + 3"));
     QCOMPARE(static_cast<const ModelElement *>(document.find(output))->equation(), QStringLiteral("Input Value * 2"));
     QVERIFY(document.setDataDefinition(id, QString(), DataInterpolationMode::HoldBackward,
         *DataSeries::create({0.0, 1.0}, {2.0, 3.0})));
 
-    ElementData lookup = *document.capture(id);
+    ElementSnapshot lookup = *document.capture(id);
     lookup.kind = ElementKind::Lookup;
     lookup.equation.clear();
     lookup.rawSeries = {};
@@ -808,7 +825,7 @@ void TestDocument::definitionTypeReplacement()
     QVERIFY(static_cast<const ModelElement *>(document.find(id))->lookup());
     QCOMPARE(document.findByName("Input Value")->id(), id);
 
-    ElementData invalid = lookup;
+    ElementSnapshot invalid = lookup;
     invalid.kind = ElementKind::Data;
     invalid.equation = QStringLiteral("1");
     invalid.lookup.reset();
@@ -819,7 +836,7 @@ void TestDocument::definitionTypeReplacement()
     QVERIFY(!document.apply(invalid));
     QCOMPARE(*document.capture(id), lookup);
 
-    ElementData auxiliary = lookup;
+    ElementSnapshot auxiliary = lookup;
     auxiliary.kind = ElementKind::Variable;
     auxiliary.lookup.reset();
     auxiliary.equation = QStringLiteral("3");
@@ -827,12 +844,12 @@ void TestDocument::definitionTypeReplacement()
     QVERIFY(dynamic_cast<const Variable *>(document.find(id)));
     QVERIFY(!static_cast<const ModelElement *>(document.find(id))->lookup());
     QCOMPARE(static_cast<const ModelElement *>(document.find(id))->equation(), QStringLiteral("3"));
-    const EntityId next = document.createVariable(ElementKind::Variable);
+    const EntityId next = document.createVariable(kDefaultViewId, ElementKind::Variable);
     QVERIFY(next != id && next != output);
 
-    const EntityId stock = document.createVariable(ElementKind::Stock);
-    const ElementData originalStock = *document.capture(stock);
-    ElementData forbidden = originalStock;
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const ElementSnapshot originalStock = *document.capture(stock);
+    ElementSnapshot forbidden = originalStock;
     forbidden.kind = ElementKind::Variable;
     QVERIFY(!document.apply(forbidden));
     QCOMPARE(*document.capture(stock), originalStock);
@@ -841,16 +858,16 @@ void TestDocument::definitionTypeReplacement()
 void TestDocument::validation()
 {
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock);
-    const EntityId first = document.createVariable(ElementKind::Variable);
-    const EntityId second = document.createVariable(ElementKind::Variable);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId first = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId second = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(stock, "\u5E93\u5B58");
     document.setInitialEquation(stock, "100");
     document.rename(first, "\u8F85\u52A9 \u53D8\u91CF");
     document.setEquation(first, "Variable2 + Missing");
     document.setEquation(second, "\"\u8F85\u52A9 \u53D8\u91CF\"");
-    document.createConnector(first, second);
-    document.createConnector(second, first);
+    document.createConnector(kDefaultViewId, first, second);
+    document.createConnector(kDefaultViewId, second, first);
     const auto issues = validateDocument(document);
     bool undefined = false;
     bool cycle = false;

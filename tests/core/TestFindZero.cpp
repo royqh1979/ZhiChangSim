@@ -14,7 +14,7 @@ namespace {
 
 EntityId addVariable(Document &document, const QString &name, const QString &equation)
 {
-    const EntityId id = document.createVariable(ElementKind::Variable);
+    const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(id, name);
     document.setEquation(id, equation);
     return id;
@@ -345,7 +345,7 @@ void TestFindZero::diagnostics()
     QVERIFY(hasIssue(compile(multiple), "nested-find-zero"));
 
     Document stock;
-    const EntityId stockId = stock.createVariable(ElementKind::Stock);
+    const EntityId stockId = stock.createVariable(kDefaultViewId, ElementKind::Stock);
     stock.rename(stockId, "stock");
     stock.setInitialEquation(stockId, "FIND_ZERO(1,z,1,0,1,0,0.1,10,0)");
     addVariable(stock, "z", "stock-1");
@@ -355,7 +355,7 @@ void TestFindZero::diagnostics()
     elements.defineDimension("N", 2);
     const EntityId elementOnes = addVariable(elements, "ones", "1");
     elements.setDimensions(elementOnes, {"N"});
-    const EntityId elementX = elements.createVariable(ElementKind::Variable);
+    const EntityId elementX = elements.createVariable(kDefaultViewId, ElementKind::Variable);
     elements.rename(elementX, "x");
     elements.setDimensions(elementX, {"N"});
     elements.setElementEquation(elementX, {0}, "FIND_ZERO(ones,z,ones,ones,2,0,0.1,10,0)");

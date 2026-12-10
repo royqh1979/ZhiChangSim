@@ -20,15 +20,15 @@ std::atomic<std::size_t> allocationBytes {0};
 Document scenarioDocument(int scenario, int steps)
 {
     Document document;
-    const EntityId lookup = document.createLookup();
+    const EntityId lookup = document.createLookup(kDefaultViewId);
     document.rename(lookup, "Rate Table");
     document.setLookup(lookup, LookupDefinition::create({0.0, qMax(1, steps) * 0.01}, {0.0, qMax(1, steps) * 0.01}, LookupKind::Continuous));
     if (scenario == 2) {
-        const EntityId input = document.createVariable(ElementKind::Variable);
+        const EntityId input = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(input, "input");
         document.setEquation(input, "TIME");
     }
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(output, "output");
     if (scenario == 0)
         document.setEquation(output, "\"Rate Table\"(TIME)");

@@ -1,0 +1,231 @@
+#include <io/DocumentFile.h>
+#include <io/XmileFile.h>
+
+#include <QFile>
+#include <QTemporaryDir>
+#include <QtTest>
+
+using namespace qds::core;
+
+namespace {
+
+const DocumentElement *projectedKind(const ViewDefinition &view, ElementKind kind)
+{
+    for (const DocumentElement *element : view.projectedElements()) {
+        if (element->kind() == kind)
+            return element;
+    }
+    return nullptr;
+}
+
+}
+
+class TestViewFiles : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void multipleViewRoundTrip();
+    void invalidNativeViews();
+    void displayConnectorUpgradeAndImport();
+};
+
+void TestViewFiles::multipleViewRoundTrip()
+{
+    Document document;
+    QVERIFY(document.renameView(kDefaultViewId, QStringLiteral("Main")));
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock, {10.0, 20.0});
+    const EntityId auxiliary = document.createVariable(kDefaultViewId, ElementKind::Variable, {300.0, 20.0});
+    const EntityId cloud = document.createCloud(kDefaultViewId, {300.0, 200.0});
+    const EntityId flow = document.createFlow(kDefaultViewId, stock, cloud);
+    const EntityId connector = document.createConnector(kDefaultViewId, auxiliary, flow, ConnectorPolarity::Positive);
+    const EntityId comment = document.createComment(kDefaultViewId, QStringLiteral("Private note"), {100.0, 300.0});
+    document.createLoopIdentifier(kDefaultViewId, LoopKind::Balancing, LoopDirection::Clockwise,
+        QStringLiteral("Loop name"), {150.0, 350.0});
+    QVERIFY(document.setFontStyle(kDefaultViewId, stock, {"Arial", 18}));
+    Route sourceRoute = defaultConnectorRoute();
+    sourceRoute.manual = true;
+    sourceRoute.controlPoints[0].relative.y = -80.0;
+    QVERIFY(document.setRoute(kDefaultViewId, connector, sourceRoute));
+    const LayerId overlay = document.createLayer(kDefaultViewId, QStringLiteral("Overlay"));
+    QVERIFY(document.setElementLayer(kDefaultViewId, stock, overlay));
+
+    const ViewId second = document.duplicateView(kDefaultViewId);
+    QVERIFY(second != 0);
+    const ViewId empty = document.createView(QStringLiteral("Empty"));
+    QVERIFY(empty != 0);
+    QVERIFY(document.setPosition(second, stock, {500.0, 600.0}));
+    QVERIFY(document.setFontStyle(second, stock, {"Times New Roman", 20}));
+    Route secondRoute = sourceRoute;
+    secondRoute.locked = true;
+    secondRoute.controlPoints[0].relative.y = 120.0;
+    QVERIFY(document.setRoute(second, connector, secondRoute));
+
+    qds::io::Workspace workspace;
+    workspace.activeViewId = second;
+    workspace.views = {
+        {kDefaultViewId, true, 0.8, {100.0, 120.0}, true, 10, 20},
+        {second, true, 1.4, {500.0, 600.0}, true, 30, 40}
+    };
+    QString error;
+    const QByteArray xml = qds::io::DocumentFile::toXml(document, workspace, &error);
+    QVERIFY2(!xml.isEmpty(), qPrintable(error));
+    QVERIFY(xml.contains("<qds-document version=\"2\">"));
+    QCOMPARE(xml.count("<view uid="), 3);
+    QVERIFY(xml.contains("<projection ref="));
+    QVERIFY(!xml.contains("projected="));
+
+    Document loaded;
+    qds::io::Workspace loadedWorkspace;
+    QVERIFY2(qds::io::DocumentFile::fromXml(xml, loaded, loadedWorkspace, &error), qPrintable(error));
+    QCOMPARE(loaded.views().size(), 3);
+    const ViewDefinition &main = *loaded.views()[0];
+    const ViewDefinition &copy = *loaded.views()[1];
+    const ViewDefinition &loadedEmpty = *loaded.views()[2];
+    QCOMPARE(main.name(), QStringLiteral("Main"));
+    QCOMPARE(copy.name(), QStringLiteral("Main Copy"));
+    QCOMPARE(loadedEmpty.name(), QStringLiteral("Empty"));
+    QVERIFY(loadedEmpty.projectedElements().isEmpty());
+    QCOMPARE(loadedWorkspace.activeViewId, copy.id());
+    QCOMPARE(loadedWorkspace.views.size(), 2);
+    QCOMPARE(loadedWorkspace.views[0].viewId, main.id());
+    QCOMPARE(loadedWorkspace.views[1].viewId, copy.id());
+    QCOMPARE(loadedWorkspace.views[1].zoom, 1.4);
+    QCOMPARE(loadedWorkspace.views[1].scrollX, 30);
+
+    const ModelElement *loadedStock = loaded.findByName(QStringLiteral("Stock1"));
+    QVERIFY(loadedStock);
+    QCOMPARE(main.position(loadedStock->id()), Vec2({10.0, 20.0}));
+    QCOMPARE(copy.position(loadedStock->id()), Vec2({500.0, 600.0}));
+    QCOMPARE(main.fontStyle(loadedStock->id()), (FontStyle {"Arial", 18}));
+    QCOMPARE(copy.fontStyle(loadedStock->id()), (FontStyle {"Times New Roman", 20}));
+    QCOMPARE(main.findLayer(main.layerId(loadedStock->id()))->name, QStringLiteral("Overlay"));
+    QCOMPARE(copy.findLayer(copy.layerId(loadedStock->id()))->name, QStringLiteral("Overlay"));
+
+    const DocumentElement *mainConnector = projectedKind(main, ElementKind::Connector);
+    const DocumentElement *copyConnector = projectedKind(copy, ElementKind::Connector);
+    QVERIFY(mainConnector && copyConnector);
+    QCOMPARE(mainConnector->id(), copyConnector->id());
+    QCOMPARE(main.route(mainConnector->id()), sourceRoute);
+    QCOMPARE(copy.route(copyConnector->id()), secondRoute);
+    QCOMPARE(static_cast<const Connector *>(mainConnector)->polarity(), ConnectorPolarity::Positive);
+
+    const DocumentElement *mainComment = projectedKind(main, ElementKind::Comment);
+    const DocumentElement *copyComment = projectedKind(copy, ElementKind::Comment);
+    QVERIFY(mainComment && copyComment);
+    QVERIFY(mainComment->id() != copyComment->id());
+    QCOMPARE(static_cast<const Comment *>(mainComment)->content(), QStringLiteral("Private note"));
+    QCOMPARE(static_cast<const Comment *>(copyComment)->content(), QStringLiteral("Private note"));
+    const DocumentElement *mainLoop = projectedKind(main, ElementKind::LoopIdentifier);
+    const DocumentElement *copyLoop = projectedKind(copy, ElementKind::LoopIdentifier);
+    QVERIFY(mainLoop && copyLoop && mainLoop->id() != copyLoop->id());
+    QCOMPARE(static_cast<const LoopIdentifier *>(copyLoop)->serial(), 1);
+
+    QVERIFY(loaded.findByName(QStringLiteral("Flow1")));
+    QVERIFY(loaded.view(main.id()).isProjected(loadedStock->id()));
+    const QByteArray secondXml = qds::io::DocumentFile::toXml(loaded, loadedWorkspace, &error);
+    QVERIFY2(!secondXml.isEmpty(), qPrintable(error));
+    Document reloaded;
+    qds::io::Workspace reloadedWorkspace;
+    QVERIFY2(qds::io::DocumentFile::fromXml(secondXml, reloaded, reloadedWorkspace, &error), qPrintable(error));
+    QCOMPARE(reloaded.views().size(), 3);
+    QCOMPARE(reloadedWorkspace, loadedWorkspace);
+}
+
+void TestViewFiles::invalidNativeViews()
+{
+    Document document;
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock, {10.0, 20.0});
+    const EntityId auxiliary = document.createVariable(kDefaultViewId, ElementKind::Variable, {200.0, 20.0});
+    document.createConnector(kDefaultViewId, auxiliary, stock);
+    const EntityId comment = document.createComment(kDefaultViewId, QStringLiteral("Note"), {50.0, 100.0});
+    const ViewId second = document.duplicateView(kDefaultViewId);
+    qds::io::Workspace workspace;
+    workspace.activeViewId = second;
+    workspace.views.push_back({second, true, 1.2, {20.0, 30.0}});
+    QString error;
+    const QByteArray xml = qds::io::DocumentFile::toXml(document, workspace, &error);
+    QVERIFY(!xml.isEmpty());
+
+    const auto expectInvalid = [&xml](const QByteArray &candidate) {
+        Document target;
+        qds::io::Workspace targetWorkspace;
+        QString message;
+        QVERIFY2(!qds::io::DocumentFile::fromXml(candidate, target, targetWorkspace, &message), qPrintable(candidate));
+        QVERIFY(!message.isEmpty());
+    };
+
+    QByteArray invalid = xml;
+    invalid.replace(QStringLiteral("view uid=\"%1\"").arg(second).toUtf8(), "view uid=\"1\"");
+    expectInvalid(invalid);
+    invalid = xml;
+    invalid.replace("active-view=\"" + QByteArray::number(second) + "\"", "active-view=\"999\"");
+    expectInvalid(invalid);
+    invalid = xml;
+    invalid.replace("<projection ref=\"" + QByteArray::number(stock) + "\"", "<projection ref=\"999\"");
+    expectInvalid(invalid);
+    invalid = xml;
+    invalid.replace("<comment uid=\"" + QByteArray::number(comment) + "\"",
+        "<comment uid=\"" + QByteArray::number(stock) + "\"");
+    expectInvalid(invalid);
+    invalid = xml;
+    const int viewsBegin = invalid.indexOf("<views>");
+    const int viewsEnd = invalid.indexOf("</views>");
+    QVERIFY(viewsBegin >= 0 && viewsEnd > viewsBegin);
+    invalid.remove(viewsBegin + int(QByteArray("<views>").size()), viewsEnd - viewsBegin - int(QByteArray("<views>").size()));
+    expectInvalid(invalid);
+
+    invalid = xml;
+    const int secondBegin = invalid.indexOf("<view uid=\"" + QByteArray::number(second) + "\"");
+    const int secondEnd = invalid.indexOf("</view>", secondBegin);
+    QVERIFY(secondBegin >= 0 && secondEnd > secondBegin);
+    const QByteArray privateReference = "<projection ref=\"" + QByteArray::number(comment)
+        + "\" layer-id=\"" + QByteArray::number(document.view(second).defaultLayerId())
+        + "\" x=\"0\" y=\"0\"/>";
+    invalid.insert(secondEnd, privateReference);
+    expectInvalid(invalid);
+}
+
+void TestViewFiles::displayConnectorUpgradeAndImport()
+{
+    const QByteArray legacy(
+        "<qds-document version=\"1\"><model>"
+        "<variable uid=\"1\" name=\"A\" x=\"0\" y=\"0\"><eqn>1</eqn></variable>"
+        "</model><diagram>"
+        "<comment uid=\"2\" x=\"100\" y=\"100\">Note</comment>"
+        "<connector uid=\"3\" from=\"2\" to=\"1\" x=\"0\" y=\"0\" mode=\"bezier\"/>"
+        "</diagram><workspace zoom=\"1.5\" center-x=\"20\" center-y=\"30\"/></qds-document>");
+    Document upgraded;
+    qds::io::Workspace workspace;
+    QString error;
+    QVERIFY2(qds::io::DocumentFile::fromXml(legacy, upgraded, workspace, &error), qPrintable(error));
+    QVERIFY(upgraded.findByName(QStringLiteral("A")));
+    QVERIFY(projectedKind(upgraded.view(kDefaultViewId), ElementKind::Comment));
+    QVERIFY(!projectedKind(upgraded.view(kDefaultViewId), ElementKind::Connector));
+    QCOMPARE(workspace.activeViewId, kDefaultViewId);
+    QCOMPARE(workspace.views.size(), 1);
+    QCOMPARE(workspace.views.front().zoom, 1.5);
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("comment-connector.xmile"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write("<xmile><model><variables><aux name=\"A\"><eqn>1</eqn></aux></variables></model>"
+        "<views><view><aux name=\"A\" x=\"0\" y=\"0\"/>"
+        "<text_box uid=\"20\" name=\"Note\" x=\"100\" y=\"100\"/>"
+        "<connector from=\"Note\" to=\"A\"/></view></views></xmile>");
+    file.close();
+    Document imported;
+    QVERIFY2(qds::io::XmileFile::importFile(path, imported, &error), qPrintable(error));
+    QVERIFY(imported.findByName(QStringLiteral("A")));
+    QVERIFY(projectedKind(imported.view(kDefaultViewId), ElementKind::Comment));
+    QVERIFY(!projectedKind(imported.view(kDefaultViewId), ElementKind::Connector));
+}
+
+QObject *createTestViewFiles()
+{
+    return new TestViewFiles;
+}
+
+#include "TestViewFiles.moc"

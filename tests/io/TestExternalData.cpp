@@ -22,14 +22,14 @@ void writeFile(const QString &path, const QByteArray &content)
 
 EntityId addData(Document &document, const QString &name, const QString &equation)
 {
-    const EntityId id = document.createVariable(ElementKind::Data);
+    const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Data);
     document.rename(id, name);
     return document.setEquation(id, equation) ? id : 0;
 }
 
 EntityId addOutput(Document &document, const QString &name, const QString &source)
 {
-    const EntityId id = document.createVariable(ElementKind::Variable);
+    const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(id, name);
     document.setEquation(id, source);
     return id;

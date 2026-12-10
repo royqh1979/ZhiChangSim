@@ -21,11 +21,11 @@ Document shiftDocument(bool outerArray, IntegrationMethod method, int steps, int
     document.defineDimension("A", 8);
     if (outerArray)
         document.defineDimension("G", outerSize);
-    const EntityId stock = document.createVariable(ElementKind::Stock);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
     document.rename(stock, "population");
     document.setDimensions(stock, outerArray ? QVector<QString> {"G", "A"} : QVector<QString> {"A"});
     document.setInitialEquation(stock, "10");
-    const EntityId removed = document.createVariable(ElementKind::Variable);
+    const EntityId removed = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(removed, "removed");
     document.setEquation(removed, subscript
         ? "SHIFT_IF_TRUE(population[G, 1], 1, 8, 0, 1)" : "SHIFT_IF_TRUE(population, 1, 8, 0, 1)");

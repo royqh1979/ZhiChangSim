@@ -31,7 +31,7 @@ LookupDefinition
 - Discrete：域内取不大于输入的最近 x 对应 y，域外取最近端点；
 - 输入 NaN/Inf 沿用现有仿真非有限值失败规则，不转换成 0。
 
-LookupDefinition 以值存入 ElementData 和 ModelElement；编译时复制到 Plan 的 ExpandedModel，BoundLookupCall 只保存同一 Plan 内的 const LookupDefinition 指针，寿命由 Request 共享持有的 Plan 保证。
+LookupDefinition 以值存入 ElementSnapshot 和 ModelElement；编译时复制到 Plan 的 ExpandedModel，BoundLookupCall 只保存同一 Plan 内的 const LookupDefinition 指针，寿命由 Request 共享持有的 Plan 保证。
 
 ## 3. 独立与内联 Lookup
 
@@ -43,7 +43,7 @@ LookupDefinition 以值存入 ElementData 和 ModelElement；编译时复制到 
 - Stock 不允许内联 Lookup。内联定义不生成伪造的新模型变量，也不因为 UI 未提供专用编辑器而丢失；
 - 独立 Lookup 在现有通用画布中只复用名称/布局显示；本阶段不提供专用编辑 UI。
 
-`LookupDefinition` 在 ModelElement 和 ElementData 中以 `std::optional` 表示“是否存在内联/独立定义”；它只表达定义是否存在，不用于混淆查询中的缺失和空数值序列。
+`LookupDefinition` 在 ModelElement 和 ElementSnapshot 中以 `std::optional` 表示“是否存在内联/独立定义”；它只表达定义是否存在，不用于混淆查询中的缺失和空数值序列。
 
 ## 4. 编译与求值
 
@@ -65,7 +65,7 @@ LookupDefinition 以值存入 ElementData 和 ModelElement；编译时复制到 
 
 - 独立元素使用 `<lookup>`，内联 Variable/Flow 使用其子元素 `<lookup>`；
 - kind 保存 continuous/extrapolate/discrete；x/y 分别保存等长数值列表；
-- ElementData capture/apply/restore、复制粘贴和撤销/重做必须携带同一定义；
+- ElementSnapshot capture/apply/restore、复制粘贴和撤销/重做必须携带同一定义；
 - 非法或截断列表明确拒绝，不生成部分定义。
 
 ### XMILE

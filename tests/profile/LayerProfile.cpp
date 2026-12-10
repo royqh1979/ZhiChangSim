@@ -68,8 +68,8 @@ int main(int argc, char **argv)
     int reorderOperations = 0;
     for (int round = 0; round < 100; ++round) {
         const LayerId id = layers[round % layers.size()];
-        const int current = controller.document().diagram().layerIndex(id);
-        const int target = current == 0 ? controller.document().diagram().layers().size() - 1 : 0;
+        const int current = controller.document().view(kDefaultViewId).layerIndex(id);
+        const int target = current == 0 ? controller.document().view(kDefaultViewId).layers().size() - 1 : 0;
         if (controller.moveLayer(id, target))
             ++reorderOperations;
     }
@@ -100,7 +100,7 @@ int main(int argc, char **argv)
     int panelReorderOperations = 0;
     for (int round = 0; round < 100; ++round) {
         QVector<LayerId> order;
-        for (const LayerData &layer : controller.document().diagram().layers())
+        for (const LayerData &layer : controller.document().view(kDefaultViewId).layers())
             order.push_back(layer.id);
         std::rotate(order.begin(), order.begin() + 1, order.end());
         if (controller.reorderLayers(order))

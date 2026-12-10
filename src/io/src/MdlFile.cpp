@@ -23,7 +23,7 @@ namespace {
 using namespace qds::core;
 
 struct VariableDef {
-    ElementData data;
+    ElementSnapshot data;
     QString baseName;
     QVector<QString> subscripts;
     QStringList netExpressions;
@@ -286,7 +286,7 @@ bool createOutputVariables(Document &document, const FormulaNode *node, QString 
                 continue;
             const QString name = static_cast<const ReferenceNode *>(output)->nameKey();
             if (!document.findByName(name)) {
-                const EntityId id = document.createVariable(ElementKind::Variable);
+                const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
                 if (id == 0 || !document.rename(id, name))
                     return fail(errorMessage, "Cannot create macro output variable: " + name);
             }
@@ -337,7 +337,7 @@ bool createOutputVariables(Document &document, const FormulaNode *node, QString 
     }
 }
 
-bool createOutputVariables(Document &document, const ElementData &data, QString *errorMessage)
+bool createOutputVariables(Document &document, const ElementSnapshot &data, QString *errorMessage)
 {
     if (!createOutputVariables(document, analyzeFormula(data.equation).root(), errorMessage))
         return false;
@@ -930,12 +930,17 @@ bool mergeDefinitions(QVector<VariableDef> &definitions, QString *errorMessage)
     return true;
 }
 
-bool restoreElement(Document &document, const ElementData &data, QHash<QString, EntityId> &ids, QString *errorMessage)
+bool restoreElement(Document &document, const ElementSnapshot &data, QHash<QString, EntityId> &ids, QString *errorMessage)
 {
     const QString name = data.displayName;
     if (!document.restore(data))
         return fail(errorMessage, QStringLiteral("Cannot restore model element: %1").arg(name));
-    ids.insert(normalizeIdentifier(name), document.findByName(name)->id());
+    const EntityId id = document.findByName(name)->id();
+    ViewProjection projection;
+    projection.layerId = document.view(kDefaultViewId).defaultLayerId();
+    if (!document.addProjection(kDefaultViewId, id, projection))
+        return fail(errorMessage, QStringLiteral("Cannot project model element: %1").arg(name));
+    ids.insert(normalizeIdentifier(name), id);
     return true;
 }
 
@@ -1018,17 +1023,17 @@ void applyImportedLayer(Document &document, EntityId id, int rawHid)
         return;
     const QString name = QStringLiteral("Level %1").arg(level);
     LayerId layerId = 0;
-    for (const LayerData &layer : document.diagram().layers()) {
+    for (const LayerData &layer : document.view(kDefaultViewId).layers()) {
         if (layer.name == name)
             layerId = layer.id;
     }
     if (layerId == 0) {
-        layerId = document.createLayer(name);
-        document.setLayerState(layerId, false, true, false);
-        if (document.diagram().layers().size() > 2)
-            document.moveLayer(layerId, document.diagram().layers().size() - 2);
+        layerId = document.createLayer(kDefaultViewId, name);
+        document.setLayerState(kDefaultViewId, layerId, false, true, false);
+        if (document.view(kDefaultViewId).layers().size() > 2)
+            document.moveLayer(kDefaultViewId, layerId, document.view(kDefaultViewId).layers().size() - 2);
     }
-    document.setElementLayer(id, layerId);
+    document.setElementLayer(kDefaultViewId, id, layerId);
 }
 
 bool mdlLoopData(const LayoutDef &layout, LoopKind &kind, LoopDirection &direction)
@@ -1105,19 +1110,19 @@ bool importSketch(const QString &sketch, Document &document, const QHash<QString
             layout.entityId = id;
             const DocumentElement *element = document.find(id);
             if (element && element->kind() != ElementKind::Flow)
-                document.setPosition(id, corePoint(layout.position));
+                document.setPosition(kDefaultViewId, id, corePoint(layout.position));
             applyImportedLayer(document, id, layout.hid);
         } else if (layout.type == 12) {
             LoopKind loopKind = LoopKind::Generic;
             LoopDirection loopDirection = LoopDirection::Clockwise;
             if (mdlLoopData(layout, loopKind, loopDirection)) {
-                layout.entityId = document.createLoopIdentifier(loopKind, loopDirection, {}, corePoint(layout.position));
+                layout.entityId = document.createLoopIdentifier(kDefaultViewId, loopKind, loopDirection, {}, corePoint(layout.position));
                 applyImportedLayer(document, layout.entityId, layout.hid);
             } else if ((layout.bits & 8) != 0) {
                 addWarning(warnings, QStringLiteral("mdl-io-object-ignored"),
                     QStringLiteral("Sketch I/O objects are not imported"));
             } else if (layout.name != QStringLiteral("48")) {
-                layout.entityId = document.createComment(layout.text, corePoint(layout.position));
+                layout.entityId = document.createComment(kDefaultViewId, layout.text, corePoint(layout.position));
                 applyImportedLayer(document, layout.entityId, layout.hid);
             }
         } else if (layout.type != 1 && layout.type != 11) {
@@ -1162,16 +1167,16 @@ bool importSketch(const QString &sketch, Document &document, const QHash<QString
             ? flow->endpoints().from : flow->endpoints().to;
         if (document.find(endpoint)->kind() == ElementKind::Cloud) {
             cloud->entityId = endpoint;
-            document.setPosition(endpoint, corePoint(cloud->position));
+            document.setPosition(kDefaultViewId, endpoint, corePoint(cloud->position));
         }
     }
     for (LayoutDef &layout : objects) {
         if (layout.type == 12 && layout.name == QStringLiteral("48") && layout.entityId == 0)
-            layout.entityId = document.createCloud(corePoint(layout.position));
+            layout.entityId = document.createCloud(kDefaultViewId, corePoint(layout.position));
         if (layout.type == 12 && layout.name == QStringLiteral("48"))
             applyImportedLayer(document, layout.entityId, layout.hid);
         if (layout.type == 11 && layout.entityId != 0)
-            document.setPosition(layout.entityId, corePoint(layout.position));
+            document.setPosition(kDefaultViewId, layout.entityId, corePoint(layout.position));
     }
 
     QSet<QString> connectors;
@@ -1201,20 +1206,30 @@ bool importSketch(const QString &sketch, Document &document, const QHash<QString
         if (flow && ((targetStock && (flow->endpoints().from == to || flow->endpoints().to == to))
                 || fromElement->kind() == ElementKind::Cloud || toElement->kind() == ElementKind::Cloud))
             continue;
+        if (!dynamic_cast<const ModelElement *>(fromElement) || !dynamic_cast<const ModelElement *>(toElement)) {
+            addWarning(warnings, QStringLiteral("mdl-display-arrow-ignored"),
+                QStringLiteral("Sketch arrows connected to comments or display objects are not imported"));
+            continue;
+        }
         const QString key = QString::number(from) + ':' + QString::number(to);
         if (connectors.contains(key))
             continue;
-        ElementData connector;
+        ElementSnapshot connector;
         connector.kind = ElementKind::Connector;
         connector.from = from;
         connector.to = to;
         connector.polarity = arrow.polarity;
+        ViewProjection projection;
+        projection.layerId = document.view(kDefaultViewId).defaultLayerId();
         if (!makeRoute(mdlGridPoint(sourceObject->position), mdlGridPoint(targetObject->position), arrow.points,
-                connector.route, errorMessage))
+                projection.route, errorMessage))
             return false;
         if (!document.restore(connector))
             return fail(errorMessage, QStringLiteral("Cannot restore sketch connector"));
-        applyImportedLayer(document, document.findConnector(from, to), arrow.hid);
+        const EntityId connectorId = document.findConnector(from, to);
+        if (!document.addProjection(kDefaultViewId, connectorId, projection))
+            return fail(errorMessage, QStringLiteral("Cannot project sketch connector"));
+        applyImportedLayer(document, connectorId, arrow.hid);
         connectors.insert(key);
     }
     return true;
@@ -1505,17 +1520,17 @@ bool MdlFile::importText(const QString &text, Document &document, QString *error
         const QString nameKey = normalizeIdentifier(definition.baseName);
         if (definition.data.kind == ElementKind::Stock || !flowNames.contains(nameKey))
             continue;
-        ElementData data = definition.data;
+        ElementSnapshot data = definition.data;
         data.kind = ElementKind::Flow;
         const FlowConnection connection = connections.value(nameKey);
-        const EntityId open = parsed.createCloud();
+        const EntityId open = parsed.createCloud(kDefaultViewId);
         if (open == 0)
             return fail(errorMessage, QStringLiteral("Cannot create open flow endpoint"));
         if (connection.stock != 0) {
             data.flowEndpoints = connection.sign > 0 ? FlowEndpoints {open, connection.stock}
                 : FlowEndpoints {connection.stock, open};
         } else {
-            const EntityId otherOpen = parsed.createCloud();
+            const EntityId otherOpen = parsed.createCloud(kDefaultViewId);
             if (otherOpen == 0)
                 return fail(errorMessage, QStringLiteral("Cannot create second open flow endpoint"));
             data.flowEndpoints = {open, otherOpen};
@@ -1535,13 +1550,18 @@ bool MdlFile::importText(const QString &text, Document &document, QString *error
         for (const QString &net : definition.netExpressions) {
             if (!netTerms(net).isEmpty())
                 continue;
-            ElementData flow;
+            ElementSnapshot flow;
             flow.kind = ElementKind::Flow;
             flow.displayName = uniqueFlowName(parsed, definition.baseName);
             flow.equation = net;
-            flow.flowEndpoints = {parsed.createCloud(), stock};
+            flow.flowEndpoints = {parsed.createCloud(kDefaultViewId), stock};
             if (!parsed.restore(flow))
                 return fail(errorMessage, QStringLiteral("Cannot create net flow for %1").arg(definition.baseName));
+            const EntityId flowId = parsed.findByName(flow.displayName)->id();
+            ViewProjection projection;
+            projection.layerId = parsed.view(kDefaultViewId).defaultLayerId();
+            if (!parsed.addProjection(kDefaultViewId, flowId, projection))
+                return fail(errorMessage, QStringLiteral("Cannot project net flow for %1").arg(definition.baseName));
         }
     }
 
@@ -1558,7 +1578,7 @@ bool MdlFile::importText(const QString &text, Document &document, QString *error
         return left->id() < right->id();
     });
     for (int index = 0; index < orderedElements.size(); ++index)
-        parsed.setPosition(orderedElements[index]->id(), {(index % 5) * 220.0, (index / 5) * 160.0});
+        parsed.setPosition(kDefaultViewId, orderedElements[index]->id(), {(index % 5) * 220.0, (index / 5) * 160.0});
     if (sketchPosition >= 0 && !importSketch(sketch, parsed, ids, warnings, errorMessage))
         return false;
 
