@@ -63,6 +63,8 @@ void TestViewFiles::multipleViewRoundTrip()
 
     qds::io::Workspace workspace;
     workspace.activeViewId = second;
+    workspace.customRunDirectory = true;
+    workspace.runDirectory = QStringLiteral("results/custom");
     workspace.views = {
         {kDefaultViewId, true, 0.8, {100.0, 120.0}, true, 10, 20},
         {second, true, 1.4, {500.0, 600.0}, true, 30, 40}
@@ -87,6 +89,8 @@ void TestViewFiles::multipleViewRoundTrip()
     QCOMPARE(loadedEmpty.name(), QStringLiteral("Empty"));
     QVERIFY(loadedEmpty.projectedElements().isEmpty());
     QCOMPARE(loadedWorkspace.activeViewId, copy.id());
+    QVERIFY(loadedWorkspace.customRunDirectory);
+    QCOMPARE(loadedWorkspace.runDirectory, QStringLiteral("results/custom"));
     QCOMPARE(loadedWorkspace.views.size(), 2);
     QCOMPARE(loadedWorkspace.views[0].viewId, main.id());
     QCOMPARE(loadedWorkspace.views[1].viewId, copy.id());

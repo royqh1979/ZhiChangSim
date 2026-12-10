@@ -1,65 +1,104 @@
-# Run 持久化设计
+# Run 持久化、RunCatalog 与模态管理器设计
 
-状态：待评审。关联：[交互式模拟设计](interactive-simulation.md)（快照 = 命名 Run）、[可视化工作区、Run 管理与多 View 设计](visualization-workspace.md)（RunCatalog、模态管理器与逐 Chart 图例）、[参数扫描、分布计算与优化设计](parameter-experiments.md) §1.4（Run 文件同时是 Python/AI 互操作的数据源）。
+状态：已定稿；本阶段已实现并完成 Release/Debug 全量回归，待用户审核。用户已确认单文件 `.qdsrun`、顶部 QToolButton 和独立 Load Runs 对话框。关联：[交互式模拟设计](interactive-simulation.md)、[可视化工作区、Run 管理与多 View 设计](visualization-workspace.md)、[参数扫描、分布计算与优化设计](parameter-experiments.md) §1.4。本文把本阶段限定为 Run 文件、RunCatalog、Manage Runs 和现有结果界面的数据源迁移。
 
-## 1. 定位与范围
+## 1. 定位与本阶段范围
 
-Vensim 语义：每个命名 Run 一个文件，Run 完成即写盘，跨会话保留并可重新加载对比。本功能为**全部命名 Run**（普通命名 Run + 交互式快照提升的 Run）提供统一持久化，不给快照单开特殊通道。
+Vensim 语义：每个命名 Run 一个文件，Run 完成即写盘，跨会话保留并可重新加载对比。普通命名 Run 与后续交互快照共用本设计，不为快照建立第二套持久化通道。
 
-写盘范围：
+本阶段包括：
 
-- 命名 Run：完成时一次写入。覆盖同名 Run 时覆盖同名文件，但会话内使用新的 RunId。
-- 交互式临时实时 Run：不落盘（拖动期每秒多次重算，写盘只产生垃圾文件）。
-- 参数扫描/实验 Case：默认不落盘；需要时走显式导出或后续显式提升命名 Run。
+- `src/io` 的单文件 `.qdsrun` 读写与目录扫描；
+- SimulationController 拥有的唯一 RunCatalog；
+- Simulation → Manage Runs... 的模态管理器；
+- Simulation Settings 的 Results 页与 Workspace 目录配置；
+- 现有 Graph/Table/Causes Strip/Runs Compare 改用 Loaded 条目作为输入。
 
-非目标：流式写盘（本实现 Run 为毫秒级）、Run 文件的版本历史、回收站、实验配置持久化、Run 内容加密/压缩，以及为了恢复逐 Chart 图例选择而增加第二套 Run 身份元数据。
+本阶段不做：逐 Chart visibleRunIds、画布 Chart、Slider Group、Interactive Run、参数实验 Case 落盘、Run 版本历史、回收站、加密/压缩，以及 Results/Constants Dock 删除。现有 Datasets 勾选在本阶段只表示 Loaded；现有 Graph 继续显示其 Loaded 输入，不新增“全局 Chart Visible”第三状态。后续逐 Chart 图例阶段再拆分每个 Chart 的可见性。
 
-## 2. 文件格式与位置
+## 2. 文件格式与目录
 
-- **格式**：UTF-8 CSV 宽表。首列 `Time`，其后每变量一列，表头使用变量的 nameKey（重命名模型元素后仍可稳定对回；displayName 可能含空格/重复，不作键）。double 以 `%.17g` 输出保证往返精度。CSV 可被 pandas/Excel/LLM 直接读取，服务互操作定位。
-- **默认位置**：模型文件旁的伴生目录 `<model-file-base>.runs/`，文件名 `<run-name>.csv`（文件名做非法字符转义；Run 名允许中文，文件名保持 UTF-8）。
-- **可配置**：Simulation settings 对话框新增 Results 页，每个文档可选“伴生目录（默认）”或“自定义目录”。设置保存在 `.qds` 工作区段（io::Workspace），不进入 XMILE 导出，不影响模型语义。
-- **未保存文档**：没有文件路径时 Run 保持内存态，Run 管理器提示“保存文档后 Run 才会持久化”；保存文档后开始写盘（已有内存 Run 在保存时补写）。
+- 每个命名 Run 一个 `.qdsrun` 文件，采用**未压缩 ZIP 容器**，恰好包含 `metadata.xml` 和 `series.csv`。普通 CSV 导出是后续独立功能，本阶段不再把裸 CSV 当完整历史 Run。
+- `metadata.xml` 保存格式版本、SimulationSettings、原 modelRevision（仅 provenance）、状态、endTime/issues、变量 displayName/nameKey/unit/kind/Literal、Causes、Scalar Literal 输入和数组 dimensions/shape/列映射。RunId 不写盘；显示名由目录文件名持有，加载/改名时通过不可变元数据副本绑定当前名称。
+- `series.csv` 为 UTF-8 宽表，首列 `Time`。标量每变量一列；数组每逻辑元素一列，表头为 `nameKey[1-based-indices]`，实际恢复严格使用 metadata 列映射而不猜测 nameKey 语法。double 使用 17 位有效数字，NA 使用 `:NA:`。I/O 通过受控 Core 值 DTO/工厂恢复不可变 SimulationRun，不访问 StateSlot 内部布局，不重新编译模型或修改数值。
+- 文件仍是历史结果而非完整可重现实验：首版不内嵌模型 Document，加载后按 §3 标记 External/Unknown。
+- 默认目录为 `<model-file-base>.runs/`；自定义目录在 Simulation Settings → Results 设置，保存于 `qds::io::Workspace`，不进入 Document undo、SimulationSettings 数值语义或 XMILE。
+- 默认目录且文档未保存时，Run 仅保留内存。保存文档后补写内存 Run；自定义目录按明确配置工作，相对路径以已保存模型目录为基准。
+- Run 显示名 trim 后非空，并在目录内大小写不敏感唯一。文件名使用可逆 UTF-8 百分号转义，`%`、路径分隔符、Windows 保留字符和末尾空格/点必须转义；不得用简单替换造成 `a/b` 与 `a\b` 碰撞。目录内大小写不敏感文件冲突必须拒绝。
+- 写文件使用同目录临时文件和原子提交；目录按需创建。扫描只接受普通 `.qdsrun` 文件，不跟随子目录或快捷方式。
 
-## 3. RunCatalog、打开与加载
+## 3. RunCatalog 唯一权威
 
-RunCatalog 是当前文档会话的唯一 Run 目录，统一表示：
+SimulationController 持有有序 `RunCatalogEntry` 集合，删除平行 `m_runs/m_loadedRuns` 权威。现有结果组件只接收由 Loaded 条目生成的只读快照，不反向拥有目录。
 
-1. **Discovered**：磁盘中已发现但未加载的文件；
-2. **Loaded**：不可变 Run 已读入会话，可被 Chart 和分析对话框使用；
-3. **Visible in this Chart**：由每张 Chart 独立保存，不属于 RunCatalog。
+```text
+RunCatalogEntry
+  RunId                  会话身份，稳定且不复用
+  displayName            当前目录显示名
+  filePath               无文件 Run 为空
+  Loaded                 是否已读入会话
+  loadFailed             上一次显式载入是否失败；文件内容变化时允许重试
+  run                    仅 Loaded 时持有 shared_ptr<const SimulationRun>
+  revisionStatus         Current / Outdated / Unknown
+  diagnostic             损坏、缺失、外部变化或文件操作失败
+  contentHash            当前 Loaded 数据或 Discovered 文件的内容身份，用于显式 Refresh 对照
+```
 
-Discovered 条目也在文档会话内获得稳定 RunId，加载后使用该 RunId 注册不可变 SimulationRun。目录显示名由 RunCatalog 持有，历史 SimulationRun 内容和元数据不可变；UI 不直接把 Run 名当身份。Loaded 只表示数据驻留和可用，不再表示所有结果视图全局可见。
+- Discovered、Loaded 都获得 RunId；加载不改 RunId。跨会话重新扫描允许分配新 RunId。
+- 新完成的本会话 Run 保存 `modelRevision`，后续按 DocumentController 修订判断 Current/Outdated。
+- `.qdsrun` 虽保存原 modelRevision，也不据此伪造跨会话一致性。外部文件加载后 `revisionStatus=Unknown`，界面明确显示 External/Unknown，不冒充 Current，也不声称一定是旧结果。
+- Unload 释放 `run` 数据，保留 RunId、文件名、显示名和诊断；Reload 复用 RunId。
+- Delete 或同名覆盖产生的新 RunId 不复用旧 ID。Run 改名保持 RunId。
+- `hasRunName` 和运行覆盖检查同时考虑 Discovered、Loaded 与内存条目。
 
-- 打开文档时扫描配置的 Run 目录，自动列出发现的 Run 文件，但**不自动加载**；用户在模态 Run 管理器中加载后才读入会话并出现在 Chart 图例中。
-- 首次加载时各已有 Chart 默认加入该 RunId；之后逐 Chart 勾选互不联动。Unload 保留会话 RunId 和各 Chart 选择，Reload 恢复；Delete 才统一移除 RunId。
-- 目录中文件的解析失败（损坏、表头与当前模型变量对不上）时该行标为不可用并显示原因，不阻止其它 Run 加载；变量名对不上的列忽略并按 nameKey 匹配现存变量，不报错失败整个文件。
-- 新建/打开/reset 文档清空旧 RunCatalog 及所有 Chart 的会话 RunId 引用，再扫描新文档目录。
+## 4. 完成、覆盖与失败原子性
 
-## 4. 模态 Run 管理器
+- 普通命名 Run 成功后自动 Loaded。无文件或文件写入成功后才注册新目录项。
+- 同名覆盖使用新 RunId。先成功写入新文件，再一次替换目录中的旧同名条目；失败时旧文件、旧 RunId 和旧目录项保持不变。
+- 覆盖写盘失败时，新结果仍可作为 `lastRun`/完成通知的只读结果观察，但不创建第二个同名目录项；发出明确错误，用户可修正目录后重新运行。不得删除旧结果来掩盖失败。
+- 未保存文档的内存 Run 在保存后补写；单个补写失败保留其内存 Loaded 条目和诊断，其它 Run 可继续补写。
+- 文件错误不使已加载的其它 Run 失效，也不改变 Worker 的数值完成状态。文件操作在 GUI 线程同步完成，不修改现有 Worker 生命周期或取消协议。
 
-- **入口**：Simulation → `Manage Runs...`，以及每张 Chart 图例区的 Manage Runs 按钮；同一 MainWindow 使用同一个模态 `RunManagerDialog`，不再以常驻 Datasets 面板管理 Run。
-- **列表**：统一列出 Discovered 与 Loaded 条目，包含 Loaded 复选框、当前显示名、状态、过期/损坏诊断和文件路径；不提供全局“在所有图中可见”。
-- **加载/卸载**：复选框只改变会话驻留状态。卸载保留磁盘文件，各 Chart 暂时移除对应图例但记住选择；重新加载恢复。
-- **重命名**：RunCatalog 显示名与磁盘文件名一起改；校验沿用 Run 命名规则（去首尾空白、非空、不重名）。RunId、颜色、Chart 可见选择和历史结果内容不变。文件被外部移动或丢失时允许仅改会话名并提示文件缺失；重名文件已存在时拒绝。
-- **删除**：Loaded 条目删除 = 会话移除 + 删除磁盘文件；Discovered 条目只删除文件并移除目录项。确认框明示完整文件路径；无文件 Run（未保存文档）直接移除内存。所有 Chart 和分析选择器移除该 RunId。删除不进撤销栈，确认后不可恢复。
-- **刷新**：目录被外部进程改动时不自动监听；用户显式 Refresh 或下次打开文档时重新扫描，外部新增和损坏文件逐条呈现。
-- **失败原子性**：文件重命名/删除失败时保留原会话条目、名称和 RunId；只有文件操作成功或文件已确认不存在时才提交对应目录变更，不以部分成功冒充完成。
+## 5. 打开、Refresh 与加载
 
-RunManagerDialog 不拥有 SimulationRun、Chart 或 Scene，不直接修改 Chart visibleRunIds；所有变更经 SimulationController/RunCatalog 通知，Chart 按 RunId 自行更新。交互式临时 Run 不进入管理器；快照提升后获得全部普通命名 Run 语义。
+- 打开/替换/reset 文档先清空旧 RunCatalog，再按新文档 Results 配置扫描。打开时只发现，不自动加载。
+- 扫描 DTO 只包含路径、建议显示名、contentHash 和可读诊断，不建立第二个可写 Run 目录。
+- Refresh 以规范化绝对路径对账：已有路径保留 RunId 与 Loaded 数据；新路径创建 Discovered 条目；仅 Discovered 且已消失的路径移除；Loaded 文件消失时保留条目并标记 Missing。
+- contentHash 变化时保留当前 Loaded 旧数据和 RunId，标记 External change，要求显式 Reload，不在 Refresh 中静默替换结果。Loaded 条目在 Reload 成功前保留原内容身份，连续 Refresh 不得清除该标记；若外部文件恢复为原内容则可清除。Discovered 条目跟踪最新扫描 hash。扫描本身只读文件字节，不解析为 Loaded Run。
+- 加载时按 nameKey 对齐列；当前模型不存在的列忽略，缺失变量不阻塞其它变量。结构损坏、Time/数值非法或空表头使该条目加载失败并显示原因，其它条目仍可加载。
+- Reload 失败保留原 Loaded 数据和 External change 诊断，不先把旧数据清空。
 
-## 5. 集成要点
+## 6. RunManagerDialog
 
-- 读写放 `src/io`（新 Run 文件读写器），Core 不感知文件；`SimulationController` 在命名 Run 完成/覆盖/加载/卸载/重命名/删除时维护唯一 RunCatalog，并调用 I/O 入口。
-- I/O 扫描只返回发现 DTO，不建立与 RunCatalog 平行的可写目录。Chart 只保存本图 visibleRunIds，不反写 Loaded。
-- 文件失败经 `errorOccurred` 和条目诊断报告，不使已成功加载的内存结果失效；同名覆盖仍在新 Run 成功后替换文件和目录项。
-- 快照提升为命名 Run 即获得本功能的全部语义，交互式设计不需要持久化特例。
-- RunId 是文档会话身份，首版不写入 CSV 或 QDS；跨会话重新扫描后分配新 RunId，因此逐 Chart RunId 选择也只保留在当前会话。
+Simulation → Manage Runs... 打开模态对话框；后续 Chart 图例按钮复用同一入口。本阶段不增加常驻 Run Dock。
 
-## 6. 测试与 profile
+顶部使用统一 QToolBar，所有操作均为带图标和 tooltip 的 QToolButton，不混用底部 QPushButton：`Load... / Unload / Reload / Rename... / Delete... / Refresh / Results Folder... / Close`。Close 也位于顶部；底部只保留逐条操作结果和错误摘要，不设置 Apply/Save 事务，所有操作立即生效。
 
-- 格式：CSV 往返（特殊字符/中文 Run 名与变量名、`%.17g` 精度、空序列、NA 值）、表头与模型变量部分不匹配时的降级加载。
-- 生命周期：完成写盘、覆盖新 RunId、重命名原子性、删除确认、未保存文档的内存态与保存后补写、目录缺失时自动创建。
-- 管理器：模态行为、Discovered/Loaded 状态、加载/卸载/重载、重命名校验与文件缺失提示、删除后文件不存在、Refresh 外部变化、损坏文件不阻塞其它 Run。
-- 图例分离：两个 Chart 独立勾选；Loaded 改变不强迫全局显示策略；改名保持 RunId 和选择，删除统一失效，Unload/Reload 恢复选择。
-- profile：打开文档时含大量 Run 文件（如 200 个）的扫描与列表耗时、单个 Run 的写盘耗时、多 Chart 对 RunCatalog 变更的重建范围，Release 前台运行并记录热点与结论；完成后 Release 后 Debug 全量回归。
+目录在工具栏下方只读显示。主列表没有 Loaded 复选框，使用只读 `Residency = Loaded / Not loaded` 列避免把驻留状态与操作选择混为一谈。主列表使用 ExtendedSelection，支持 Ctrl+A 和 Shift/Ctrl 多选，列为名称、Residency、Current/Outdated/Unknown、文件状态和路径；多选只用于 Unload/Reload/Delete，Rename 仅单选。
+
+- **Load...**：打开独立的模态 Load Runs 对话框，不依赖主列表选择。该对话框只列 Not Loaded 条目，提供目录、过滤、全选/全不选和“本次载入”复选框；这里的勾选只表示待载入对象，不表示当前驻留状态。已确认载入失败的条目禁用勾选并显示原因，外部内容变化后允许重试；Load/Cancel 明确提交或放弃本次选择。
+- **Unload / Reload**：作用于主列表全部选中条目；逐条执行，单行失败不影响其它行。Reload 重读文件并复用 RunId，失败保留该行原 Loaded 数据。
+- **Rename...**：仅单选可用，显示名和文件名一起修改。文件已确认不存在时允许只改会话名并保留 Missing 诊断；其它文件失败保留原名、原路径和 RunId。
+- **Delete...**：支持主列表多选，确认框显示条目数和完整路径列表。各文件独立删除，只有删除成功或已确认不存在的条目才从会话移除；失败条目保留，底部摘要明确成功/失败数量，不伪装成跨文件整体原子操作。无文件 Run 只移除内存项。
+- **Refresh**：按 §5 显式对账，不自动监听外部进程。
+- **Results Folder...**：直接打开同一个 SettingsDialog 的 Results 页，不在管理器复制第二套目录控件。应用新目录后保留旧目录中已 Loaded 条目及其原绝对路径，再扫描新目录；新发现和后续写入使用新目录。取消设置不改变目录或 RunCatalog。
+- **Close**：只关闭对话框，不撤销已经完成的操作。
+
+按钮按选择启用：Unload/Reload/Delete 至少需要适用的主列表选中项，Rename 仅单选；Load... 的确认按钮至少需要一个可载入勾选项。Rename/Delete 不进入模型 undo/redo。Dialog 不拥有 SimulationRun、Chart、Scene 或 Worker，不直接修改现有结果组件；所有变更经 SimulationController 完成并通知。
+
+## 7. MainWindow 与现有结果界面集成
+
+- 新文件、打开文件、保存路径变化和 reset 都通过统一 SimulationController 文档会话入口更新 RunCatalog，不在 MainWindow 另存第二份目录。
+- 现有 `runs()/isRunLoaded()` 调用迁移到目录查询；Loaded 快照只包含当前有 `run` 数据的条目。
+- 现有 Datasets 勾选只调用 Load/Unload。Graph/Table/Causes Strip/Runs Compare 不读取 Discovered，不自行维护文件路径。
+- Run 改名只刷新显示文字；删除/覆盖使使用旧 RunId 的选择失效。当前结果组件仍可在文档 reset 时清空，后续逐 Chart 阶段再实现按 RunId 的细粒度更新。
+- Manage Runs 文件失败通过条目标记、`errorOccurred` 和对话框状态共同呈现，不使用无上下文的全局错误替代逐条诊断。
+
+## 8. 测试与 profile
+
+- I/O：`.qdsrun` 全字段往返、17 位精度、标量/数组/NA/空序列、metadata 与列映射、坏 ZIP/XML/CSV、Unicode/保留字符文件名、名称碰撞、目录创建和部分 nameKey 匹配。
+- Catalog：完成写盘、覆盖新 RunId、覆盖失败保护旧项、未保存文档补写、Load/Unload/Reload、External/Unknown、Refresh 新增/缺失/外部修改、失败原子性和 reset。
+- 管理器：模态行为、顶部 QToolButton、只读 Residency、主列表多选、独立 Load Runs 过滤/勾选/取消、批量 Unload/Reload/Delete 的逐条失败、目录设置页直达、切换目录保留旧 Loaded、重命名/删除确认、文件缺失、损坏条目不阻塞其它 Run、现有结果组件只接收 Loaded。
+- 回归：Worker 完成/取消/失败、Plan 复用、Sensitivity/Experiment 不受目录操作影响；不改 Run 数值语义。
+- Profile：200 个 Run 文件的扫描/hash/列表、单文件加载与写盘、Refresh 外部变化；记录字节数、文件数、分配和分阶段耗时，不把 inclusive 子阶段相加。
+- 完成后先 Release 后 Debug 全量回归并自审停止；未经后续授权不进入逐 Chart 图例或画布 Chart。

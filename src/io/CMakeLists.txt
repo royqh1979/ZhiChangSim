@@ -5,12 +5,16 @@ add_library(qds-io STATIC
     include/io/DocumentFile.h
     include/io/ExternalData.h
     include/io/MdlFile.h
+    include/io/RunFile.h
     include/io/XmileFile.h
     src/DatFile.cpp
     src/DocumentFile.cpp
     src/ExternalData.cpp
     src/MdlFile.cpp
+    src/RunFile.cpp
     src/TextIO.h
+    src/ZipContainer.h
+    src/ZipContainer.cpp
     src/XmileFile.cpp
 )
 add_library(QDS::IO ALIAS qds-io)

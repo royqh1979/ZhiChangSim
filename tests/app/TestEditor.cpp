@@ -5212,6 +5212,13 @@ void TestEditor::mdlStyleUiSimulation()
         QVERIFY(element);
         clickScene(*targetView, targetScene->item(element->id())->center());
         target.findChild<QComboBox *>(QStringLiteral("runNameCombo"))->setCurrentText(QStringLiteral("UI Run"));
+        if (simulation->hasRunName(QStringLiteral("UI Run"))) {
+            QTimer::singleShot(0, &target, []() {
+                auto *message = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+                QVERIFY(message);
+                message->button(QMessageBox::Yes)->click();
+            });
+        }
         target.findChild<QAction *>(QStringLiteral("runAction"))->trigger();
         QTRY_COMPARE(simulation->status(), SimulationSessionStatus::Completed);
         QTRY_VERIFY(!simulation->isBusy());
@@ -6032,6 +6039,9 @@ void TestEditor::resultsDock()
     auto *scene = window.findChild<DiagramScene *>();
     auto *dock = window.findChild<QDockWidget *>(QStringLiteral("resultsDock"));
     QVERIFY(controller && simulation && scene && dock);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    simulation->configureDocument(directory.filePath(QStringLiteral("results.qds")), false, {});
     QVERIFY(!dock->isVisible());
 
     const EntityId stock = controller->createVariable(ElementKind::Stock, QPointF());
@@ -6177,12 +6187,15 @@ void TestEditor::resultsDock()
     QCOMPARE(datasets->item(1)->icon().pixmap(12, 12).toImage().pixelColor(6, 6), secondSeries->pen().color());
     controller->renameElement(stock, QStringLiteral("Rabbit Population"));
     simulation->setWorkbenchVariableName(QStringLiteral("population"));
+    const RunId unloadedRun = datasets->item(1)->data(Qt::UserRole).toULongLong();
     datasets->item(1)->setCheckState(Qt::Unchecked);
-    QVERIFY(!simulation->isRunLoaded(datasets->item(1)->data(Qt::UserRole).toULongLong()));
-    QCOMPARE(simulation->runs().size(), 2);
+    QVERIFY(!simulation->isRunLoaded(unloadedRun));
+    QCOMPARE(simulation->runs().size(), 1);
     QCOMPARE(chart->chart()->series().size(), 1);
     QCOMPARE(model->columnCount(), 2);
     QCOMPARE(model->headerData(1, Qt::Horizontal).toString(), QStringLiteral("growth"));
+    QVERIFY(simulation->setRunLoaded(unloadedRun, true));
+    QCOMPARE(simulation->runs().size(), 2);
 
     runs->setCurrentIndex(1);
     QCOMPARE(variables->currentText(), QStringLiteral("Population"));
@@ -6311,6 +6324,9 @@ void TestEditor::runsCompare()
     auto *controller = window.findChild<DocumentController *>();
     auto *simulation = window.findChild<SimulationController *>();
     QVERIFY(controller && simulation);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    simulation->configureDocument(directory.filePath(QStringLiteral("compare.qds")), false, {});
     const EntityId stock = controller->createVariable(ElementKind::Stock, QPointF());
     controller->setInitialEquation(stock, QStringLiteral("100"));
     const EntityId alpha = controller->createVariable(ElementKind::Variable, QPointF());

@@ -2,6 +2,8 @@ add_executable(test-app
     TestAppMain.cpp
     TestEditor.cpp
     TestSimulationController.cpp
+    TestRunCatalog.cpp
+    TestRunManager.cpp
     TestSensitivityDialog.cpp
     TestExperimentController.cpp
     TestLayers.cpp
@@ -20,6 +22,8 @@ target_compile_definitions(test-app PRIVATE
 qds_configure_test_target(test-app)
 qds_add_suite_test(editor-commands test-app TestEditor)
 qds_add_suite_test(editor-simulation-controller test-app TestSimulationController)
+qds_add_suite_test(editor-run-catalog test-app TestRunCatalog)
+qds_add_suite_test(editor-run-manager test-app TestRunManager)
 qds_add_suite_test(editor-sensitivity-dialog test-app TestSensitivityDialog)
 qds_add_suite_test(editor-experiment-controller test-app TestExperimentController)
 qds_add_suite_test(editor-layers test-app TestLayers)

@@ -18,6 +18,8 @@
 #include "SimulationResultsWidget.h"
 #include "SimulationIntegrationPage.h"
 #include "SimulationRandomPage.h"
+#include "SimulationResultsPage.h"
+#include "RunManagerDialog.h"
 #include "SimulationTimeBoundsPage.h"
 #include "SensitivityDialog.h"
 #include "SessionSettingsPage.h"
@@ -1045,6 +1047,13 @@ void MainWindow::createActions()
         simulationToolBar->addAction(action);
     }
     simulationMenu->addAction(m_lockAction);
+    QAction *manageRunsAction = new QAction(actionIcon("open"), tr("Manage Runs..."), this);
+    manageRunsAction->setObjectName(QStringLiteral("manageRunsAction"));
+    simulationMenu->addAction(manageRunsAction);
+    connect(manageRunsAction, &QAction::triggered, this, [this]() {
+        RunManagerDialog dialog(m_simulation, this);
+        dialog.exec();
+    });
     connect(m_runAction, &QAction::triggered, this, &MainWindow::runSimulation);
     connect(m_runName->lineEdit(), &QLineEdit::returnPressed, this, &MainWindow::runSimulation);
     connect(m_cancelAction, &QAction::triggered, m_simulation, &SimulationController::cancel);
@@ -1344,6 +1353,8 @@ qds::io::Workspace MainWindow::currentWorkspace()
 {
     qds::io::Workspace workspace;
     workspace.activeViewId = m_controller->activeViewId();
+    workspace.customRunDirectory = m_simulation->usesCustomResultsDirectory();
+    workspace.runDirectory = m_simulation->configuredResultsDirectory();
     m_viewWorkspaces.insert(m_sceneViewId, captureViewWorkspace(m_sceneViewId));
     for (const qds::core::ViewDefinition *view : m_controller->document().views())
         workspace.views.push_back(m_viewWorkspaces.value(view->id(), qds::io::ViewWorkspace {view->id()}));
@@ -1358,6 +1369,7 @@ void MainWindow::applyWorkspace(const qds::io::Workspace &workspace)
     m_controller->setActiveViewId(workspace.activeViewId);
     m_sceneViewId = m_controller->activeViewId();
     restoreViewWorkspace(m_sceneViewId);
+    m_simulation->configureDocument(m_fileName, workspace.customRunDirectory, workspace.runDirectory);
     refreshViewTabs();
 }
 
@@ -1405,6 +1417,7 @@ void MainWindow::openSimulationSettings()
     dialog.addPage(new SimulationTimeBoundsPage(m_controller));
     dialog.addPage(new SimulationIntegrationPage(m_controller));
     dialog.addPage(new SimulationRandomPage(m_controller));
+    dialog.addPage(new SimulationResultsPage(m_simulation));
     connect(&dialog, &SettingsDialog::aboutToApplyPages, &dialog, [controller = m_controller]() {
         controller->undoStack().beginMacro(QObject::tr("Edit simulation settings"));
     });
@@ -1776,6 +1789,7 @@ bool MainWindow::saveFile(const QString &fileName)
         return false;
     }
     setCurrentFile(fileName);
+    m_simulation->documentSaved(fileName);
     m_controller->undoStack().setClean();
     setDirty(false);
     m_recentFiles.add(fileName);

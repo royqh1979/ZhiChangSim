@@ -2,7 +2,7 @@
 
 创建时间：2026-12-10 10:03:50 +0800
 
-状态：已定稿，分阶段实施中。第一阶段 Layer/投影/删除/模型剪贴板已随 `2026-12-08-scene-layers-done` 完成；后续阶段未获实施授权。目标语义以 `docs/design/visualization-workspace.md` 为准。
+状态：已定稿，分阶段实施中。第一阶段 Layer/投影/删除/模型剪贴板已随 `2026-12-08-scene-layers-done` 完成；多 View 已完成并合并到本地 `master`；RunCatalog 阶段已实现并完成双构建回归，待用户审核。后续阶段未获实施授权。目标语义以 `docs/design/visualization-workspace.md` 为准。
 
 ## 1. 目标与问题证据
 
@@ -66,7 +66,7 @@
 1. **前置 Layer 垂直迁移**：已由 `2026-12-08-scene-layers-done` 完成，Layer 归属采用当前 DiagramDefinition/未来 ViewDefinition，Locked 为 View 局部；未实现多 View。
 2. **多 View 核心垂直迁移**：把现有 DiagramDefinition 泛化为 Document 有序 ViewDefinition，建立投影键、View 私有对象归属、逐 View Layer/Route/字体和全局级联；不在中间状态保留单/多 View 双写。
 3. **View 管理与 Scene 生命周期**：实现标签栏、管理动作、逐 View Workspace、Model 面板 Add/Remove projection、分析定位和非活动 Scene 更新策略。
-4. **RunCatalog 与管理器**：统一 Discovered/Loaded 会话目录，实现模态 RunManagerDialog、文件操作及加载错误；解除 loaded 的全局图显隐含义。
+4. **RunCatalog 与管理器**：统一 Discovered/Loaded 会话目录，实现模态 RunManagerDialog、文件操作及加载错误；解除 loaded 的全局图显隐含义。当前在 `feature/run-catalog` 实施已定稿的 RunFile/RunCatalog/管理器/Results 目录和现有结果界面的 Loaded 数据源迁移，格式为单文件 `.qdsrun`（未压缩 ZIP 内 metadata.xml + series.csv），不提前实现逐 Chart 图例或删除 Results Dock。
 5. **逐 Chart 图例**：现有 TimeSeriesChartWidget 增加本图 Run 显隐、tooltip 和管理入口；Table/Causes/Compare 改用局部选择，不保留 Datasets 全局开关。
 6. **Chart 画布对象**：建立 Core ChartDefinition、Controller 命令、Scene 代理和 QDS 往返；Graph 改为活动 View 创建 Chart，删除结果 Dock 的平行 Graph 路径。
 7. **Slider Group 与交互工作区**：持久化分组 Literal 控件，接入统一 Interactive Run；移除 Constants Dock，保留单变量 Slider 与全局 Lock 规则。
@@ -120,3 +120,13 @@
 - 新增 Copy to View：共享模型/Cloud/Connector 复用定义并复制投影布局，Comment/Loop 在目标 View 私有克隆，使用目标活动 Layer，原子 undo 且失败回滚；不切换活动 View、不推进编译。重复复制已有共享投影不产生空命令。
 - Edit 菜单并列 Remove from View / Delete from Model，Copy to View 动态列出目标 View。画布右击已选中项保留完整多选，右击未选中项才替换；多选菜单包含 Copy to View 和 Delete from Model，Move to Layer 同样作用于整组。
 - 跟进验收：View 专项 14 项通过，Release 与 Debug CTest 各 42/42，中文翻译 485 条全部完成。`docs/profile/views.md` 保留三轮新场景数据及系统负载异常；Restore 高分配属于 Qt 控件恢复路径，无 Document/Active 通知，未做无证据优化。未自动提交。
+
+## 11. RunCatalog 与模态管理器实施记录
+
+- 当前分支 `feature/run-catalog`。Core 通过 `SimulationRunData` / `SimulationRun::fromData()` 提供受控不可变恢复；I/O 新增共用 `ZipContainer` 和单文件 `.qdsrun`，QDS 原往返与损坏输入回归保持通过。
+- SimulationController 只持有 `RunCatalogEntry`，统一内存/文件条目、Loaded 快照、Load/Unload/Reload、覆盖新 RunId、重命名/删除、目录切换和保存后补写。MainWindow 保存/打开经同一目录配置入口；Workspace 保存自定义 Results 目录。
+- 模态 RunManagerDialog 使用顶部工具按钮、只读 Residency 和主列表多选；Load Runs 独立过滤/勾选，Results Folder 直接打开同一 SettingsDialog 的 Results 页。现有 Datasets 仅操作 Loaded，未实现逐 Chart Visible。
+- 端到端测试覆盖已保存模型完成落盘、重开只发现不载入、显式 Load、未保存模型保存后补写和自定义目录往返。旧 UI 回归中的同名重开场景显式接受覆盖；内存 Run 的卸载场景先配置文件目录，不删除原结果断言。
+- 自审修复：损坏数组映射/CSV 数值始终提供错误原因；非法编码文件名显示诊断；运行期间模型已修改时新条目不再误标 Current；Loaded 外部变化在连续 Refresh 后仍保留标记，直到显式 Reload 或文件恢复原内容。
+- `docs/profile/run-catalog.md` 固定 200 Run、每个 1001 样本、1 标量与 1 个四元素数组。最终实现三轮写盘中位数 2402.069 ms，200 文件 SHA-256 扫描约 28 ms、目录对账约 32 ms、200 行列表中位数约 29.862 ms，单文件载入约 1.4 ms；通知、分配、字节和校验和完整记录。没有分离 self-time 证据，未实施写盘优化。
+- 中文翻译包含 RunFile/ZipContainer 的实际运行时上下文，578 条全部完成，无 unfinished 项。最终 Release 与 Debug 的 `all-test-targets` 均构建成功，CTest 各 46/46 通过；Debug 首次未带 Qt PATH 的启动失败已由正确环境重跑覆盖。未提交、未合并、未推送，停止等待用户审核。

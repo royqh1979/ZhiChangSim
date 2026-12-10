@@ -28,10 +28,13 @@ struct ViewWorkspace {
 struct Workspace {
     core::ViewId activeViewId = core::kDefaultViewId;
     QVector<ViewWorkspace> views;
+    bool customRunDirectory = false;
+    QString runDirectory;
 
     bool operator==(const Workspace &other) const
     {
-        return activeViewId == other.activeViewId && views == other.views;
+        return activeViewId == other.activeViewId && views == other.views
+            && customRunDirectory == other.customRunDirectory && runDirectory == other.runDirectory;
     }
     bool operator!=(const Workspace &other) const { return !(*this == other); }
 };

@@ -10,12 +10,14 @@ set(test_io_sources
     TestArrayFiles.cpp
     TestMacroFiles.cpp
     TestSimulationResults.cpp
+    TestRunFile.cpp
 )
 if(QDS_ENABLE_XMILE_CORPUS_TESTS)
     list(APPEND test_io_sources TestXmileCorpus.cpp)
 endif()
 
 add_executable(test-io ${test_io_sources})
+target_include_directories(test-io PRIVATE "${CMAKE_SOURCE_DIR}/src/io/src")
 target_link_libraries(test-io PRIVATE QDS::IO Qt5::Test)
 if(TARGET Qt5::Zlib)
     target_link_libraries(test-io PRIVATE Qt5::Zlib)
@@ -142,6 +144,7 @@ qds_add_suite_test(io-dat-file test-io TestDatFile)
 qds_add_suite_test(io-array-files test-io TestArrayFiles)
 qds_add_suite_test(io-macro-files test-io TestMacroFiles)
 qds_add_suite_test(io-simulation-results test-io TestSimulationResults)
+qds_add_suite_test(io-run-file test-io TestRunFile)
 if(QDS_ENABLE_XMILE_CORPUS_TESTS)
     qds_add_suite_test(io-xmile-corpus test-io TestXmileCorpus)
 endif()

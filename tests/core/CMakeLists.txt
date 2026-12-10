@@ -41,6 +41,7 @@ add_executable(test-simulation
     TestSimulationMain.cpp
     TestSimulationSettings.cpp
     TestSimulation.cpp
+    TestRunData.cpp
     TestDataCompiler.cpp
     TestDataQueries.cpp
 )
@@ -48,6 +49,7 @@ target_link_libraries(test-simulation PRIVATE QDS::Core Qt5::Test)
 qds_configure_test_target(test-simulation)
 qds_add_suite_test(core-simulation-settings test-simulation TestSimulationSettings)
 qds_add_suite_test(core-simulation test-simulation TestSimulation)
+qds_add_suite_test(core-run-data test-simulation TestRunData)
 qds_add_suite_test(core-data-compiler test-simulation TestDataCompiler)
 qds_add_suite_test(core-data-queries test-simulation TestDataQueries)
 

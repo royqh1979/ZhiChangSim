@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 新增命名 Run 持久化与模态管理器：每个 Run 自动保存为独立 `.qdsrun`（metadata.xml + series.csv），完整保留设置、Literal 输入、变量元数据、Causes、诊断以及标量/数组历史；Simulation → Manage Runs... 支持独立勾选载入、多选卸载/重载/删除、重命名、刷新和逐条错误摘要。打开文档只发现伴生目录中的 Run，显式载入后供现有 Graph/Table/Causes Strip/Runs Compare 使用；外部修改不会静默替换已载入结果。Simulation Settings 新增 Results 页，可配置模型伴生目录或自定义目录，未保存文档的内存 Run 会在保存后补写。
 - 新增完整多 View：Document 显式管理有序 ViewDefinition、共享模型/Connector 定义、逐 View 投影和私有 Comment/LoopIdentifier；主窗口提供 View 标签、新建、复制、改名、关闭、左右移动与 Ctrl+Tab 切换，单一活动 Scene 保存并恢复各 View 的选择、缩放、中心和滚动。QDS version 2 完整保存全部 View、独立 Layer/Route/字体及逐 View Workspace，旧单视图 QDS 仅在读取边界升级；分析定位会切换到已有投影，不隐式新增。
 - Connector 端点统一限定为 ModelElement/Flow，移除 Comment Junction、注释虚线连接及 LoopIdentifier 连线；MDL/XMILE 和旧 QDS 中的展示连线在导入时忽略，Comment 本体继续保留。
 - View 标签不再提供易误触的内联关闭按钮，双击标签最大化/恢复画布且空白处无动作；Rename 仅保留菜单/右键，所有 Close View 均需确认，最后一个 View 的全部关闭入口禁用。Duplicate View 同步复制 zoom、中心和滚动位置。新增 Copy to View：共享模型/Connector 复用定义并复制布局，Comment/LoopIdentifier 在目标 View 私有克隆；Edit 菜单并列提供 Remove from View 与 Delete from Model，多选右键不再丢失整组选择。
