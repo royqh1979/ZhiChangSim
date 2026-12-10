@@ -79,6 +79,7 @@ public:
     bool renameLayer(qds::core::LayerId id, const QString &name);
     bool setLayerState(qds::core::LayerId id, bool visible, bool selectable, bool locked);
     bool moveLayer(qds::core::LayerId id, int newIndex);
+    bool reorderLayers(const QVector<qds::core::LayerId> &orderedIds);
     bool deleteLayer(qds::core::LayerId id, qds::core::LayerDeletionMode mode);
     void setElementsLayer(const QVector<qds::core::EntityId> &ids, qds::core::LayerId layerId);
     void removeProjections(const QVector<qds::core::EntityId> &ids);

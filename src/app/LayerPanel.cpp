@@ -2,65 +2,88 @@
 
 #include "DocumentController.h"
 
+#include <QAbstractItemModel>
 #include <QAction>
 #include <QHBoxLayout>
 #include <QInputDialog>
+#include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QTreeWidget>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 using namespace qds::core;
 
 namespace {
 constexpr int layerIdRole = Qt::UserRole;
+
+QToolButton *makeIconButton(const QIcon &icon, const QString &toolTip, const QString &objectName, QWidget *parent)
+{
+    auto *button = new QToolButton(parent);
+    button->setObjectName(objectName);
+    button->setIcon(icon);
+    button->setToolTip(toolTip);
+    button->setAutoRaise(true);
+    button->setIconSize(QSize(16, 16));
+    button->setFixedSize(22, 22);
+    return button;
+}
 }
 
 LayerPanel::LayerPanel(DocumentController *controller, QWidget *parent, QAction *lockAction)
     : QWidget(parent)
     , m_controller(controller)
     , m_lockAction(lockAction)
-    , m_tree(new QTreeWidget(this))
-    , m_addButton(new QPushButton(tr("Add"), this))
-    , m_deleteButton(new QPushButton(tr("Delete"), this))
-    , m_renameButton(new QPushButton(tr("Rename"), this))
-    , m_upButton(new QPushButton(tr("Move Up"), this))
-    , m_downButton(new QPushButton(tr("Move Down"), this))
+    , m_list(new QListWidget(this))
+    , m_addButton(makeIconButton(QIcon(QStringLiteral(":/icons/layer-add.svg")), tr("Add Layer"),
+          QStringLiteral("addLayerButton"), this))
+    , m_deleteButton(makeIconButton(QIcon(QStringLiteral(":/icons/delete.svg")), tr("Delete Layer"),
+          QStringLiteral("deleteLayerButton"), this))
+    , m_renameButton(makeIconButton(QIcon(QStringLiteral(":/icons/properties.svg")), tr("Rename Layer"),
+          QStringLiteral("renameLayerButton"), this))
+    , m_upButton(makeIconButton(QIcon(QStringLiteral(":/icons/layer-up.svg")), tr("Move Layer Up"),
+          QStringLiteral("moveLayerUpButton"), this))
+    , m_downButton(makeIconButton(QIcon(QStringLiteral(":/icons/layer-down.svg")), tr("Move Layer Down"),
+          QStringLiteral("moveLayerDownButton"), this))
 {
+    Q_INIT_RESOURCE(icons);
     setObjectName(QStringLiteral("layerPanel"));
-    m_tree->setObjectName(QStringLiteral("layerTree"));
-    m_tree->setColumnCount(4);
-    m_tree->setHeaderLabels({tr("Layer"), tr("Visible"), tr("Selectable"), tr("Locked")});
-    m_tree->setRootIsDecorated(false);
-    m_tree->setUniformRowHeights(true);
-    m_addButton->setObjectName(QStringLiteral("addLayerButton"));
-    m_deleteButton->setObjectName(QStringLiteral("deleteLayerButton"));
-    m_renameButton->setObjectName(QStringLiteral("renameLayerButton"));
-    m_upButton->setObjectName(QStringLiteral("moveLayerUpButton"));
-    m_downButton->setObjectName(QStringLiteral("moveLayerDownButton"));
+    m_list->setObjectName(QStringLiteral("layerList"));
+    m_list->setFrameShape(QFrame::NoFrame);
+    m_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_list->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_list->setDragDropMode(QAbstractItemView::InternalMove);
+    m_list->setDefaultDropAction(Qt::MoveAction);
+    m_list->setDropIndicatorShown(true);
+    m_list->setSpacing(1);
 
     auto *layout = new QVBoxLayout(this);
-    layout->addWidget(m_tree);
-    auto *row = new QHBoxLayout;
-    row->addWidget(m_addButton);
-    row->addWidget(m_deleteButton);
-    row->addWidget(m_renameButton);
-    layout->addLayout(row);
-    auto *ordering = new QHBoxLayout;
-    ordering->addWidget(m_upButton);
-    ordering->addWidget(m_downButton);
-    ordering->addStretch();
-    layout->addLayout(ordering);
+    layout->setContentsMargins(5, 5, 5, 5);
+    layout->setSpacing(5);
+    layout->addWidget(m_list);
+    auto *tools = new QHBoxLayout;
+    tools->setContentsMargins(0, 0, 0, 0);
+    tools->setSpacing(2);
+    for (QToolButton *button : {m_addButton, m_deleteButton, m_renameButton, m_upButton, m_downButton})
+        tools->addWidget(button);
+    tools->addStretch();
+    layout->addLayout(tools);
 
-    connect(m_addButton, &QPushButton::clicked, this, &LayerPanel::addLayer);
-    connect(m_deleteButton, &QPushButton::clicked, this, &LayerPanel::deleteSelected);
-    connect(m_renameButton, &QPushButton::clicked, this, &LayerPanel::renameSelected);
-    connect(m_upButton, &QPushButton::clicked, this, [this]() { moveSelected(-1); });
-    connect(m_downButton, &QPushButton::clicked, this, [this]() { moveSelected(1); });
-    connect(m_tree, &QTreeWidget::itemChanged, this, &LayerPanel::itemChanged);
-    connect(m_tree, &QTreeWidget::currentItemChanged, this,
-        [this](QTreeWidgetItem *current, QTreeWidgetItem *) { activateSelected(current); });
+    connect(m_addButton, &QToolButton::clicked, this, &LayerPanel::addLayer);
+    connect(m_deleteButton, &QToolButton::clicked, this, &LayerPanel::deleteSelected);
+    connect(m_renameButton, &QToolButton::clicked, this, &LayerPanel::renameSelected);
+    connect(m_upButton, &QToolButton::clicked, this, [this]() { moveSelected(-1); });
+    connect(m_downButton, &QToolButton::clicked, this, [this]() { moveSelected(1); });
+    connect(m_list, &QListWidget::currentItemChanged, this,
+        [this](QListWidgetItem *current, QListWidgetItem *) {
+            if (!m_refreshing && m_controller && current)
+                m_controller->setActiveLayerId(current->data(layerIdRole).toULongLong());
+            updateButtons();
+        });
+    connect(m_list, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem *) { renameSelected(); });
+    connect(m_list->model(), &QAbstractItemModel::rowsMoved, this, &LayerPanel::layerRowsMoved);
     if (m_controller)
         connect(m_controller, &DocumentController::documentChanged, this, &LayerPanel::refresh);
     refresh();
@@ -68,51 +91,119 @@ LayerPanel::LayerPanel(DocumentController *controller, QWidget *parent, QAction 
 
 LayerId LayerPanel::selectedLayerId() const
 {
-    const QTreeWidgetItem *item = m_tree->currentItem();
-    return item ? item->data(0, layerIdRole).toULongLong() : 0;
+    const QListWidgetItem *item = m_list->currentItem();
+    return item ? item->data(layerIdRole).toULongLong() : 0;
+}
+
+void LayerPanel::createRow(LayerId id, QListWidgetItem *item)
+{
+    auto *widget = new QWidget(m_list->viewport());
+    auto *layout = new QHBoxLayout(widget);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(2);
+    auto *name = new QLabel(widget);
+    name->setObjectName(QStringLiteral("layerNameLabel"));
+    name->setAttribute(Qt::WA_TransparentForMouseEvents);
+    name->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    auto *visible = makeIconButton(QIcon(QStringLiteral(":/icons/layer-visible.svg")), tr("Toggle visibility"),
+        QStringLiteral("layerVisibleButton"), widget);
+    auto *selectable = makeIconButton(QIcon(QStringLiteral(":/icons/select.svg")), tr("Toggle selectability"),
+        QStringLiteral("layerSelectableButton"), widget);
+    auto *locked = makeIconButton(QIcon(QStringLiteral(":/icons/route-lock.svg")), tr("Toggle locking"),
+        QStringLiteral("layerLockedButton"), widget);
+    for (QToolButton *button : {visible, selectable, locked}) {
+        button->setCheckable(true);
+        layout->addWidget(button);
+    }
+    layout->addWidget(name, 1);
+    connect(visible, &QToolButton::clicked, this, [this, id]() { stateClicked(id); });
+    connect(selectable, &QToolButton::clicked, this, [this, id]() { stateClicked(id); });
+    connect(locked, &QToolButton::clicked, this, [this, id]() { stateClicked(id); });
+    m_entries.insert(id, {widget, name, visible, selectable, locked});
+    item->setSizeHint(QSize(160, 24));
+    m_list->setItemWidget(item, widget);
+}
+
+void LayerPanel::removeRowWidget(QListWidgetItem *item)
+{
+    QWidget *widget = m_list->itemWidget(item);
+    m_list->removeItemWidget(item);
+    delete widget;
+}
+
+void LayerPanel::updateRow(LayerId id, const LayerData &layer)
+{
+    const LayerRow row = m_entries.value(id);
+    if (!row.widget)
+        return;
+    row.name->setText(layer.name);
+    row.name->setToolTip(layer.name);
+    row.visible->setChecked(layer.visible);
+    row.visible->setIcon(QIcon(layer.visible ? QStringLiteral(":/icons/layer-visible.svg")
+                                             : QStringLiteral(":/icons/layer-hidden.svg")));
+    row.visible->setToolTip(layer.visible ? tr("Visible; click to hide") : tr("Hidden; click to show"));
+    row.selectable->setChecked(layer.selectable);
+    row.selectable->setIcon(QIcon(layer.selectable ? QStringLiteral(":/icons/select.svg")
+                                                   : QStringLiteral(":/icons/layer-unselectable.svg")));
+    row.selectable->setToolTip(layer.selectable ? tr("Selectable; click to disable selection")
+                                                : tr("Selection disabled; click to enable"));
+    row.locked->setChecked(layer.locked);
+    row.locked->setIcon(QIcon(layer.locked ? QStringLiteral(":/icons/route-lock.svg")
+                                           : QStringLiteral(":/icons/layer-unlocked.svg")));
+    row.locked->setToolTip(layer.locked ? tr("Locked; click to unlock") : tr("Unlocked; click to lock"));
 }
 
 void LayerPanel::refresh()
 {
     m_refreshing = true;
     const LayerId selected = m_controller ? m_controller->activeLayerId() : kDefaultLayerId;
-    m_tree->setUpdatesEnabled(false);
+    m_list->setUpdatesEnabled(false);
     for (auto it = m_entries.begin(); it != m_entries.end();) {
         if (m_controller && m_controller->document().diagram().findLayer(it.key())) {
             ++it;
             continue;
         }
-        QTreeWidgetItem *item = it.value();
+        for (int row = 0; row < m_list->count(); ++row) {
+            QListWidgetItem *item = m_list->item(row);
+            if (item->data(layerIdRole).toULongLong() == it.key()) {
+                removeRowWidget(item);
+                delete m_list->takeItem(row);
+                break;
+            }
+        }
         it = m_entries.erase(it);
-        delete item;
     }
     if (m_controller) {
         const auto &layers = m_controller->document().diagram().layers();
         for (int index = 0; index < layers.size(); ++index) {
             const LayerData &layer = layers[index];
-            QTreeWidgetItem *item = m_entries.value(layer.id);
+            QListWidgetItem *item = nullptr;
+            for (int row = 0; row < m_list->count(); ++row) {
+                if (m_list->item(row)->data(layerIdRole).toULongLong() == layer.id) {
+                    item = m_list->item(row);
+                    break;
+                }
+            }
             if (!item) {
-                item = new QTreeWidgetItem;
-                item->setData(0, layerIdRole, static_cast<qulonglong>(layer.id));
-                item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsUserCheckable);
-                m_entries.insert(layer.id, item);
+                item = new QListWidgetItem(m_list);
+                item->setData(layerIdRole, static_cast<qulonglong>(layer.id));
+                item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
+                createRow(layer.id, item);
             }
-            item->setText(0, layer.name);
-            for (int column = 1; column < 4; ++column) {
-                const bool checked = column == 1 ? layer.visible : column == 2 ? layer.selectable : layer.locked;
-                item->setCheckState(column, checked ? Qt::Checked : Qt::Unchecked);
-            }
-            const int current = m_tree->indexOfTopLevelItem(item);
+            updateRow(layer.id, layer);
+            const int current = m_list->row(item);
             if (current != index) {
-                if (current >= 0)
-                    m_tree->takeTopLevelItem(current);
-                m_tree->insertTopLevelItem(index, item);
+                removeRowWidget(item);
+                QListWidgetItem *moved = m_list->takeItem(current);
+                m_list->insertItem(index, moved);
+                createRow(layer.id, moved);
+                updateRow(layer.id, layer);
             }
             if (layer.id == selected)
-                m_tree->setCurrentItem(item);
+                m_list->setCurrentRow(index);
         }
     }
-    m_tree->setUpdatesEnabled(true);
+    m_list->setUpdatesEnabled(true);
     m_refreshing = false;
     updateButtons();
 }
@@ -128,13 +219,23 @@ void LayerPanel::updateButtons()
     m_renameButton->setEnabled(!locked && index >= 0);
     m_upButton->setEnabled(!locked && index > 0);
     m_downButton->setEnabled(!locked && index >= 0 && index + 1 < count);
+    m_list->setDragEnabled(!locked);
 }
 
-void LayerPanel::activateSelected(QTreeWidgetItem *item)
+void LayerPanel::stateClicked(LayerId id)
 {
-    if (!m_refreshing && m_controller && item)
-        m_controller->setActiveLayerId(item->data(0, layerIdRole).toULongLong());
-    updateButtons();
+    if (!m_controller)
+        return;
+    if (m_lockAction && m_lockAction->isChecked()) {
+        refresh();
+        return;
+    }
+    m_controller->setActiveLayerId(id);
+    const LayerData *layer = m_controller->document().diagram().findLayer(id);
+    const LayerRow row = m_entries.value(id);
+    if (!layer || !row.widget)
+        return;
+    m_controller->setLayerState(id, row.visible->isChecked(), row.selectable->isChecked(), row.locked->isChecked());
 }
 
 void LayerPanel::addLayer()
@@ -193,27 +294,12 @@ void LayerPanel::moveSelected(int delta)
         m_controller->moveLayer(id, index + delta);
 }
 
-void LayerPanel::itemChanged(QTreeWidgetItem *item, int column)
+void LayerPanel::layerRowsMoved(const QModelIndex &, int, int, const QModelIndex &, int)
 {
-    if (m_refreshing || !m_controller || !item || column < 1 || column > 3)
+    if (m_refreshing || !m_controller || (m_lockAction && m_lockAction->isChecked()))
         return;
-    if (m_lockAction && m_lockAction->isChecked()) {
-        refresh();
-        return;
-    }
-    const LayerId id = item->data(0, layerIdRole).toULongLong();
-    const LayerData *layer = m_controller->document().diagram().findLayer(id);
-    if (!layer)
-        return;
-    bool visible = layer->visible;
-    bool selectable = layer->selectable;
-    bool locked = layer->locked;
-    const bool checked = item->checkState(column) == Qt::Checked;
-    if (column == 1)
-        visible = checked;
-    else if (column == 2)
-        selectable = checked;
-    else
-        locked = checked;
-    m_controller->setLayerState(id, visible, selectable, locked);
+    QVector<LayerId> order;
+    for (int row = 0; row < m_list->count(); ++row)
+        order.push_back(m_list->item(row)->data(layerIdRole).toULongLong());
+    m_controller->reorderLayers(order);
 }

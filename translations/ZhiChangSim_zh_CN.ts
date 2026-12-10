@@ -807,77 +807,130 @@ Use the existing model element?</source>
 <context>
     <name>LayerPanel</name>
     <message>
-        <location filename="../src/app/LayerPanel.cpp" line="25"/>
         <source>Add</source>
-        <translation>添加</translation>
+        <translation type="vanished">添加</translation>
     </message>
     <message>
-        <location filename="../src/app/LayerPanel.cpp" line="26"/>
         <source>Delete</source>
-        <translation>删除</translation>
+        <translation type="vanished">删除</translation>
     </message>
     <message>
-        <location filename="../src/app/LayerPanel.cpp" line="27"/>
         <source>Rename</source>
-        <translation>重命名</translation>
+        <translation type="vanished">重命名</translation>
     </message>
     <message>
-        <location filename="../src/app/LayerPanel.cpp" line="28"/>
         <source>Move Up</source>
-        <translation>上移</translation>
+        <translation type="vanished">上移</translation>
     </message>
     <message>
-        <location filename="../src/app/LayerPanel.cpp" line="29"/>
         <source>Move Down</source>
-        <translation>下移</translation>
+        <translation type="vanished">下移</translation>
     </message>
     <message>
-        <location filename="../src/app/LayerPanel.cpp" line="34"/>
         <source>Layer</source>
-        <translation>图层</translation>
+        <translation type="vanished">图层</translation>
     </message>
     <message>
-        <location filename="../src/app/LayerPanel.cpp" line="34"/>
         <source>Visible</source>
-        <translation>可见</translation>
+        <translation type="vanished">可见</translation>
     </message>
     <message>
-        <location filename="../src/app/LayerPanel.cpp" line="34"/>
         <source>Selectable</source>
-        <translation>可选中</translation>
+        <translation type="vanished">可选中</translation>
     </message>
     <message>
-        <location filename="../src/app/LayerPanel.cpp" line="34"/>
         <source>Locked</source>
-        <translation>锁定</translation>
+        <translation type="vanished">锁定</translation>
     </message>
     <message>
-        <location filename="../src/app/LayerPanel.cpp" line="157"/>
+        <location filename="../src/app/LayerPanel.cpp" line="44"/>
+        <location filename="../src/app/LayerPanel.cpp" line="249"/>
         <source>Rename Layer</source>
         <translation>重命名图层</translation>
     </message>
     <message>
-        <location filename="../src/app/LayerPanel.cpp" line="157"/>
+        <location filename="../src/app/LayerPanel.cpp" line="249"/>
         <source>Layer name:</source>
         <translation>图层名称：</translation>
     </message>
     <message>
-        <location filename="../src/app/LayerPanel.cpp" line="172"/>
+        <location filename="../src/app/LayerPanel.cpp" line="42"/>
+        <location filename="../src/app/LayerPanel.cpp" line="264"/>
         <source>Delete Layer</source>
         <translation>删除图层</translation>
     </message>
     <message>
-        <location filename="../src/app/LayerPanel.cpp" line="173"/>
+        <location filename="../src/app/LayerPanel.cpp" line="40"/>
+        <source>Add Layer</source>
+        <translation>添加图层</translation>
+    </message>
+    <message>
+        <location filename="../src/app/LayerPanel.cpp" line="46"/>
+        <source>Move Layer Up</source>
+        <translation>上移图层</translation>
+    </message>
+    <message>
+        <location filename="../src/app/LayerPanel.cpp" line="48"/>
+        <source>Move Layer Down</source>
+        <translation>下移图层</translation>
+    </message>
+    <message>
+        <location filename="../src/app/LayerPanel.cpp" line="109"/>
+        <source>Toggle visibility</source>
+        <translation>切换可见性</translation>
+    </message>
+    <message>
+        <location filename="../src/app/LayerPanel.cpp" line="111"/>
+        <source>Toggle selectability</source>
+        <translation>切换是否可选中</translation>
+    </message>
+    <message>
+        <location filename="../src/app/LayerPanel.cpp" line="113"/>
+        <source>Toggle locking</source>
+        <translation>切换锁定状态</translation>
+    </message>
+    <message>
+        <location filename="../src/app/LayerPanel.cpp" line="137"/>
+        <source>Visible; click to hide</source>
+        <translation>可见；点击隐藏</translation>
+    </message>
+    <message>
+        <location filename="../src/app/LayerPanel.cpp" line="137"/>
+        <source>Hidden; click to show</source>
+        <translation>已隐藏；点击显示</translation>
+    </message>
+    <message>
+        <location filename="../src/app/LayerPanel.cpp" line="141"/>
+        <source>Selectable; click to disable selection</source>
+        <translation>可选中；点击禁止选择</translation>
+    </message>
+    <message>
+        <location filename="../src/app/LayerPanel.cpp" line="142"/>
+        <source>Selection disabled; click to enable</source>
+        <translation>不可选中；点击允许选择</translation>
+    </message>
+    <message>
+        <location filename="../src/app/LayerPanel.cpp" line="146"/>
+        <source>Locked; click to unlock</source>
+        <translation>已锁定；点击解锁</translation>
+    </message>
+    <message>
+        <location filename="../src/app/LayerPanel.cpp" line="146"/>
+        <source>Unlocked; click to lock</source>
+        <translation>未锁定；点击锁定</translation>
+    </message>
+    <message>
+        <location filename="../src/app/LayerPanel.cpp" line="265"/>
         <source>What should happen to the %1 objects in this layer?</source>
         <translation>如何处理此图层中的 %1 个对象？</translation>
     </message>
     <message>
-        <location filename="../src/app/LayerPanel.cpp" line="174"/>
+        <location filename="../src/app/LayerPanel.cpp" line="266"/>
         <source>Move to Default Layer</source>
         <translation>移动到默认图层</translation>
     </message>
     <message>
-        <location filename="../src/app/LayerPanel.cpp" line="175"/>
+        <location filename="../src/app/LayerPanel.cpp" line="267"/>
         <source>Remove from This View</source>
         <translation>从当前视图移除</translation>
     </message>
@@ -1349,9 +1402,8 @@ Use the existing model element?</source>
         <translation>剪切模型元素</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="588"/>
         <source>Cutting removes the selected model elements from every view. Continue?</source>
-        <translation>剪切会从所有视图中移除所选模型元素。是否继续？</translation>
+        <translation type="vanished">剪切会从所有视图中移除所选模型元素。是否继续？</translation>
     </message>
     <message>
         <location filename="../src/app/MainWindow.cpp" line="602"/>
@@ -1866,6 +1918,11 @@ Use the existing model element?</source>
         <location filename="../src/app/MainWindow.cpp" line="464"/>
         <source>Variable</source>
         <translation>变量</translation>
+    </message>
+    <message>
+        <location filename="../src/app/MainWindow.cpp" line="588"/>
+        <source>Cutting deletes the selected elements from the model. Continue?</source>
+        <translation>剪切会从模型中删除所选元素。是否继续？</translation>
     </message>
     <message>
         <location filename="../src/app/MainWindow.cpp" line="745"/>

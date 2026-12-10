@@ -1,9 +1,14 @@
 #include "DiagramScene.h"
 #include "DocumentController.h"
+#include "LayerPanel.h"
 
 #include <QApplication>
 #include <QElapsedTimer>
+#include <QListWidget>
 #include <QTextStream>
+#include <QToolButton>
+
+#include <algorithm>
 
 using namespace qds::core;
 
@@ -90,21 +95,41 @@ int main(int argc, char **argv)
     scene.clearLinkHighlights();
     const qint64 clearNs = timer.nsecsElapsed();
 
+    LayerPanel panel(&controller);
+    timer.restart();
+    int panelReorderOperations = 0;
+    for (int round = 0; round < 100; ++round) {
+        QVector<LayerId> order;
+        for (const LayerData &layer : controller.document().diagram().layers())
+            order.push_back(layer.id);
+        std::rotate(order.begin(), order.begin() + 1, order.end());
+        if (controller.reorderLayers(order))
+            ++panelReorderOperations;
+    }
+    const qint64 panelReorderNs = timer.nsecsElapsed();
+    const auto *layerList = panel.findChild<QListWidget *>(QStringLiteral("layerList"));
+    const int panelRows = layerList ? layerList->count() : 0;
+    const int panelButtons = panel.findChildren<QToolButton *>().size();
+
     QTextStream(stdout) << "operation,operations,total_ms,self_us_per_operation,elements,layers,analysis_items\n";
     report("layer_visibility", visibilityOperations, visibilityNs, nodes.size() + connectors.size(), layers.size(), 0);
     report("layer_reorder", reorderOperations, reorderNs, nodes.size() + connectors.size(), layers.size(), 0);
     report("real_selection", 1, selectionNs, selected, layers.size(), 0);
     report("assist_replace_twice", 2, highlightNs, nodes.size() + connectors.size(), layers.size(), secondHighlightItems);
     report("assist_clear", 1, clearNs, nodes.size() + connectors.size(), layers.size(), 0);
+    report("panel_reorder_notifications", panelReorderOperations, panelReorderNs,
+        nodes.size() + connectors.size(), layers.size(), panelRows);
     QTextStream(stdout) << "counts,document_resets=" << documentResets
                         << ",scene_layers=" << scene.sceneLayerCount()
                         << ",first_highlight_items=" << firstHighlightItems
                         << ",second_highlight_items=" << secondHighlightItems
-                        << ",selected=" << selected << '\n';
+                        << ",selected=" << selected
+                        << ",panel_rows=" << panelRows << ",panel_buttons=" << panelButtons << '\n';
 
     const bool valid = visibilityOperations == 200 && reorderOperations == 100 && selected == 1000
         && firstHighlightItems == 1000 && secondHighlightItems == 1000 && scene.assistLayerItemCount() == 0
         && scene.sceneLayerCount() == 100 && documentResets == 0
+        && panelReorderOperations == 100 && panelRows == 100 && panelButtons == 305
         && controller.simulationRevision() == simulationRevision
         && controller.compilationRevision() == compilationRevision;
     return valid ? 0 : 3;

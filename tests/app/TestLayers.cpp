@@ -13,7 +13,10 @@
 #include <QPushButton>
 #include <QSettings>
 #include <QTimer>
-#include <QTreeWidget>
+#include <QListWidget>
+#include <QLabel>
+#include <QLayout>
+#include <QToolButton>
 
 using namespace qds::core;
 
@@ -29,6 +32,7 @@ private slots:
     void sceneLayersAndAssist();
     void automaticConnectorProjection();
     void lockedCascadeAndPanelLifecycle();
+    void compactPanelDragOrdering();
     void deletePreferencesAndDialog();
     void editingSettingsAndModelCut();
 };
@@ -251,21 +255,43 @@ void TestLayers::lockedCascadeAndPanelLifecycle()
     QVERIFY(controller.document().diagram().findLayer(firstLayer));
 
     LayerPanel panel(&controller);
-    auto *tree = panel.findChild<QTreeWidget *>(QStringLiteral("layerTree"));
-    QVERIFY(tree);
-    QTreeWidgetItem *item = nullptr;
-    for (int index = 0; index < tree->topLevelItemCount(); ++index) {
-        if (tree->topLevelItem(index)->text(0) == QStringLiteral("Locked Links"))
-            item = tree->topLevelItem(index);
+    auto *list = panel.findChild<QListWidget *>(QStringLiteral("layerList"));
+    QVERIFY(list);
+    QCOMPARE(panel.layout()->contentsMargins(), QMargins(5, 5, 5, 5));
+    QCOMPARE(panel.layout()->spacing(), 5);
+    QListWidgetItem *item = nullptr;
+    for (int index = 0; index < list->count(); ++index) {
+        QWidget *widget = list->itemWidget(list->item(index));
+        auto *name = widget->findChild<QLabel *>(QStringLiteral("layerNameLabel"));
+        if (name && name->text() == QStringLiteral("Locked Links"))
+            item = list->item(index);
     }
     QVERIFY(item);
-    item->setCheckState(3, Qt::Unchecked);
+    QWidget *row = list->itemWidget(item);
+    auto *locked = row->findChild<QToolButton *>(QStringLiteral("layerLockedButton"));
+    auto *visible = row->findChild<QToolButton *>(QStringLiteral("layerVisibleButton"));
+    auto *selectable = row->findChild<QToolButton *>(QStringLiteral("layerSelectableButton"));
+    QVERIFY(locked && visible && selectable);
+    QCOMPARE(row->layout()->itemAt(0)->widget(), visible);
+    QCOMPARE(row->layout()->itemAt(1)->widget(), selectable);
+    QCOMPARE(row->layout()->itemAt(2)->widget(), locked);
+    QCOMPARE(row->layout()->itemAt(3)->widget(), row->findChild<QLabel *>(QStringLiteral("layerNameLabel")));
+    QVERIFY(!locked->toolTip().isEmpty() && !visible->toolTip().isEmpty() && !selectable->toolTip().isEmpty());
+    const QIcon lockedIcon = locked->icon();
+    locked->click();
     QVERIFY(!controller.document().diagram().findLayer(lockedLinks)->locked);
-    QCOMPARE(tree->topLevelItemCount(), 3);
-    item->setCheckState(1, Qt::Unchecked);
+    QVERIFY(locked->icon().cacheKey() != lockedIcon.cacheKey());
+    QCOMPARE(list->count(), 3);
+    const QIcon visibleIcon = visible->icon();
+    visible->click();
     QVERIFY(!controller.document().diagram().findLayer(lockedLinks)->visible);
-    item->setCheckState(1, Qt::Checked);
-    QCOMPARE(tree->topLevelItemCount(), 3);
+    QVERIFY(visible->icon().cacheKey() != visibleIcon.cacheKey());
+    visible->click();
+    QCOMPARE(list->count(), 3);
+    const QIcon selectableIcon = selectable->icon();
+    selectable->click();
+    QVERIFY(!controller.document().diagram().findLayer(lockedLinks)->selectable);
+    QVERIFY(selectable->icon().cacheKey() != selectableIcon.cacheKey());
 
     QVERIFY(controller.deleteLayer(firstLayer, LayerDeletionMode::RemoveProjections));
     QVERIFY(!controller.document().diagram().isProjected(first));
@@ -274,6 +300,41 @@ void TestLayers::lockedCascadeAndPanelLifecycle()
     QVERIFY(controller.document().diagram().isProjected(first));
     controller.removeElements({first});
     QVERIFY(!controller.document().find(first));
+}
+
+void TestLayers::compactPanelDragOrdering()
+{
+    DocumentController controller;
+    const LayerId first = controller.createLayer(QStringLiteral("First"));
+    const LayerId second = controller.createLayer(QStringLiteral("Second"));
+    LayerPanel panel(&controller);
+    auto *list = panel.findChild<QListWidget *>(QStringLiteral("layerList"));
+    QVERIFY(list);
+    QCOMPARE(list->count(), 3);
+    QCOMPARE(list->dragDropMode(), QAbstractItemView::InternalMove);
+    QVERIFY(list->dragEnabled());
+    QCOMPARE(controller.document().diagram().layers()[0].id, second);
+    QCOMPARE(controller.document().diagram().layers()[1].id, first);
+
+    QListWidgetItem *dragged = list->takeItem(0);
+    list->insertItem(2, dragged);
+    list->setCurrentRow(2);
+    const int commands = controller.undoStack().count();
+    QVERIFY(QMetaObject::invokeMethod(list->model(), "rowsMoved", Qt::DirectConnection,
+        Q_ARG(QModelIndex, QModelIndex()), Q_ARG(int, 0), Q_ARG(int, 0),
+        Q_ARG(QModelIndex, QModelIndex()), Q_ARG(int, 3)));
+    QCOMPARE(controller.undoStack().count(), commands + 1);
+    QCOMPARE(controller.document().diagram().layers()[0].id, first);
+    QCOMPARE(controller.document().diagram().layers()[1].id, kDefaultLayerId);
+    QCOMPARE(controller.document().diagram().layers()[2].id, second);
+    controller.undoStack().undo();
+    QCOMPARE(controller.document().diagram().layers()[0].id, second);
+    QCOMPARE(controller.document().diagram().layers()[1].id, first);
+    QCOMPARE(controller.document().diagram().layers()[2].id, kDefaultLayerId);
+    controller.undoStack().redo();
+    QCOMPARE(controller.document().diagram().layers()[0].id, first);
+    QCOMPARE(controller.document().diagram().layers()[2].id, second);
+    QVERIFY(!controller.reorderLayers({first, first, kDefaultLayerId}));
 }
 
 void TestLayers::deletePreferencesAndDialog()
@@ -373,8 +434,11 @@ void TestLayers::editingSettingsAndModelCut()
         scene->item(id)->setSelected(true);
     QTimer::singleShot(0, &window, [&window]() {
         auto *dialog = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
-        if (dialog)
+        if (dialog) {
+            QVERIFY(dialog->text().contains(QStringLiteral("deletes the selected elements from the model")));
+            QVERIFY(!dialog->text().contains(QStringLiteral("every view")));
             dialog->button(QMessageBox::Yes)->click();
+        }
     });
     cut->trigger();
     QVERIFY(!controller->document().find(stock));

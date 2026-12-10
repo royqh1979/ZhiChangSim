@@ -2,7 +2,7 @@
 
 创建时间：2026-12-08 14:46:53 +0800
 
-状态：实现、专项测试、翻译和 Layer profile 已完成。Release 首轮全量 39/39 通过；最终复跑仅 Windows OLE 剪贴板相关两项因外部环境失败。最终 Debug 全量 39/39 通过。保留工作区，等待 Release 剪贴板环境恢复后复验及用户审核。
+状态：基础实现已提交 `8345b07`。用户审核后的紧凑图标 Layer 面板、三组左置双状态行内图标、5px 布局、tooltip 和 DnD 排序已完成；剪切提示改为强调从模型删除。最终 Release、Debug 全量回归均 39/39 通过，Layer/AssistLayer/紧凑面板 profile 通过，行控件数稳定。当前在 `feature/compact-layer-panel` 保留未提交复审改动，等待用户审核。
 
 ## 1. 目标
 

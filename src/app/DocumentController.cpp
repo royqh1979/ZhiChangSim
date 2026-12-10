@@ -929,6 +929,40 @@ bool DocumentController::moveLayer(LayerId id, int newIndex)
     return true;
 }
 
+bool DocumentController::reorderLayers(const QVector<LayerId> &orderedIds)
+{
+    const auto &layers = m_document.diagram().layers();
+    if (orderedIds.size() != layers.size())
+        return false;
+    QSet<LayerId> unique;
+    bool unchanged = true;
+    for (int index = 0; index < orderedIds.size(); ++index) {
+        if (!m_document.diagram().findLayer(orderedIds[index]) || unique.contains(orderedIds[index]))
+            return false;
+        unique.insert(orderedIds[index]);
+        unchanged = unchanged && layers[index].id == orderedIds[index];
+    }
+    if (unchanged)
+        return true;
+
+    ChangeSet changes;
+    for (const LayerData &layer : layers) {
+        LayerChangeRecord record;
+        record.id = layer.id;
+        record.before = layer;
+        record.beforeIndex = m_document.diagram().layerIndex(layer.id);
+        changes.layerRecords.push_back(std::move(record));
+    }
+    for (int index = 0; index < orderedIds.size(); ++index)
+        m_document.moveLayer(orderedIds[index], index);
+    for (LayerChangeRecord &record : changes.layerRecords) {
+        record.after = *m_document.diagram().findLayer(record.id);
+        record.afterIndex = m_document.diagram().layerIndex(record.id);
+    }
+    pushChanges(changes, true);
+    return true;
+}
+
 void DocumentController::appendLayerRecord(LayerId id, const LayerData &before, int beforeIndex,
     ChangeSet &changes)
 {

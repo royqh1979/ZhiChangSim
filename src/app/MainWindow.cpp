@@ -585,7 +585,7 @@ void MainWindow::createActions()
         if (candidate.empty())
             return;
         const auto answer = QMessageBox::warning(this, tr("Cut model elements"),
-            tr("Cutting removes the selected model elements from every view. Continue?"),
+            tr("Cutting deletes the selected elements from the model. Continue?"),
             QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
         if (answer != QMessageBox::Yes)
             return;

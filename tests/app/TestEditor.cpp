@@ -6691,28 +6691,30 @@ void TestEditor::layerMenus()
     MainWindow window;
     auto *scene = window.findChild<DiagramScene *>();
     auto *layerDock = window.findChild<QDockWidget *>(QStringLiteral("layerDock"));
-    auto *tree = window.findChild<QTreeWidget *>(QStringLiteral("layerTree"));
-    auto *add = window.findChild<QPushButton *>(QStringLiteral("addLayerButton"));
+    auto *list = window.findChild<QListWidget *>(QStringLiteral("layerList"));
+    auto *add = window.findChild<QToolButton *>(QStringLiteral("addLayerButton"));
     auto *lockAction = window.findChild<QAction *>(QStringLiteral("lockAction"));
-    QVERIFY(scene && layerDock && tree && add && lockAction);
+    QVERIFY(scene && layerDock && list && add && lockAction);
     QVERIFY(!window.findChild<QMenu *>(QStringLiteral("hideLevelMenu")));
     QVERIFY(!window.findChild<QMenu *>(QStringLiteral("exactLevelMenu")));
     QVERIFY(!window.findChild<QMenu *>(QStringLiteral("viewLevelMenu")));
-    QCOMPARE(tree->topLevelItemCount(), 1);
+    QCOMPARE(list->count(), 1);
 
     const EntityId variable = scene->createElementAt(ElementKind::Variable, QPointF());
     DiagramItem *item = scene->item(variable);
     QVERIFY(item);
     add->click();
-    QCOMPARE(tree->topLevelItemCount(), 2);
+    QCOMPARE(list->count(), 2);
     const EntityId second = scene->createElementAt(ElementKind::Variable, QPointF(100.0, 0.0));
     DiagramItem *secondItem = scene->item(second);
     QVERIFY(secondItem);
-    QTreeWidgetItem *active = tree->currentItem();
+    QListWidgetItem *active = list->currentItem();
     QVERIFY(active);
-    active->setCheckState(1, Qt::Unchecked);
+    auto *visible = list->itemWidget(active)->findChild<QToolButton *>(QStringLiteral("layerVisibleButton"));
+    QVERIFY(visible);
+    visible->click();
     QVERIFY(!secondItem->isVisible());
-    active->setCheckState(1, Qt::Checked);
+    visible->click();
     QVERIFY(secondItem->isVisible());
 
     lockAction->trigger();

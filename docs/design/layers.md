@@ -75,7 +75,9 @@ struct LayerData {
 ## 5. Layer 面板
 
 - 使用三个常驻 Dock 之一的 Layer 面板，列出活动 View 的用户 Layer 叠放顺序，并明确标示所属 View；不显示 AssistLayer。
-- 支持 Add、Delete、Rename、Visible checkbox、Selectable checkbox、Locked checkbox、Move Up/Move Down；首版不要求拖拽排序。
+- 面板采用 Photoshop 风格紧凑列表，不使用表格、多列或表头。每行从左到右依次是直接常驻行内的 Visible、Selectable、Locked 图标和 Layer 名称；图标固定在名称左侧，窄面板只裁切名称而始终保留状态入口，点击图标原位切换。Visible/Invisible、Selectable/Not selectable、Locked/Unlocked 各使用两个不同图标，不只依赖颜色或按钮按下样式。Add、Delete、Rename、Move Up、Move Down 全部使用图标按钮，名称双击也可重命名。
+- 面板 contents margins 和主布局间距均为 5px；行内部不添加表格单元格式留白，图标按钮保持紧凑命中区域。全部状态图标和管理按钮提供 tooltip，状态 tooltip 随 Visible/Selectable/Locked 当前值动态更新。
+- 支持 Add、Delete、Rename、Visible、Selectable、Locked、Move Up/Move Down；列表允许 InternalMove 拖放排序。DnD 完成后的完整 LayerId 顺序通过 DocumentController 一次提交，一个拖拽只产生一个 undo 单元；列表不持有第二份权威顺序。
 - 当前活动 Layer 决定活动 View 新建对象归属。默认选择该 View 的 Default；删除活动 Layer 后活动项切到 Default。
 - 切换 View 后面板切换到新 View 的 Layer 集合，不保留一份跨 View 通用的选中 LayerId。
 - 面板操作和画布/右键操作共享 DocumentController 命令，不维护第二份可写 Layer 状态。
@@ -109,6 +111,7 @@ struct LayerData {
 - 投影与连接：Delete/Backspace 询问默认局部删除、局部/全局“记住选择”及恢复 Ask、Cancel 无副作用、Cut/Copy 共用模型实体剪贴板且 Cut 确认全局删除、Paste 始终克隆模型、Remove from View 保留模型、Delete from Model 全局级联、Connector 最后投影清理、跨 Layer 存在级联与 Locked 拒绝、Add to Current View 自动补已有 Connector、重画更新共享 Polarity、干净占位 Use Existing/Cancel。
 - 导入：普通 hid、exact、View Level 边界、只创建使用层、旧 QDS 一次性升级；确认无运行时 View Level 或 Document 全局 Layer 残留。
 - Scene：Visible/Selectable/Locked 独立语义、边和端点整组选择、z-order、Layer 删除后活动归属、View 切换和各种销毁顺序。
+- LayerPanel：无表头紧凑图标行、5px 外边距/间距、三个状态图标切换、图标管理按钮、双击改名、真实 DnD 顺序与单次 undo/redo；Document 顺序始终是唯一权威。
 - 锁边界：锁定 View 内禁止编辑；Model 面板全局语义编辑与全局 Lock model 按各自范围工作；全局删除不被局部锁截断。
 - AssistLayer：高亮/选中分离、隐藏与缺失投影、PNG 排除、View/文档清理、无临时字段和二次释放。
 - Profile：100 个 Layer、500 个对象和 500 条分析边，测量显隐切换、重排、真实选择、高亮替换/清理和 View 切换；记录命令数、图元数和重复分配，不重复构建回路或 Document。
