@@ -7,7 +7,9 @@
 #include "DiagramView.h"
 #include "DocumentController.h"
 #include "ElementPropertyDialogs.h"
+#include "EditingSettingsPage.h"
 #include "ModelPanel.h"
+#include "LayerPanel.h"
 #include "ConstantsTable.h"
 #include "CausalAnalysisDialog.h"
 #include "CausalChainDialog.h"
@@ -258,13 +260,6 @@ MainWindow::MainWindow(QWidget *parent)
         m_view->setZoomFactor(percent / 100.0);
     });
     statusBar()->addPermanentWidget(m_zoomIndicator);
-
-    m_levelIndicator = new QToolButton(this);
-    m_levelIndicator->setObjectName(QStringLiteral("viewLevelIndicator"));
-    m_levelIndicator->setAutoRaise(true);
-    m_levelIndicator->setPopupMode(QToolButton::InstantPopup);
-    m_levelIndicator->setMenu(m_viewLevelMenu);
-    statusBar()->addPermanentWidget(m_levelIndicator);
 
     connect(m_view, &DiagramView::viewportChanged, this, &MainWindow::updateStatusIndicators);
     updateStatusIndicators();
@@ -555,40 +550,17 @@ void MainWindow::createActions()
             editDisplayProperties(selection.front());
     });
 
-    m_hideLevelMenu = new QMenu(tr("Hide to Level"), this);
-    m_hideLevelMenu->setObjectName(QStringLiteral("hideLevelMenu"));
-    {
-        QAction *unhidden = m_hideLevelMenu->addAction(tr("Unhidden"));
-        connect(unhidden, &QAction::triggered, this, [this]() { applyHideLevel(0, false); });
-        for (quint8 level = 1; level <= qds::core::kMaxHideLevel; ++level) {
-            QAction *action = m_hideLevelMenu->addAction(tr("Level %1").arg(level));
-            connect(action, &QAction::triggered, this, [this, level]() { applyHideLevel(level, false); });
-        }
-    }
-    m_exactLevelMenu = new QMenu(tr("Only Appear on Level"), this);
-    m_exactLevelMenu->setObjectName(QStringLiteral("exactLevelMenu"));
-    {
-        QAction *allLevels = m_exactLevelMenu->addAction(tr("All levels"));
-        connect(allLevels, &QAction::triggered, this, &MainWindow::clearExactHideLevel);
-        for (quint8 level = 1; level <= qds::core::kMaxHideLevel; ++level) {
-            QAction *action = m_exactLevelMenu->addAction(tr("Level %1").arg(level));
-            connect(action, &QAction::triggered, this, [this, level]() { applyHideLevel(level, true); });
-        }
-    }
-    m_scene->setHideLevelMenus(m_hideLevelMenu, m_exactLevelMenu);
     connect(m_scene, &QGraphicsScene::selectionChanged, this, [this, formulaAction, displayAction]() {
         const qds::core::ModelElement *element = m_scene->selectedModelElement();
-        formulaAction->setEnabled(element != nullptr);
+        formulaAction->setEnabled(element != nullptr && m_controller->canEditFromCanvas(element->id()));
         m_causesTreeAction->setEnabled(element != nullptr);
         m_usesTreeAction->setEnabled(element != nullptr);
         const QVector<qds::core::EntityId> selection = m_scene->selectedElementIds();
         displayAction->setEnabled(!m_editingLocked && selection.size() == 1
-            && !dynamic_cast<RoutedItem *>(m_scene->item(selection.front())));
+            && !dynamic_cast<RoutedItem *>(m_scene->item(selection.front()))
+            && m_controller->canEditFromCanvas(selection.front()));
         m_sensitivityAction->setEnabled(!m_simulation->isBusy()
             && hasSensitivitySelection(*m_scene, m_controller->document()));
-        const bool canHide = !m_editingLocked && !selection.isEmpty();
-        m_hideLevelMenu->menuAction()->setEnabled(canHide);
-        m_exactLevelMenu->menuAction()->setEnabled(canHide);
     });
 
     editToolBar->addSeparator();
@@ -605,10 +577,20 @@ void MainWindow::createActions()
         }
     };
     QAction *cutAction = new QAction(actionIcon("cut"), tr("Cut"), this);
+    cutAction->setObjectName(QStringLiteral("cutAction"));
     cutAction->setShortcut(QKeySequence::Cut);
-    connect(cutAction, &QAction::triggered, this, [this, copySelection]() {
-        copySelection();
-        m_scene->removeSelected();
+    connect(cutAction, &QAction::triggered, this, [this]() {
+        const QVector<qds::core::EntityId> ids = m_scene->selectedElementIds();
+        ClipboardData candidate = m_controller->copyElements(ids);
+        if (candidate.empty())
+            return;
+        const auto answer = QMessageBox::warning(this, tr("Cut model elements"),
+            tr("Cutting deletes the selected elements from the model. Continue?"),
+            QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
+        if (answer != QMessageBox::Yes)
+            return;
+        clipboard = candidate;
+        m_controller->removeElements(ids);
     });
     m_editingActions.push_back(cutAction);
     QAction *copyAction = new QAction(actionIcon("copy"), tr("Copy"), this);
@@ -618,6 +600,7 @@ void MainWindow::createActions()
     copyPngAction->setObjectName(QStringLiteral("copyPngAction"));
     connect(copyPngAction, &QAction::triggered, this, &MainWindow::copyPng);
     QAction *pasteAction = new QAction(actionIcon("paste"), tr("Paste"), this);
+    pasteAction->setObjectName(QStringLiteral("pasteAction"));
     pasteAction->setShortcut(QKeySequence::Paste);
     connect(pasteAction, &QAction::triggered, this, pasteSelection);
     m_editingActions.push_back(pasteAction);
@@ -628,7 +611,7 @@ void MainWindow::createActions()
         pasteSelection();
     });
     m_editingActions.push_back(duplicateAction);
-    QAction *deleteAction = new QAction(actionIcon("delete"), tr("Delete"), this);
+    QAction *deleteAction = new QAction(actionIcon("delete"), tr("Remove from View"), this);
     deleteAction->setShortcut(QKeySequence(Qt::Key_Delete));
     connect(deleteAction, &QAction::triggered, m_scene, &DiagramScene::removeSelected);
     editToolBar->addAction(deleteAction);
@@ -742,20 +725,6 @@ void MainWindow::createActions()
     connect(snapAction, &QAction::toggled, m_scene, &DiagramScene::setSnapEnabled);
     viewMenu->addAction(snapAction);
 
-    m_viewLevelMenu = new QMenu(tr("View Level"), this);
-    m_viewLevelMenu->setObjectName(QStringLiteral("viewLevelMenu"));
-    viewMenu->addMenu(m_viewLevelMenu);
-    m_viewLevelGroup = new QActionGroup(this);
-    m_viewLevelGroup->setExclusive(true);
-    for (int level = 0; level <= qds::core::kMaxHideLevel; ++level) {
-        QAction *action = m_viewLevelMenu->addAction(tr("Level %1").arg(level));
-        action->setCheckable(true);
-        action->setData(level);
-        action->setChecked(level == 0);
-        m_viewLevelGroup->addAction(action);
-        connect(action, &QAction::triggered, this, [this, level]() { setViewLevel(level); });
-    }
-
     QMenu *routeMenu = editMenu->addMenu(tr("&Routing"));
     addRouteMode(routeMenu, tr("Straight"), qds::core::RouteMode::Straight, "route-straight");
     addRouteMode(routeMenu, tr("Orthogonal"), qds::core::RouteMode::Orthogonal, "route-orthogonal");
@@ -835,6 +804,9 @@ void MainWindow::createDockWidgets()
             m_view->centerOn(item);
         }
     });
+    connect(modelPanel, &ModelPanel::addToViewRequested, this, [this](qds::core::EntityId id) {
+        m_controller->addProjection(id, m_view->mapToScene(m_view->viewport()->rect().center()));
+    });
     connect(modelPanel, &ModelPanel::elementSelected, this, [this](qds::core::EntityId id) {
         if (DiagramItem *item = m_scene->item(id)) {
             m_scene->clearSelection();
@@ -848,6 +820,16 @@ void MainWindow::createDockWidgets()
     connect(modelPanel, &ModelPanel::lookupActivated, this, &MainWindow::editLookup);
     connect(modelPanel, &ModelPanel::dataActivated, this, &MainWindow::editData);
     connect(modelPanel, &ModelPanel::macroActivated, this, &MainWindow::editMacro);
+
+    QDockWidget *layerDock = new QDockWidget(tr("Layer"), this);
+    layerDock->setObjectName(QStringLiteral("layerDock"));
+    LayerPanel *layerPanel = new LayerPanel(m_controller, layerDock, m_lockAction);
+    layerDock->setWidget(layerPanel);
+    addDockWidget(Qt::LeftDockWidgetArea, layerDock);
+    connect(m_lockAction, &QAction::toggled, layerPanel, &LayerPanel::refresh);
+    connect(m_scene, &DiagramScene::operationRejected, this, [this](const QString &message) {
+        statusBar()->showMessage(message, 5000);
+    });
 
     QDockWidget *constantsDock = new QDockWidget(tr("Constants"), this);
     constantsDock->setObjectName(QStringLiteral("constantsDock"));
@@ -1004,31 +986,9 @@ void MainWindow::updateSelectionLinks()
         m_constantsTable->selectVariable(item->id());
 }
 
-void MainWindow::setViewLevel(int level)
-{
-    m_scene->clearLinkHighlights();
-    m_scene->setViewLevel(level);
-    if (m_viewLevelGroup) {
-        for (QAction *action : m_viewLevelGroup->actions())
-            action->setChecked(action->data().toInt() == m_scene->viewLevel());
-    }
-    updateStatusIndicators();
-}
-
-void MainWindow::applyHideLevel(quint8 level, bool exactLevel)
-{
-    m_controller->setHideLevel(m_scene->selectedElementIds(), level, exactLevel);
-}
-
-void MainWindow::clearExactHideLevel()
-{
-    m_controller->setHideLevelExact(m_scene->selectedElementIds(), false);
-}
-
 void MainWindow::updateStatusIndicators()
 {
     m_zoomIndicator->setText(tr("Zoom: %1%").arg(qRound(m_view->zoomFactor() * 100.0)));
-    m_levelIndicator->setText(tr("View Level: %1").arg(m_scene->viewLevel()));
 }
 
 qds::io::Workspace MainWindow::currentWorkspace() const
@@ -1220,6 +1180,7 @@ void MainWindow::openAppSettings()
     auto *appearance = new AppearanceSettingsPage;
     connect(appearance, &AppearanceSettingsPage::applied, this, &MainWindow::applyAppearanceSettings);
     dialog.addPage(appearance);
+    dialog.addPage(new EditingSettingsPage);
     auto *session = new SessionSettingsPage;
     connect(session, &SessionSettingsPage::autoSaveChanged, this, &MainWindow::setAutoSaveEnabled);
     dialog.addPage(session);
@@ -1288,17 +1249,15 @@ void MainWindow::updateEditingControls()
         m_simulationSettingsAction->setEnabled(!m_editingLocked);
     if (m_recentMenu)
         m_recentMenu->setEnabled(!m_editingLocked && !m_recentFiles.files().isEmpty());
-    if (QAction *formula = findChild<QAction *>(QStringLiteral("formulaEditorAction")))
-        formula->setEnabled(m_scene->selectedModelElement() != nullptr);
+    if (QAction *formula = findChild<QAction *>(QStringLiteral("formulaEditorAction"))) {
+        const qds::core::ModelElement *element = m_scene->selectedModelElement();
+        formula->setEnabled(element && m_controller->canEditFromCanvas(element->id()));
+    }
     const QVector<qds::core::EntityId> selection = m_scene->selectedElementIds();
     if (QAction *display = findChild<QAction *>(QStringLiteral("displayPropertiesAction"))) {
         display->setEnabled(!m_editingLocked && selection.size() == 1
-            && !dynamic_cast<RoutedItem *>(m_scene->item(selection.front())));
-    }
-    if (m_hideLevelMenu && m_exactLevelMenu) {
-        const bool canHide = !m_editingLocked && !selection.isEmpty();
-        m_hideLevelMenu->menuAction()->setEnabled(canHide);
-        m_exactLevelMenu->menuAction()->setEnabled(canHide);
+            && !dynamic_cast<RoutedItem *>(m_scene->item(selection.front()))
+            && m_controller->canEditFromCanvas(selection.front()));
     }
     if (m_lockAction) {
         const QSignalBlocker blocker(m_lockAction);

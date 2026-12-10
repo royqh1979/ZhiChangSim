@@ -6,6 +6,8 @@
 
 当前 Core 已提供 SimulationSettings、SimulationPlan、同步 SimulationRunner 和不可变 SimulationRun。本设计覆盖建模到运行的完整工作流、命名结果、Workbench Variable、折线图和数据表。命名多 Run 与叠加比较属于基本结果管理；数组、参数扫描、批量实验和蒙特卡洛仍不提前混入首批实现。
 
+目标界面承载已经重新设计，见 [可视化工作区、Run 管理与多 View 设计](visualization-workspace.md)（待评审）：最终只保留 Model、Layer、Model Check 三个常驻 Dock；Run 使用模态管理器，Chart 成为带独立图例的画布对象，Constants 迁入 Slider Group，Table/Causes Strip/Runs Compare 使用非模态对话框，View 由中央标签栏管理。本文 §2.3、§4 和 §8 中 Run results/Datasets/Constants Dock 的描述是当前实现和迁移来源，不是继续保留平行界面的目标。
+
 单击建模方式仅作流程参考，不覆盖本项目已经确定的点击放置和点击连线交互。
 
 目标流程：

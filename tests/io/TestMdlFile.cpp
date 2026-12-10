@@ -42,7 +42,7 @@ private slots:
     void specialCharacterModel();
     void complexNetRate();
     void openCloudLifecycle();
-    void hideLevels();
+    void layerMapping();
     void invalidInput_data();
     void invalidInput();
     void lookupDefinitionsAndWithLookup();
@@ -410,7 +410,8 @@ void TestMdlFile::loopIdentifierDocumentRoundTrip()
         LoopKind::Reinforcing, LoopDirection::CounterClockwise, "Growth\nEngine", {12.0, 34.0});
     QVERIFY(loop != 0);
     QVERIFY(document.setFontStyle(loop, {"Arial", 16}));
-    QVERIFY(document.setHideLevel(loop, 3, true));
+    const LayerId annotations = document.createLayer(QStringLiteral("Annotations"));
+    QVERIFY(document.setElementLayer(loop, annotations));
     const QByteArray xml = qds::io::DocumentFile::toXml(document, {}, nullptr);
     QVERIFY(!xml.isEmpty());
     Document loaded;
@@ -425,8 +426,7 @@ void TestMdlFile::loopIdentifierDocumentRoundTrip()
     QCOMPARE(restored->name(), QString("Growth\nEngine"));
     QCOMPARE(loaded.diagram().position(loop), Vec2({12.0, 34.0}));
     QCOMPARE(loaded.diagram().fontStyle(loop), FontStyle({"Arial", 16}));
-    QCOMPARE(loaded.diagram().hideLevel(loop), quint8(3));
-    QVERIFY(loaded.diagram().hideLevelExact(loop));
+    QCOMPARE(loaded.diagram().layerId(loop), annotations);
 
     QByteArray invalid = xml;
     invalid.replace("serial=\"1\"", "serial=\"2\"");
@@ -634,7 +634,7 @@ void TestMdlFile::complexNetRate()
     QCOMPARE(run.series("stock").front(), 10.0);
 }
 
-void TestMdlFile::hideLevels()
+void TestMdlFile::layerMapping()
 {
     Document document;
     QString error;
@@ -656,23 +656,25 @@ void TestMdlFile::hideLevels()
     const ModelElement *b = document.findByName("b");
     const ModelElement *c = document.findByName("c");
     QVERIFY(a && b && c);
-    QCOMPARE(document.diagram().hideLevel(a->id()), 0);
-    QCOMPARE(document.diagram().hideLevel(b->id()), 5);
-    QVERIFY(!document.diagram().hideLevelExact(b->id()));
-    QCOMPARE(document.diagram().hideLevel(c->id()), 0);
+    const auto layerName = [&document](EntityId id) {
+        const LayerData *layer = document.diagram().findLayer(document.diagram().layerId(id));
+        return layer ? layer->name : QString();
+    };
+    QCOMPARE(document.diagram().layerId(a->id()), kDefaultLayerId);
+    QCOMPARE(layerName(b->id()), QStringLiteral("Level 5"));
+    QCOMPARE(document.diagram().layerId(c->id()), kDefaultLayerId);
+    const LayerData *level5 = document.diagram().findLayer(document.diagram().layerId(b->id()));
+    QVERIFY(level5 && !level5->visible && level5->selectable);
 
     const Connector *visible = connector(document, a->id(), b->id());
     const Connector *hidden = connector(document, a->id(), c->id());
     const Connector *exact = connector(document, c->id(), b->id());
     const Connector *clamped = connector(document, b->id(), c->id());
     QVERIFY(visible && hidden && exact && clamped);
-    QCOMPARE(document.diagram().hideLevel(visible->id()), 0);
-    QCOMPARE(document.diagram().hideLevel(hidden->id()), 1);
-    QVERIFY(!document.diagram().hideLevelExact(hidden->id()));
-    QCOMPARE(document.diagram().hideLevel(exact->id()), 1);
-    QVERIFY(document.diagram().hideLevelExact(exact->id()));
-    QCOMPARE(document.diagram().hideLevel(clamped->id()), 16);
-    QVERIFY(document.diagram().hideLevelExact(clamped->id()));
+    QCOMPARE(document.diagram().layerId(visible->id()), kDefaultLayerId);
+    QCOMPARE(layerName(hidden->id()), QStringLiteral("Level 1"));
+    QCOMPARE(layerName(exact->id()), QStringLiteral("Level 1"));
+    QCOMPARE(layerName(clamped->id()), QStringLiteral("Level 16"));
 }
 
 void TestMdlFile::openCloudLifecycle()
@@ -721,9 +723,11 @@ void TestMdlFile::openCloudLifecycle()
 
     const Connector *initialLink = connector(document, document.findByName("target workforce")->id(), workforce->id());
     QVERIFY(initialLink);
-    QCOMPARE(document.diagram().hideLevel(initialLink->id()), 1);
-    QVERIFY(!document.diagram().hideLevelExact(initialLink->id()));
-    QCOMPARE(document.diagram().hideLevel(workforce->id()), 0);
+    const LayerData *initialLayer = document.diagram().findLayer(document.diagram().layerId(initialLink->id()));
+    QVERIFY(initialLayer);
+    QCOMPARE(initialLayer->name, QStringLiteral("Level 1"));
+    QVERIFY(!initialLayer->visible && initialLayer->selectable);
+    QCOMPARE(document.diagram().layerId(workforce->id()), kDefaultLayerId);
     QCOMPARE(warnings.size(), 1);
 }
 

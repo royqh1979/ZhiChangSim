@@ -15,6 +15,27 @@ QSize AppearanceSettings::iconSize() const
     return QSize(size, size);
 }
 
+CanvasDeleteAction loadCanvasDeleteAction()
+{
+    const QString value = QSettings().value(QStringLiteral("editing/canvasDeleteAction"),
+        QStringLiteral("ask")).toString();
+    if (value == QStringLiteral("remove-from-view"))
+        return CanvasDeleteAction::RemoveFromView;
+    if (value == QStringLiteral("delete-from-model"))
+        return CanvasDeleteAction::DeleteFromModel;
+    return CanvasDeleteAction::Ask;
+}
+
+void saveCanvasDeleteAction(CanvasDeleteAction action)
+{
+    QString value = QStringLiteral("ask");
+    if (action == CanvasDeleteAction::RemoveFromView)
+        value = QStringLiteral("remove-from-view");
+    else if (action == CanvasDeleteAction::DeleteFromModel)
+        value = QStringLiteral("delete-from-model");
+    QSettings().setValue(QStringLiteral("editing/canvasDeleteAction"), value);
+}
+
 AppearanceSettings defaultAppearanceSettings()
 {
     const QFont font = QApplication::font();

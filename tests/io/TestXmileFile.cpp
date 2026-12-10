@@ -106,7 +106,8 @@ class TestXmileFile : public QObject
 private slots:
     void nativeRoundTrip();
     void lookupRoundTrip();
-    void nativeHideLevels();
+    void nativeLayers();
+    void nativeUnprojectedElements();
     void connectorAnnotationFiles();
     void plainXmlOpen();
     void userFormulaImport();
@@ -300,43 +301,105 @@ void TestXmileFile::nativeRoundTrip()
     QVERIFY(standaloneCloudFound);
 }
 
-void TestXmileFile::nativeHideLevels()
+void TestXmileFile::nativeLayers()
 {
     Document document;
     const EntityId stock = document.createVariable(ElementKind::Stock, {100.0, 100.0});
     const EntityId auxiliary = document.createVariable(ElementKind::Variable, {300.0, 100.0});
     const EntityId connector = document.createConnector(stock, auxiliary);
     QVERIFY(connector != 0);
-    QVERIFY(document.setHideLevel(stock, 3, false));
-    QVERIFY(document.setHideLevel(auxiliary, 2, true));
+    const LayerId inputs = document.createLayer(QStringLiteral("Inputs"));
+    const LayerId analysis = document.createLayer(QStringLiteral("Analysis"));
+    QVERIFY(inputs != 0 && analysis != 0);
+    QVERIFY(document.setLayerState(inputs, false, false, true));
+    QVERIFY(document.setElementLayer(stock, inputs));
+    QVERIFY(document.setElementLayer(auxiliary, analysis));
 
     QString error;
     const QByteArray xml = qds::io::DocumentFile::toXml(document, {}, &error);
     QVERIFY2(!xml.isEmpty(), qPrintable(error));
-    QVERIFY(xml.contains("hide-level=\"3\""));
-    QVERIFY(xml.contains("hide-exact=\"1\""));
+    QVERIFY(xml.contains("<layers>"));
+    QVERIFY(!xml.contains("hide-level"));
     Document native;
     qds::io::Workspace workspace;
     QVERIFY2(qds::io::DocumentFile::fromXml(xml, native, workspace, &error), qPrintable(error));
+    QCOMPARE(native.diagram().layers().size(), 3);
     const ModelElement *nativeStock = native.findByName("Stock1");
     const ModelElement *nativeAuxiliary = native.findByName("Variable1");
     QVERIFY(nativeStock && nativeAuxiliary);
-    QCOMPARE(native.diagram().hideLevel(nativeStock->id()), 3);
-    QVERIFY(!native.diagram().hideLevelExact(nativeStock->id()));
-    QCOMPARE(native.diagram().hideLevel(nativeAuxiliary->id()), 2);
-    QVERIFY(native.diagram().hideLevelExact(nativeAuxiliary->id()));
+    QCOMPARE(native.diagram().layerId(nativeStock->id()), inputs);
+    QCOMPARE(native.diagram().layerId(nativeAuxiliary->id()), analysis);
+    const LayerData *nativeInputs = native.diagram().findLayer(inputs);
+    QVERIFY(nativeInputs && !nativeInputs->visible && !nativeInputs->selectable && nativeInputs->locked);
     const Connector *nativeConnector = nullptr;
     for (const ViewElement &element : native.diagram().elements()) {
         if (element.kind() == ElementKind::Connector)
             nativeConnector = static_cast<const Connector *>(&element);
     }
     QVERIFY(nativeConnector);
-    QCOMPARE(native.diagram().hideLevel(nativeConnector->id()), 0);
+    QCOMPARE(native.diagram().layerId(nativeConnector->id()), kDefaultLayerId);
 
     QByteArray invalidXml = xml;
-    invalidXml.replace("hide-level=\"3\"", "hide-level=\"17\"");
+    invalidXml.replace(QByteArrayLiteral("layer-id=\"2\""), QByteArrayLiteral("layer-id=\"99\""));
     Document invalid;
     QVERIFY(!qds::io::DocumentFile::fromXml(invalidXml, invalid, workspace, &error));
+
+    QByteArray legacy = xml;
+    const int layersBegin = legacy.indexOf("<layers>");
+    const int layersEnd = legacy.indexOf("</layers>");
+    QVERIFY(layersBegin >= 0 && layersEnd > layersBegin);
+    legacy.remove(layersBegin, layersEnd + int(QByteArray("</layers>").size()) - layersBegin);
+    legacy.replace(QByteArrayLiteral("layer-id=\"2\""), QByteArrayLiteral("hide-level=\"3\""));
+    legacy.replace(QByteArrayLiteral("layer-id=\"3\""), QByteArrayLiteral("hide-level=\"2\" hide-exact=\"1\""));
+    legacy.replace(QByteArrayLiteral(" layer-id=\"1\""), QByteArray());
+    Document upgraded;
+    QVERIFY2(qds::io::DocumentFile::fromXml(legacy, upgraded, workspace, &error), qPrintable(error));
+    const ModelElement *legacyStock = upgraded.findByName("Stock1");
+    const ModelElement *legacyAuxiliary = upgraded.findByName("Variable1");
+    QVERIFY(legacyStock && legacyAuxiliary);
+    const LayerData *legacyStockLayer = upgraded.diagram().findLayer(upgraded.diagram().layerId(legacyStock->id()));
+    const LayerData *legacyAuxLayer = upgraded.diagram().findLayer(upgraded.diagram().layerId(legacyAuxiliary->id()));
+    QVERIFY(legacyStockLayer && legacyAuxLayer);
+    QCOMPARE(legacyStockLayer->name, QStringLiteral("Level 3"));
+    QCOMPARE(legacyAuxLayer->name, QStringLiteral("Level 2"));
+    QVERIFY(!legacyStockLayer->visible && legacyStockLayer->selectable);
+    QVERIFY(!legacyAuxLayer->visible && legacyAuxLayer->selectable);
+}
+
+void TestXmileFile::nativeUnprojectedElements()
+{
+    Document document;
+    const EntityId stock = document.createVariable(ElementKind::Stock, {0.0, 0.0});
+    const EntityId cloud = document.createCloud({200.0, 0.0});
+    const EntityId flow = document.createFlow(stock, cloud);
+    const EntityId auxiliary = document.createVariable(ElementKind::Variable, {0.0, 100.0});
+    QVERIFY(document.createConnector(auxiliary, stock) != 0);
+    QVERIFY(document.removeProjection(auxiliary));
+    QVERIFY(document.removeProjection(cloud));
+    QVERIFY(document.find(auxiliary) && document.find(flow) && document.find(cloud));
+    QVERIFY(!document.diagram().isProjected(flow));
+    QVERIFY(!document.diagram().isProjected(cloud));
+
+    QString error;
+    const QByteArray xml = qds::io::DocumentFile::toXml(document, {}, &error);
+    QVERIFY2(!xml.isEmpty(), qPrintable(error));
+    QVERIFY(xml.contains("projected=\"0\""));
+    Document loaded;
+    qds::io::Workspace workspace;
+    QVERIFY2(qds::io::DocumentFile::fromXml(xml, loaded, workspace, &error), qPrintable(error));
+    const ModelElement *loadedStock = loaded.findByName(QStringLiteral("Stock1"));
+    const ModelElement *loadedFlow = loaded.findByName(QStringLiteral("Flow1"));
+    const ModelElement *loadedAuxiliary = loaded.findByName(QStringLiteral("Variable1"));
+    QVERIFY(loadedStock && loadedFlow && loadedAuxiliary);
+    QVERIFY(loaded.diagram().isProjected(loadedStock->id()));
+    QVERIFY(!loaded.diagram().isProjected(loadedFlow->id()));
+    QVERIFY(!loaded.diagram().isProjected(loadedAuxiliary->id()));
+    QCOMPARE(loadedAuxiliary->displayName(), QStringLiteral("Variable1"));
+    QCOMPARE(loaded.diagram().layerId(loadedAuxiliary->id()), LayerId(0));
+    const Flow *restoredFlow = dynamic_cast<const Flow *>(loadedFlow);
+    QVERIFY(restoredFlow);
+    QVERIFY(!loaded.diagram().isProjected(restoredFlow->endpoints().to));
+    QCOMPARE(loaded.find(restoredFlow->endpoints().to)->kind(), ElementKind::Cloud);
 }
 
 void TestXmileFile::lookupRoundTrip()

@@ -60,5 +60,11 @@
         <file>icons/runs-compare.svg</file>
         <file>icons/table.svg</file>
         <file>icons/settings.svg</file>
+        <file>icons/layer-add.svg</file>
+        <file>icons/layer-visible.svg</file>
+        <file>icons/layer-hidden.svg</file>
+        <file>icons/layer-up.svg</file>
+        <file>icons/layer-down.svg</file>
+        <file>icons/layer-unlocked.svg</file>
     </qresource>
 </RCC>

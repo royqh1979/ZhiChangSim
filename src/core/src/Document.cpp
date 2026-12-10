@@ -148,7 +148,10 @@ Document::Document(Document &&other) noexcept
     m_diagram.m_positions = std::move(other.m_diagram.m_positions);
     m_diagram.m_routes = std::move(other.m_diagram.m_routes);
     m_diagram.m_fontStyles = std::move(other.m_diagram.m_fontStyles);
-    m_diagram.m_hideLevels = std::move(other.m_diagram.m_hideLevels);
+    m_diagram.m_layerIds = std::move(other.m_diagram.m_layerIds);
+    m_diagram.m_projections = std::move(other.m_diagram.m_projections);
+    m_diagram.m_layers = std::move(other.m_diagram.m_layers);
+    m_diagram.m_nextLayerId = other.m_diagram.m_nextLayerId;
 }
 
 Document &Document::operator=(Document &&other) noexcept
@@ -165,7 +168,10 @@ Document &Document::operator=(Document &&other) noexcept
     m_diagram.m_positions = std::move(other.m_diagram.m_positions);
     m_diagram.m_routes = std::move(other.m_diagram.m_routes);
     m_diagram.m_fontStyles = std::move(other.m_diagram.m_fontStyles);
-    m_diagram.m_hideLevels = std::move(other.m_diagram.m_hideLevels);
+    m_diagram.m_layerIds = std::move(other.m_diagram.m_layerIds);
+    m_diagram.m_projections = std::move(other.m_diagram.m_projections);
+    m_diagram.m_layers = std::move(other.m_diagram.m_layers);
+    m_diagram.m_nextLayerId = other.m_diagram.m_nextLayerId;
     m_simulationSettings = other.m_simulationSettings;
     return *this;
 }
@@ -541,6 +547,7 @@ EntityId Document::insert(std::unique_ptr<T> element, Vec2 position)
             m_namedIndex.insert(model->nameKey(), {NamedKind::ModelElement, id, -1});
         }
     m_elements.emplace(id, std::move(element));
+    m_diagram.m_projections.insert(id);
     m_diagram.m_positions[id] = position;
     if (kind == ElementKind::Flow || kind == ElementKind::Connector) {
         Route route;
@@ -549,6 +556,200 @@ EntityId Document::insert(std::unique_ptr<T> element, Vec2 position)
         m_diagram.m_routes[id] = route;
     }
     return id;
+}
+
+bool Document::validLayerName(LayerId id, const QString &name) const
+{
+    const QString trimmed = name.trimmed();
+    if (trimmed.isEmpty())
+        return false;
+    for (const LayerData &layer : m_diagram.m_layers) {
+        if (layer.id != id && layer.name.compare(trimmed, Qt::CaseInsensitive) == 0)
+            return false;
+    }
+    return true;
+}
+
+LayerId Document::createLayer(const QString &name)
+{
+    QString candidate = name.trimmed();
+    if (!validLayerName(0, candidate))
+        return 0;
+    const LayerId id = m_diagram.m_nextLayerId++;
+    m_diagram.m_layers.prepend({id, candidate, true, true, false});
+    return id;
+}
+
+bool Document::restoreLayer(const LayerData &data, int index)
+{
+    if (data.id == 0 || !validLayerName(data.id, data.name))
+        return false;
+    const int current = m_diagram.layerIndex(data.id);
+    if (current < 0 && data.id != kDefaultLayerId) {
+        for (const LayerData &layer : m_diagram.m_layers) {
+            if (layer.id == data.id)
+                return false;
+        }
+    }
+    LayerData normalized = data;
+    normalized.name = normalized.name.trimmed();
+    if (current >= 0) {
+        m_diagram.m_layers.removeAt(current);
+        const int target = index < 0 ? current : std::min(index, m_diagram.m_layers.size());
+        m_diagram.m_layers.insert(target, normalized);
+        m_diagram.m_nextLayerId = std::max(m_diagram.m_nextLayerId, data.id + 1);
+        return true;
+    }
+    const int target = index < 0 ? m_diagram.m_layers.size() : std::clamp(index, 0, m_diagram.m_layers.size());
+    m_diagram.m_layers.insert(target, normalized);
+    m_diagram.m_nextLayerId = std::max(m_diagram.m_nextLayerId, data.id + 1);
+    return true;
+}
+
+bool Document::renameLayer(LayerId id, const QString &name)
+{
+    const int index = m_diagram.layerIndex(id);
+    if (index < 0 || !validLayerName(id, name))
+        return false;
+    m_diagram.m_layers[index].name = name.trimmed();
+    return true;
+}
+
+bool Document::setLayerState(LayerId id, bool visible, bool selectable, bool locked)
+{
+    LayerData *layer = nullptr;
+    for (LayerData &candidate : m_diagram.m_layers) {
+        if (candidate.id == id)
+            layer = &candidate;
+    }
+    if (!layer)
+        return false;
+    layer->visible = visible;
+    layer->selectable = selectable;
+    layer->locked = locked;
+    return true;
+}
+
+bool Document::moveLayer(LayerId id, int newIndex)
+{
+    const int oldIndex = m_diagram.layerIndex(id);
+    if (oldIndex < 0 || newIndex < 0 || newIndex >= m_diagram.m_layers.size() || oldIndex == newIndex)
+        return false;
+    const LayerData layer = m_diagram.m_layers.takeAt(oldIndex);
+    m_diagram.m_layers.insert(newIndex, layer);
+    return true;
+}
+
+bool Document::removeLayer(LayerId id)
+{
+    const int index = m_diagram.layerIndex(id);
+    if (index < 0 || id == kDefaultLayerId)
+        return false;
+    for (EntityId element : m_diagram.m_projections) {
+        if (m_diagram.layerId(element) == id)
+            m_diagram.m_layerIds.erase(element);
+    }
+    m_diagram.m_layers.removeAt(index);
+    return true;
+}
+
+bool Document::setElementLayer(EntityId id, LayerId layerId)
+{
+    if (!m_diagram.isProjected(id) || !m_diagram.findLayer(layerId))
+        return false;
+    if (layerId == kDefaultLayerId)
+        m_diagram.m_layerIds.erase(id);
+    else
+        m_diagram.m_layerIds[id] = layerId;
+    return true;
+}
+
+QVector<EntityId> Document::projectionCascade(const QVector<EntityId> &ids) const
+{
+    std::unordered_set<EntityId> included;
+    QVector<EntityId> pending;
+    for (EntityId id : ids) {
+        if (m_diagram.isProjected(id))
+            pending.push_back(id);
+    }
+    for (int index = 0; index < pending.size(); ++index) {
+        const EntityId current = pending[index];
+        if (!included.insert(current).second)
+            continue;
+        for (const DocumentElement &element : m_diagram.projectedElements()) {
+            if (element.kind() == ElementKind::Flow) {
+                const Flow &flow = static_cast<const Flow &>(element);
+                if (flow.endpoints().from == current || flow.endpoints().to == current)
+                    pending.push_back(element.id());
+            } else if (element.kind() == ElementKind::Connector) {
+                const Connector &connector = static_cast<const Connector &>(element);
+                if (connector.from() == current || connector.to() == current)
+                    pending.push_back(element.id());
+            }
+        }
+    }
+    QVector<EntityId> removed(included.begin(), included.end());
+    std::sort(removed.begin(), removed.end(), [this](EntityId left, EntityId right) {
+        const int leftRank = removalRank(find(left)->kind());
+        const int rightRank = removalRank(find(right)->kind());
+        return leftRank != rightRank ? leftRank < rightRank : left < right;
+    });
+    return removed;
+}
+
+bool Document::removeProjection(EntityId id)
+{
+    if (!m_diagram.isProjected(id))
+        return false;
+    const QVector<EntityId> affected = projectionCascade({id});
+    for (EntityId removed : affected) {
+        if (!find(removed) || !m_diagram.isProjected(removed))
+            continue;
+        const ElementKind kind = find(removed)->kind();
+        if (kind == ElementKind::Connector || kind == ElementKind::Comment || kind == ElementKind::LoopIdentifier) {
+            remove(removed);
+            continue;
+        }
+        m_diagram.m_projections.erase(removed);
+        m_diagram.m_positions.erase(removed);
+        m_diagram.m_routes.erase(removed);
+        m_diagram.m_fontStyles.erase(removed);
+        m_diagram.m_layerIds.erase(removed);
+    }
+    return true;
+}
+
+bool Document::addProjection(EntityId id, Vec2 position, LayerId layerId)
+{
+    if (!find(id) || m_diagram.isProjected(id) || !m_diagram.findLayer(layerId))
+        return false;
+    if (const auto *flow = dynamic_cast<const Flow *>(find(id))) {
+        if (!m_diagram.isProjected(flow->endpoints().from) || !m_diagram.isProjected(flow->endpoints().to))
+            return false;
+    }
+    if (const auto *connector = dynamic_cast<const Connector *>(find(id))) {
+        if (!m_diagram.isProjected(connector->from()) || !m_diagram.isProjected(connector->to()))
+            return false;
+    }
+    m_diagram.m_projections.insert(id);
+    m_diagram.m_positions[id] = position;
+    if (find(id)->kind() == ElementKind::Flow || find(id)->kind() == ElementKind::Connector) {
+        Route route = find(id)->kind() == ElementKind::Connector ? defaultConnectorRoute() : Route {};
+        m_diagram.m_routes[id] = route;
+    }
+    return setElementLayer(id, layerId);
+}
+
+EntityId Document::findConnector(EntityId from, EntityId to) const
+{
+    for (const DocumentElement &element : elements()) {
+        if (element.kind() != ElementKind::Connector)
+            continue;
+        const Connector &connector = static_cast<const Connector &>(element);
+        if (connector.from() == from && connector.to() == to)
+            return element.id();
+    }
+    return 0;
 }
 
 EntityId Document::createVariable(ElementKind kind, Vec2 position)
@@ -693,7 +894,8 @@ QVector<EntityId> Document::remove(EntityId id)
         m_diagram.m_positions.erase(removedId);
         m_diagram.m_routes.erase(removedId);
         m_diagram.m_fontStyles.erase(removedId);
-        m_diagram.m_hideLevels.erase(removedId);
+        m_diagram.m_layerIds.erase(removedId);
+        m_diagram.m_projections.erase(removedId);
     }
     for (LoopKind kind : affectedLoopKinds)
         renumberLoops(kind);
@@ -708,11 +910,15 @@ std::optional<ElementData> Document::capture(EntityId id) const
     ElementData data;
     data.id = id;
     data.kind = element->kind();
-    data.position = diagram().position(id);
-    data.route = diagram().route(id);
-    data.font = diagram().fontStyle(id);
-    data.hideLevel = diagram().hideLevel(id);
-    data.exactHideLevel = diagram().hideLevelExact(id);
+    data.projected = diagram().isProjected(id);
+    if (data.projected) {
+        data.position = diagram().position(id);
+        data.route = diagram().route(id);
+        data.font = diagram().fontStyle(id);
+        data.layerId = diagram().layerId(id);
+    } else {
+        data.layerId = 0;
+    }
     if (auto *model = dynamic_cast<const ModelElement *>(element)) {
         data.displayName = model->displayName();
         data.equation = model->equation();
@@ -758,6 +964,11 @@ std::unique_ptr<DocumentElement> Document::makeElement(const ElementData &data, 
         return nullptr;
     if ((data.kind == ElementKind::LoopIdentifier && data.loopSerial <= 0)
         || (data.kind != ElementKind::LoopIdentifier && data.loopSerial != 0))
+        return nullptr;
+    if ((data.projected && !m_diagram.findLayer(data.layerId))
+        || (!data.projected && (data.layerId != 0
+            || (data.kind > ElementKind::Lookup && data.kind != ElementKind::Cloud
+                && data.kind != ElementKind::Connector))))
         return nullptr;
     if (!validFontData(data.kind, data.font) || !validLookupData(data.kind, data.lookup)
         || !validSimulationRangeData(data)
@@ -841,8 +1052,15 @@ bool Document::restore(const ElementData &data)
         return false;
     if (insert(std::move(element), data.position) == 0)
         return false;
-    setFontStyle(id, data.font);
-    setHideLevel(id, data.hideLevel, data.exactHideLevel);
+    if (!data.projected) {
+        m_diagram.m_projections.erase(id);
+        m_diagram.m_positions.erase(id);
+        m_diagram.m_routes.erase(id);
+        m_diagram.m_layerIds.erase(id);
+    } else {
+        setFontStyle(id, data.font);
+        setElementLayer(id, data.layerId);
+    }
     if (data.kind == ElementKind::Flow || data.kind == ElementKind::Connector)
         m_diagram.m_routes[id] = route;
     return true;
@@ -869,9 +1087,18 @@ bool Document::replaceDefinition(const ElementData &data)
         m_invokableIndex.insert(model->nameKey(), {InvokableKind::Lookup, data.id});
     else
         m_namedIndex.insert(model->nameKey(), {NamedKind::ModelElement, data.id, -1});
-    m_diagram.m_positions[data.id] = data.position;
-    setFontStyle(data.id, data.font);
-    setHideLevel(data.id, data.hideLevel, data.exactHideLevel);
+    if (data.projected) {
+        m_diagram.m_positions[data.id] = data.position;
+        m_diagram.m_projections.insert(data.id);
+        setFontStyle(data.id, data.font);
+        setElementLayer(data.id, data.layerId);
+    } else {
+        m_diagram.m_projections.erase(data.id);
+        m_diagram.m_positions.erase(data.id);
+        m_diagram.m_routes.erase(data.id);
+        m_diagram.m_fontStyles.erase(data.id);
+        m_diagram.m_layerIds.erase(data.id);
+    }
     if (oldName != model->displayName())
         updateReferences(data.id, oldName, model->displayName());
     return true;
@@ -886,6 +1113,11 @@ bool Document::apply(const ElementData &data)
         return replaceDefinition(data);
     if ((data.kind == ElementKind::LoopIdentifier && data.loopSerial <= 0)
         || (data.kind != ElementKind::LoopIdentifier && data.loopSerial != 0))
+        return false;
+    if ((data.projected && !m_diagram.findLayer(data.layerId))
+        || (!data.projected && (data.layerId != 0
+            || (data.kind > ElementKind::Lookup && data.kind != ElementKind::Cloud
+                && data.kind != ElementKind::Connector))))
         return false;
     if (!validFontData(data.kind, data.font)
         || !validLookupData(data.kind, data.lookup) || !validSimulationRangeData(data))
@@ -936,11 +1168,21 @@ bool Document::apply(const ElementData &data)
             reconnectConnector(data.id, data.from, data.to);
         connector->setAnnotations(data.polarity, data.delayMark);
     }
-    setPosition(data.id, data.position);
-    setFontStyle(data.id, data.font);
-    setHideLevel(data.id, data.hideLevel, data.exactHideLevel);
-    if (data.kind == ElementKind::Flow || data.kind == ElementKind::Connector)
-        setRoute(data.id, data.route);
+    if (data.projected) {
+        if (!m_diagram.isProjected(data.id))
+            addProjection(data.id, data.position, data.layerId);
+        setPosition(data.id, data.position);
+        setFontStyle(data.id, data.font);
+        setElementLayer(data.id, data.layerId);
+        if (data.kind == ElementKind::Flow || data.kind == ElementKind::Connector)
+            setRoute(data.id, data.route);
+    } else if (m_diagram.isProjected(data.id)) {
+        m_diagram.m_projections.erase(data.id);
+        m_diagram.m_positions.erase(data.id);
+        m_diagram.m_routes.erase(data.id);
+        m_diagram.m_fontStyles.erase(data.id);
+        m_diagram.m_layerIds.erase(data.id);
+    }
     return true;
 }
 
@@ -1181,18 +1423,6 @@ bool Document::setFontStyle(EntityId id, const FontStyle &font)
     return true;
 }
 
-bool Document::setHideLevel(EntityId id, quint8 level, bool exactLevel)
-{
-    if (!find(id) || level > kMaxHideLevel)
-        return false;
-    const quint8 value = level | (exactLevel ? kHideLevelExactBit : quint8(0));
-    if (value == 0)
-        m_diagram.m_hideLevels.erase(id);
-    else
-        m_diagram.m_hideLevels[id] = value;
-    return true;
-}
-
 bool Document::reconnectFlow(EntityId id, EntityId from, EntityId to)
 {
     auto *flow = dynamic_cast<Flow *>(findMutable(id));
@@ -1249,7 +1479,10 @@ void Document::clear()
     m_macros.clear();
     m_nextNameSuffix.clear();
     m_diagram.m_positions.clear();
-    m_diagram.m_hideLevels.clear();
+    m_diagram.m_layerIds.clear();
+    m_diagram.m_projections.clear();
+    m_diagram.m_layers = {{kDefaultLayerId, QStringLiteral("Default"), true, true, false}};
+    m_diagram.m_nextLayerId = kDefaultLayerId + 1;
     m_diagram.m_routes.clear();
     m_diagram.m_fontStyles.clear();
     m_simulationSettings = {};

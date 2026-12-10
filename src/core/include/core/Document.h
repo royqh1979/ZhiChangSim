@@ -44,8 +44,8 @@ struct ElementData {
     Vec2 position;
     Route route;
     FontStyle font;
-    quint8 hideLevel = 0;
-    bool exactHideLevel = false;
+    bool projected = true;
+    LayerId layerId = kDefaultLayerId;
 
     bool operator==(const ElementData &other) const
     {
@@ -57,8 +57,7 @@ struct ElementData {
             && loopKind == other.loopKind && loopDirection == other.loopDirection && loopName == other.loopName
             && loopSerial == other.loopSerial && from == other.from && to == other.to
             && polarity == other.polarity && delayMark == other.delayMark && position == other.position && route == other.route && font == other.font
-            && hideLevel == other.hideLevel && exactHideLevel == other.exactHideLevel;
-    }
+            && projected == other.projected && layerId == other.layerId;    }
     bool operator!=(const ElementData &other) const { return !(*this == other); }
 };
 
@@ -96,6 +95,17 @@ public:
     DocumentRange elements() const { return DocumentRange(m_elements); }
     const Model &model() const { return m_model; }
     const DiagramDefinition &diagram() const { return m_diagram; }
+    LayerId createLayer(const QString &name = {});
+    bool restoreLayer(const LayerData &data, int index = -1);
+    bool renameLayer(LayerId id, const QString &name);
+    bool setLayerState(LayerId id, bool visible, bool selectable, bool locked);
+    bool moveLayer(LayerId id, int newIndex);
+    bool removeLayer(LayerId id);
+    bool setElementLayer(EntityId id, LayerId layerId);
+    QVector<EntityId> projectionCascade(const QVector<EntityId> &ids) const;
+    bool removeProjection(EntityId id);
+    bool addProjection(EntityId id, Vec2 position, LayerId layerId);
+    EntityId findConnector(EntityId from, EntityId to) const;
     const SimulationSettings &simulationSettings() const { return m_simulationSettings; }
     bool setSimulationSettings(const SimulationSettings &settings);
 
@@ -131,7 +141,6 @@ public:
     bool setSimulationRange(EntityId id, const std::optional<SimulationRange> &range);
     bool setPosition(EntityId id, Vec2 position);
     bool setFontStyle(EntityId id, const FontStyle &font);
-    bool setHideLevel(EntityId id, quint8 level, bool exactLevel);
     bool reconnectFlow(EntityId id, EntityId from, EntityId to);
     bool reconnectConnector(EntityId id, EntityId from, EntityId to);
     bool setConnectorAnnotations(EntityId id, ConnectorPolarity polarity, bool delayMark);
@@ -150,6 +159,7 @@ private:
     EntityId insert(std::unique_ptr<T> element, Vec2 position);
     bool defineDimensionData(Dimension dimension);
     bool validRename(EntityId id, const QString &displayName) const;
+    bool validLayerName(LayerId id, const QString &name) const;
     bool validFlowEndpoint(EntityId id) const;
     bool validFlowConnection(EntityId ignoredId, EntityId from, EntityId to) const;
     bool validConnectorEndpoints(EntityId from, EntityId to) const;

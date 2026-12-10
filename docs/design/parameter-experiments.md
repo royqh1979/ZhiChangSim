@@ -148,7 +148,7 @@ ExperimentResult
 
 - Core 先完整校验参数和矩阵规模，再生成矩阵，最后执行 Run；不读取或修改 UI/Document。
 - SimulationController 复用 Plan 缓存、QThread、原子取消和 generation。运行中禁止普通 Run、Sensitive2All 和新实验并发。
-- 实验 Case 不进入 namedRuns，不自动弹出普通结果 Dock。结果对象发布后不可变，Document 销毁不影响已保存结果。
+- 实验 Case 不进入 RunCatalog 命名 Run，不自动创建普通 Chart 或改变任何 Chart 的 Run 显隐。结果对象发布后不可变，Document 销毁不影响已保存结果。
 - 取消不是成功；首版不发布看似完整的部分矩阵。reset/关闭沿用现有 Worker 停止协议。
 - 单个 Case 的失败保留实际参数和诊断，继续其它独立 Case；不静默跳过或把失败当零值。
 - 逐 Case 摘要（TargetSummary）是参数扫描的只读投影；分布计算的聚合统计是另一类投影，实施时单独定义，不复用"相对基准差值"语义。

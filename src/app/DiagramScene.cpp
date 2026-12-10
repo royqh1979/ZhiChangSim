@@ -1,10 +1,12 @@
 #include "DiagramScene.h"
 #include "DiagramPalette.h"
 
+#include "AppSettings.h"
 #include "DocumentController.h"
 #include "ScalarLiteralSlider.h"
 
 #include <QActionGroup>
+#include <QCheckBox>
 #include <QGraphicsLineItem>
 #include <QGraphicsPathItem>
 #include <QGraphicsProxyWidget>
@@ -15,7 +17,9 @@
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QMenu>
+#include <QMessageBox>
 #include <QPainter>
+#include <QPushButton>
 #include <QDebug>
 #include <QSignalBlocker>
 #include <QStyleOptionGraphicsItem>
@@ -81,6 +85,19 @@ bool isFlowEndpoint(const DiagramItem *item)
     return false;
 }
 
+bool isSelectableItem(const DiagramItem *item)
+{
+    return item && item->isVisible() && (item->flags() & QGraphicsItem::ItemIsSelectable);
+}
+
+double stackingZ(const QGraphicsItem *item)
+{
+    double result = 0.0;
+    for (const QGraphicsItem *current = item; current; current = current->parentItem())
+        result += current->zValue();
+    return result;
+}
+
 QString documentElementName(const DocumentElement &element)
 {
     if (const auto *model = dynamic_cast<const ModelElement *>(&element))
@@ -124,6 +141,8 @@ DiagramScene::~DiagramScene()
     m_literalEditor.clear();
     m_literalSlider = nullptr;
     m_items.clear();
+    m_sceneLayers.clear();
+    m_assistLayer = nullptr;
     m_rubberLine = nullptr;
     m_endpointPreviewItem.clear();
     m_endpointTarget.clear();
@@ -203,6 +222,10 @@ qds::core::EntityId DiagramScene::createElementAt(ElementKind kind, const QPoint
 {
     if (!m_controller || m_editingLocked)
         return 0;
+    if (!m_controller->canCreateInActiveLayer()) {
+        emit operationRejected(tr("Select a visible, unlocked layer before creating elements."));
+        return 0;
+    }
     const QPointF snapped = snapPoint(position);
     clearCreationPreview();
     EntityId id = 0;
@@ -247,12 +270,9 @@ void DiagramScene::setEditingLocked(bool locked)
     cancelEndpointPreview();
     if (locked)
         setTool(Tool::Select);
-    for (DiagramItem *item : m_items) {
-        if (!dynamic_cast<RoutedItem *>(item))
-            item->setFlag(QGraphicsItem::ItemIsMovable, !locked);
-    }
     for (ControlPointHandle *handle : m_controlHandles)
         handle->setEnabled(!locked);
+    refreshVisibility();
     syncControlPoints();
     syncLiteralEditor();
     emit editingFinished();
@@ -264,7 +284,8 @@ void DiagramScene::syncLiteralEditor()
     const ModelElement *element = item && m_controller
         ? dynamic_cast<const ModelElement *>(m_controller->document().find(item->id())) : nullptr;
     const bool show = m_editingLocked && element && element->simulationRange()
-        && m_controller->document().isScalarLiteralVariable(item->id());
+        && m_controller->document().isScalarLiteralVariable(item->id())
+        && m_controller->canEditFromCanvas(item->id());
     if (!show) {
         if (m_literalEditor)
             m_literalEditor->hide();
@@ -285,20 +306,66 @@ void DiagramScene::syncLiteralEditor()
 
 void DiagramScene::removeSelected()
 {
-    if (m_controller && !m_editingLocked)
-        m_controller->removeElements(selectedElementIds());
+    if (!m_controller || m_editingLocked)
+        return;
+    const QVector<EntityId> ids = selectedElementIds();
+    if (ids.isEmpty())
+        return;
+    CanvasDeleteAction action = loadCanvasDeleteAction();
+    if (action == CanvasDeleteAction::Ask) {
+        QMessageBox dialog;
+        dialog.setObjectName(QStringLiteral("canvasDeleteDialog"));
+        dialog.setWindowTitle(tr("Delete selection"));
+        dialog.setText(tr("Remove the selection from this view or delete it from the model?"));
+        dialog.setInformativeText(tr("Deleting from the model removes the elements from every view."));
+        QPushButton *remove = dialog.addButton(tr("Remove from View"), QMessageBox::AcceptRole);
+        QPushButton *removeFromModel = dialog.addButton(tr("Delete from Model"), QMessageBox::DestructiveRole);
+        dialog.addButton(QMessageBox::Cancel);
+        dialog.setDefaultButton(remove);
+        dialog.setEscapeButton(QMessageBox::Cancel);
+        auto *remember = new QCheckBox(tr("Remember this choice and do not ask again"), &dialog);
+        remember->setObjectName(QStringLiteral("rememberDeleteChoice"));
+        dialog.setCheckBox(remember);
+        dialog.exec();
+        if (dialog.clickedButton() == removeFromModel)
+            action = CanvasDeleteAction::DeleteFromModel;
+        else if (dialog.clickedButton() == remove)
+            action = CanvasDeleteAction::RemoveFromView;
+        else
+            return;
+        if (remember->isChecked())
+            saveCanvasDeleteAction(action);
+    }
+    if (action == CanvasDeleteAction::DeleteFromModel) {
+        m_controller->removeElements(ids);
+        return;
+    }
+    for (EntityId id : ids) {
+        if (!m_controller->canEditFromCanvas(id))
+            return;
+    }
+    m_controller->removeProjections(ids);
 }
 
 bool DiagramScene::renameSelected(const QString &newName)
 {
     DiagramItem *item = dynamic_cast<DiagramItem *>(selectedItems().value(0));
-    return m_controller && !m_editingLocked && item ? m_controller->renameElement(item->id(), newName) : false;
+    if (!m_controller || m_editingLocked || !item || !m_controller->canEditFromCanvas(item->id()))
+        return false;
+    if (m_controller->renameElement(item->id(), newName))
+        return true;
+    if (!m_controller->canAssociateNewElement(item->id(), newName))
+        return false;
+    const auto answer = QMessageBox::question(nullptr, tr("Use existing model element"),
+        tr("A model element named '%1' already exists but is not shown in this view.\n\nUse the existing model element?").arg(newName),
+        QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Yes);
+    return answer == QMessageBox::Yes && m_controller->associateNewElement(item->id(), newName);
 }
 
 bool DiagramScene::setSelectedEquation(const QString &equation)
 {
     DiagramItem *item = dynamic_cast<DiagramItem *>(selectedItems().value(0));
-    if (!m_controller || m_editingLocked || !item)
+    if (!m_controller || m_editingLocked || !item || !m_controller->canEditFromCanvas(item->id()))
         return false;
     const DocumentElement *element = m_controller->document().find(item->id());
     if (element && element->kind() == ElementKind::Stock)
@@ -335,7 +402,7 @@ QVector<EntityId> DiagramScene::findElements(const QString &text) const
     QVector<EntityId> matches;
     if (!m_controller)
         return matches;
-    for (const DocumentElement &element : m_controller->document().elements()) {
+    for (const DocumentElement &element : m_controller->document().diagram().projectedElements()) {
         if (documentElementName(element).contains(text, Qt::CaseInsensitive))
             matches.push_back(element.id());
     }
@@ -492,7 +559,7 @@ QImage DiagramScene::renderImage(bool selectionOnly)
             painter.translate(-bounds.topLeft());
             QList<QGraphicsItem *> ordered = selection;
             std::sort(ordered.begin(), ordered.end(), [](const QGraphicsItem *left, const QGraphicsItem *right) {
-                return left->zValue() < right->zValue();
+                return stackingZ(left) < stackingZ(right);
             });
             for (QGraphicsItem *item : ordered) {
                 painter.save();
@@ -559,7 +626,8 @@ void DiagramScene::setSelectedRouteMode(RouteMode mode)
         return;
     for (QGraphicsItem *item : selectedItems()) {
         auto *routed = dynamic_cast<RoutedItem *>(item);
-        if (!routed || (routed->type() == FlowItem::Type && mode == RouteMode::Orthogonal))
+        if (!routed || !m_controller->canEditFromCanvas(routed->id())
+            || (routed->type() == FlowItem::Type && mode == RouteMode::Orthogonal))
             continue;
         Route route = m_controller->document().diagram().route(routed->id());
         route.mode = mode;
@@ -581,6 +649,8 @@ void DiagramScene::resetSelectedRoute()
         return;
     for (QGraphicsItem *item : selectedItems()) {
         if (auto *routed = dynamic_cast<RoutedItem *>(item)) {
+            if (!m_controller->canEditFromCanvas(routed->id()))
+                continue;
             Route route;
             if (routed->type() == FlowItem::Type) {
                 route.mode = RouteMode::Straight;
@@ -622,6 +692,8 @@ void DiagramScene::addLinkHighlight(const QPainterPath &path, bool projected)
     item->setFlag(QGraphicsItem::ItemIsSelectable, false);
     item->setAcceptedMouseButtons(Qt::NoButton);
     addItem(item);
+    if (m_assistLayer)
+        m_assistLayer->addChild(item);
     m_linkHighlights.push_back(item);
 }
 
@@ -697,7 +769,7 @@ bool DiagramScene::selectLoop(const ModelLoop &loop, QString *message)
     }
     for (EntityId id : required) {
         DiagramItem *item = m_items.value(id);
-        if (item && item->isVisible())
+        if (item && item->isVisible() && (item->flags() & QGraphicsItem::ItemIsSelectable))
             selected.insert(id);
     }
     if (selected.isEmpty()) {
@@ -720,7 +792,7 @@ bool DiagramScene::canSelectLoopLink(const LoopLink &link) const
     const DiagramItem *connection = realLinkItem(link);
     const DiagramItem *source = m_items.value(link.source);
     const DiagramItem *target = m_items.value(link.target);
-    return connection && connection->isVisible() && source && source->isVisible() && target && target->isVisible();
+    return isSelectableItem(connection) && isSelectableItem(source) && isSelectableItem(target);
 }
 
 bool DiagramScene::selectLoopLink(const LoopLink &link, QString *message)
@@ -962,6 +1034,20 @@ void DiagramScene::clearCopyGhosts()
     m_copyGhosts.clear();
 }
 
+void DiagramScene::deleteSelectedFromModel()
+{
+    if (!m_controller || m_editingLocked)
+        return;
+    const QVector<EntityId> ids = selectedElementIds();
+    if (ids.isEmpty())
+        return;
+    const auto answer = QMessageBox::warning(nullptr, tr("Delete from model"),
+        tr("Delete the selected model element from the model and every view?"),
+        QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
+    if (answer == QMessageBox::Yes)
+        m_controller->removeElements(ids);
+}
+
 void DiagramScene::addEditingLockAction(QMenu &menu)
 {
     QAction *action = menu.addAction(QIcon(QStringLiteral(":/icons/route-lock.svg")),
@@ -995,12 +1081,12 @@ void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
     QMenu menu;
     QAction *formula = menu.addAction(tr("Formula editor..."));
     formula->setObjectName(QStringLiteral("formulaEditorAction"));
-    formula->setEnabled(dynamic_cast<const ModelElement *>(element) != nullptr);
+    formula->setEnabled(dynamic_cast<const ModelElement *>(element) != nullptr && m_controller->canEditFromCanvas(id));
     connect(formula, &QAction::triggered, this, [this, id]() {
         emit formulaEditorRequested(id);
     });
     QAction *display = menu.addAction(tr("Display properties..."));
-    display->setEnabled(!m_editingLocked && routed == nullptr);
+    display->setEnabled(!m_editingLocked && routed == nullptr && m_controller->canEditFromCanvas(id));
     connect(display, &QAction::triggered, this, [this, id]() {
         emit displayPropertiesRequested(id);
     });
@@ -1010,7 +1096,7 @@ void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
         if (const auto *connector = dynamic_cast<const Connector *>(element)) {
             QMenu *polarityMenu = menu.addMenu(tr("Polarity"));
             polarityMenu->setObjectName(QStringLiteral("connectorPolarityMenu"));
-            polarityMenu->setEnabled(!m_editingLocked);
+            polarityMenu->setEnabled(!m_editingLocked && m_controller->canEditFromCanvas(id));
             auto *polarities = new QActionGroup(polarityMenu);
             polarities->setExclusive(true);
             const struct {
@@ -1035,7 +1121,7 @@ void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
             delay->setObjectName(QStringLiteral("connectorDelayAction"));
             delay->setCheckable(true);
             delay->setChecked(connector->hasDelayMark());
-            delay->setEnabled(!m_editingLocked);
+            delay->setEnabled(!m_editingLocked && m_controller->canEditFromCanvas(id));
             connect(delay, &QAction::toggled, this, [this, id](bool checked) {
                 const auto *current = dynamic_cast<const Connector *>(m_controller->document().find(id));
                 if (current)
@@ -1044,7 +1130,7 @@ void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
             menu.addSeparator();
         }
         QMenu *routeMenu = menu.addMenu(QIcon(QStringLiteral(":/icons/route-orthogonal.svg")), tr("Route type"));
-        routeMenu->setEnabled(!m_editingLocked);
+        routeMenu->setEnabled(!m_editingLocked && m_controller->canEditFromCanvas(id));
         auto *modes = new QActionGroup(&menu);
         modes->setExclusive(true);
         const Route current = m_controller->document().diagram().route(id);
@@ -1070,10 +1156,10 @@ void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
         }
 
         QAction *reset = routeMenu->addAction(QIcon(QStringLiteral(":/icons/route-reset.svg")), tr("Reset automatic route"));
-        reset->setEnabled(!m_editingLocked);
+        reset->setEnabled(!m_editingLocked && m_controller->canEditFromCanvas(id));
         connect(reset, &QAction::triggered, this, &DiagramScene::resetSelectedRoute);
         QAction *locked = routeMenu->addAction(QIcon(QStringLiteral(":/icons/route-lock.svg")), tr("Lock route"));
-        locked->setEnabled(!m_editingLocked);
+        locked->setEnabled(!m_editingLocked && m_controller->canEditFromCanvas(id));
         locked->setCheckable(true);
         locked->setChecked(current.locked);
         connect(locked, &QAction::toggled, this, [this, id](bool checked) {
@@ -1088,7 +1174,7 @@ void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
     if (const auto *loop = dynamic_cast<const LoopIdentifier *>(element)) {
         QMenu *typeMenu = menu.addMenu(tr("Loop type"));
         typeMenu->setObjectName(QStringLiteral("loopTypeMenu"));
-        typeMenu->setEnabled(!m_editingLocked);
+        typeMenu->setEnabled(!m_editingLocked && m_controller->canEditFromCanvas(id));
         auto *types = new QActionGroup(typeMenu);
         types->setExclusive(true);
         const struct {
@@ -1111,7 +1197,7 @@ void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
         }
         QMenu *directionMenu = menu.addMenu(tr("Loop direction"));
         directionMenu->setObjectName(QStringLiteral("loopDirectionMenu"));
-        directionMenu->setEnabled(!m_editingLocked);
+        directionMenu->setEnabled(!m_editingLocked && m_controller->canEditFromCanvas(id));
         auto *directions = new QActionGroup(directionMenu);
         directions->setExclusive(true);
         const struct {
@@ -1133,16 +1219,29 @@ void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
         }
         menu.addSeparator();
     }
-    if (m_hideLevelMenu && m_exactLevelMenu) {
-        m_hideLevelMenu->menuAction()->setEnabled(!m_editingLocked);
-        m_exactLevelMenu->menuAction()->setEnabled(!m_editingLocked);
-        menu.addMenu(m_hideLevelMenu);
-        menu.addMenu(m_exactLevelMenu);
-        menu.addSeparator();
+    QMenu *layerMenu = menu.addMenu(tr("Move to Layer"));
+    layerMenu->setObjectName(QStringLiteral("moveToLayerMenu"));
+    layerMenu->setEnabled(!m_editingLocked && m_controller->canEditFromCanvas(id));
+    for (const LayerData &layer : m_controller->document().diagram().layers()) {
+        QAction *action = layerMenu->addAction(layer.name);
+        action->setCheckable(true);
+        action->setChecked(m_controller->document().diagram().layerId(id) == layer.id);
+        action->setEnabled(!layer.locked);
+        connect(action, &QAction::triggered, this, [this, id, layerId = layer.id]() {
+            m_controller->setElementsLayer({id}, layerId);
+        });
     }
-    QAction *remove = menu.addAction(QIcon(QStringLiteral(":/icons/delete.svg")), tr("Delete"));
-    remove->setEnabled(!m_editingLocked);
+    menu.addSeparator();
+    QAction *remove = menu.addAction(QIcon(QStringLiteral(":/icons/delete.svg")), tr("Remove from View"));
+    remove->setObjectName(QStringLiteral("removeFromViewAction"));
+    remove->setEnabled(!m_editingLocked && m_controller->canEditFromCanvas(id));
     connect(remove, &QAction::triggered, this, &DiagramScene::removeSelected);
+    if (dynamic_cast<const ModelElement *>(element)) {
+        QAction *removeFromModel = menu.addAction(QIcon(QStringLiteral(":/icons/delete.svg")), tr("Delete from Model..."));
+        removeFromModel->setObjectName(QStringLiteral("deleteFromModelAction"));
+        removeFromModel->setEnabled(!m_editingLocked && m_controller->canEditFromCanvas(id));
+        connect(removeFromModel, &QAction::triggered, this, &DiagramScene::deleteSelectedFromModel);
+    }
     menu.addSeparator();
     addEditingLockAction(menu);
     menu.exec(event->screenPos());
@@ -1173,7 +1272,8 @@ void DiagramScene::mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event)
         event->accept();
         return;
     }
-    const bool editable = dynamic_cast<const ModelElement *>(element) || dynamic_cast<const Comment *>(element);
+    const bool editable = (dynamic_cast<const ModelElement *>(element) || dynamic_cast<const Comment *>(element))
+        && item && m_controller->canEditFromCanvas(item->id());
     const bool inLabel = item && item->labelRect().contains(item->mapFromScene(event->scenePos()));
     if (event->button() == Qt::LeftButton && editable && (item->type() != FlowItem::Type || inLabel)) {
         beginInlineEdit(item);
@@ -1181,7 +1281,8 @@ void DiagramScene::mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event)
         return;
     }
     auto *routed = dynamic_cast<RoutedItem *>(item);
-    if (routed && (routed->type() != FlowItem::Type || routed->route().mode == RouteMode::Bezier)) {
+    if (routed && m_controller->canEditFromCanvas(routed->id())
+        && (routed->type() != FlowItem::Type || routed->route().mode == RouteMode::Bezier)) {
         Route route = m_controller->document().diagram().route(routed->id());
         const QPointF point = snapPoint(event->scenePos());
         route.controlPoints.push_back(routed->routePointFromScene(point));
@@ -1209,12 +1310,15 @@ void DiagramScene::applyChangeNotification(const ChangeNotification &notificatio
         clearCreationPreview();
         clearCopyGhosts();
         m_items.clear();
+        m_sceneLayers.clear();
+        m_assistLayer = nullptr;
         clear();
+        syncSceneLayers();
         m_bulkClear = false;
         m_connectionSource = 0;
         m_areaSelecting = false;
         QVector<EntityId> ids;
-        for (const DocumentElement &element : m_controller->document().elements())
+        for (const DocumentElement &element : m_controller->document().diagram().projectedElements())
             ids.push_back(element.id());
         createCanvasItems(std::move(ids));
         refreshVisibility();
@@ -1222,8 +1326,11 @@ void DiagramScene::applyChangeNotification(const ChangeNotification &notificatio
         syncLiteralEditor();
         return;
     }
-    if (notification.added.isEmpty() && notification.removed.isEmpty() && notification.diagramUpdated.isEmpty())
+    if (notification.added.isEmpty() && notification.removed.isEmpty() && notification.diagramUpdated.isEmpty()
+        && !notification.layersChanged)
         return;
+    if (notification.layersChanged)
+        syncSceneLayers();
 
     for (EntityId id : notification.removed) {
         if (id == m_inlineEditId)
@@ -1261,18 +1368,72 @@ void DiagramScene::applyChangeNotification(const ChangeNotification &notificatio
         updateDependentRoutes(id);
     }
     refreshVisibility();
+    pruneSceneLayers();
     syncControlPoints();
     updateSceneRect();
 }
 
 bool DiagramScene::elementVisible(EntityId id) const
 {
-    const quint8 level = m_controller->document().diagram().hideLevel(id);
-    if (level == 0)
-        return true;
-    if (m_controller->document().diagram().hideLevelExact(id))
-        return m_viewLevel == level;
-    return level <= m_viewLevel;
+    const LayerData *layer = m_controller->document().diagram().findLayer(m_controller->document().diagram().layerId(id));
+    return layer && layer->visible;
+}
+
+bool DiagramScene::elementSelectable(EntityId id) const
+{
+    const LayerData *layer = m_controller->document().diagram().findLayer(m_controller->document().diagram().layerId(id));
+    return layer && layer->selectable;
+}
+
+void DiagramScene::syncSceneLayers()
+{
+    if (!m_controller)
+        return;
+    const auto &layers = m_controller->document().diagram().layers();
+    for (int index = 0; index < layers.size(); ++index) {
+        const LayerData &layer = layers[index];
+        ::SceneLayer *sceneLayer = m_sceneLayers.value(layer.id);
+        if (!sceneLayer) {
+            sceneLayer = new ::SceneLayer(layer.id);
+            addItem(sceneLayer);
+            m_sceneLayers.insert(layer.id, sceneLayer);
+        }
+        sceneLayer->setVisible(layer.visible);
+        sceneLayer->setZValue(-1000000.0 + (layers.size() - index) * 1000.0);
+    }
+    if (!m_assistLayer) {
+        m_assistLayer = new ::SceneLayer;
+        m_assistLayer->setZValue(5.0);
+        addItem(m_assistLayer);
+    }
+    m_assistLayer->setVisible(true);
+}
+
+void DiagramScene::assignItemLayer(DiagramItem *item)
+{
+    if (!item || !m_controller)
+        return;
+    const LayerId layerId = m_controller->document().diagram().layerId(item->id());
+    ::SceneLayer *target = m_sceneLayers.value(layerId);
+    if (!target)
+        return;
+    QGraphicsItem *current = item->parentItem();
+    if (current == target)
+        return;
+    item->setParentItem(target);
+}
+
+void DiagramScene::pruneSceneLayers()
+{
+    for (auto it = m_sceneLayers.begin(); it != m_sceneLayers.end();) {
+        if (m_controller && m_controller->document().diagram().findLayer(it.key())) {
+            ++it;
+            continue;
+        }
+        ::SceneLayer *layer = it.value();
+        it = m_sceneLayers.erase(it);
+        delete layer;
+    }
 }
 
 void DiagramScene::refreshVisibility()
@@ -1281,31 +1442,28 @@ void DiagramScene::refreshVisibility()
         return;
     for (auto it = m_items.begin(); it != m_items.end(); ++it) {
         DiagramItem *item = it.value();
+        assignItemLayer(item);
         bool visible = elementVisible(it.key());
+        bool selectable = elementSelectable(it.key());
         if (auto *routed = dynamic_cast<RoutedItem *>(item)) {
-            if (routed->from())
+            if (routed->from()) {
                 visible = visible && elementVisible(routed->from()->id());
-            if (routed->to())
+                selectable = selectable && elementSelectable(routed->from()->id());
+            }
+            if (routed->to()) {
                 visible = visible && elementVisible(routed->to()->id());
+                selectable = selectable && elementSelectable(routed->to()->id());
+            }
         }
         item->setVisible(visible);
-        if (!visible && item->isSelected())
+        item->setFlag(QGraphicsItem::ItemIsSelectable, selectable);
+        if (!dynamic_cast<RoutedItem *>(item))
+            item->setFlag(QGraphicsItem::ItemIsMovable, !m_editingLocked && m_controller->canEditFromCanvas(it.key()));
+        if ((!visible || !selectable) && item->isSelected())
             item->setSelected(false);
     }
-}
-
-void DiagramScene::setViewLevel(int level)
-{
-    if (level < 0 || level > qds::core::kMaxHideLevel || level == m_viewLevel)
-        return;
-    m_viewLevel = level;
-    refreshVisibility();
-}
-
-void DiagramScene::setHideLevelMenus(QMenu *hideLevelMenu, QMenu *exactLevelMenu)
-{
-    m_hideLevelMenu = hideLevelMenu;
-    m_exactLevelMenu = exactLevelMenu;
+    for (ControlPointHandle *handle : m_controlHandles)
+        handle->setEnabled(!m_editingLocked && m_controller->canEditFromCanvas(handle->routeId()));
 }
 
 DiagramItem *DiagramScene::createCanvasItem(EntityId id)
@@ -1313,7 +1471,7 @@ DiagramItem *DiagramScene::createCanvasItem(EntityId id)
     if (!m_controller)
         return nullptr;
     const DocumentElement *element = m_controller->document().find(id);
-    if (!element || m_items.contains(id))
+    if (!element || !m_controller->document().diagram().isProjected(id) || m_items.contains(id))
         return m_items.value(id);
     const Vec2 positionValue = m_controller->document().diagram().position(id);
     const QPointF position(positionValue.x, positionValue.y);
@@ -1338,6 +1496,7 @@ DiagramItem *DiagramScene::createCanvasItem(EntityId id)
         item->setFlag(QGraphicsItem::ItemIsMovable, !m_editingLocked);
     addItem(item);
     m_items.insert(id, item);
+    assignItemLayer(item);
     if (!dynamic_cast<RoutedItem *>(item)) {
         m_obstacles.upsert(id, item->sceneBoundingRect().adjusted(-12.0, -12.0, 12.0, 12.0));
         connect(item, &DiagramItem::positionChanged, this, [this](EntityId id, const QPointF &) {
@@ -1410,7 +1569,7 @@ void DiagramScene::updateControlHandle(int handleIndex, EntityId id, int pointIn
         const QSignalBlocker blocker(m_controlHandles[handleIndex]);
         m_controlHandles[handleIndex]->assign(id, pointIndex, role, position);
     }
-    m_controlHandles[handleIndex]->setEnabled(!m_editingLocked);
+    m_controlHandles[handleIndex]->setEnabled(!m_editingLocked && m_controller->canEditFromCanvas(m_controlHandles[handleIndex]->routeId()));
 }
 
 void DiagramScene::syncControlPoints()
@@ -1418,6 +1577,8 @@ void DiagramScene::syncControlPoints()
     if (m_bulkClear)
         return;
     RoutedItem *selected = m_editingLocked ? nullptr : selectedRoutedItem();
+    if (selected && m_controller && !m_controller->canEditFromCanvas(selected->id()))
+        selected = nullptr;
     const Route route = selected && m_controller ? m_controller->document().diagram().route(selected->id()) : Route();
     int required = 0;
 
@@ -1469,7 +1630,7 @@ void DiagramScene::repositionPeerHandles(RoutedItem *item, int draggedIndex, Con
 
 void DiagramScene::previewControlPoint(EntityId id, int index, const QPointF &position)
 {
-    if (!m_controller || m_editingLocked)
+    if (!m_controller || m_editingLocked || !m_controller->canEditFromCanvas(id))
         return;
     if (index < 0) {
         auto *item = dynamic_cast<RoutedItem *>(m_items.value(id));
@@ -1497,7 +1658,7 @@ void DiagramScene::previewControlPoint(EntityId id, int index, const QPointF &po
 
 void DiagramScene::finishControlPoint(EntityId id, int index, const QPointF &position)
 {
-    if (!m_controller || m_editingLocked)
+    if (!m_controller || m_editingLocked || !m_controller->canEditFromCanvas(id))
         return;
     auto *item = dynamic_cast<RoutedItem *>(m_items.value(id));
     const DocumentElement *element = m_controller->document().find(id);
@@ -1540,7 +1701,7 @@ void DiagramScene::finishControlPoint(EntityId id, int index, const QPointF &pos
 
 void DiagramScene::removeControlPoint(EntityId id, int index)
 {
-    if (!m_controller || m_editingLocked)
+    if (!m_controller || m_editingLocked || !m_controller->canEditFromCanvas(id))
         return;
     Route route = m_controller->document().diagram().route(id);
     if (index < 0 || index >= static_cast<int>(route.controlPoints.size()))
@@ -1712,6 +1873,8 @@ void DiagramScene::toggleSelectedRouteLock()
         return;
     for (QGraphicsItem *item : selectedItems()) {
         if (auto *routed = dynamic_cast<RoutedItem *>(item)) {
+            if (!m_controller->canEditFromCanvas(routed->id()))
+                continue;
             Route route = m_controller->document().diagram().route(routed->id());
             route.locked = !route.locked;
             m_controller->setRoute(routed->id(), route);
@@ -1729,7 +1892,7 @@ void DiagramScene::updateSceneRect()
 
 void DiagramScene::finishMove(EntityId id, const QPointF &position, Qt::KeyboardModifiers modifiers)
 {
-    if (!m_controller || m_editingLocked)
+    if (!m_controller || m_editingLocked || !m_controller->canEditFromCanvas(id))
         return;
     const QList<QGraphicsItem *> selection = selectedItems();
     if (modifiers & Qt::ControlModifier) {

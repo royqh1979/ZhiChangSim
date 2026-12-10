@@ -6,6 +6,7 @@
 #include <memory>
 #include <type_traits>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace qds::core {
 
@@ -39,9 +40,10 @@ public:
         using pointer = const T *;
         using reference = const T &;
 
-        Iterator(BaseIterator current, BaseIterator end)
+        Iterator(BaseIterator current, BaseIterator end, const std::unordered_set<EntityId> *projections)
             : m_current(current)
             , m_end(end)
+            , m_projections(projections)
         {
             seek();
         }
@@ -60,25 +62,30 @@ public:
     private:
         void seek()
         {
-            while (m_current != m_end && !matches(m_current->second->kind()))
+            while (m_current != m_end
+                && (!matches(m_current->second->kind())
+                    || (m_projections && !m_projections->count(m_current->second->id()))))
                 ++m_current;
         }
 
         BaseIterator m_current;
         BaseIterator m_end;
+        const std::unordered_set<EntityId> *m_projections = nullptr;
     };
 
-    explicit ElementRange(const Store &elements)
+    explicit ElementRange(const Store &elements, const std::unordered_set<EntityId> *projections = nullptr)
         : m_elements(elements)
+        , m_projections(projections)
     {
     }
 
-    Iterator begin() const { return Iterator(m_elements.begin(), m_elements.end()); }
-    Iterator end() const { return Iterator(m_elements.end(), m_elements.end()); }
+    Iterator begin() const { return Iterator(m_elements.begin(), m_elements.end(), m_projections); }
+    Iterator end() const { return Iterator(m_elements.end(), m_elements.end(), m_projections); }
     bool empty() const { return begin() == end(); }
 
 private:
     const Store &m_elements;
+    const std::unordered_set<EntityId> *m_projections = nullptr;
 };
 
 } // namespace qds::core

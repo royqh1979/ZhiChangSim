@@ -4,6 +4,8 @@
 
 本文记录当前核心文档与画布设计。现有实现已有稳定 ID、Document、命令、ChangeNotification、Scene 增量同步、端点/拐点句柄和基础自动布线；高级端口分配和更多路径优化按后续阶段实施。
 
+当前单一 DiagramDefinition 的目标演进见 [可视化工作区、Run 管理与多 View 设计](visualization-workspace.md)（待评审）：模型实体仍由 Document 全局共享，每个 View 独立拥有投影、布局、View 私有对象和 Layer。本文关于“当前视图”和对象位置的描述代表现状及迁移来源，不要求新增一套平行 Document。
+
 目标是明确核心元素、画布元素、连接线和控制句柄的类体系，以及核心文档与 QGraphicsScene 的互找和一致性维护方式，避免双向指针、重复可写状态、循环更新和撤销失效。
 
 ## 2. 总体原则
@@ -48,7 +50,8 @@ core::Document
     ├── Cloud                    流量源/汇 / XMILE view cloud，可作为 Flow 端点
     ├── Comment                  Vensim Sketch Comment / XMILE text_box，保存正文
     ├── LoopIdentifier           CLD 环标记，保存 L/R/B、方向、名称和连续显示序号
-    ├── Route                    Flow 与 Connector 的路径
+    ├── Route                    Flow 与 Connector 的逐 View 路径
+    ├── Layer                    当前隐式 View 的有序 Layer、投影成员关系与 LayerId
     └── 位置、字体和其他持久视图状态
 
 MainWindow / DiagramView
@@ -313,7 +316,7 @@ public:
 
 XMILE 中未被任何 Stock 引用的 Flow 仍是语义变量，导入时不得丢弃；但它不能成为编辑器中不可见的模型对象。若原文件没有对应视图或可用路径，导入器应补建默认 Flow 图形，并为开放端补建 Cloud，因此未被 Stock 引用的 Flow 可表示为 Cloud→Cloud。EntityId 0 只允许出现在导入解析的临时数据中，提交完整 Document 前必须解析为有效 Stock/Cloud；稳定文档不保存 `{0, 0}` 或半连接 Flow。
 
-所有具有名称、方程或初值的语义变量都必须在当前单视图中具有可见投影。XMILE 的 model 变量定义与 view 显示对象仍是两个层次；“必须显示”通过导入时补齐视图实现，不能通过删除没有 view 的 ModelElement 实现。缺少整个 view 时采用确定性自动布局；只缺少部分变量时把缺失变量补入当前视图，避免公式静默消失。
+模型语义不要求在每个 View 中都有投影；Remove from View 后 ModelElement 仍由 Document/Model 持有并参与公式分析与仿真。XMILE/MDL 导入若缺少整个 view，采用确定性自动布局补建当前默认 View 的投影；只缺少部分变量时也补入，避免初次导入静默丢失图面对象。用户随后可显式移除投影，并通过 Model 面板 Add to Current View 恢复。
 
 Flow.from/to 是唯一权威关系。当前不引入 Stock 流入/流出派生索引，查询直接遍历 Flow；只有 profile 证明存在性能瓶颈时，才在 Document/Model 层统一增加集中式派生索引，不把索引分散保存在 Stock 对象中。nameKey 索引是另一项基础语义索引，按第 3.5 节始终维护。
 
@@ -476,7 +479,7 @@ struct ChangeNotification {
 };
 ```
 
-上述字段只表示通知的逻辑内容。正式接口在发布前允许受控组装，发布后只提供 const 访问，不允许 Scene 或其它接收方修改通知。`updated` 保留已有对象任意模型或显示属性变化的完整语义；`diagramUpdated` 是它的子集，由 Controller 根据 ChangeRecord 的 before/after 统一分类。只有 `kind`、`displayName`、`content`、Connector 的极性/Delay 记号、LoopIdentifier 的类型/方向/名称/显示序号、`flowEndpoints`、`from/to`、`position`、`route`、`font` 和隐藏层级（`hideLevel`/`exactHideLevel`）的变化进入画布子集；公式、单位、SimulationRange 和 Data 等纯模型变化不得触发 Item 刷新。后续新增画布投影时必须先扩展这一权威分类，不能由 Scene 自行猜测。
+上述字段只表示通知的逻辑内容。正式接口在发布前允许受控组装，发布后只提供 const 访问，不允许 Scene 或其它接收方修改通知。`updated` 保留已有对象任意模型或显示属性变化的完整语义；`diagramUpdated` 是它的子集，由 Controller 根据 ChangeRecord 的 before/after 统一分类。只有 `kind`、`displayName`、`content`、Connector 的极性/Delay 记号、LoopIdentifier 的类型/方向/名称/显示序号、`flowEndpoints`、`from/to`、`position`、`route`、`font`、`projected` 和 `layerId` 的变化进入画布子集；公式、单位、SimulationRange 和 Data 等纯模型变化不得触发 Item 刷新。Layer 定义、属性和顺序由独立 LayerChangeRecord 表达并设置 `layersChanged`。后续新增画布投影时必须先扩展这一权威分类，不能由 Scene 自行猜测。
 
 `DiagramScene::apply(ChangeNotification)` 不再按对象类别使用平行通道：
 
@@ -653,7 +656,8 @@ ControlPointHandle
 | FlowEndpoints | core::Model::Flow；端点合法性由 Document 校验 |
 | Connector 的 from/to | core::Document::DiagramDefinition |
 | Cloud、Comment 的内容和类型 | core::Document::DiagramDefinition |
-| 元素坐标、路径、字体 | DiagramDefinition |
+| 元素坐标、路径、字体、投影成员关系和 LayerId | DiagramDefinition |
+| Layer 定义、属性与顺序 | DiagramDefinition（当前隐式 View；未来 ViewDefinition） |
 | 逻辑端口、边界交点 | 从语义与布局派生的几何，不独立持久化 |
 | 当前缩放、滚动位置 | DiagramView；保存时生成 Workspace DTO |
 | 当前选中项、悬停项 | DiagramScene/编辑器 |
@@ -702,8 +706,8 @@ ControlPointHandle
 - CloudItem、CommentItem 只对应 DiagramDefinition 对象，不出现在 Model::variables()。
 - 每条 Connector 和 Flow 的端点对象均存在；稳定 Document 中 Flow 两端均为有效 Stock/Cloud，不存在 0 端点或半连接 Flow。
 - Document::find(id) 能返回任意 Stock、Flow、Variable、Connector、Cloud 或 Comment，且结果 kind() 与实际对象一致。
-- 每个 DiagramItem::id() 均可通过 Document::find() 找到对应核心对象；每个可见核心对象均可通过 DiagramScene::item() 找到图元。
-- 当前单视图中，每个 ModelElement 恰好有一个可见 DiagramItem；没有仅因原 XMILE 缺少 view/pts 而不可见的公式变量。
+- 每个 DiagramItem::id() 均可通过 Document::find() 找到对应核心对象；DiagramScene 的每个图元都对应所属 View 的一个有效投影，未投影模型仍可由 Model/仿真访问。
+- 当前单隐式 View 中，每个已投影 ModelElement 恰好有一个 DiagramItem；未投影实体不出现在 Scene。XMILE 缺少 view/pts 时导入器必须补投影，用户显式 Remove from View 则不自动补回。
 - nameKey 索引与 ModelElement 集合一一对应：每个非空 nameKey 只出现一次，索引目标 ID 正确且对象的 displayName 重新派生后等于该键；Cloud、Comment、Connector 不在索引中。
 - 创建、改名、删除、restore、clear、undo/redo 和 XMILE 加载后，名称索引均满足上述约束；自动命名发生冲突时递增计数器且不扫描全部变量。
 - 所有索引无重复、无失效 ID。

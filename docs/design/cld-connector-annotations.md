@@ -1,6 +1,6 @@
 # CLD Connector 标注详细设计
 
-状态：已定稿。功能定位与语义边界见 [模型分析与验证工具设计](model-analysis.md) §3；本文档是 CLD 功能"Connector 极性与 Delay 记号"的可实施设计。Loop Identifier 是独立功能，不在本文范围。
+状态：已定稿。功能定位与语义边界见 [模型分析与验证工具设计](model-analysis.md) §3；本文档是 CLD 功能"Connector 极性与 Delay 记号"的可实施设计。Loop Identifier 是独立功能，不在本文范围。多 View 目标中 Connector 使用共享定义与逐 View 投影：from/to、Polarity、Delay 共享，Route/Layer 局部；重画同向已有 Connector 会更新共享 Polarity 并保留 Delay，详见 [可视化工作区、Run 管理与多 View 设计](visualization-workspace.md)。
 
 ## 1. 范围
 
