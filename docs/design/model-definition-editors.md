@@ -5,10 +5,10 @@
 Model 面板以是否属于可模拟定义为收录标准，按 Stocks、Flows、Variables、Lookups、Data、Macros 固定顺序列出，全部类别在实际元素数为 0 时也显示。Lookup、Macro 等即使未被公式引用也必须列出，不执行使用情况过滤。Cloud 由 Flow 工具自动创建和维护；Connector、Comment 对模拟没有影响，因此三者均不进入面板。后续新增类型按该语义判断，不以当前示例名单作为永久白名单。
 
 - 组内按 displayName 本地化排序，使用 nameKey、EntityId 或 Macro 签名保证稳定次序；名称搜索只过滤实际定义，不匹配 Comment 正文或未收录类型。
-- 所有 Stock/Variable/Flow/Lookup/Data 双击都选择并居中画布元素；Macro 没有画布图元，双击不动作。任何实际定义都通过相同的 Edit... 菜单打开对应编辑器，双击不再按类型承担不同语义。
+- 已投影 Stock/Variable/Flow/Lookup/Data 双击选择并居中画布元素；未投影实体双击执行 Add to Current View，Macro 没有画布图元，双击不动作。任何实际定义都通过相同的 Edit... 菜单打开对应编辑器。
 - Macro 按 nameKey、参数个数和输出签名列出；不同参数/输出个数的重载是不同条目，不按显示名称合并。
-- 只有 Macro 分类右键提供 New Macro；其它分类不提供右键新建。Data/Lookup 可通过现有定义的统一编辑器切换类型获得。实际元素右键提供统一 Edit 入口和 Delete；分类、元素和空白区域菜单都共享 MainWindow 的 Lock/Unlock QAction。树中不显示 New XXX 伪元素，不为入口分配 EntityId。
-- Delete 通过 DocumentController 的既有级联删除与 ChangeSet 提交；Lookup/Data 删除其模型定义，Macro 按完整签名删除。取消新建对话框不留下空定义，undo/redo 恢复原分类、签名和画布。
+- 只有 Macro 分类右键提供 New Macro；其它分类不提供右键新建。实际模型元素右键按状态提供 Add to Current View / Remove from Current View、统一 Edit 和 Delete from Model...；分类、元素和空白区域菜单都共享 MainWindow 的 Lock/Unlock QAction。树中不显示 New XXX 伪元素，不为入口分配 EntityId。
+- Delete from Model 经确认后通过 DocumentController 的既有全局级联删除与 ChangeSet 提交；Remove from Current View 只移除投影。Lookup/Data 删除其模型定义，Macro 按完整签名删除。取消新建对话框不留下空定义，undo/redo 恢复原分类、签名和画布。
 - 所有编辑器使用模态 QDialog，不新增 Dock，不建立第二套可写模型或长命编辑副本。OK 通过 DocumentController 写回，Cancel 不修改 Document。
 
 ### 1.1 统一定义编辑器与类型切换（已评审，待实施）

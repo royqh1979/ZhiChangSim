@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QSaveFile>
+#include <QSet>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <QtGlobal>
@@ -373,13 +374,27 @@ void writeNativeFont(QXmlStreamWriter &writer, const core::FontStyle &font)
         writer.writeAttribute(QStringLiteral("font-size"), QString::number(font.pointSize));
 }
 
-void writeNativeHideLevel(QXmlStreamWriter &writer, const core::Document &document, core::EntityId id)
+void writeNativeProjection(QXmlStreamWriter &writer, const core::Document &document, core::EntityId id)
 {
-    const quint8 level = document.diagram().hideLevel(id);
-    if (level != 0)
-        writer.writeAttribute(QStringLiteral("hide-level"), QString::number(level));
-    if (document.diagram().hideLevelExact(id))
-        writer.writeAttribute(QStringLiteral("hide-exact"), QStringLiteral("1"));
+    if (!document.diagram().isProjected(id)) {
+        writer.writeAttribute(QStringLiteral("projected"), QStringLiteral("0"));
+        return;
+    }
+    writer.writeAttribute(QStringLiteral("layer-id"), QString::number(document.diagram().layerId(id)));
+}
+
+void writeNativeLayers(QXmlStreamWriter &writer, const core::Document &document)
+{
+    writer.writeStartElement(QStringLiteral("layers"));
+    for (const core::LayerData &layer : document.diagram().layers()) {
+        writer.writeEmptyElement(QStringLiteral("layer"));
+        writer.writeAttribute(QStringLiteral("uid"), QString::number(layer.id));
+        writer.writeAttribute(QStringLiteral("name"), layer.name);
+        writer.writeAttribute(QStringLiteral("visible"), QString::number(layer.visible ? 1 : 0));
+        writer.writeAttribute(QStringLiteral("selectable"), QString::number(layer.selectable ? 1 : 0));
+        writer.writeAttribute(QStringLiteral("locked"), QString::number(layer.locked ? 1 : 0));
+    }
+    writer.writeEndElement();
 }
 
 QString numberList(const QVector<double> &values)
@@ -653,7 +668,7 @@ QByteArray writeNativeXml(const core::Document &document, const Workspace &works
                     QString::number(range->maximum, 'g', 17), QString::number(range->step, 'g', 17)));
         }
         writeNativeFont(writer, document.diagram().fontStyle(element.id()));
-        writeNativeHideLevel(writer, document, element.id());
+        writeNativeProjection(writer, document, element.id());
         const core::Vec2 position = document.diagram().position(element.id());
         writer.writeAttribute(QStringLiteral("x"), QString::number(position.x, 'g', 15));
         writer.writeAttribute(QStringLiteral("y"), QString::number(position.y, 'g', 15));
@@ -699,11 +714,14 @@ QByteArray writeNativeXml(const core::Document &document, const Workspace &works
     writer.writeEndElement();
 
     writer.writeStartElement(QStringLiteral("diagram"));
-    for (const core::ViewElement &element : document.diagram().elements()) {
+    writeNativeLayers(writer, document);
+    for (const core::DocumentElement &element : document.elements()) {
+        if (element.kind() < core::ElementKind::Connector)
+            continue;
         writer.writeStartElement(nativeKindTag(element.kind()));
         writer.writeAttribute(QStringLiteral("uid"), QString::number(element.id()));
         writeNativeFont(writer, document.diagram().fontStyle(element.id()));
-        writeNativeHideLevel(writer, document, element.id());
+        writeNativeProjection(writer, document, element.id());
         const core::Vec2 position = document.diagram().position(element.id());
         writer.writeAttribute(QStringLiteral("x"), QString::number(position.x, 'g', 15));
         writer.writeAttribute(QStringLiteral("y"), QString::number(position.y, 'g', 15));
@@ -755,6 +773,8 @@ QByteArray writeNativeXml(const core::Document &document, const Workspace &works
 struct NativeRecord {
     quint64 uid = 0;
     core::ElementData data;
+    quint8 legacyHideLevel = 0;
+    bool legacyHideExact = false;
 };
 
 bool parseNativeDimensions(QXmlStreamReader &reader, core::Document &document)
@@ -906,6 +926,20 @@ bool parseNativeElement(QXmlStreamReader &reader, NativeRecord &record, const co
         record.data.simulationRange = core::SimulationRange {minimum, maximum, step};
     }
     record.data.font.family = attributes.value(QStringLiteral("font-family")).toString();
+    if (attributes.hasAttribute(QStringLiteral("projected"))) {
+        const QString projected = attributes.value(QStringLiteral("projected")).toString();
+        if (projected != QStringLiteral("0") && projected != QStringLiteral("1"))
+            return false;
+        record.data.projected = projected == QStringLiteral("1");
+    }
+    if (!record.data.projected)
+        record.data.layerId = 0;
+    if (attributes.hasAttribute(QStringLiteral("layer-id"))) {
+        bool layerOk = false;
+        record.data.layerId = attributes.value(QStringLiteral("layer-id")).toULongLong(&layerOk);
+        if (!layerOk || record.data.layerId == 0 || !record.data.projected)
+            return false;
+    }
     if (attributes.hasAttribute(QStringLiteral("font-size"))) {
         bool fontSizeOk = false;
         record.data.font.pointSize = attributes.value(QStringLiteral("font-size")).toInt(&fontSizeOk);
@@ -915,15 +949,15 @@ bool parseNativeElement(QXmlStreamReader &reader, NativeRecord &record, const co
     if (attributes.hasAttribute(QStringLiteral("hide-level"))) {
         bool levelOk = false;
         const int level = attributes.value(QStringLiteral("hide-level")).toInt(&levelOk);
-        if (!levelOk || level < 1 || level > core::kMaxHideLevel)
+        if (!levelOk || level < 1 || level > 16)
             return false;
-        record.data.hideLevel = static_cast<quint8>(level);
+        record.legacyHideLevel = static_cast<quint8>(level);
     }
     if (attributes.hasAttribute(QStringLiteral("hide-exact"))) {
         const QString exact = attributes.value(QStringLiteral("hide-exact")).toString();
         if (exact != QStringLiteral("0") && exact != QStringLiteral("1"))
             return false;
-        record.data.exactHideLevel = exact == QStringLiteral("1");
+        record.legacyHideExact = exact == QStringLiteral("1");
     }
     if (attributes.hasAttribute(QStringLiteral("interpolation"))) {
         if (record.data.kind != core::ElementKind::Data)
@@ -1038,6 +1072,51 @@ bool parseNativeElement(QXmlStreamReader &reader, NativeRecord &record, const co
     return false;
 }
 
+bool validNativeFlag(const QString &value)
+{
+    return value.isEmpty() || value == QStringLiteral("0") || value == QStringLiteral("1");
+}
+
+bool parseNativeLayers(QXmlStreamReader &reader, core::Document &document)
+{
+    QVector<core::LayerData> layers;
+    QSet<core::LayerId> ids;
+    QSet<QString> names;
+    while (reader.readNext() != QXmlStreamReader::Invalid) {
+        if (reader.isEndElement() && reader.name() == QStringLiteral("layers"))
+            break;
+        if (!reader.isStartElement() || reader.name() != QStringLiteral("layer"))
+            continue;
+        const QXmlStreamAttributes attributes = reader.attributes();
+        bool idOk = false;
+        core::LayerData layer;
+        layer.id = attributes.value(QStringLiteral("uid")).toULongLong(&idOk);
+        layer.name = attributes.value(QStringLiteral("name")).toString().trimmed();
+        const QString folded = layer.name.toCaseFolded();
+        if (!idOk || layer.id == 0 || layer.name.isEmpty() || ids.contains(layer.id) || names.contains(folded))
+            return false;
+        const QString visible = attributes.value(QStringLiteral("visible")).toString();
+        const QString selectable = attributes.value(QStringLiteral("selectable")).toString();
+        const QString locked = attributes.value(QStringLiteral("locked")).toString();
+        if (!validNativeFlag(visible) || !validNativeFlag(selectable) || !validNativeFlag(locked))
+            return false;
+        layer.visible = visible != QStringLiteral("0");
+        layer.selectable = selectable != QStringLiteral("0");
+        layer.locked = locked == QStringLiteral("1");
+        ids.insert(layer.id);
+        names.insert(folded);
+        layers.push_back(layer);
+        reader.skipCurrentElement();
+    }
+    if (layers.isEmpty() || !ids.contains(core::kDefaultLayerId))
+        return false;
+    for (int index = 0; index < layers.size(); ++index) {
+        if (!document.restoreLayer(layers[index], index))
+            return false;
+    }
+    return true;
+}
+
 bool validWorkspace(const Workspace &workspace)
 {
     return std::isfinite(workspace.zoom) && workspace.zoom > 0.0
@@ -1052,6 +1131,7 @@ bool parseNativeXml(const QByteArray &xml, core::Document &document, Workspace &
     QVector<NativeRecord> records;
     std::unordered_set<quint64> uniqueUids;
     bool foundRoot = false;
+    bool layersSeen = false;
     while (!reader.atEnd()) {
         reader.readNext();
         if (!reader.isStartElement())
@@ -1062,6 +1142,14 @@ bool parseNativeXml(const QByteArray &xml, core::Document &document, Workspace &
         }
         if (reader.name() == QStringLiteral("model") || reader.name() == QStringLiteral("diagram"))
             continue;
+        if (reader.name() == QStringLiteral("layers")) {
+            if (layersSeen || !parseNativeLayers(reader, parsed)) {
+                setError(errorMessage, translate("The QDS layers are invalid."));
+                return false;
+            }
+            layersSeen = true;
+            continue;
+        }
         if (reader.name() == QStringLiteral("macros")) {
             if (!parseNativeMacros(reader, parsed)) {
                 setError(errorMessage, translate("The QDS macros are invalid."));
@@ -1175,6 +1263,31 @@ bool parseNativeXml(const QByteArray &xml, core::Document &document, Workspace &
     if (reader.hasError() || !foundRoot) {
         setError(errorMessage, translate("The document is not a supported QDS file."));
         return false;
+    }
+
+    if (!layersSeen) {
+        QSet<quint8> levels;
+        for (const NativeRecord &record : records) {
+            if (record.legacyHideLevel > 0)
+                levels.insert(record.legacyHideLevel);
+        }
+        QList<quint8> orderedLevels(levels.begin(), levels.end());
+        std::sort(orderedLevels.begin(), orderedLevels.end());
+        QHash<quint8, core::LayerId> layerIds;
+        for (quint8 level : orderedLevels) {
+            const core::LayerId id = parsed.createLayer(QStringLiteral("Level %1").arg(level));
+            if (id == 0 || !parsed.setLayerState(id, false, false, false)
+                || (parsed.diagram().layers().size() > 2
+                    && !parsed.moveLayer(id, parsed.diagram().layers().size() - 2))) {
+                setError(errorMessage, translate("Could not upgrade the QDS hidden levels."));
+                return false;
+            }
+            layerIds.insert(level, id);
+        }
+        for (NativeRecord &record : records) {
+            if (record.data.projected)
+                record.data.layerId = layerIds.value(record.legacyHideLevel, core::kDefaultLayerId);
+        }
     }
 
     QHash<int, QVector<int>> loopSerials;

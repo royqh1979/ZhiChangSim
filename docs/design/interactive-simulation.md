@@ -8,15 +8,15 @@
 
 首版范围：
 
-- 复用现有单变量 `ScalarLiteralSlider`（画布上选中输入变量时出现）。
-- 实时结果以临时曲线叠加进现有 Graph 视图，Table 视图显示实时 Run 本身。
+- 复用现有单变量 `ScalarLiteralSlider`（画布上选中输入变量时出现），并提供可持久化的 Slider Group 集中布置多个输入变量。
+- 实时结果以临时曲线叠加进各 Chart 画布对象，Table 分析对话框显示实时 Run 本身；Chart/Slider Group 的对象模型、Run 图例和多 View 边界见 [可视化工作区、Run 管理与多 View 设计](visualization-workspace.md)。
 - **随时建立快照**：把当前实时 Run 提升为命名 Run，冻结当次输入与结果（见第 5 节）。
 - 画布上输入变量以颜色与普通变量区分，且未选中时也直接显示当前数值。
 - 与参数扫描的两个连接点（见第 7 节）。
 
 本期不做（won't this time，均列为后续阶段而非放弃）：
 
-- **画布集中 slider 面板与嵌入图表**：画布已用 `QGraphicsProxyWidget` 承载 slider，技术路线直接可行；实施时需评审的核心取舍是面板/图作为持久 ViewElement（进 `.qds` 布局、参与撤销/选择/排版）还是会话级悬浮对象。
+- 任意 Widget 画布容器或通用仪表盘；首版持久对象只有 Chart 与 Slider Group。
 - 快照输入值回写（把某快照的 Literal 值写回 Document/滑块）；首版快照只冻结，不恢复。
 - 结构编辑期间的实时重算。
 - 拖动过程录制/回放。
@@ -49,13 +49,13 @@ Simulation 菜单/工具栏新增 checkable QAction `Interactive simulation`（o
 
 ### 3.4 结果身份
 
-实时 Run 是临时、无名的：`shared_ptr<const SimulationRun>` 经独立信号 `interactiveRunReady` 发布，不进入 `runs()`/namedRuns，不修改 `lastRun()`/`lastRunName()`，不参与过期判定。图例显示名固定为 "Interactive"。会话关闭时丢弃当前实时 Run。实时 Run 可随时经快照提升为命名 Run（第 5 节）。
+实时 Run 是临时、无名的：`shared_ptr<const SimulationRun>` 经独立信号 `interactiveRunReady` 发布，不进入 RunCatalog 的命名 Run 集合，不修改 `lastRun()`/`lastRunName()`，不参与过期判定。图例显示名固定为 "Interactive"。会话关闭时丢弃当前实时 Run。实时 Run 可随时经快照提升为命名 Run（第 5 节）。
 
 ## 4. 结果呈现
 
-- Graph 视图：实时曲线叠加在当前已加载命名 Run 之上，使用固定区分色与虚线样式，与命名 Run 色块区分；每次 `interactiveRunReady` 整体替换上一条实时曲线。缩放/平移状态不因实时更新而复位。
-- Table 视图：会话期间显示实时 Run 单表；会话关闭恢复原有命名 Run 表。
-- **Run 输入值悬停提示**：Datasets 列表项与图例悬停时，tooltip 列出该 Run 的**全部**标量 Literal 输入值（名称 + 数值，HTML 富文本）；与当前文档值不同的项用区分色高亮（ palette 新增颜色），基准是当前文档值、随拖动实时变化，回答"这条曲线和我现在的取值差在哪"。列表过长时超出部分省略并显示总数。命名 Run、快照和实时 Run 都适用同一 tooltip 规则。
+- Chart 画布对象：实时曲线作为各 Chart 图例中的独立 `Interactive` 项叠加在该图已选命名 Run 之上，使用固定区分色与虚线样式；每次 `interactiveRunReady` 整体替换上一条实时曲线。每张 Chart 是否显示 Interactive 独立设置，缩放/平移状态不因实时更新而复位。
+- Table 分析对话框：会话期间可显示实时 Run 单表；会话关闭恢复其局部选择的命名 Run 表。
+- **Run 输入值悬停提示**：Chart 图例与 Run 管理器条目悬停时，tooltip 列出该 Run 的**全部**标量 Literal 输入值（名称 + 数值，HTML 富文本）；与当前文档值不同的项用区分色高亮（palette 新增颜色），基准是当前文档值、随拖动实时变化，回答“这条曲线和我现在的取值差在哪”。列表过长时超出部分省略并显示总数。命名 Run、快照和实时 Run 都适用同一 tooltip 规则；Interactive 只在 Chart 图例出现，不进入 Run 管理器。
 - 会话关闭、文档替换或编译失败时移除实时曲线；编译失败沿用现有 `compilationFailed` 诊断通道，不弹额外错误框。
 
 ## 5. 快照
@@ -63,9 +63,9 @@ Simulation 菜单/工具栏新增 checkable QAction `Interactive simulation`（o
 快照把当前实时 Run 提升为命名 Run，是探索过程的"冻结帧"：
 
 - **建立时机与入口**：会话开启且当前存在成功的实时 Run 时可用；入口为 Simulation 菜单/工具栏的 `Take snapshot` action（objectName `snapshotAction`）。
-- **语义**：当前实时 Run 以自动生成的名称（Snapshot1、Snapshot2…，会话内递增、不与现有命名 Run 冲突）进入 namedRuns，此后与普通命名 Run 完全同等：参与图表叠加、数据集列表、Runs Compare 和过期判定。`SimulationRun` 元数据已记录当次全部 Literal 输入，因此快照同时冻结输入参数与结果曲线，不需要第二套快照数据结构。
+- **语义**：当前实时 Run 以自动生成的名称（Snapshot1、Snapshot2…，会话内递增、不与现有命名 Run 冲突）进入 RunCatalog 的命名 Run 集合，此后与普通命名 Run 完全同等：可由各 Chart 图例独立选择、由模态 Run 管理器管理、参与 Runs Compare 和过期判定。`SimulationRun` 元数据已记录当次全部 Literal 输入，因此快照同时冻结输入参数与结果曲线，不需要第二套快照数据结构。
 - **不修改 Document**：快照只是结果登记，不进撤销栈；建立后探索继续，实时曲线继续随拖动替换，已快照曲线作为命名 Run 保留。
-- **会话边界**：快照属于文档会话而非交互会话——关闭交互模式不影响已建立的快照；文档替换时随 namedRuns 一起清空。
+- **会话边界**：快照属于文档会话而非交互会话——关闭交互模式不影响已建立的快照；文档替换时随 RunCatalog 一起清空。
 - **持久性**：快照提升后即命名 Run，其落盘、重开文档后的列出/加载、重命名/删除统一由 [Run 持久化设计](run-persistence.md) 提供，本功能不含持久化特例。
 - 快照来源是会话种子驱动的实时 Run；含随机函数的模型中，快照曲线是该会话种子下的一个实现，不构成噪声分布证据。
 
@@ -81,13 +81,14 @@ Simulation 菜单/工具栏新增 checkable QAction `Interactive simulation`（o
 - **扫描 → 交互**：扫描结果对话框选中 Case 后提供 "Explore interactively"，把该 Case 的全部参数值经 DocumentController 一次 undo 宏写入 Document，开启交互会话并立即触发一次实时 Run，用户从该点继续拖动。
 - **交互 → 扫描**：扫描设置对话框的自定义列表支持"加入当前值"，把画布当前 Literal 值追加为该参数的列表项；Range 来源支持"以当前值为中心"预填。
 - 两个方向都只经 Document 当前值和 ExperimentSpec 传递，不共享内部状态；扫描结果保持不可变。
-- 曲线叠加复用第 4 节机制：实时曲线与扫描选中 Case 的 Run 可同时进入同一图表，不需要新图表类型。
+- 曲线叠加复用第 4 节机制：扫描结果对话框内图表可同时显示选中 Case 与实时曲线，不需要新图表类型。持久 Chart 首版只直接引用命名 Run 与 Interactive；需要长期保留的 Case 必须显式提升为命名 Run，不隐式持有实验对话框结果。
 
 ## 8. 集成要点
 
 - `SimulationController` 新增 `setInteractiveEnabled(bool)`、`interactiveSessionSeed()`、`interactiveRunReady` 信号和内部 latest-wins 请求合并；实时请求载荷复用普通 Run 的 Plan + Literal 快照，无 runName/覆盖语义。
-- MainWindow 持有模式 action，转发 documentChanged 的 simulationRevision 前进为实时请求；文档替换/关闭时自动关闭会话。快照 action 由 MainWindow 持有，调用 `SimulationController` 的提升入口（取当前实时 Run、分配 SnapshotN 名称、登记 namedRuns 并发 `namedRunsChanged`），仅在会话开启且有成功实时 Run 时启用。
-- SimulationResultsWidget 接收 `interactiveRunReady` 维护实时叠加曲线；它只读 Run 值，不感知会话。
+- MainWindow 持有模式 action，转发 documentChanged 的 simulationRevision 前进为实时请求；文档替换/关闭时自动关闭会话。快照 action 由 MainWindow 持有，调用 `SimulationController` 的提升入口（取当前实时 Run、分配 SnapshotN 名称、登记 RunCatalog 并发目录变更通知），仅在会话开启且有成功实时 Run 时启用。
+- 各 Chart 画布对象接收 `interactiveRunReady` 维护自己的实时叠加曲线；它们只读共享 Run 值，不各自创建会话或 Worker。非活动 View 的 Chart 不持续重绘，激活时刷新。
+- Slider Group 通过 DocumentController 编辑同一 Literal 值，组成员、布局和 Layer 归属持久化；所属 Layer Locked 禁止编辑，全局 Lock model 下仍遵循 Slider 例外。
 - 用户可见字符串全部 `tr()` 英文，中文只改 TS；新增图标登记 icons.qrc。
 
 ## 9. 测试与 profile
@@ -96,10 +97,11 @@ Simulation 菜单/工具栏新增 checkable QAction `Interactive simulation`（o
 
 - 模式开关：开启后 Literal 变化触发实时 Run，关闭后不触发；会话期间 `compilationCount` 不因纯 Literal 变化增加。
 - 合并协议：快速连续多次值变化后实际 Run 数小于变化数，最终曲线对应最后一次取值。
-- 隔离性：namedRuns、lastRun、过期判定不受实时 Run 影响；显式 Run/扫描抢占实时任务且不报错。
+- 隔离性：RunCatalog 命名 Run、lastRun、过期判定不受实时 Run 影响；显式 Run/扫描抢占实时任务且不报错。
 - 随机模型：同一会话内相同取值的两次实时 Run 逐值一致；新会话种子更换。
-- 快照：建立后进入 namedRuns 且名称不冲突、元数据含当次 Literal 值、实时曲线继续替换而快照曲线保留；无实时 Run 或会话关闭时快照 action 禁用；快照不产生撤销项；关闭会话后快照仍可用。
+- 快照：建立后进入 RunCatalog 且名称不冲突、元数据含当次 Literal 值、实时曲线继续替换而快照曲线保留；无实时 Run 或会话关闭时快照 action 禁用；快照不产生撤销项；关闭会话后快照仍可用。
 - 画布：输入变量颜色与普通变量区分；未选中输入变量显示当前数值；slider 拖动后未选中项数值同步刷新；非 Literal 元素无数值行。
+- Slider Group/Chart：组配置和图配置参与 QDS 与 undo/redo；同一 Literal 多组同步；Layer Locked 禁止组编辑；各 Chart 的 Interactive 显隐独立，非活动 View 不重复重绘。
 - Run 输入 tooltip：列出全部 Literal 输入值；与当前文档值不同的项高亮；命名 Run、快照、实时 Run 行为一致；拖动后 tooltip 基准跟随当前值。
 - 生命周期：文档替换、关闭会话、销毁顺序下无悬挂更新。
 - profile：在 `docs/profile/` 新增交互式小节，模拟 N 次连续值变化，测量单次更新端到端延迟（请求→Run→发布→重绘）的分布，Release 前台运行并记录负载规模与结论；完成后 Release 后 Debug 全量回归。

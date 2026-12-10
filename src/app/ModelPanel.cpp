@@ -4,6 +4,7 @@
 
 #include <QLineEdit>
 #include <QMenu>
+#include <QMessageBox>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -98,8 +99,12 @@ void ModelPanel::activateItem(QTreeWidgetItem *item)
     if (!item || !(item->flags() & Qt::ItemIsSelectable))
         return;
     const qulonglong id = item->data(0, Qt::UserRole).toULongLong();
-    if (id != 0)
-        emit elementActivated(static_cast<EntityId>(id));
+    if (id != 0) {
+        if (m_controller && !m_controller->document().diagram().isProjected(id))
+            emit addToViewRequested(static_cast<EntityId>(id));
+        else
+            emit elementActivated(static_cast<EntityId>(id));
+    }
 }
 
 void ModelPanel::showContextMenu(const QPoint &position)
@@ -115,6 +120,20 @@ void ModelPanel::showContextMenu(const QPoint &position)
     }
     const qulonglong id = item && !categoryItem ? item->data(0, Qt::UserRole).toULongLong() : 0;
     const bool isMacro = item && !categoryItem && category == Category::Macros;
+    if (id != 0 && !isMacro && m_controller) {
+        const bool projected = m_controller->document().diagram().isProjected(id);
+        const bool locked = m_lockAction && m_lockAction->isChecked();
+        QAction *projection = menu.addAction(projected ? tr("Remove from Current View") : tr("Add to Current View"));
+        projection->setObjectName(projected ? QStringLiteral("removeFromViewAction") : QStringLiteral("addToViewAction"));
+        projection->setEnabled(!locked && (projected || m_controller->canCreateInActiveLayer()));
+        connect(projection, &QAction::triggered, this, [this, id, projected]() {
+            if (projected)
+                m_controller->removeProjections({static_cast<EntityId>(id)});
+            else
+                emit addToViewRequested(static_cast<EntityId>(id));
+        });
+        menu.addSeparator();
+    }
     if (id != 0 || isMacro) {
         QAction *edit = menu.addAction(tr("Edit..."));
         edit->setObjectName(QStringLiteral("editElementAction"));
@@ -130,11 +149,16 @@ void ModelPanel::showContextMenu(const QPoint &position)
             else
                 emit formulaEditorRequested(static_cast<EntityId>(id));
         });
-        QAction *remove = menu.addAction(tr("Delete"));
+        QAction *remove = menu.addAction(tr("Delete from Model..."));
         remove->setObjectName(QStringLiteral("deleteElementAction"));
         remove->setEnabled(!m_lockAction || !m_lockAction->isChecked());
         connect(remove, &QAction::triggered, this, [this, id, isMacro, signature]() {
             if (!m_controller)
+                return;
+            const auto answer = QMessageBox::warning(this, tr("Delete from model"),
+                tr("Delete this definition from the model and every view?"),
+                QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
+            if (answer != QMessageBox::Yes)
                 return;
             if (isMacro)
                 m_controller->removeMacro(signature);

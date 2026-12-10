@@ -995,22 +995,40 @@ bool parseSketchObject(const QString &line, LayoutDef &layout, QString *errorMes
     return true;
 }
 
+constexpr quint8 mdlHideLevelMask = 0x1F;
+constexpr quint8 mdlHideLevelExactBit = 32;
+constexpr int mdlMaxHideLevel = 16;
+
 std::pair<quint8, bool> parseHideLevel(int rawHid)
 {
-    const bool exact = (rawHid & kHideLevelExactBit) != 0;
-    int level = rawHid & kHideLevelMask;
-    if (level > kMaxHideLevel)
-        level = kMaxHideLevel;
+    const bool exact = (rawHid & mdlHideLevelExactBit) != 0;
+    int level = rawHid & mdlHideLevelMask;
+    if (level > mdlMaxHideLevel)
+        level = mdlMaxHideLevel;
     return {static_cast<quint8>(level), exact};
 }
 
-void applyHideLevel(Document &document, EntityId id, int rawHid)
+void applyImportedLayer(Document &document, EntityId id, int rawHid)
 {
     if (id == 0 || rawHid <= 0)
         return;
     const auto [level, exact] = parseHideLevel(rawHid);
-    if (level > 0 || exact)
-        document.setHideLevel(id, level, exact);
+    Q_UNUSED(exact)
+    if (level == 0)
+        return;
+    const QString name = QStringLiteral("Level %1").arg(level);
+    LayerId layerId = 0;
+    for (const LayerData &layer : document.diagram().layers()) {
+        if (layer.name == name)
+            layerId = layer.id;
+    }
+    if (layerId == 0) {
+        layerId = document.createLayer(name);
+        document.setLayerState(layerId, false, false, false);
+        if (document.diagram().layers().size() > 2)
+            document.moveLayer(layerId, document.diagram().layers().size() - 2);
+    }
+    document.setElementLayer(id, layerId);
 }
 
 bool mdlLoopData(const LayoutDef &layout, LoopKind &kind, LoopDirection &direction)
@@ -1088,19 +1106,19 @@ bool importSketch(const QString &sketch, Document &document, const QHash<QString
             const DocumentElement *element = document.find(id);
             if (element && element->kind() != ElementKind::Flow)
                 document.setPosition(id, corePoint(layout.position));
-            applyHideLevel(document, id, layout.hid);
+            applyImportedLayer(document, id, layout.hid);
         } else if (layout.type == 12) {
             LoopKind loopKind = LoopKind::Generic;
             LoopDirection loopDirection = LoopDirection::Clockwise;
             if (mdlLoopData(layout, loopKind, loopDirection)) {
                 layout.entityId = document.createLoopIdentifier(loopKind, loopDirection, {}, corePoint(layout.position));
-                applyHideLevel(document, layout.entityId, layout.hid);
+                applyImportedLayer(document, layout.entityId, layout.hid);
             } else if ((layout.bits & 8) != 0) {
                 addWarning(warnings, QStringLiteral("mdl-io-object-ignored"),
                     QStringLiteral("Sketch I/O objects are not imported"));
             } else if (layout.name != QStringLiteral("48")) {
                 layout.entityId = document.createComment(layout.text, corePoint(layout.position));
-                applyHideLevel(document, layout.entityId, layout.hid);
+                applyImportedLayer(document, layout.entityId, layout.hid);
             }
         } else if (layout.type != 1 && layout.type != 11) {
             addWarning(warnings, QStringLiteral("mdl-sketch-object-ignored"),
@@ -1125,7 +1143,7 @@ bool importSketch(const QString &sketch, Document &document, const QHash<QString
                 valve.entityId = label.entityId;
             }
         }
-        applyHideLevel(document, valve.entityId, valve.hid);
+        applyImportedLayer(document, valve.entityId, valve.hid);
     }
     for (const LayoutDef &arrow : objects) {
         if (arrow.type != 1)
@@ -1151,7 +1169,7 @@ bool importSketch(const QString &sketch, Document &document, const QHash<QString
         if (layout.type == 12 && layout.name == QStringLiteral("48") && layout.entityId == 0)
             layout.entityId = document.createCloud(corePoint(layout.position));
         if (layout.type == 12 && layout.name == QStringLiteral("48"))
-            applyHideLevel(document, layout.entityId, layout.hid);
+            applyImportedLayer(document, layout.entityId, layout.hid);
         if (layout.type == 11 && layout.entityId != 0)
             document.setPosition(layout.entityId, corePoint(layout.position));
     }
@@ -1191,14 +1209,12 @@ bool importSketch(const QString &sketch, Document &document, const QHash<QString
         connector.from = from;
         connector.to = to;
         connector.polarity = arrow.polarity;
-        const auto [hideLevel, hideExact] = parseHideLevel(arrow.hid);
-        connector.hideLevel = hideLevel;
-        connector.exactHideLevel = hideExact;
         if (!makeRoute(mdlGridPoint(sourceObject->position), mdlGridPoint(targetObject->position), arrow.points,
                 connector.route, errorMessage))
             return false;
         if (!document.restore(connector))
             return fail(errorMessage, QStringLiteral("Cannot restore sketch connector"));
+        applyImportedLayer(document, document.findConnector(from, to), arrow.hid);
         connectors.insert(key);
     }
     return true;

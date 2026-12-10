@@ -2,6 +2,7 @@
 
 #include "DiagramItems.h"
 #include "Routing.h"
+#include "SceneLayer.h"
 
 #include <core/ChangeSet.h>
 #include <core/Document.h>
@@ -55,6 +56,7 @@ signals:
     void formulaEditorRequested(qds::core::EntityId id);
     void displayPropertiesRequested(qds::core::EntityId id);
     void editingLockRequested(bool locked);
+    void operationRejected(const QString &message);
 
 public:
     void removeSelected();
@@ -69,9 +71,8 @@ public:
     void distributeSelected(bool horizontal);
     void setGridVisible(bool visible);
     bool gridVisible() const { return m_gridVisible; }
-    void setViewLevel(int level);
-    int viewLevel() const { return m_viewLevel; }
-    void setHideLevelMenus(QMenu *hideLevelMenu, QMenu *exactLevelMenu);
+    int sceneLayerCount() const { return m_sceneLayers.size(); }
+    int assistLayerItemCount() const { return m_linkHighlights.size(); }
     QRectF documentItemsBoundingRect() const;
     QRectF contentRect(bool selectionOnly = false) const;
     QImage renderImage(bool selectionOnly = false);
@@ -105,6 +106,10 @@ private:
     void applyChangeNotification(const qds::core::ChangeNotification &notification);
     void refreshVisibility();
     bool elementVisible(qds::core::EntityId id) const;
+    bool elementSelectable(qds::core::EntityId id) const;
+    void syncSceneLayers();
+    void pruneSceneLayers();
+    void assignItemLayer(DiagramItem *item);
     DiagramItem *createCanvasItem(qds::core::EntityId id);
     void createCanvasItems(QVector<qds::core::EntityId> ids);
     RoutedItem *selectedRoutedItem() const;
@@ -131,6 +136,7 @@ private:
     void updateCreationPreview(const QPointF &position);
     void clearCreationPreview();
     void addEditingLockAction(QMenu &menu);
+    void deleteSelectedFromModel();
     void syncLiteralEditor();
     DiagramItem *realLinkItem(const qds::core::LoopLink &link) const;
     void addLinkHighlight(const QPainterPath &path, bool projected);
@@ -154,9 +160,8 @@ private:
     ObstacleIndex m_obstacles;
     OrthogonalRouter m_router;
     bool m_gridVisible = true;
-    int m_viewLevel = 0;
-    QPointer<QMenu> m_hideLevelMenu;
-    QPointer<QMenu> m_exactLevelMenu;
+    QHash<qds::core::LayerId, ::SceneLayer *> m_sceneLayers;
+    ::SceneLayer *m_assistLayer = nullptr;
     bool m_snapEnabled = true;
     bool m_spacePressed = false;
     bool m_editingLocked = false;

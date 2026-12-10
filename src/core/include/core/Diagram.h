@@ -5,6 +5,7 @@
 
 #include <QString>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <QVector>
 
@@ -48,9 +49,28 @@ struct Route {
 
 Route defaultConnectorRoute();
 
-inline constexpr quint8 kMaxHideLevel = 16;
-inline constexpr quint8 kHideLevelMask = 0x1F;
-inline constexpr quint8 kHideLevelExactBit = 32;
+using LayerId = quint64;
+inline constexpr LayerId kDefaultLayerId = 1;
+
+struct LayerData {
+    LayerId id = 0;
+    QString name;
+    bool visible = true;
+    bool selectable = true;
+    bool locked = false;
+
+    bool operator==(const LayerData &other) const
+    {
+        return id == other.id && name == other.name && visible == other.visible
+            && selectable == other.selectable && locked == other.locked;
+    }
+    bool operator!=(const LayerData &other) const { return !(*this == other); }
+};
+
+enum class LayerDeletionMode {
+    MoveToDefault,
+    RemoveProjections
+};
 
 struct FontStyle {
     QString family;
@@ -192,12 +212,17 @@ public:
     }
 
     ViewRange elements() const;
+    ElementRange<DocumentElement> projectedElements() const;
+    bool isProjected(EntityId id) const;
     Vec2 position(EntityId id) const;
     Route route(EntityId id) const;
     FontStyle fontStyle(EntityId id) const;
-    quint8 hideLevel(EntityId id) const;
-    bool hideLevelExact(EntityId id) const;
-    quint8 hideLevelValue(EntityId id) const;
+    LayerId defaultLayerId() const { return kDefaultLayerId; }
+    const QVector<LayerData> &layers() const { return m_layers; }
+    const LayerData *findLayer(LayerId id) const;
+    int layerIndex(LayerId id) const;
+    LayerId layerId(EntityId id) const;
+    int layerElementCount(LayerId id) const;
     const std::unordered_map<EntityId, Vec2> &positions() const { return m_positions; }
     const std::unordered_map<EntityId, Route> &routes() const { return m_routes; }
     const std::unordered_map<EntityId, FontStyle> &fontStyles() const { return m_fontStyles; }
@@ -208,7 +233,10 @@ private:
     std::unordered_map<EntityId, Vec2> m_positions;
     std::unordered_map<EntityId, Route> m_routes;
     std::unordered_map<EntityId, FontStyle> m_fontStyles;
-    std::unordered_map<EntityId, quint8> m_hideLevels;
+    std::unordered_map<EntityId, LayerId> m_layerIds;
+    std::unordered_set<EntityId> m_projections;
+    QVector<LayerData> m_layers {{kDefaultLayerId, QStringLiteral("Default"), true, true, false}};
+    LayerId m_nextLayerId = kDefaultLayerId + 1;
 };
 
 } // namespace qds::core

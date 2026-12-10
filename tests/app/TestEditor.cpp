@@ -433,8 +433,8 @@ private slots:
     void stockInitialValuePresentation();
     void recoveryRestoresWorkspace();
     void statusIndicators();
-    void hideLevelVisibility();
-    void hideLevelMenus();
+    void layerVisibility();
+    void layerMenus();
     void windowLayoutPersistence();
     void menuOrganization();
     void simplifiedChineseTranslation();
@@ -1918,7 +1918,9 @@ void TestEditor::replaceDocumentResetsScene()
     Document replacement;
     const EntityId id = replacement.createVariable(ElementKind::Variable, {30.0, 40.0});
     controller.replaceDocument(std::move(replacement));
-    QCOMPARE(scene.items().size(), 1);
+    QCOMPARE(scene.sceneLayerCount(), 1);
+    QVERIFY(!scene.item(auxiliary));
+    QVERIFY(!scene.item(oldConnector));
     QVERIFY(scene.item(id));
     const QTreeWidget *modelTree = panel.findChild<QTreeWidget *>(QStringLiteral("modelTree"));
     int visibleCategories = 0;
@@ -1981,7 +1983,9 @@ void TestEditor::connectorValidation()
     QVERIFY(controller.document().find(auxiliary));
     const EntityId information = controller.createConnector(stock, auxiliary);
     QVERIFY(information != 0);
-    QCOMPARE(controller.createConnector(stock, auxiliary), EntityId(0));
+    QCOMPARE(controller.createConnector(stock, auxiliary, ConnectorPolarity::Positive), information);
+    const auto *informationDefinition = dynamic_cast<const Connector *>(controller.document().find(information));
+    QVERIFY(informationDefinition && informationDefinition->polarity() == ConnectorPolarity::Positive);
     auto *arrow = dynamic_cast<ArrowItem *>(scene.item(information));
     QVERIFY(arrow);
     QCOMPARE(arrow->linePaths().size(), 1);
@@ -1997,6 +2001,8 @@ void TestEditor::connectorValidation()
 
 void TestEditor::connectionDeleteUndo()
 {
+    TestSettingsScope settingsScope;
+    saveCanvasDeleteAction(CanvasDeleteAction::RemoveFromView);
     DocumentController controller;
     DiagramScene scene(&controller);
     const EntityId stock = controller.createVariable(ElementKind::Stock, QPointF());
@@ -3861,23 +3867,38 @@ void TestEditor::modelPanelContextActions()
     const auto checkMenu = [&window, tree, lockAction](QTreeWidgetItem *item, bool editor, bool remove,
                                bool newLookup = false) {
         bool checked = false;
-        QTimer::singleShot(0, &window, [&, item, editor, remove, newLookup]() {
+        QTimer::singleShot(50, &window, [&, item, editor, remove, newLookup]() {
             auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
             if (!menu)
                 return;
             checked = true;
-            QCOMPARE(menu->findChild<QAction *>(QStringLiteral("editElementAction")) != nullptr, editor);
-            QCOMPARE(menu->findChild<QAction *>(QStringLiteral("deleteElementAction")) != nullptr, remove);
-            QCOMPARE(menu->findChild<QAction *>(QStringLiteral("newLookupAction")) != nullptr, newLookup);
-            QVERIFY(menu->actions().contains(lockAction));
+            const bool hasEditor = menu->findChild<QAction *>(QStringLiteral("editElementAction")) != nullptr;
+            const bool hasRemove = menu->findChild<QAction *>(QStringLiteral("deleteElementAction")) != nullptr;
+            const bool hasNewLookup = menu->findChild<QAction *>(QStringLiteral("newLookupAction")) != nullptr;
+            const bool hasLock = menu->actions().contains(lockAction);
             menu->close();
+            QCOMPARE(hasEditor, editor);
+            QCOMPARE(hasRemove, remove);
+            QCOMPARE(hasNewLookup, newLookup);
+            QVERIFY(hasLock);
         });
         const QPoint position = item ? tree->visualItemRect(item).center()
             : QPoint(tree->viewport()->width() - 3, tree->viewport()->height() - 3);
-        QContextMenuEvent context(QContextMenuEvent::Mouse, position,
-            tree->viewport()->mapToGlobal(position));
+        if (item) {
+            tree->scrollToItem(item);
+            QApplication::processEvents();
+        }
+        const QPoint scrolledPosition = item ? tree->visualItemRect(item).center() : position;
+        if (item) {
+            const QTreeWidgetItem *hit = tree->itemAt(scrolledPosition);
+            QVERIFY2(hit == item, qPrintable(QStringLiteral("Expected %1, hit %2 at %3,%4")
+                .arg(item->text(0), hit ? hit->text(0) : QStringLiteral("none"))
+                .arg(scrolledPosition.x()).arg(scrolledPosition.y())));
+        }
+        QContextMenuEvent context(QContextMenuEvent::Mouse, scrolledPosition,
+            tree->viewport()->mapToGlobal(scrolledPosition));
         QApplication::sendEvent(tree->viewport(), &context);
-        QVERIFY(checked);
+        QVERIFY2(checked, qPrintable(item ? item->text(0) : QStringLiteral("blank")));
     };
     QTreeWidgetItem *lookupCategory = nullptr;
     for (int index = 0; index < tree->topLevelItemCount(); ++index) {
@@ -5980,8 +6001,9 @@ void TestEditor::loopAnalysisDialog()
     QCOMPARE(selected.size(), 3);
     QVERIFY(selected.contains(first) && selected.contains(second) && selected.contains(forward));
 
-    windowController->setHideLevel({second}, 2, false);
-    scene->setViewLevel(0);
+    const LayerId hiddenLayer = windowController->createLayer(QStringLiteral("Hidden"));
+    windowController->setElementsLayer({second}, hiddenLayer);
+    windowController->setLayerState(hiddenLayer, false, false, false);
     QVERIFY(!scene->canSelectLoopLink(fullLoop.links.front()));
     QVERIFY(scene->highlightCausalLinks(fullLoop.links).contains(QStringLiteral("Highlighting")));
     QVERIFY(scene->selectLoop(fullLoop, &message));
@@ -6440,7 +6462,7 @@ void TestEditor::appSettingsDialog()
     QTimer::singleShot(0, &window, [&window, controller, variable, commandCount, compilationRevision, autoSaveTimer]() {
         auto *dialog = qobject_cast<SettingsDialog *>(QApplication::activeModalWidget());
         QVERIFY(dialog);
-        QCOMPARE(dialog->pageCount(), 2);
+        QCOMPARE(dialog->pageCount(), 3);
         auto *list = dialog->findChild<QListWidget *>(QStringLiteral("settingsPageList"));
         auto *apply = dialog->findChild<QPushButton *>(QStringLiteral("settingsApplyButton"));
         auto *fontFamily = dialog->findChild<QFontComboBox *>(QStringLiteral("appearanceFontFamily"));
@@ -6451,7 +6473,7 @@ void TestEditor::appSettingsDialog()
         QVERIFY(list && apply && fontFamily && fontSize && iconScale && language && autoSave);
         QVERIFY(autoSave->isChecked());
         QCOMPARE(iconScale->text(), QStringLiteral("1.2"));
-        QCOMPARE(list->count(), 2);
+        QCOMPARE(list->count(), 3);
         QVERIFY(!list->item(0)->icon().isNull());
         QVERIFY(!apply->isEnabled());
         autoSave->setChecked(false);
@@ -6595,10 +6617,10 @@ void TestEditor::statusIndicators()
     MainWindow window;
     auto *view = window.findChild<DiagramView *>();
     auto *zoom = window.findChild<QToolButton *>(QStringLiteral("zoomIndicator"));
-    auto *level = window.findChild<QToolButton *>(QStringLiteral("viewLevelIndicator"));
-    QVERIFY(view && zoom && level);
+    QVERIFY(view && zoom);
+    QVERIFY(!window.findChild<QToolButton *>(QStringLiteral("viewLevelIndicator")));
+    QVERIFY(!window.findChild<QMenu *>(QStringLiteral("viewLevelMenu")));
     QCOMPARE(zoom->text(), QStringLiteral("Zoom: 100%"));
-    QCOMPARE(level->text(), QStringLiteral("View Level: 0"));
 
     view->zoomIn();
     QCOMPARE(zoom->text(), QStringLiteral("Zoom: %1%").arg(qRound(view->zoomFactor() * 100.0)));
@@ -6612,33 +6634,9 @@ void TestEditor::statusIndicators()
     QCOMPARE(zoom->text(), QStringLiteral("Zoom: 200%"));
     view->setZoomFactor(0.5);
     QCOMPARE(zoom->text(), QStringLiteral("Zoom: 50%"));
-
-    auto *viewLevelMenu = window.findChild<QMenu *>(QStringLiteral("viewLevelMenu"));
-    QVERIFY(viewLevelMenu);
-    QAction *level0 = nullptr;
-    QAction *level3 = nullptr;
-    QAction *level5 = nullptr;
-    for (QAction *action : viewLevelMenu->actions()) {
-        if (action->data().toInt() == 0)
-            level0 = action;
-        if (action->data().toInt() == 3)
-            level3 = action;
-        if (action->data().toInt() == 5)
-            level5 = action;
-    }
-    QVERIFY(level0 && level3 && level5);
-    level3->trigger();
-    QCOMPARE(level->text(), QStringLiteral("View Level: 3"));
-    level5->trigger();
-    QCOMPARE(level->text(), QStringLiteral("View Level: 5"));
-    QVERIFY(level5->isChecked());
-    level0->trigger();
-    QCOMPARE(level->text(), QStringLiteral("View Level: 0"));
-    QVERIFY(level0->isChecked());
-    QVERIFY(!level5->isChecked());
 }
 
-void TestEditor::hideLevelVisibility()
+void TestEditor::layerVisibility()
 {
     DocumentController controller;
     DiagramScene scene(&controller);
@@ -6652,106 +6650,75 @@ void TestEditor::hideLevelVisibility()
     QVERIFY(stockItem && auxItem && arrowItem);
     QVERIFY(stockItem->isVisible() && auxItem->isVisible() && arrowItem->isVisible());
 
-    controller.setHideLevel({auxiliary}, 2, false);
-    QCOMPARE(controller.document().diagram().hideLevel(auxiliary), 2);
-    QVERIFY(!controller.document().diagram().hideLevelExact(auxiliary));
+    const LayerId auxiliaryLayer = controller.createLayer(QStringLiteral("Auxiliary"));
+    controller.setElementsLayer({auxiliary}, auxiliaryLayer);
+    controller.setLayerState(auxiliaryLayer, false, true, false);
     QVERIFY(stockItem->isVisible());
     QVERIFY(!auxItem->isVisible());
     QVERIFY(!arrowItem->isVisible());
-
-    scene.setViewLevel(2);
+    controller.setLayerState(auxiliaryLayer, true, true, false);
     QVERIFY(auxItem->isVisible());
     QVERIFY(arrowItem->isVisible());
 
-    controller.setHideLevel({stock}, 1, true);
-    QVERIFY(!stockItem->isVisible());
-    QVERIFY(!arrowItem->isVisible());
-    scene.setViewLevel(1);
-    QVERIFY(stockItem->isVisible());
-    QVERIFY(!auxItem->isVisible());
-    QVERIFY(!arrowItem->isVisible());
-    scene.setViewLevel(2);
-    QVERIFY(!stockItem->isVisible());
-    QVERIFY(auxItem->isVisible());
-
-    scene.setViewLevel(1);
+    const LayerId stockLayer = controller.createLayer(QStringLiteral("Stock"));
+    controller.setElementsLayer({stock}, stockLayer);
     stockItem->setSelected(true);
-    controller.setHideLevel({stock}, 4, false);
+    controller.setLayerState(stockLayer, false, true, false);
     QVERIFY(!stockItem->isVisible());
     QVERIFY(!stockItem->isSelected());
-
-    QVERIFY(controller.undoStack().canUndo());
+    QVERIFY(!arrowItem->isVisible());
     controller.undoStack().undo();
-    QCOMPARE(controller.document().diagram().hideLevel(stock), 1);
-    QVERIFY(controller.document().diagram().hideLevelExact(stock));
-    controller.undoStack().undo();
-    QCOMPARE(controller.document().diagram().hideLevel(stock), 0);
     QVERIFY(stockItem->isVisible());
+    QVERIFY(arrowItem->isVisible());
     controller.undoStack().redo();
-    QCOMPARE(controller.document().diagram().hideLevel(stock), 1);
-    QVERIFY(controller.document().diagram().hideLevelExact(stock));
-    QVERIFY(stockItem->isVisible());
+    QVERIFY(!stockItem->isVisible());
+    controller.setLayerState(stockLayer, true, true, false);
+
+    controller.setLayerState(auxiliaryLayer, true, false, false);
+    auxItem->setSelected(true);
+    QVERIFY(!auxItem->isSelected());
+    arrowItem->setSelected(true);
+    QVERIFY(!arrowItem->isSelected());
+    controller.setLayerState(auxiliaryLayer, true, true, true);
+    QVERIFY(!auxItem->flags().testFlag(QGraphicsItem::ItemIsMovable));
+    QVERIFY(!controller.canEditFromCanvas(auxiliary));
+    controller.setLayerState(auxiliaryLayer, true, true, false);
+    QVERIFY(auxItem->flags().testFlag(QGraphicsItem::ItemIsMovable));
 }
 
-void TestEditor::hideLevelMenus()
+void TestEditor::layerMenus()
 {
     MainWindow window;
     auto *scene = window.findChild<DiagramScene *>();
-    auto *hideMenu = window.findChild<QMenu *>(QStringLiteral("hideLevelMenu"));
-    auto *exactMenu = window.findChild<QMenu *>(QStringLiteral("exactLevelMenu"));
+    auto *layerDock = window.findChild<QDockWidget *>(QStringLiteral("layerDock"));
+    auto *tree = window.findChild<QTreeWidget *>(QStringLiteral("layerTree"));
+    auto *add = window.findChild<QPushButton *>(QStringLiteral("addLayerButton"));
     auto *lockAction = window.findChild<QAction *>(QStringLiteral("lockAction"));
-    QVERIFY(scene && hideMenu && exactMenu && lockAction);
-    QVERIFY(!hideMenu->menuAction()->isEnabled());
-    QVERIFY(!exactMenu->menuAction()->isEnabled());
+    QVERIFY(scene && layerDock && tree && add && lockAction);
+    QVERIFY(!window.findChild<QMenu *>(QStringLiteral("hideLevelMenu")));
+    QVERIFY(!window.findChild<QMenu *>(QStringLiteral("exactLevelMenu")));
+    QVERIFY(!window.findChild<QMenu *>(QStringLiteral("viewLevelMenu")));
+    QCOMPARE(tree->topLevelItemCount(), 1);
 
     const EntityId variable = scene->createElementAt(ElementKind::Variable, QPointF());
     DiagramItem *item = scene->item(variable);
     QVERIFY(item);
-    item->setSelected(true);
-    QVERIFY(hideMenu->menuAction()->isEnabled());
-
-    hideMenu->actions().at(2)->trigger();
-    QVERIFY(!item->isVisible());
-    QVERIFY(!item->isSelected());
-    QVERIFY(!hideMenu->menuAction()->isEnabled());
-
-    auto *viewLevelMenu = window.findChild<QMenu *>(QStringLiteral("viewLevelMenu"));
-    QVERIFY(viewLevelMenu);
-    const auto setViewLevel = [&viewLevelMenu](int level) {
-        for (QAction *action : viewLevelMenu->actions()) {
-            if (action->data().toInt() == level) {
-                action->trigger();
-                return;
-            }
-        }
-    };
-    setViewLevel(2);
-    QVERIFY(item->isVisible());
-    item->setSelected(true);
-
-    exactMenu->actions().at(1)->trigger();
-    QVERIFY(!item->isVisible());
-    setViewLevel(1);
-    QVERIFY(item->isVisible());
-    item->setSelected(true);
-
-    exactMenu->actions().at(0)->trigger();
-    QVERIFY(item->isVisible());
-    item->setSelected(true);
-
-    hideMenu->actions().at(0)->trigger();
-    QVERIFY(item->isVisible());
-    item->setSelected(true);
-    hideMenu->actions().at(3)->trigger();
-    QVERIFY(!item->isVisible());
-    setViewLevel(3);
-    item->setSelected(true);
-    QVERIFY(item->isVisible());
+    add->click();
+    QCOMPARE(tree->topLevelItemCount(), 2);
+    const EntityId second = scene->createElementAt(ElementKind::Variable, QPointF(100.0, 0.0));
+    DiagramItem *secondItem = scene->item(second);
+    QVERIFY(secondItem);
+    QTreeWidgetItem *active = tree->currentItem();
+    QVERIFY(active);
+    active->setCheckState(1, Qt::Unchecked);
+    QVERIFY(!secondItem->isVisible());
+    active->setCheckState(1, Qt::Checked);
+    QVERIFY(secondItem->isVisible());
 
     lockAction->trigger();
-    QVERIFY(!hideMenu->menuAction()->isEnabled());
+    QVERIFY(!add->isEnabled());
     lockAction->trigger();
-    QVERIFY(hideMenu->menuAction()->isEnabled());
+    QVERIFY(add->isEnabled());
 }
 
 void TestEditor::menuOrganization()
@@ -6819,12 +6786,13 @@ void TestEditor::menuOrganization()
     auto *panels = window.findChild<QMenu *>(QStringLiteral("panelsMenu"));
     auto *toolbars = window.findChild<QMenu *>(QStringLiteral("toolbarsMenu"));
     QVERIFY(panels && toolbars);
-    QCOMPARE(panels->actions().size(), 4);
+    QCOMPARE(panels->actions().size(), 5);
     QCOMPARE(toolbars->actions().size(), 3);
 
     auto *modelDock = window.findChild<QDockWidget *>(QStringLiteral("modelDock"));
+    auto *layerDock = window.findChild<QDockWidget *>(QStringLiteral("layerDock"));
     auto *resultsDock = window.findChild<QDockWidget *>(QStringLiteral("resultsDock"));
-    QVERIFY(modelDock && resultsDock);
+    QVERIFY(modelDock && layerDock && resultsDock);
     QAction *modelPanelAction = nullptr;
     QAction *resultsAction = nullptr;
     for (QAction *action : panels->actions()) {

@@ -73,7 +73,7 @@ Heat Loss to Room / Characteristic Time
 - Arrow 必须保留 `shape`、`nc` 和 pointlist，不得把 `shape` 低两位直接猜测为 Polyline/Perpendicular 类型。WFINV 已验证 `shape=0/1/2` 均可用于普通直线或曲线，不能据此建立路径类型映射。
 - 首版只支持普通 Arrow 的直线和单手柄曲线：无弧形手柄的记录（包括该语义下的 `(0,0)` 占位）映射 Straight，真实单个弧形手柄映射 Bezier。多点结构明确拒绝，真正的 Polyline/Perpendicular 类型判别及精确映射留待对应 Vensim 样本确认，不能静默转成其它路径。
 - `nc` 必须与实际点数一致，损坏记录明确报错。
-- Arrow 的 `hid`（parts[5]）与 word 的 `hid`（parts[9]）映射隐藏层级：第 6 位（32）为 `exactLevel`，其余位为层级、大于 16 钳位到 16；隐藏元素保留在文档中，默认视图层级 0 下不显示（见 [隐藏层级设计](hide-depth.md)）。shape 的完整样式语义、极性和延迟标记列入后续工作。
+- Arrow 的 `hid`（parts[5]）与 word 的 `hid`（parts[9]）仅在导入边界映射 Layer：第 6 位（32）为原 `exactLevel`，其余位为层级、大于 16 钳位到 16；按当前导入 View Level 0 创建实际使用的 `Level N` Layer，Visible/Selectable=false，未隐藏对象归 Default。转换后运行时没有 View Level 或 exactLevel，详见 [Layer 核心模型、面板与分析投影设计](layers.md)。shape 的完整样式语义、极性和延迟标记按对应 CLD 设计处理。
 - 坐标使用像素中心，在 MDL 导入边界按编辑器固定的 20 单位网格吸附元素、Cloud 和 Flow 阀门中心；相对布线路径按吸附后的端点计算，避免打开后首次点击才移动。实际路径中间点转换为现有相对 RoutePoint。
 - 无 Sketch 时使用确定性自动布局，不能因此拒绝模型。
 

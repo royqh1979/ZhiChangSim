@@ -13,6 +13,16 @@ struct AppearanceSettings {
     QSize iconSize() const;
 };
 
+enum class CanvasDeleteAction {
+    Ask,
+    RemoveFromView,
+    DeleteFromModel
+};
+
+CanvasDeleteAction loadCanvasDeleteAction();
+void saveCanvasDeleteAction(CanvasDeleteAction action);
+
+
 AppearanceSettings defaultAppearanceSettings();
 AppearanceSettings loadAppearanceSettings();
 void saveAppearanceSettings(const AppearanceSettings &settings);

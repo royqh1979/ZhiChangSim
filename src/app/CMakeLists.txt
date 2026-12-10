@@ -8,6 +8,9 @@ add_library(qds-editor STATIC
     DiagramPalette.h
     DiagramScene.cpp
     DiagramScene.h
+    SceneLayer.h
+    LayerPanel.cpp
+    LayerPanel.h
     DiagramView.cpp
     DiagramView.h
     CausesStripWidget.cpp
@@ -26,6 +29,8 @@ add_library(qds-editor STATIC
     DefinitionEditorDialogs.h
     DocumentController.cpp
     DocumentController.h
+    EditingSettingsPage.cpp
+    EditingSettingsPage.h
     ElementPropertyDialogs.cpp
     ElementPropertyDialogs.h
     ModelPanel.cpp

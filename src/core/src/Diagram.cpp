@@ -6,7 +6,17 @@ namespace qds::core {
 
 ViewRange DiagramDefinition::elements() const
 {
-    return ViewRange(m_document.m_elements);
+    return ViewRange(m_document.m_elements, &m_projections);
+}
+
+ElementRange<DocumentElement> DiagramDefinition::projectedElements() const
+{
+    return ElementRange<DocumentElement>(m_document.m_elements, &m_projections);
+}
+
+bool DiagramDefinition::isProjected(EntityId id) const
+{
+    return m_projections.count(id) != 0;
 }
 
 Vec2 DiagramDefinition::position(EntityId id) const
@@ -31,22 +41,40 @@ FontStyle DiagramDefinition::fontStyle(EntityId id) const
     return it == m_fontStyles.end() ? FontStyle {} : it->second;
 }
 
-quint8 DiagramDefinition::hideLevel(EntityId id) const
+const LayerData *DiagramDefinition::findLayer(LayerId id) const
 {
-    const auto it = m_hideLevels.find(id);
-    return it == m_hideLevels.end() ? 0 : it->second & kHideLevelMask;
+    for (const LayerData &layer : m_layers) {
+        if (layer.id == id)
+            return &layer;
+    }
+    return nullptr;
 }
 
-bool DiagramDefinition::hideLevelExact(EntityId id) const
+int DiagramDefinition::layerIndex(LayerId id) const
 {
-    const auto it = m_hideLevels.find(id);
-    return it != m_hideLevels.end() && (it->second & kHideLevelExactBit) != 0;
+    for (int index = 0; index < m_layers.size(); ++index) {
+        if (m_layers[index].id == id)
+            return index;
+    }
+    return -1;
 }
 
-quint8 DiagramDefinition::hideLevelValue(EntityId id) const
+LayerId DiagramDefinition::layerId(EntityId id) const
 {
-    const auto it = m_hideLevels.find(id);
-    return it == m_hideLevels.end() ? 0 : it->second;
+    if (!isProjected(id))
+        return 0;
+    const auto it = m_layerIds.find(id);
+    return it == m_layerIds.end() ? kDefaultLayerId : it->second;
+}
+
+int DiagramDefinition::layerElementCount(LayerId id) const
+{
+    int count = 0;
+    for (EntityId element : m_projections) {
+        if (layerId(element) == id)
+            ++count;
+    }
+    return count;
 }
 
 Route defaultConnectorRoute()

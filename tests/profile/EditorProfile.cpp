@@ -197,16 +197,18 @@ int main(int argc, char **argv)
         matches += scene.findElements(QStringLiteral("Stock")).size();
     const qint64 searchNs = timer.nsecsElapsed();
 
+    const LayerId profileLayer = controller.createLayer(QStringLiteral("Profile Layer"));
+    controller.setElementsLayer(ids, profileLayer);
     timer.restart();
-    int hideLevelCycles = 0;
+    int layerCycles = 0;
     for (int round = 0; round < 10; ++round) {
-        controller.setHideLevel(ids, 1, false);
-        scene.setViewLevel(1);
-        scene.setViewLevel(0);
+        controller.setLayerState(profileLayer, false, true, false);
+        controller.setLayerState(profileLayer, true, true, false);
         controller.undoStack().undo();
-        ++hideLevelCycles;
+        controller.setLayerState(profileLayer, true, true, false);
+        ++layerCycles;
     }
-    const qint64 hideLevelNs = timer.nsecsElapsed();
+    const qint64 layerVisibilityNs = timer.nsecsElapsed();
     int visibleAfterCycles = 0;
     for (const EntityId id : ids)
         visibleAfterCycles += scene.item(id) && scene.item(id)->isVisible() ? 1 : 0;
@@ -316,27 +318,13 @@ int main(int argc, char **argv)
     MainWindow cursorWindow;
     auto *cursorView = cursorWindow.findChild<DiagramView *>();
     auto *zoomIndicator = cursorWindow.findChild<QToolButton *>(QStringLiteral("zoomIndicator"));
-    auto *levelIndicator = cursorWindow.findChild<QToolButton *>(QStringLiteral("viewLevelIndicator"));
-    auto *viewLevelMenu = cursorWindow.findChild<QMenu *>(QStringLiteral("viewLevelMenu"));
-    if (!cursorView || !zoomIndicator || !levelIndicator || !viewLevelMenu)
-        return 35;
-    QAction *levelActions[2] = {nullptr, nullptr};
-    for (QAction *action : viewLevelMenu->actions()) {
-        if (action->data().toInt() == 0)
-            levelActions[0] = action;
-        if (action->data().toInt() == 1)
-            levelActions[1] = action;
-    }
-    if (!levelActions[0] || !levelActions[1])
+    if (!cursorView || !zoomIndicator)
         return 35;
     timer.restart();
     int cursorStatusCount = 0;
     for (int index = 0; index < 1000; ++index) {
         cursorView->setZoomFactor(index % 2 == 0 ? 1.5 : 1.0);
         if (zoomIndicator->text() != QStringLiteral("Zoom: %1%").arg(index % 2 == 0 ? 150 : 100))
-            return 36;
-        levelActions[index % 2]->trigger();
-        if (levelIndicator->text() != QStringLiteral("View Level: %1").arg(index % 2))
             return 36;
         ++cursorStatusCount;
     }
@@ -1504,7 +1492,7 @@ int main(int argc, char **argv)
                         << "space_pan,1000," << spacePanNs / 1e6 << "," << spacePanNs / 1000.0 / 1000 << "\n"
                         << "space_focus_reset,1000," << spaceFocusResetNs / 1e6 << "," << spaceFocusResetNs / 1000.0 / 1000 << "\n"
                         << "status_indicator_update,1000," << cursorStatusNs / 1e6 << "," << cursorStatusNs / 1000.0 / 1000 << "\n"
-                        << "hide_level_cycles,10," << hideLevelNs / 1e6 << "," << hideLevelNs / 1000.0 / 10 << "\n"
+                        << "layer_visibility_cycles,10," << layerVisibilityNs / 1e6 << "," << layerVisibilityNs / 1000.0 / 10 << "\n"
                         << "move_undo_repaint," << moveUndoCount << "," << moveUndoNs / 1e6 << "," << moveUndoNs / 1000.0 / moveUndoCount << "\n"
                         << "connection_context_menu,1000," << contextMenuNs / 1e6 << "," << contextMenuNs / 1000.0 / 1000 << "\n"
                         << "inline_rename," << inlineRenameCount << "," << inlineRenameNs / 1e6 << "," << inlineRenameNs / 1000.0 / count << "\n"
@@ -1612,7 +1600,7 @@ int main(int argc, char **argv)
         && appSettingsDialogCount == count && definitionDialogCount == count
         && literalUpdateCount == 1000 && literalRangeCount == 1000 && literalDiagramUpdateCount == 0
         && sliderScene && sliderScene->editingLocked()
-        && hideLevelCycles == 10 && visibleAfterCycles == ids.size()
+        && layerCycles == 10 && visibleAfterCycles == ids.size()
         && diagnosticCount == 1000 && modelSelectionCount == 1000
         && windowLifetimeCount == lifetimeIterations && controllerSceneLifetimeCount == lifetimeIterations
         && documentResetLifetimeCount == lifetimeIterations && endpointLifetimeCount == lifetimeIterations

@@ -4,6 +4,7 @@ add_executable(test-app
     TestSimulationController.cpp
     TestSensitivityDialog.cpp
     TestExperimentController.cpp
+    TestLayers.cpp
     TestIcons.cpp
     ../../src/app/resources/icons.qrc
 )
@@ -20,4 +21,5 @@ qds_add_suite_test(editor-commands test-app TestEditor)
 qds_add_suite_test(editor-simulation-controller test-app TestSimulationController)
 qds_add_suite_test(editor-sensitivity-dialog test-app TestSensitivityDialog)
 qds_add_suite_test(editor-experiment-controller test-app TestExperimentController)
+qds_add_suite_test(editor-layers test-app TestLayers)
 qds_add_suite_test(icons-resources test-app TestIcons)

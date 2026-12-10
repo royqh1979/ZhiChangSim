@@ -2,7 +2,7 @@
 
 ## 1. 范围与职责
 
-通用 `SettingsDialog` 参考 RedPanda-Cpp 的页面注册、当前页切换和 OK/Apply/Cancel 交互，但目录使用左侧纵向图标 `QListWidget`，不使用树形分组。首版只实现 Application / Appearance：界面字体、字体大小、图标相对字体大小的缩放比例和语言。
+通用 `SettingsDialog` 参考 RedPanda-Cpp 的页面注册、当前页切换和 OK/Apply/Cancel 交互，但目录使用左侧纵向图标 `QListWidget`，不使用树形分组。当前实现 Appearance、Editing 和 Session：界面外观、画布删除偏好和会话自动保存。
 
 - App Settings 是应用级配置，使用 `QSettings` 持久化，不属于 Document，不进入 QDS、MDL、XMILE、ChangeSet 或 undo/redo。
 - 模型 Lock 只限制模型和画布编辑，不禁止打开或修改 App Settings。
@@ -40,20 +40,33 @@ Settings
 - 语言只保存在 App Settings，重启后由 `installApplicationTranslation()` 应用。`system` 继续沿用系统中文判断，`en` 不安装中文翻译，`zh_CN` 强制安装。首版不做半完成的动态语言切换；对话框明确显示“语言修改在重启后生效”。后续若要求立即切换，必须为全部窗口和页面建立统一 retranslateUi 路径，不能仅替换菜单文本。
 - Appearance 页使用 QFontComboBox、QSpinBox、NumericSpinBox 和语言 QComboBox。配置项显示为 Icon Zoom Ratio，比例文本去除无意义尾随零（例如 1.2 而非 1.20）。语言项为 System default、English、Chinese，实际保存稳定代码而不是显示文本。
 
-## 4. 入口与启动顺序
+## 4. Editing 设置
+
+新增 Editing 页，保存画布 Delete/Backspace 行为。唯一配置为 `editing/canvasDeleteAction`：
+
+| 稳定值 | 界面选项 | 行为 |
+| --- | --- | --- |
+| `ask`（默认） | Ask every time | 每次询问，对话框默认 Remove from View |
+| `remove-from-view` | Always remove from View | 直接局部删除投影，不弹框 |
+| `delete-from-model` | Always delete from Model | 直接全局模型删除，不弹框；界面明确警示影响所有 View |
+
+删除对话框的“记住此选择并不再询问”根据当次按钮写入对应稳定值；Cancel 不写配置。未知值回退 `ask`。配置属于用户应用偏好，使用 QSettings，不进入 Document/QDS、undo 或 Run。该配置不改变 Cut、Model 面板 Delete 或显式 Delete from Model 菜单的确认行为。
+
+## 5. 入口与启动顺序
 
 Tools → Settings... 打开通用对话框。应用启动先设置 Organization/Application 元数据，再由翻译入口读取语言，MainWindow 创建工具栏和 Scene 后读取并应用字体及图标比例。新建 MainWindow 使用同一份持久化设置，不复制用户配置。
 
-## 5. 验收
+## 6. 验收
 
 - 图标目录没有树节点，页面切换、Apply、OK、Cancel 和 dirty 状态正确。
 - 字体 family/size 立即影响应用及现有 DiagramItem，显式元素 FontStyle 不被覆盖；所有 ToolBar 使用计算后的同一图标尺寸。
 - 比例非法值、字体大小非法值和未知语言回退到默认值；设置跨 MainWindow 和重启持久化。
 - 语言选择只改变持久化配置，当前进程不假装完成动态重译。
 - Variable/Stock SVG 不使用 text/font 元素，V、S 与其它轮廓同为路径线条并继承统一 stroke-width。
+- Editing 页三种删除偏好正确加载/应用，非法值回退 Ask；删除对话框 Cancel 不保存，记住局部/全局选择后不再询问，恢复 Ask 后重新出现；偏好不影响 Cut、Model 面板和显式模型删除菜单。
 - 覆盖打开设置不改变 Document、undo 栈、Lock、Run 或模型编译修订；完成可重复设置对话框 profile 和 Release/Debug 全量回归。
 
-## 6. 彩色 SVG 图标集
+## 7. 彩色 SVG 图标集
 
 - 整体视觉参考 RedPanda-Cpp newlook 的彩色分组，但保留项目现有各图标的矢量几何、资源路径和 QAction 绑定；不换成位图，不引入另一套图标运行库。
 - 图标不再纯黑白。轮廓、方向和操作语义使用少量协调的分组颜色，Stock 使用浅色填充配合彩色轮廓；同一图标内保持统一 stroke-width，不因颜色分组出现线宽不一致。

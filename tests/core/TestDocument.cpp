@@ -26,7 +26,8 @@ private slots:
     void restoreWithStableIds();
     void routeAndPositionState();
     void fontStyleState();
-    void hideLevelState();
+    void layerLifecycle();
+    void projectionLifecycle();
     void clearDocument();
     void nameIndexAcrossInvokables();
     void entityAndConnectorTypes();
@@ -383,37 +384,99 @@ void TestDocument::fontStyleState()
     QCOMPARE(document.diagram().fontStyle(stock), FontStyle {});
 }
 
-void TestDocument::hideLevelState()
+void TestDocument::layerLifecycle()
 {
     Document document;
     const EntityId stock = document.createVariable(ElementKind::Stock);
     const EntityId cloud = document.createCloud();
-    QCOMPARE(document.diagram().hideLevel(stock), 0);
-    QVERIFY(!document.diagram().hideLevelExact(stock));
+    QCOMPARE(document.diagram().layers().size(), 1);
+    QCOMPARE(document.diagram().defaultLayerId(), kDefaultLayerId);
+    QCOMPARE(document.diagram().layerId(stock), kDefaultLayerId);
+    QVERIFY(document.diagram().isProjected(stock));
 
-    QVERIFY(document.setHideLevel(stock, 3, false));
-    QCOMPARE(document.diagram().hideLevel(stock), 3);
-    QVERIFY(!document.diagram().hideLevelExact(stock));
-    QVERIFY(document.setHideLevel(stock, 3, true));
-    QCOMPARE(document.diagram().hideLevel(stock), 3);
-    QVERIFY(document.diagram().hideLevelExact(stock));
-    QCOMPARE(document.diagram().hideLevelValue(stock), quint8(3 | kHideLevelExactBit));
-    QVERIFY(document.setHideLevel(cloud, kMaxHideLevel, false));
-    QCOMPARE(document.diagram().hideLevel(cloud), kMaxHideLevel);
-    QVERIFY(!document.setHideLevel(stock, kMaxHideLevel + 1, false));
-    QVERIFY(!document.setHideLevel(9999, 1, false));
+    const LayerId inputs = document.createLayer(QStringLiteral("  Inputs  "));
+    QVERIFY(inputs > kDefaultLayerId);
+    QCOMPARE(document.diagram().findLayer(inputs)->name, QStringLiteral("Inputs"));
+    QCOMPARE(document.diagram().layers().front().id, inputs);
+    QCOMPARE(document.createLayer(QStringLiteral("inputs")), LayerId(0));
+    QCOMPARE(document.createLayer(QStringLiteral("  ")), LayerId(0));
+    QVERIFY(document.setElementLayer(stock, inputs));
+    QCOMPARE(document.diagram().layerId(stock), inputs);
+    QCOMPARE(document.diagram().layerId(cloud), kDefaultLayerId);
+    QVERIFY(!document.setElementLayer(stock, 9999));
+    QVERIFY(!document.setElementLayer(9999, inputs));
+
+    QVERIFY(document.renameLayer(inputs, QStringLiteral("Parameters")));
+    QVERIFY(!document.renameLayer(inputs, QStringLiteral("Default")));
+    QVERIFY(document.setLayerState(inputs, false, false, true));
+    const LayerData *layer = document.diagram().findLayer(inputs);
+    QVERIFY(layer && !layer->visible && !layer->selectable && layer->locked);
+    const LayerData removedLayer = *layer;
+    QVERIFY(document.moveLayer(inputs, 1));
+    QCOMPARE(document.diagram().layers().back().id, inputs);
+    QVERIFY(!document.moveLayer(inputs, 2));
+    QVERIFY(!document.removeLayer(kDefaultLayerId));
 
     const ElementData captured = *document.capture(stock);
-    QCOMPARE(captured.hideLevel, 3);
-    QVERIFY(captured.exactHideLevel);
+    QCOMPARE(captured.layerId, inputs);
+    QVERIFY(captured.projected);
+    QVERIFY(document.removeLayer(inputs));
+    QCOMPARE(document.diagram().layerId(stock), kDefaultLayerId);
+    QVERIFY(document.restoreLayer(removedLayer, 1));
+    QVERIFY(document.setElementLayer(stock, inputs));
     document.remove(stock);
-    QCOMPARE(document.diagram().hideLevel(stock), 0);
     QVERIFY(document.restore(captured));
-    QCOMPARE(document.diagram().hideLevel(stock), 3);
-    QVERIFY(document.diagram().hideLevelExact(stock));
-    QVERIFY(document.setHideLevel(stock, 0, false));
-    QCOMPARE(document.diagram().hideLevel(stock), 0);
-    QVERIFY(!document.diagram().hideLevelExact(stock));
+    QCOMPARE(document.diagram().layerId(stock), inputs);
+
+    ElementData invalid = captured;
+    invalid.id = 0;
+    invalid.layerId = 9999;
+    QVERIFY(!document.restore(invalid));
+}
+
+void TestDocument::projectionLifecycle()
+{
+    Document document;
+    const EntityId stock = document.createVariable(ElementKind::Stock, {10.0, 20.0});
+    const EntityId cloud = document.createCloud({200.0, 20.0});
+    const EntityId flow = document.createFlow(stock, cloud);
+    const EntityId auxiliary = document.createVariable(ElementKind::Variable);
+    EntityId connector = document.createConnector(auxiliary, flow);
+    const QVector<EntityId> cascade = document.projectionCascade({stock});
+    QVERIFY(cascade.contains(stock));
+    QVERIFY(cascade.contains(flow));
+    QVERIFY(cascade.contains(connector));
+    QVERIFY(!cascade.contains(auxiliary));
+
+    QVERIFY(document.removeProjection(stock));
+    QVERIFY(document.find(stock));
+    QVERIFY(document.model().findByName(QStringLiteral("stock1")));
+    QVERIFY(!document.diagram().isProjected(stock));
+    QVERIFY(!document.diagram().isProjected(flow));
+    QVERIFY(!document.find(connector));
+    QCOMPARE(document.capture(stock)->projected, false);
+    QCOMPARE(document.capture(stock)->layerId, LayerId(0));
+    QVERIFY(document.addProjection(stock, {30.0, 40.0}, kDefaultLayerId));
+    QVERIFY(document.addProjection(flow, {100.0, 40.0}, kDefaultLayerId));
+    connector = document.createConnector(auxiliary, flow);
+    QCOMPARE(document.diagram().position(stock), Vec2({30.0, 40.0}));
+
+    QVERIFY(document.removeProjection(connector));
+    QVERIFY(!document.find(connector));
+    QVERIFY(document.find(flow));
+    QVERIFY(document.removeProjection(cloud));
+    QVERIFY(document.find(cloud));
+    QVERIFY(!document.diagram().isProjected(cloud));
+    QVERIFY(document.find(flow));
+
+    QVERIFY(document.removeProjection(auxiliary));
+    const ElementData unprojected = *document.capture(auxiliary);
+    Document restored;
+    QVERIFY(restored.restore(unprojected));
+    QVERIFY(restored.find(auxiliary));
+    QVERIFY(!restored.diagram().isProjected(auxiliary));
+    QVERIFY(restored.addProjection(auxiliary, {5.0, 6.0}, kDefaultLayerId));
+    QCOMPARE(restored.diagram().position(auxiliary), Vec2({5.0, 6.0}));
 }
 
 void TestDocument::clearDocument()

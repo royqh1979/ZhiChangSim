@@ -67,4 +67,7 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [无公式 CLD 的 Sketch 回路分析](cld-loop-analysis.md)：Equations/Sketch 双数据源、共享 SCC/Johnson 和混合模型边界；已实现。
 - [Loop 分析结果高亮与真实选择](loop-result-interaction.md)：双击高亮、右键真实选择、缺失连接与隐藏元素覆盖层；已实现。
 - [窗口布局与菜单组织设计](window-layout.md)：Panels/Toolbars 显隐子菜单、Routing 并入 Edit 子菜单、菜单目标结构；已实现待验收。
-- [隐藏层级设计](hide-depth.md)：全元素隐藏层号、Hide to Level/Only Appear on Level 子菜单、View Level 与状态栏指示器、MDL hid 映射；已实现待验收。
+- [View Level / Hide Level 旧设计（已废弃）](hide-depth.md)：仅保留 MDL/旧 QDS 的 Layer 导入迁移边界。
+- [Layer 核心模型、面板与分析投影](layers.md)：View 局部 Layer、Visible/Selectable/Locked、Scene 渲染容器、MDL 导入迁移和 View Level 退役；已实现，待验收。
+- [可视化工作区、Run 管理与多 View](visualization-workspace.md)：三个常驻 Dock、模态 Run 管理器、逐 Chart 图例、Chart/Slider Group 画布对象及共享模型多 View；待评审。
+- [可视化工作区与多 View 重构计划](../history/2026-12-10-visualization-workspace.md)：RunCatalog、画布对象、结果界面迁移与多 View 的分阶段边界；待评审。

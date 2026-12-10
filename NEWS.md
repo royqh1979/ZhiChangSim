@@ -11,9 +11,9 @@
 - 右键“重置自动布线”和“锁定路径”移入“布线类型”子菜单，减少顶层菜单重复层级。
 - 新增 CLD Connector 标注：工具栏 Connector/Connector+/Connector− 下拉组、右键极性与 Delay 记号、撤销和复制；QDS 保存全部标注，XMILE/MDL 保留极性。
 - 新增 CLD Loop Identifier：工具栏 L/R/B 环标记组、顺/逆时针、持久化连续序号和多行名称，支持右键编辑、复制及整组撤销重排；MDL 导入保留环标记，wfinv.mdl 中央负反馈环正确显示为 B1，不再变成空 Comment。
-- 新增画布元素隐藏层级：Edit 菜单与元素右键提供 Hide to Level / Only Appear on Level（含精确层级），View 菜单与状态栏指示器调节 View Level；MDL 导入保留 hid（含隐藏箭头），wfinv.mdl 不再多显示 target workforce→Workforce 箭头。状态栏改为 Zoom/Level 可点击指示器（弹出数值输入），移除光标与视口位置显示。
+- 新增 View 局部 Layer：Layer Dock 支持增删、改名、Visible/Selectable/Locked 和叠放顺序，画布支持 Move to Layer；运行时 View Level、Hide to Level / Only Appear on Level 和状态栏层级控制彻底移除。MDL level/hid/exact 与旧 QDS 隐藏字段仅在导入时转换为 Layer。删除 Layer 可选择移动 Default 或从当前 View 移除；画布删除与 Delete from Model 分离，Connector 使用共享定义和独立投影，支持自动补入已有连接、重画更新极性及新占位元素关联已有模型实体。
 - Bezier 连接线简化为二次曲线：单个控制点、曲线上句柄（拖动线经过的点）、不再显示控制连线；自动控制点默认 {0.5, −50}；含两个控制点的旧文件明确报错。Model 面板树表头改为“模型”。
-- 菜单整理：Routing 并入 Edit 子菜单；新增 Model 菜单（Check Model Ctrl+T 显示校验面板，Units Check 禁用占位）；View 菜单顶部新增 Panels/Toolbars 子菜单，关闭的面板和工具栏可从这里恢复；顶层菜单顺序固定为 File/Edit/View/Model/Simulation/Tools。Edit 菜单只保留撤销/恢复、剪贴板与选择组、Layout/Routing 子菜单，绘图元素工具与对象级操作（公式编辑器、显示属性、隐藏层级）不在 Edit 菜单，后者入口在元素右键菜单；状态栏显示层级指示器直接弹出层级菜单。
+- 菜单整理：Routing 并入 Edit 子菜单；新增 Model 菜单（Check Model Ctrl+T 显示校验面板，Units Check 禁用占位）；View 菜单顶部新增 Panels/Toolbars 子菜单，关闭的面板和工具栏可从这里恢复；顶层菜单顺序固定为 File/Edit/View/Model/Simulation/Tools。Edit 菜单只保留撤销/恢复、剪贴板与选择组、Layout/Routing 子菜单，绘图元素工具与对象级操作（公式编辑器、显示属性）不在 Edit 菜单，后者入口在元素右键菜单。
 - Ctrl+拖动复制改为原元素不动、半透明副本预览跟随鼠标；拖动中按下/松开 Ctrl 即时在移动/复制间切换且视觉连续；修复拖动中按下 Ctrl 时拖拽集依赖选择状态导致可能不复制的问题。
 - 修复连接线端点裁剪未包含名称区导致的压盖问题：Connector 接入 Flow 时不再穿过 Flow 名称，Flow 接入 Cloud 时不再穿过 Cloud 名称；命中与框选语义不变。
 - 新增 Sensitive2All 风格多目标敏感度分析：Ctrl+点击多选 Stock/Variable/Flow，所有目标共享每个标量 Literal 的双向扰动 Run；提供五种时间序列指标、可取消的表格龙卷风图、目标切换及可粘贴到 Word 的 HTML/TAB 报告。

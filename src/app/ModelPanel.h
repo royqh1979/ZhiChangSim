@@ -25,6 +25,7 @@ public:
 signals:
     void elementSelected(qds::core::EntityId id);
     void elementActivated(qds::core::EntityId id);
+    void addToViewRequested(qds::core::EntityId id);
     void formulaEditorRequested(qds::core::EntityId id);
     void lookupActivated(qds::core::EntityId id);
     void dataActivated(qds::core::EntityId id);

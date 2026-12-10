@@ -5,6 +5,7 @@
 
 #include <QObject>
 #include <QPointF>
+#include <QSet>
 #include <QUndoStack>
 
 #include <optional>
@@ -70,8 +71,20 @@ public:
     bool reconnectConnector(qds::core::EntityId id, qds::core::EntityId from, qds::core::EntityId to);
     bool setConnectorAnnotations(qds::core::EntityId id, qds::core::ConnectorPolarity polarity, bool delayMark);
     void setRoute(qds::core::EntityId id, const qds::core::Route &route);
-    void setHideLevel(const QVector<qds::core::EntityId> &ids, quint8 level, bool exactLevel);
-    void setHideLevelExact(const QVector<qds::core::EntityId> &ids, bool exactLevel);
+    qds::core::LayerId activeLayerId() const { return m_activeLayerId; }
+    bool setActiveLayerId(qds::core::LayerId id);
+    bool canCreateInActiveLayer() const;
+    bool canEditFromCanvas(qds::core::EntityId id) const;
+    qds::core::LayerId createLayer(const QString &name = {});
+    bool renameLayer(qds::core::LayerId id, const QString &name);
+    bool setLayerState(qds::core::LayerId id, bool visible, bool selectable, bool locked);
+    bool moveLayer(qds::core::LayerId id, int newIndex);
+    bool deleteLayer(qds::core::LayerId id, qds::core::LayerDeletionMode mode);
+    void setElementsLayer(const QVector<qds::core::EntityId> &ids, qds::core::LayerId layerId);
+    void removeProjections(const QVector<qds::core::EntityId> &ids);
+    bool addProjection(qds::core::EntityId id, const QPointF &position);
+    bool canAssociateNewElement(qds::core::EntityId id, const QString &name) const;
+    bool associateNewElement(qds::core::EntityId id, const QString &name);
     void replaceDocument(qds::core::Document document);
     ClipboardData copyElements(const QVector<qds::core::EntityId> &ids) const;
     QVector<qds::core::EntityId> pasteClipboard(const ClipboardData &clipboard, const QPointF &offset);
@@ -81,15 +94,26 @@ signals:
 
 private:
     void rollbackCreated(const QVector<qds::core::EntityId> &created);
+    bool assignActiveLayer(qds::core::EntityId id);
+    void appendProjectionRemoval(const QVector<qds::core::EntityId> &ids, qds::core::ChangeSet &changes);
+    void appendAutomaticConnectors(const QVector<qds::core::EntityId> &ids, qds::core::ChangeSet &changes);
+    bool appendAddedProjection(qds::core::EntityId id, const QPointF &position,
+        qds::core::ChangeSet &changes, QVector<qds::core::EntityId> &added);
+    void appendLayerRecord(qds::core::LayerId id, const qds::core::LayerData &before, int beforeIndex,
+        qds::core::ChangeSet &changes);
     void pushChanges(const qds::core::ChangeSet &changes, bool alreadyApplied = false);
     void applyChanges(const qds::core::ChangeSet &changes, bool after);
     void applyRecord(const qds::core::ChangeRecord &record, bool after, qds::core::ChangeNotification &notification);
+    void applyLayerRecord(const qds::core::LayerChangeRecord &record, bool after,
+        qds::core::ChangeNotification &notification);
     void updateSimulationRevisions(const qds::core::ChangeSet &changes);
     void notifyMacroChange();
     void notify(const qds::core::ChangeNotification &notification);
 
     qds::core::Document m_document;
     QUndoStack m_undoStack;
+    QSet<qds::core::EntityId> m_newPlaceholders;
+    qds::core::LayerId m_activeLayerId = qds::core::kDefaultLayerId;
     quint64 m_simulationRevision = 0;
     quint64 m_compilationRevision = 0;
 };
