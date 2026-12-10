@@ -2,12 +2,15 @@
 
 ## Unreleased
 
+- 新增完整多 View：Document 显式管理有序 ViewDefinition、共享模型/Connector 定义、逐 View 投影和私有 Comment/LoopIdentifier；主窗口提供 View 标签、新建、复制、改名、关闭、左右移动与 Ctrl+Tab 切换，单一活动 Scene 保存并恢复各 View 的选择、缩放、中心和滚动。QDS version 2 完整保存全部 View、独立 Layer/Route/字体及逐 View Workspace，旧单视图 QDS 仅在读取边界升级；分析定位会切换到已有投影，不隐式新增。
+- Connector 端点统一限定为 ModelElement/Flow，移除 Comment Junction、注释虚线连接及 LoopIdentifier 连线；MDL/XMILE 和旧 QDS 中的展示连线在导入时忽略，Comment 本体继续保留。
+- View 标签不再提供易误触的内联关闭按钮，双击标签最大化/恢复画布且空白处无动作；Rename 仅保留菜单/右键，所有 Close View 均需确认，最后一个 View 的全部关闭入口禁用。Duplicate View 同步复制 zoom、中心和滚动位置。新增 Copy to View：共享模型/Connector 复用定义并复制布局，Comment/LoopIdentifier 在目标 View 私有克隆；Edit 菜单并列提供 Remove from View 与 Delete from Model，多选右键不再丢失整组选择。
 - Model → Loop Analysis 新增基本回路分析：支持全部/指定变量 scope、Johnson 枚举、逐链接与整回路 R/B/? 极性、结果上限和画布整组定位；Stock 流出按负链接处理，支持数值 Literal 常量符号。Connector 声明极性与公式推断明确相反时新增 Warning，分析不修改手工 Loop Identifier。新增 Equations/Sketch 数据源切换，无公式 CLD 也可按 Connector 拓扑和声明极性分析回路，混合模型不合并两套拓扑。结果支持双击高亮整环或单边及两端节点，右键选择真实可见元素；缺失连接和隐藏元素仅用临时投影显示，不创建模型连接或改变显示层级。
 - Model → Units Check 新增量纲分析：支持单位表达式、常见 SI 别名及 N/J/W/Pa/Hz/C/V 导出量纲、算术/常见函数、时间参数、数组、Stock 初值和 Flow→Stock 流量检查；数字字面量按未指定处理，合法单位标注不误报，诊断不阻止 Run。
 - Check Model 和 Units Check 在零诊断时也会展开面板并显示检查完成消息，不再以空白列表表示成功；单位检查不再复用模拟编译失败提示。
 - 会话恢复以保存的视口中心为准，避免自动副本打开后模型偏离视野；打开文档或清空 Run 列表不再自动隐藏用户已反隐藏的结果面板。Settings 的 Session 页新增 Enable session auto-save 开关，关闭立即停止自动副本写入并保留已有副本。
 - Model 菜单新增 Causes Tree、Uses Tree 和 Causal Chain：复用公式依赖并补充 Flow→Stock 动态关系，支持环截断、全部简单因果链（可设显示条数）和节点定位；Causes/Uses 共用双向图形画布，独立深度默认 2/0 与 0/2，支持缩放、Fit to Window、复制图形和保存 PNG。
-- Check Model 新增图-方程一致性检查：Connector 未被目标公式引用时给 Warning，公式引用缺少 Connector 时给 Note；空公式、Comment 虚线和 Flow 不参与，支持数组/宏引用及双击定位。
+- Check Model 新增图-方程一致性检查：Connector 未被目标公式引用时给 Warning，公式引用缺少 Connector 时给 Note；空公式和 Flow 不参与，Comment/LoopIdentifier 不是 Connector 端点，支持数组/宏引用及双击定位。
 - 右键“重置自动布线”和“锁定路径”移入“布线类型”子菜单，减少顶层菜单重复层级。
 - 新增 CLD Connector 标注：工具栏 Connector/Connector+/Connector− 下拉组、右键极性与 Delay 记号、撤销和复制；QDS 保存全部标注，XMILE/MDL 保留极性。
 - 新增 CLD Loop Identifier：工具栏 L/R/B 环标记组、顺/逆时针、持久化连续序号和多行名称，支持右键编辑、复制及整组撤销重排；MDL 导入保留环标记，wfinv.mdl 中央负反馈环正确显示为 B1，不再变成空 Comment。

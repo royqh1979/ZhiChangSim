@@ -58,27 +58,27 @@ void TestLayers::controllerLayerCommands()
     QCOMPARE(controller.activeLayerId(), kDefaultLayerId);
 
     controller.setElementsLayer({stock}, inputs);
-    QCOMPARE(controller.document().diagram().layerId(stock), inputs);
+    QCOMPARE(controller.document().view(kDefaultViewId).layerId(stock), inputs);
     controller.undoStack().undo();
-    QCOMPARE(controller.document().diagram().layerId(stock), kDefaultLayerId);
+    QCOMPARE(controller.document().view(kDefaultViewId).layerId(stock), kDefaultLayerId);
     controller.undoStack().redo();
-    QCOMPARE(controller.document().diagram().layerId(stock), inputs);
+    QCOMPARE(controller.document().view(kDefaultViewId).layerId(stock), inputs);
 
     controller.setLayerState(inputs, false, false, true);
-    const LayerData *layer = controller.document().diagram().findLayer(inputs);
+    const LayerData *layer = controller.document().view(kDefaultViewId).findLayer(inputs);
     QVERIFY(layer && !layer->visible && !layer->selectable && layer->locked);
     controller.undoStack().undo();
-    layer = controller.document().diagram().findLayer(inputs);
+    layer = controller.document().view(kDefaultViewId).findLayer(inputs);
     QVERIFY(layer && layer->visible && layer->selectable && !layer->locked);
 
     controller.moveLayer(inputs, 1);
-    QCOMPARE(controller.document().diagram().layers().back().id, inputs);
+    QCOMPARE(controller.document().view(kDefaultViewId).layers().back().id, inputs);
     controller.undoStack().undo();
-    QCOMPARE(controller.document().diagram().layers().front().id, inputs);
+    QCOMPARE(controller.document().view(kDefaultViewId).layers().front().id, inputs);
 
     QVERIFY(controller.setActiveLayerId(inputs));
     const EntityId auxiliary = controller.createVariable(ElementKind::Variable, {50.0, 20.0});
-    QCOMPARE(controller.document().diagram().layerId(auxiliary), inputs);
+    QCOMPARE(controller.document().view(kDefaultViewId).layerId(auxiliary), inputs);
     controller.setLayerState(inputs, false, true, false);
     QVERIFY(!controller.canCreateInActiveLayer());
     QCOMPARE(controller.createVariable(ElementKind::Variable, {80.0, 20.0}), EntityId(0));
@@ -88,27 +88,27 @@ void TestLayers::controllerLayerCommands()
     QVERIFY(controller.canCreateInActiveLayer());
 
     QVERIFY(controller.deleteLayer(inputs, LayerDeletionMode::MoveToDefault));
-    QVERIFY(!controller.document().diagram().findLayer(inputs));
-    QCOMPARE(controller.document().diagram().layerId(stock), kDefaultLayerId);
-    QCOMPARE(controller.document().diagram().layerId(auxiliary), kDefaultLayerId);
+    QVERIFY(!controller.document().view(kDefaultViewId).findLayer(inputs));
+    QCOMPARE(controller.document().view(kDefaultViewId).layerId(stock), kDefaultLayerId);
+    QCOMPARE(controller.document().view(kDefaultViewId).layerId(auxiliary), kDefaultLayerId);
     QCOMPARE(controller.activeLayerId(), kDefaultLayerId);
     controller.undoStack().undo();
-    QVERIFY(controller.document().diagram().findLayer(inputs));
-    QCOMPARE(controller.document().diagram().layerId(stock), inputs);
-    QCOMPARE(controller.document().diagram().layerId(auxiliary), inputs);
+    QVERIFY(controller.document().view(kDefaultViewId).findLayer(inputs));
+    QCOMPARE(controller.document().view(kDefaultViewId).layerId(stock), inputs);
+    QCOMPARE(controller.document().view(kDefaultViewId).layerId(auxiliary), inputs);
     controller.undoStack().redo();
-    QVERIFY(!controller.document().diagram().findLayer(inputs));
+    QVERIFY(!controller.document().view(kDefaultViewId).findLayer(inputs));
 
     QVERIFY(controller.setActiveLayerId(inputs) == false);
     controller.undoStack().undo();
     QVERIFY(controller.deleteLayer(inputs, LayerDeletionMode::RemoveProjections));
     QVERIFY(controller.document().find(stock));
-    QVERIFY(!controller.document().diagram().isProjected(stock));
-    QVERIFY(!controller.document().diagram().findLayer(inputs));
+    QVERIFY(!controller.document().view(kDefaultViewId).isProjected(stock));
+    QVERIFY(!controller.document().view(kDefaultViewId).findLayer(inputs));
     controller.undoStack().undo();
-    QVERIFY(controller.document().diagram().isProjected(stock));
-    QCOMPARE(controller.document().diagram().layerId(stock), inputs);
-    QVERIFY(controller.document().diagram().findLayer(inputs));
+    QVERIFY(controller.document().view(kDefaultViewId).isProjected(stock));
+    QCOMPARE(controller.document().view(kDefaultViewId).layerId(stock), inputs);
+    QVERIFY(controller.document().view(kDefaultViewId).findLayer(inputs));
 }
 
 void TestLayers::projectionCommandsAndAssociation()
@@ -131,20 +131,20 @@ void TestLayers::projectionCommandsAndAssociation()
 
     controller.removeProjections({stock});
     QVERIFY(controller.document().find(stock));
-    QVERIFY(!controller.document().diagram().isProjected(stock));
-    QVERIFY(!controller.document().diagram().isProjected(flow));
+    QVERIFY(!controller.document().view(kDefaultViewId).isProjected(stock));
+    QVERIFY(!controller.document().view(kDefaultViewId).isProjected(flow));
     QVERIFY(!controller.document().find(connector));
-    QVERIFY(controller.document().diagram().isProjected(auxiliary));
+    QVERIFY(controller.document().view(kDefaultViewId).isProjected(auxiliary));
     controller.undoStack().undo();
-    QVERIFY(controller.document().diagram().isProjected(stock));
-    QVERIFY(controller.document().diagram().isProjected(flow));
-    QVERIFY(controller.document().diagram().isProjected(connector));
+    QVERIFY(controller.document().view(kDefaultViewId).isProjected(stock));
+    QVERIFY(controller.document().view(kDefaultViewId).isProjected(flow));
+    QVERIFY(controller.document().view(kDefaultViewId).isProjected(connector));
     controller.undoStack().redo();
-    QVERIFY(!controller.document().diagram().isProjected(stock));
+    QVERIFY(!controller.document().view(kDefaultViewId).isProjected(stock));
 
     QVERIFY(controller.addProjection(stock, {20.0, 30.0}));
     QVERIFY(controller.addProjection(flow, {100.0, 30.0}));
-    QVERIFY(controller.document().diagram().isProjected(cloud));
+    QVERIFY(controller.document().view(kDefaultViewId).isProjected(cloud));
     controller.removeProjections({auxiliary});
     const EntityId placeholder = controller.createVariable(ElementKind::Variable, {400.0, 300.0});
     const auto *existing = dynamic_cast<const ModelElement *>(controller.document().find(auxiliary));
@@ -153,11 +153,11 @@ void TestLayers::projectionCommandsAndAssociation()
     QVERIFY(!controller.renameElement(placeholder, existing->displayName()));
     QVERIFY(controller.associateNewElement(placeholder, existing->displayName()));
     QVERIFY(!controller.document().find(placeholder));
-    QVERIFY(controller.document().diagram().isProjected(auxiliary));
-    QCOMPARE(controller.document().diagram().position(auxiliary), Vec2({400.0, 300.0}));
+    QVERIFY(controller.document().view(kDefaultViewId).isProjected(auxiliary));
+    QCOMPARE(controller.document().view(kDefaultViewId).position(auxiliary), Vec2({400.0, 300.0}));
     controller.undoStack().undo();
     QVERIFY(controller.document().find(placeholder));
-    QVERIFY(!controller.document().diagram().isProjected(auxiliary));
+    QVERIFY(!controller.document().view(kDefaultViewId).isProjected(auxiliary));
 
     controller.undoStack().redo();
     controller.removeElements({stock});
@@ -207,34 +207,32 @@ void TestLayers::sceneLayersAndAssist()
 void TestLayers::automaticConnectorProjection()
 {
     Document document;
-    const EntityId first = document.createVariable(ElementKind::Variable, {0.0, 0.0});
-    const EntityId second = document.createVariable(ElementKind::Variable, {200.0, 0.0});
-    ElementData connector;
+    const EntityId first = document.createVariable(kDefaultViewId, ElementKind::Variable, {0.0, 0.0});
+    const EntityId second = document.createVariable(kDefaultViewId, ElementKind::Variable, {200.0, 0.0});
+    ElementSnapshot connector;
     connector.kind = ElementKind::Connector;
     connector.from = first;
     connector.to = second;
     connector.polarity = ConnectorPolarity::Positive;
     connector.delayMark = true;
-    connector.projected = false;
-    connector.layerId = 0;
     QVERIFY(document.restore(connector));
     const EntityId connectorId = document.findConnector(first, second);
-    QVERIFY(connectorId != 0 && !document.diagram().isProjected(connectorId));
+    QVERIFY(connectorId != 0 && !document.view(kDefaultViewId).isProjected(connectorId));
 
     DocumentController controller;
     controller.replaceDocument(std::move(document));
     controller.removeProjections({second});
     QVERIFY(controller.document().find(connectorId));
-    QVERIFY(!controller.document().diagram().isProjected(connectorId));
+    QVERIFY(!controller.document().view(kDefaultViewId).isProjected(connectorId));
     QVERIFY(controller.addProjection(second, {300.0, 100.0}));
-    QVERIFY(controller.document().diagram().isProjected(connectorId));
+    QVERIFY(controller.document().view(kDefaultViewId).isProjected(connectorId));
     const auto *definition = dynamic_cast<const Connector *>(controller.document().find(connectorId));
     QVERIFY(definition && definition->polarity() == ConnectorPolarity::Positive && definition->hasDelayMark());
-    QCOMPARE(controller.document().diagram().layerId(connectorId), kDefaultLayerId);
+    QCOMPARE(controller.document().view(kDefaultViewId).layerId(connectorId), kDefaultLayerId);
     controller.undoStack().undo();
-    QVERIFY(!controller.document().diagram().isProjected(second));
+    QVERIFY(!controller.document().view(kDefaultViewId).isProjected(second));
     QVERIFY(controller.document().find(connectorId));
-    QVERIFY(!controller.document().diagram().isProjected(connectorId));
+    QVERIFY(!controller.document().view(kDefaultViewId).isProjected(connectorId));
 }
 
 void TestLayers::lockedCascadeAndPanelLifecycle()
@@ -249,10 +247,10 @@ void TestLayers::lockedCascadeAndPanelLifecycle()
     controller.setElementsLayer({connector}, lockedLinks);
     controller.setLayerState(lockedLinks, true, true, true);
     controller.removeProjections({first});
-    QVERIFY(controller.document().diagram().isProjected(first));
-    QVERIFY(controller.document().diagram().isProjected(connector));
+    QVERIFY(controller.document().view(kDefaultViewId).isProjected(first));
+    QVERIFY(controller.document().view(kDefaultViewId).isProjected(connector));
     QVERIFY(!controller.deleteLayer(firstLayer, LayerDeletionMode::RemoveProjections));
-    QVERIFY(controller.document().diagram().findLayer(firstLayer));
+    QVERIFY(controller.document().view(kDefaultViewId).findLayer(firstLayer));
 
     LayerPanel panel(&controller);
     auto *list = panel.findChild<QListWidget *>(QStringLiteral("layerList"));
@@ -278,32 +276,32 @@ void TestLayers::lockedCascadeAndPanelLifecycle()
     QVERIFY(!locked->toolTip().isEmpty() && !visible->toolTip().isEmpty());
     const QIcon lockedIcon = locked->icon();
     locked->click();
-    QVERIFY(!controller.document().diagram().findLayer(lockedLinks)->locked);
+    QVERIFY(!controller.document().view(kDefaultViewId).findLayer(lockedLinks)->locked);
     QVERIFY(locked->icon().cacheKey() != lockedIcon.cacheKey());
     QCOMPARE(list->count(), 3);
     const QIcon visibleIcon = visible->icon();
     visible->click();
-    QVERIFY(!controller.document().diagram().findLayer(lockedLinks)->visible);
+    QVERIFY(!controller.document().view(kDefaultViewId).findLayer(lockedLinks)->visible);
     QVERIFY(visible->icon().cacheKey() != visibleIcon.cacheKey());
     visible->click();
     QCOMPARE(list->count(), 3);
     controller.setLayerState(lockedLinks, true, false, false);
     visible->click();
-    QVERIFY(!controller.document().diagram().findLayer(lockedLinks)->visible);
-    QVERIFY(!controller.document().diagram().findLayer(lockedLinks)->selectable);
+    QVERIFY(!controller.document().view(kDefaultViewId).findLayer(lockedLinks)->visible);
+    QVERIFY(!controller.document().view(kDefaultViewId).findLayer(lockedLinks)->selectable);
     visible->click();
-    QVERIFY(controller.document().diagram().findLayer(lockedLinks)->visible);
-    QVERIFY(!controller.document().diagram().findLayer(lockedLinks)->selectable);
+    QVERIFY(controller.document().view(kDefaultViewId).findLayer(lockedLinks)->visible);
+    QVERIFY(!controller.document().view(kDefaultViewId).findLayer(lockedLinks)->selectable);
     locked->click();
-    QVERIFY(controller.document().diagram().findLayer(lockedLinks)->locked);
-    QVERIFY(!controller.document().diagram().findLayer(lockedLinks)->selectable);
+    QVERIFY(controller.document().view(kDefaultViewId).findLayer(lockedLinks)->locked);
+    QVERIFY(!controller.document().view(kDefaultViewId).findLayer(lockedLinks)->selectable);
     locked->click();
 
     QVERIFY(controller.deleteLayer(firstLayer, LayerDeletionMode::RemoveProjections));
-    QVERIFY(!controller.document().diagram().isProjected(first));
+    QVERIFY(!controller.document().view(kDefaultViewId).isProjected(first));
     QVERIFY(!controller.document().find(connector));
     controller.undoStack().undo();
-    QVERIFY(controller.document().diagram().isProjected(first));
+    QVERIFY(controller.document().view(kDefaultViewId).isProjected(first));
     controller.removeElements({first});
     QVERIFY(!controller.document().find(first));
 }
@@ -319,8 +317,8 @@ void TestLayers::compactPanelDragOrdering()
     QCOMPARE(list->count(), 3);
     QCOMPARE(list->dragDropMode(), QAbstractItemView::InternalMove);
     QVERIFY(list->dragEnabled());
-    QCOMPARE(controller.document().diagram().layers()[0].id, second);
-    QCOMPARE(controller.document().diagram().layers()[1].id, first);
+    QCOMPARE(controller.document().view(kDefaultViewId).layers()[0].id, second);
+    QCOMPARE(controller.document().view(kDefaultViewId).layers()[1].id, first);
 
     QListWidgetItem *dragged = list->takeItem(0);
     list->insertItem(2, dragged);
@@ -330,16 +328,16 @@ void TestLayers::compactPanelDragOrdering()
         Q_ARG(QModelIndex, QModelIndex()), Q_ARG(int, 0), Q_ARG(int, 0),
         Q_ARG(QModelIndex, QModelIndex()), Q_ARG(int, 3)));
     QCOMPARE(controller.undoStack().count(), commands + 1);
-    QCOMPARE(controller.document().diagram().layers()[0].id, first);
-    QCOMPARE(controller.document().diagram().layers()[1].id, kDefaultLayerId);
-    QCOMPARE(controller.document().diagram().layers()[2].id, second);
+    QCOMPARE(controller.document().view(kDefaultViewId).layers()[0].id, first);
+    QCOMPARE(controller.document().view(kDefaultViewId).layers()[1].id, kDefaultLayerId);
+    QCOMPARE(controller.document().view(kDefaultViewId).layers()[2].id, second);
     controller.undoStack().undo();
-    QCOMPARE(controller.document().diagram().layers()[0].id, second);
-    QCOMPARE(controller.document().diagram().layers()[1].id, first);
-    QCOMPARE(controller.document().diagram().layers()[2].id, kDefaultLayerId);
+    QCOMPARE(controller.document().view(kDefaultViewId).layers()[0].id, second);
+    QCOMPARE(controller.document().view(kDefaultViewId).layers()[1].id, first);
+    QCOMPARE(controller.document().view(kDefaultViewId).layers()[2].id, kDefaultLayerId);
     controller.undoStack().redo();
-    QCOMPARE(controller.document().diagram().layers()[0].id, first);
-    QCOMPARE(controller.document().diagram().layers()[2].id, second);
+    QCOMPARE(controller.document().view(kDefaultViewId).layers()[0].id, first);
+    QCOMPARE(controller.document().view(kDefaultViewId).layers()[2].id, second);
     QVERIFY(!controller.reorderLayers({first, first, kDefaultLayerId}));
 }
 
@@ -364,14 +362,14 @@ void TestLayers::deletePreferencesAndDialog()
     });
     scene.removeSelected();
     QVERIFY(controller.document().find(variable));
-    QVERIFY(!controller.document().diagram().isProjected(variable));
+    QVERIFY(!controller.document().view(kDefaultViewId).isProjected(variable));
     QCOMPARE(loadCanvasDeleteAction(), CanvasDeleteAction::RemoveFromView);
 
     controller.addProjection(variable, {20.0, 30.0});
     scene.item(variable)->setSelected(true);
     scene.removeSelected();
     QVERIFY(controller.document().find(variable));
-    QVERIFY(!controller.document().diagram().isProjected(variable));
+    QVERIFY(!controller.document().view(kDefaultViewId).isProjected(variable));
 
     saveCanvasDeleteAction(CanvasDeleteAction::Ask);
     controller.addProjection(variable, {40.0, 50.0});
@@ -407,7 +405,7 @@ void TestLayers::deletePreferencesAndDialog()
         dialog->button(QMessageBox::Cancel)->click();
     });
     scene.removeSelected();
-    QVERIFY(controller.document().diagram().isProjected(third));
+    QVERIFY(controller.document().view(kDefaultViewId).isProjected(third));
     QCOMPARE(loadCanvasDeleteAction(), CanvasDeleteAction::Ask);
 }
 

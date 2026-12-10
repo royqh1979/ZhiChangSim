@@ -20,7 +20,7 @@
 
 ### 2.2 Sketch 模式
 
-- 只读取普通 `ElementKind::Connector` 的 `from → to`，两端必须都是 ModelElement。Comment 虚线、Cloud、Flow 物料管线和手工 Loop Identifier 不作为 Sketch 链接。
+- 只读取普通 `ElementKind::Connector` 的 `from → to`，两端必须都是 ModelElement。Comment/LoopIdentifier 不是合法端点，Cloud、Flow 物料管线和手工 Loop Identifier 不作为 Sketch 链接。
 - `ConnectorPolarity::Positive` 映射 Positive，Negative 映射 Negative，None 映射 Unknown。Delay 记号只表示时间特性，不翻转符号，也不自动把 Unknown 变成已知。
 - Document 已保证同一 from→to 至多一条 Connector 且禁止直接自连接，实现不另建重复/自环兼容语义；合法多节点回路仍完全支持。
 - Sketch 不调用 `analyzeDocument()`，不解析公式，也不推断 Stock/Flow 动态关系。公式存在与否不影响 Sketch 拓扑。
@@ -41,7 +41,7 @@ struct CausalGraphLink {
 ```
 
 - `Inferred` 仅用于 Equations 的公式边，继续经 `inferCausalPolarities()` 求值；Positive/Negative 用于 Stock/Flow 或 Sketch 已知声明；Unknown 用于 Sketch 无符号声明。
-- 内部图构建拆成 `buildCausalGraph(document, analysis)` 和 `buildSketchCausalGraph(document)`，共享邻接去重与稳定排序收尾，不复制两套排序/图收尾代码。
+- 内部图构建拆成 `buildCausalGraph(document, analysis)` 和 `buildSketchCausalGraph(document, viewId)`，共享邻接去重与稳定排序收尾，不复制两套排序/图收尾代码。
 - 公开 API 增加数据源参数，默认 Equations 以保持现有调用语义：
 
 ```cpp

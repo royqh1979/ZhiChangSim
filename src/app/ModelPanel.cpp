@@ -54,6 +54,7 @@ ModelPanel::ModelPanel(DocumentController *controller, QWidget *parent, QAction 
     });
     if (m_controller) {
         connect(m_controller, &DocumentController::documentChanged, this, &ModelPanel::refresh);
+        connect(m_controller, &DocumentController::activeViewChanged, this, &ModelPanel::refresh);
         connect(m_controller, &QObject::destroyed, this, &ModelPanel::refresh);
     }
     refresh();
@@ -100,7 +101,7 @@ void ModelPanel::activateItem(QTreeWidgetItem *item)
         return;
     const qulonglong id = item->data(0, Qt::UserRole).toULongLong();
     if (id != 0) {
-        if (m_controller && !m_controller->document().diagram().isProjected(id))
+        if (m_controller && !m_controller->document().view(m_controller->activeViewId()).isProjected(id))
             emit addToViewRequested(static_cast<EntityId>(id));
         else
             emit elementActivated(static_cast<EntityId>(id));
@@ -121,7 +122,7 @@ void ModelPanel::showContextMenu(const QPoint &position)
     const qulonglong id = item && !categoryItem ? item->data(0, Qt::UserRole).toULongLong() : 0;
     const bool isMacro = item && !categoryItem && category == Category::Macros;
     if (id != 0 && !isMacro && m_controller) {
-        const bool projected = m_controller->document().diagram().isProjected(id);
+        const bool projected = m_controller->document().view(m_controller->activeViewId()).isProjected(id);
         const bool locked = m_lockAction && m_lockAction->isChecked();
         QAction *projection = menu.addAction(projected ? tr("Remove from Current View") : tr("Add to Current View"));
         projection->setObjectName(projected ? QStringLiteral("removeFromViewAction") : QStringLiteral("addToViewAction"));

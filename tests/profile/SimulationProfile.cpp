@@ -25,7 +25,7 @@ int main(int argc, char **argv)
     const SimulationSettings settings {2.0, 12.0, 0.25, 0.5, IntegrationMethod::RungeKutta4, QStringLiteral("Month")};
     const SimulationSettings xmileSettings {2.0, 12.0, 0.25, 0.25, IntegrationMethod::RungeKutta4, QStringLiteral("Month")};
     Document document;
-    document.createVariable(ElementKind::Stock);
+    document.createVariable(kDefaultViewId, ElementKind::Stock);
     if (!document.setSimulationSettings(settings))
         return 3;
     QTemporaryDir directory;
@@ -69,7 +69,7 @@ int main(int argc, char **argv)
     int xmileCount = 0;
     for (int index = 0; index < count; ++index) {
         Document loaded;
-        if (!qds::io::XmileFile::exportFile(xmilePath, document, &error)
+        if (!qds::io::XmileFile::exportFile(xmilePath, document, kDefaultViewId, &error)
             || !qds::io::XmileFile::importFile(xmilePath, loaded, &error)
             || loaded.simulationSettings() != xmileSettings) {
             QTextStream(stderr) << "XMILE simulation settings roundtrip failed: " << error << "\n";
@@ -80,9 +80,9 @@ int main(int argc, char **argv)
     const qint64 xmileNs = timer.nsecsElapsed();
 
     Document exponential;
-    const EntityId stock = exponential.createVariable(ElementKind::Stock);
-    const EntityId cloud = exponential.createCloud();
-    const EntityId flow = exponential.createFlow(cloud, stock);
+    const EntityId stock = exponential.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = exponential.createCloud(kDefaultViewId);
+    const EntityId flow = exponential.createFlow(kDefaultViewId, cloud, stock);
     exponential.rename(stock, "Stock");
     exponential.setInitialEquation(stock, "1");
     exponential.setEquation(flow, "Stock");
@@ -199,9 +199,9 @@ int main(int argc, char **argv)
     Document arrayDocument;
     constexpr int arraySize = 16;
     arrayDocument.defineDimension("N", arraySize);
-    const EntityId arrayStock = arrayDocument.createVariable(ElementKind::Stock);
-    const EntityId arrayCloud = arrayDocument.createCloud();
-    const EntityId arrayFlow = arrayDocument.createFlow(arrayCloud, arrayStock);
+    const EntityId arrayStock = arrayDocument.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId arrayCloud = arrayDocument.createCloud(kDefaultViewId);
+    const EntityId arrayFlow = arrayDocument.createFlow(kDefaultViewId, arrayCloud, arrayStock);
     arrayDocument.rename(arrayStock, "Stock");
     arrayDocument.setDimensions(arrayStock, {"N"});
     arrayDocument.setDimensions(arrayFlow, {"N"});
@@ -242,12 +242,12 @@ int main(int argc, char **argv)
     }
 
     Document lookupDocument;
-    const EntityId lookup = lookupDocument.createLookup();
+    const EntityId lookup = lookupDocument.createLookup(kDefaultViewId);
     lookupDocument.rename(lookup, "Rate Table");
     if (!lookupDocument.setLookup(lookup,
         LookupDefinition::create({0.0, steps * 0.01}, {0.0, steps * 0.01}, LookupKind::Continuous)))
         return 20;
-    const EntityId lookupOutput = lookupDocument.createVariable(ElementKind::Variable);
+    const EntityId lookupOutput = lookupDocument.createVariable(kDefaultViewId, ElementKind::Variable);
     lookupDocument.rename(lookupOutput, "output");
     lookupDocument.setEquation(lookupOutput, "\"Rate Table\"(TIME)");
     lookupDocument.setSimulationSettings({0.0, steps * 0.01, 0.01, 0.01});
@@ -278,7 +278,7 @@ int main(int argc, char **argv)
 
     Document timeInputDocument;
     const auto addTimeInput = [&timeInputDocument](const QString &name, const QString &equation) {
-        const EntityId id = timeInputDocument.createVariable(ElementKind::Variable);
+        const EntityId id = timeInputDocument.createVariable(kDefaultViewId, ElementKind::Variable);
         timeInputDocument.rename(id, name);
         timeInputDocument.setEquation(id, equation);
     };
@@ -313,7 +313,7 @@ int main(int argc, char **argv)
     scale.parameters = {{"x", {}}, {"factor", "2"}};
     scale.equations = {{"Scale", "x * factor"}};
     macroDocument.defineMacro(scale);
-    const EntityId macroOutput = macroDocument.createVariable(ElementKind::Variable);
+    const EntityId macroOutput = macroDocument.createVariable(kDefaultViewId, ElementKind::Variable);
     macroDocument.rename(macroOutput, "output");
     macroDocument.setEquation(macroOutput, "Scale(TIME)");
     macroDocument.setSimulationSettings({0.0, steps * 0.01, 0.01, 0.01});
@@ -344,7 +344,7 @@ int main(int argc, char **argv)
 
     Document randomDocument;
     const auto addRandom = [&randomDocument](const QString &name, const QString &equation) {
-        const EntityId id = randomDocument.createVariable(ElementKind::Variable);
+        const EntityId id = randomDocument.createVariable(kDefaultViewId, ElementKind::Variable);
         randomDocument.rename(id, name);
         randomDocument.setEquation(id, equation);
     };
@@ -499,13 +499,13 @@ int main(int argc, char **argv)
     for (const BreakdownScenario &scenario : breakdownScenarios) {
         Document document;
         if (scenario.name == QStringLiteral("random_lookup")) {
-            const EntityId pdf = document.createLookup();
+            const EntityId pdf = document.createLookup(kDefaultViewId);
             document.rename(pdf, "pdf");
             document.setLookup(pdf,
                 LookupDefinition::create({0.0, 1.0, 2.0}, {0.0, 1.0, 0.0}, LookupKind::Continuous));
         }
         for (const auto &entry : scenario.equations) {
-            const EntityId id = document.createVariable(ElementKind::Variable);
+            const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
             document.rename(id, entry.first);
             document.setEquation(id, entry.second);
         }
@@ -538,11 +538,11 @@ int main(int argc, char **argv)
                << QString::number(checksum / count, 'g', 17) << '\n';
     }
     Document literalDocument;
-    const EntityId literalInitial = literalDocument.createVariable(ElementKind::Variable);
-    const EntityId literalRate = literalDocument.createVariable(ElementKind::Variable);
-    const EntityId literalStock = literalDocument.createVariable(ElementKind::Stock);
-    const EntityId literalCloud = literalDocument.createCloud();
-    const EntityId literalFlow = literalDocument.createFlow(literalCloud, literalStock);
+    const EntityId literalInitial = literalDocument.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId literalRate = literalDocument.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId literalStock = literalDocument.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId literalCloud = literalDocument.createCloud(kDefaultViewId);
+    const EntityId literalFlow = literalDocument.createFlow(kDefaultViewId, literalCloud, literalStock);
     literalDocument.rename(literalInitial, "start_value");
     literalDocument.rename(literalRate, "rate");
     literalDocument.rename(literalStock, "stock");

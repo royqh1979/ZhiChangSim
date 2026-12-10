@@ -13,7 +13,7 @@ namespace {
 EntityId addData(Document &document, const QString &name, const QVector<double> &times = {},
     const QVector<double> &values = {})
 {
-    const EntityId id = document.createVariable(ElementKind::Data);
+    const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Data);
     document.rename(id, name);
     QVector<Value> samples;
     samples.reserve(values.size());
@@ -28,7 +28,7 @@ EntityId addData(Document &document, const QString &name, const QVector<double> 
 EntityId addVariable(Document &document, const QString &name, const QString &equation,
     ElementKind kind = ElementKind::Variable)
 {
-    const EntityId id = document.createVariable(kind);
+    const EntityId id = document.createVariable(kDefaultViewId, kind);
     document.rename(id, name);
     return document.setEquation(id, equation) ? id : 0;
 }
@@ -132,7 +132,7 @@ void TestDataQueries::arrayAtTimeAndBetweenTimes()
 {
     Document document;
     QVERIFY(document.defineDimension("N", 2));
-    const EntityId input = document.createVariable(ElementKind::Data);
+    const EntityId input = document.createVariable(kDefaultViewId, ElementKind::Data);
     document.rename(input, "samples");
     document.setDimensions(input, {"N"});
     const auto series = DataSeries::create({0.0, 1.0, 2.0, 4.0}, {
@@ -155,7 +155,7 @@ void TestDataQueries::arrayAtTimeAndBetweenTimes()
     addQuery("forward", "GET_DATA_BETWEEN_TIMES(samples, 3, 1)");
     addQuery("before", "GET_DATA_BETWEEN_TIMES(samples, -1, 0)");
     addQuery("after", "GET_DATA_BETWEEN_TIMES(samples, 7, 0)");
-    const EntityId empty = document.createVariable(ElementKind::Data);
+    const EntityId empty = document.createVariable(kDefaultViewId, ElementKind::Data);
     document.rename(empty, "empty");
     document.setDimensions(empty, {"N"});
     addQuery("empty_at", "GET_DATA_AT_TIME(empty, 0)");
@@ -310,7 +310,7 @@ void TestDataQueries::diagnostics()
 
     Document array;
     QVERIFY(array.defineDimension("N", 2));
-    const EntityId input = array.createVariable(ElementKind::Data);
+    const EntityId input = array.createVariable(kDefaultViewId, ElementKind::Data);
     array.rename(input, "samples");
     array.setDimensions(input, {"N"});
     const auto series = DataSeries::create({0.0}, {Value(ArrayValue {{"n"}, {2}, {1.0, 2.0}})});

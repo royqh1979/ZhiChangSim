@@ -13,7 +13,7 @@ int main(int argc, char **argv)
     Document document;
     document.setSimulationSettings({0.0, 100.0, 1.0, 1.0, IntegrationMethod::Euler, "Month"});
     for (int index = 0; index < 500; ++index) {
-        const EntityId id = document.createVariable(ElementKind::Variable);
+        const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.setUnit(id, "kg*m/s^2");
         if (index == 0)
             document.setEquation(id, "1");

@@ -42,6 +42,7 @@
 #include <QFileInfo>
 #include <QIcon>
 #include <QImage>
+#include <QInputDialog>
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
@@ -56,6 +57,7 @@
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QSpinBox>
+#include <QTabBar>
 #include <QToolButton>
 #include <QWidgetAction>
 #include <QTimer>
@@ -141,7 +143,7 @@ MainWindow::MainWindow(QWidget *parent)
     setAcceptDrops(true);
     setCorner(Qt::BottomLeftCorner, Qt::LeftDockWidgetArea);
     setCorner(Qt::BottomRightCorner, Qt::RightDockWidgetArea);
-    setCentralWidget(m_view);
+    createViewTabs();
     connect(m_view, &DiagramView::fileOpenRequested, this, [this](const QString &fileName) {
         if (maybeSave())
             openFile(fileName);
@@ -163,6 +165,9 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_controller, &DocumentController::documentChanged, this, [this](const qds::core::ChangeNotification &notification) {
         m_scene->clearLinkHighlights();
         if (notification.documentReset) {
+            m_sceneViewId = 0;
+            m_viewWorkspaces.clear();
+            m_viewSelections.clear();
             if (m_causalAnalysisDialog)
                 m_causalAnalysisDialog->close();
             if (m_causalChainDialog)
@@ -174,7 +179,11 @@ MainWindow::MainWindow(QWidget *parent)
             m_controller->document().model().elements().end());
         m_causalChainAction->setEnabled(elementCount >= 2);
         m_loopAnalysisAction->setEnabled(elementCount > 0);
+        if (notification.viewsChanged || notification.documentReset)
+            refreshViewTabs();
     });
+    connect(m_controller, &DocumentController::activeViewChanged, this, &MainWindow::switchActiveView);
+    connect(m_controller, &DocumentController::viewDuplicated, this, &MainWindow::duplicateViewWorkspace);
     connect(m_simulation, &SimulationController::statusChanged, this,
         [this](SimulationSessionStatus status) {
             QString text;
@@ -223,6 +232,7 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_scene, &DiagramScene::displayPropertiesRequested, this, &MainWindow::editDisplayProperties);
     connect(m_scene, &DiagramScene::editingLockRequested, this, &MainWindow::setEditingLocked);
     connect(m_scene, &QGraphicsScene::selectionChanged, this, &MainWindow::updateSelectionLinks);
+    connect(m_scene, &QGraphicsScene::selectionChanged, this, &MainWindow::updateEditingControls);
 
     QSettings settings;
     const QStringList recent = settings.value(QStringLiteral("recentFiles")).toStringList();
@@ -279,6 +289,322 @@ MainWindow::~MainWindow()
     }
 }
 
+void MainWindow::createViewTabs()
+{
+    auto *central = new QWidget(this);
+    auto *layout = new QVBoxLayout(central);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    m_viewTabs = new QTabBar(central);
+    m_viewTabs->setObjectName(QStringLiteral("viewTabBar"));
+    m_viewTabs->setExpanding(false);
+    m_viewTabs->setUsesScrollButtons(true);
+    m_viewTabs->setTabsClosable(false);
+    m_viewTabs->setContextMenuPolicy(Qt::CustomContextMenu);
+    layout->addWidget(m_viewTabs);
+    layout->addWidget(m_view);
+    setCentralWidget(central);
+
+    connect(m_viewTabs, &QTabBar::currentChanged, this, [this](int index) {
+        if (index < 0)
+            return;
+        const qds::core::ViewId id = m_viewTabs->tabData(index).toULongLong();
+        if (id != 0) {
+            m_controller->setActiveViewId(id);
+            return;
+        }
+        {
+            const QSignalBlocker blocker(m_viewTabs);
+            for (int tab = 0; tab < m_viewTabs->count(); ++tab) {
+                if (m_viewTabs->tabData(tab).toULongLong() == m_controller->activeViewId()) {
+                    m_viewTabs->setCurrentIndex(tab);
+                    break;
+                }
+            }
+        }
+        m_controller->createView();
+    });
+    connect(m_viewTabs, &QTabBar::tabBarDoubleClicked, this, [this](int index) {
+        if (index >= 0 && m_viewTabs->tabData(index).toULongLong() != 0)
+            toggleCanvasMaximized();
+    });
+    connect(m_viewTabs, &QWidget::customContextMenuRequested, this, &MainWindow::showViewTabMenu);
+
+    auto *next = new QAction(tr("Next View"), this);
+    next->setObjectName(QStringLiteral("nextViewAction"));
+    next->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Tab));
+    connect(next, &QAction::triggered, this, [this]() { cycleView(1); });
+    addAction(next);
+    auto *previous = new QAction(tr("Previous View"), this);
+    previous->setObjectName(QStringLiteral("previousViewAction"));
+    previous->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Tab));
+    connect(previous, &QAction::triggered, this, [this]() { cycleView(-1); });
+    addAction(previous);
+
+    m_newViewAction = new QAction(tr("New View"), this);
+    m_newViewAction->setObjectName(QStringLiteral("newViewAction"));
+    connect(m_newViewAction, &QAction::triggered, this, [this]() { m_controller->createView(); });
+    m_duplicateViewAction = new QAction(tr("Duplicate View"), this);
+    m_duplicateViewAction->setObjectName(QStringLiteral("duplicateViewAction"));
+    connect(m_duplicateViewAction, &QAction::triggered, this, [this]() {
+        m_controller->duplicateView(m_duplicateViewAction->data().toULongLong());
+    });
+    m_renameViewAction = new QAction(tr("Rename View"), this);
+    m_renameViewAction->setObjectName(QStringLiteral("renameViewAction"));
+    connect(m_renameViewAction, &QAction::triggered, this, [this]() {
+        renameView(m_renameViewAction->data().toULongLong());
+    });
+    m_closeViewAction = new QAction(tr("Close View"), this);
+    m_closeViewAction->setObjectName(QStringLiteral("closeViewAction"));
+    connect(m_closeViewAction, &QAction::triggered, this, [this]() {
+        closeView(m_closeViewAction->data().toULongLong());
+    });
+    m_moveViewLeftAction = new QAction(tr("Move Left"), this);
+    m_moveViewLeftAction->setObjectName(QStringLiteral("moveViewLeftAction"));
+    connect(m_moveViewLeftAction, &QAction::triggered, this, [this]() {
+        moveViewBy(m_moveViewLeftAction->data().toULongLong(), -1);
+    });
+    m_moveViewRightAction = new QAction(tr("Move Right"), this);
+    m_moveViewRightAction->setObjectName(QStringLiteral("moveViewRightAction"));
+    connect(m_moveViewRightAction, &QAction::triggered, this, [this]() {
+        moveViewBy(m_moveViewRightAction->data().toULongLong(), 1);
+    });
+    refreshViewTabs();
+}
+
+void MainWindow::refreshViewTabs()
+{
+    if (!m_viewTabs)
+        return;
+    const QSignalBlocker blocker(m_viewTabs);
+    while (m_viewTabs->count() > 0)
+        m_viewTabs->removeTab(0);
+    int activeIndex = 0;
+    const QVector<const qds::core::ViewDefinition *> views = m_controller->document().views();
+    for (int index = 0; index < views.size(); ++index) {
+        const qds::core::ViewDefinition &view = *views[index];
+        const int tab = m_viewTabs->addTab(view.name());
+        m_viewTabs->setTabData(tab, static_cast<qulonglong>(view.id()));
+        m_viewTabs->setTabToolTip(tab, view.name());
+        if (view.id() == m_controller->activeViewId())
+            activeIndex = tab;
+    }
+    const int plus = m_viewTabs->addTab(QStringLiteral("+"));
+    m_viewTabs->setTabData(plus, 0);
+    m_viewTabs->setTabToolTip(plus, tr("New View"));
+    m_viewTabs->setCurrentIndex(activeIndex);
+    updateViewActions();
+    updateEditingControls();
+}
+
+void MainWindow::switchActiveView(qds::core::ViewId id)
+{
+    const bool rebuildScene = m_sceneViewId != 0;
+    if (rebuildScene) {
+        m_viewSelections.insert(m_sceneViewId, m_scene->selectedElementIds());
+        m_viewWorkspaces.insert(m_sceneViewId, captureViewWorkspace(m_sceneViewId));
+    }
+    m_sceneViewId = id;
+    if (rebuildScene)
+        m_scene->rebuildActiveView();
+    for (qds::core::EntityId selected : m_viewSelections.value(id)) {
+        DiagramItem *item = m_scene->item(selected);
+        if (item && item->isVisible() && (item->flags() & QGraphicsItem::ItemIsSelectable))
+            item->setSelected(true);
+    }
+    restoreViewWorkspace(id);
+    refreshViewTabs();
+}
+
+void MainWindow::showViewTabMenu(const QPoint &position)
+{
+    const int index = m_viewTabs->tabAt(position);
+    if (index < 0)
+        return;
+    const qds::core::ViewId id = m_viewTabs->tabData(index).toULongLong();
+    QMenu menu(m_viewTabs);
+    menu.addAction(m_newViewAction);
+    if (id != 0) {
+        updateViewActions(id);
+        menu.addAction(m_duplicateViewAction);
+        menu.addAction(m_renameViewAction);
+        menu.addAction(m_closeViewAction);
+        menu.addSeparator();
+        menu.addAction(m_moveViewLeftAction);
+        menu.addAction(m_moveViewRightAction);
+    }
+    menu.exec(m_viewTabs->mapToGlobal(position));
+    updateViewActions();
+}
+
+void MainWindow::renameView(qds::core::ViewId id)
+{
+    const QVector<const qds::core::ViewDefinition *> views = m_controller->document().views();
+    int index = -1;
+    for (int current = 0; current < views.size(); ++current) {
+        if (views[current]->id() == id)
+            index = current;
+    }
+    if (index < 0)
+        return;
+    bool accepted = false;
+    const QString name = QInputDialog::getText(this, tr("Rename View"), tr("View name:"),
+        QLineEdit::Normal, m_controller->document().view(id).name(), &accepted);
+    if (accepted)
+        m_controller->renameView(id, name);
+}
+
+void MainWindow::closeView(qds::core::ViewId id)
+{
+    const qds::core::Document &document = m_controller->document();
+    if (document.views().size() <= 1)
+        return;
+    bool found = false;
+    for (const qds::core::ViewDefinition *candidate : document.views())
+        found = found || candidate->id() == id;
+    if (!found)
+        return;
+    const qds::core::ViewDefinition &view = document.view(id);
+    const auto answer = QMessageBox::question(this, tr("Close View"),
+        tr("Close view '%1'? Its projections, layers, and view-private objects will be removed. You can undo this operation.")
+            .arg(view.name()),
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    if (answer != QMessageBox::Yes)
+        return;
+    m_controller->deleteView(id);
+}
+
+void MainWindow::moveViewBy(qds::core::ViewId id, int delta)
+{
+    const QVector<const qds::core::ViewDefinition *> views = m_controller->document().views();
+    for (int index = 0; index < views.size(); ++index) {
+        if (views[index]->id() == id && index + delta >= 0 && index + delta < views.size()) {
+            m_controller->moveView(id, index + delta);
+            return;
+        }
+    }
+}
+
+void MainWindow::updateViewActions(qds::core::ViewId target)
+{
+    if (!m_newViewAction)
+        return;
+    if (target == 0)
+        target = m_controller->activeViewId();
+    const QVector<const qds::core::ViewDefinition *> views = m_controller->document().views();
+    int index = -1;
+    for (int current = 0; current < views.size(); ++current) {
+        if (views[current]->id() == target)
+            index = current;
+    }
+    for (QAction *action : {m_duplicateViewAction, m_renameViewAction, m_closeViewAction,
+             m_moveViewLeftAction, m_moveViewRightAction})
+        action->setData(static_cast<qulonglong>(target));
+    m_duplicateViewAction->setEnabled(index >= 0);
+    m_renameViewAction->setEnabled(index >= 0);
+    m_closeViewAction->setEnabled(index >= 0 && views.size() > 1);
+    m_moveViewLeftAction->setEnabled(index > 0);
+    m_moveViewRightAction->setEnabled(index >= 0 && index + 1 < views.size());
+}
+
+void MainWindow::toggleCanvasMaximized()
+{
+    if (!m_canvasMaximized) {
+        m_canvasWidgetVisibility.clear();
+        for (QDockWidget *dock : findChildren<QDockWidget *>()) {
+            m_canvasWidgetVisibility.push_back({dock, dock->isVisible()});
+            dock->hide();
+        }
+        for (QToolBar *toolBar : findChildren<QToolBar *>()) {
+            m_canvasWidgetVisibility.push_back({toolBar, toolBar->isVisible()});
+            toolBar->hide();
+        }
+        m_canvasMaximized = true;
+        return;
+    }
+    for (const auto &entry : m_canvasWidgetVisibility) {
+        if (entry.first)
+            entry.first->setVisible(entry.second);
+    }
+    m_canvasWidgetVisibility.clear();
+    m_canvasMaximized = false;
+}
+
+void MainWindow::duplicateViewWorkspace(qds::core::ViewId source, qds::core::ViewId copy)
+{
+    qds::io::ViewWorkspace workspace = source == m_sceneViewId
+        ? captureViewWorkspace(source) : m_viewWorkspaces.value(source);
+    workspace.viewId = copy;
+    m_viewWorkspaces.insert(copy, workspace);
+}
+
+void MainWindow::cycleView(int delta)
+{
+    const QVector<const qds::core::ViewDefinition *> views = m_controller->document().views();
+    if (views.isEmpty())
+        return;
+    int current = 0;
+    for (int index = 0; index < views.size(); ++index) {
+        if (views[index]->id() == m_controller->activeViewId())
+            current = index;
+    }
+    const int target = (current + delta % views.size() + views.size()) % views.size();
+    m_controller->setActiveViewId(views[target]->id());
+}
+
+void MainWindow::activateElement(qds::core::EntityId id)
+{
+    const qds::core::Document &document = m_controller->document();
+    qds::core::ViewId target = 0;
+    if (document.view(m_controller->activeViewId()).isProjected(id)) {
+        target = m_controller->activeViewId();
+    } else {
+        for (const qds::core::ViewDefinition *view : document.views()) {
+            if (view->isProjected(id)) {
+                target = view->id();
+                break;
+            }
+        }
+    }
+    if (target == 0)
+        return;
+    m_controller->setActiveViewId(target);
+    if (DiagramItem *item = m_scene->item(id)) {
+        m_scene->clearSelection();
+        item->setSelected(true);
+        m_view->centerOn(item);
+    }
+}
+
+qds::io::ViewWorkspace MainWindow::captureViewWorkspace(qds::core::ViewId id) const
+{
+    qds::io::ViewWorkspace workspace;
+    workspace.viewId = id;
+    workspace.hasViewport = true;
+    workspace.zoom = m_view->transform().m11();
+    const QPointF center = m_view->mapToScene(m_view->viewport()->rect().center());
+    workspace.center = {center.x(), center.y()};
+    workspace.hasScrollValues = true;
+    workspace.scrollX = m_view->horizontalScrollBar()->value();
+    workspace.scrollY = m_view->verticalScrollBar()->value();
+    return workspace;
+}
+
+void MainWindow::restoreViewWorkspace(qds::core::ViewId id)
+{
+    const qds::io::ViewWorkspace workspace = m_viewWorkspaces.value(id);
+    if (workspace.hasViewport) {
+        m_view->setTransform(QTransform::fromScale(workspace.zoom, workspace.zoom));
+        if (workspace.hasScrollValues) {
+            m_view->horizontalScrollBar()->setValue(workspace.scrollX);
+            m_view->verticalScrollBar()->setValue(workspace.scrollY);
+        }
+        m_view->centerOn(QPointF(workspace.center.x, workspace.center.y));
+    } else if (!m_scene->items().isEmpty()) {
+        m_view->centerOn(m_scene->itemsBoundingRect().center());
+    }
+}
+
 bool MainWindow::openFile(const QString &fileName)
 {
     if (m_editingLocked)
@@ -306,6 +632,8 @@ bool MainWindow::openFile(const QString &fileName)
 void MainWindow::closeEvent(QCloseEvent *event)
 {
     if (maybeSave()) {
+        if (m_canvasMaximized)
+            toggleCanvasMaximized();
         saveWindowLayout();
         m_simulation->reset();
         if (!m_dirty)
@@ -616,12 +944,34 @@ void MainWindow::createActions()
     connect(deleteAction, &QAction::triggered, m_scene, &DiagramScene::removeSelected);
     editToolBar->addAction(deleteAction);
     m_editingActions.push_back(deleteAction);
+    QAction *deleteModelAction = new QAction(actionIcon("delete"), tr("Delete from Model..."), this);
+    deleteModelAction->setObjectName(QStringLiteral("deleteFromModelAction"));
+    connect(deleteModelAction, &QAction::triggered, m_scene, &DiagramScene::deleteSelectedFromModel);
+    m_editingActions.push_back(deleteModelAction);
+    auto *copyToViewMenu = new QMenu(tr("Copy to View"), this);
+    copyToViewMenu->setObjectName(QStringLiteral("copyToViewMenu"));
+    connect(copyToViewMenu, &QMenu::aboutToShow, this, [this, copyToViewMenu]() {
+        copyToViewMenu->clear();
+        if (m_editingLocked || m_scene->selectedElementIds().isEmpty())
+            return;
+        for (const qds::core::ViewDefinition *view : m_controller->document().views()) {
+            if (view->id() == m_controller->activeViewId())
+                continue;
+            QAction *action = copyToViewMenu->addAction(view->name());
+            action->setData(static_cast<qulonglong>(view->id()));
+            connect(action, &QAction::triggered, this, [this, target = view->id()]() {
+                m_scene->copySelectedToView(target);
+            });
+        }
+    });
+    m_editingActions.push_back(copyToViewMenu->menuAction());
     QAction *selectAllAction = new QAction(actionIcon("select-all"), tr("Select all"), this);
     selectAllAction->setShortcut(QKeySequence::SelectAll);
     connect(selectAllAction, &QAction::triggered, m_scene, &DiagramScene::selectAllItems);
 
     editMenu->addSeparator();
-    for (QAction *action : {selectAllAction, cutAction, copyAction, copyPngAction, pasteAction, duplicateAction, deleteAction})
+    for (QAction *action : {selectAllAction, cutAction, copyAction, copyPngAction, copyToViewMenu->menuAction(),
+             pasteAction, duplicateAction, deleteAction, deleteModelAction})
         editMenu->addAction(action);
     editMenu->addSeparator();
     QMenu *layoutMenu = editMenu->addMenu(tr("Layout"));
@@ -707,6 +1057,13 @@ void MainWindow::createActions()
     m_panelsMenu->setObjectName(QStringLiteral("panelsMenu"));
     m_toolbarsMenu = viewMenu->addMenu(tr("Toolbars"));
     m_toolbarsMenu->setObjectName(QStringLiteral("toolbarsMenu"));
+    viewMenu->addSeparator();
+    for (QAction *action : {m_newViewAction, m_duplicateViewAction, m_renameViewAction, m_closeViewAction})
+        viewMenu->addAction(action);
+    viewMenu->addSeparator();
+    viewMenu->addAction(m_moveViewLeftAction);
+    viewMenu->addAction(m_moveViewRightAction);
+    connect(viewMenu, &QMenu::aboutToShow, this, [this]() { updateViewActions(); });
     viewMenu->addSeparator();
     addViewAction(viewMenu, tr("Zoom in"), QKeySequence::ZoomIn, &DiagramView::zoomIn, "zoom-in");
     addViewAction(viewMenu, tr("Zoom out"), QKeySequence::ZoomOut, &DiagramView::zoomOut, "zoom-out");
@@ -798,11 +1155,7 @@ void MainWindow::createDockWidgets()
     modelDock->setWidget(modelPanel);
     addDockWidget(Qt::LeftDockWidgetArea, modelDock);
     connect(modelPanel, &ModelPanel::elementActivated, this, [this](qds::core::EntityId id) {
-        if (DiagramItem *item = m_scene->item(id)) {
-            m_scene->clearSelection();
-            item->setSelected(true);
-            m_view->centerOn(item);
-        }
+        activateElement(id);
     });
     connect(modelPanel, &ModelPanel::addToViewRequested, this, [this](qds::core::EntityId id) {
         m_controller->addProjection(id, m_view->mapToScene(m_view->viewport()->rect().center()));
@@ -850,11 +1203,7 @@ void MainWindow::createDockWidgets()
     addDockWidget(Qt::BottomDockWidgetArea, issuesDock);
     connect(m_issueList, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem *item) {
         const qds::core::EntityId id = item->data(Qt::UserRole).toULongLong();
-        if (DiagramItem *variable = m_scene->item(id)) {
-            m_scene->clearSelection();
-            variable->setSelected(true);
-            m_view->centerOn(variable);
-        }
+        activateElement(id);
     });
 
     m_resultsDock = new QDockWidget(tr("Run results"), this);
@@ -991,27 +1340,25 @@ void MainWindow::updateStatusIndicators()
     m_zoomIndicator->setText(tr("Zoom: %1%").arg(qRound(m_view->zoomFactor() * 100.0)));
 }
 
-qds::io::Workspace MainWindow::currentWorkspace() const
+qds::io::Workspace MainWindow::currentWorkspace()
 {
     qds::io::Workspace workspace;
-    workspace.hasViewport = true;
-    workspace.zoom = m_view->transform().m11();
-    const QPointF center = m_view->mapToScene(m_view->viewport()->rect().center());
-    workspace.center = {center.x(), center.y()};
-    workspace.hasScrollValues = true;
-    workspace.scrollX = m_view->horizontalScrollBar()->value();
-    workspace.scrollY = m_view->verticalScrollBar()->value();
+    workspace.activeViewId = m_controller->activeViewId();
+    m_viewWorkspaces.insert(m_sceneViewId, captureViewWorkspace(m_sceneViewId));
+    for (const qds::core::ViewDefinition *view : m_controller->document().views())
+        workspace.views.push_back(m_viewWorkspaces.value(view->id(), qds::io::ViewWorkspace {view->id()}));
     return workspace;
 }
 
 void MainWindow::applyWorkspace(const qds::io::Workspace &workspace)
 {
-    if (workspace.hasViewport) {
-        m_view->setTransform(QTransform::fromScale(workspace.zoom, workspace.zoom));
-        m_view->centerOn(QPointF(workspace.center.x, workspace.center.y));
-    } else if (!m_scene->items().isEmpty()) {
-        m_view->centerOn(m_scene->itemsBoundingRect().center());
-    }
+    m_viewWorkspaces.clear();
+    for (const qds::io::ViewWorkspace &view : workspace.views)
+        m_viewWorkspaces.insert(view.viewId, view);
+    m_controller->setActiveViewId(workspace.activeViewId);
+    m_sceneViewId = m_controller->activeViewId();
+    restoreViewWorkspace(m_sceneViewId);
+    refreshViewTabs();
 }
 
 void MainWindow::runSimulation()
@@ -1119,11 +1466,7 @@ void MainWindow::showCausalAnalysisDialog(CausalAnalysisDialog *dialog)
         m_causalAnalysisDialog->close();
     m_causalAnalysisDialog = dialog;
     connect(dialog, &CausalAnalysisDialog::entityActivated, this, [this](qds::core::EntityId id) {
-        if (DiagramItem *item = m_scene->item(id)) {
-            m_scene->clearSelection();
-            item->setSelected(true);
-            m_view->centerOn(item);
-        }
+        activateElement(id);
     });
     dialog->show();
     dialog->raise();
@@ -1136,11 +1479,7 @@ void MainWindow::showCausalChainDialog(CausalChainDialog *dialog)
         m_causalChainDialog->close();
     m_causalChainDialog = dialog;
     connect(dialog, &CausalChainDialog::entityActivated, this, [this](qds::core::EntityId id) {
-        if (DiagramItem *item = m_scene->item(id)) {
-            m_scene->clearSelection();
-            item->setSelected(true);
-            m_view->centerOn(item);
-        }
+        activateElement(id);
     });
     dialog->show();
     dialog->raise();
@@ -1259,6 +1598,15 @@ void MainWindow::updateEditingControls()
             && !dynamic_cast<RoutedItem *>(m_scene->item(selection.front()))
             && m_controller->canEditFromCanvas(selection.front()));
     }
+    bool hasModelSelection = false;
+    for (qds::core::EntityId id : selection) {
+        if (dynamic_cast<const qds::core::ModelElement *>(m_controller->document().find(id)))
+            hasModelSelection = true;
+    }
+    if (QAction *remove = findChild<QAction *>(QStringLiteral("deleteFromModelAction")))
+        remove->setEnabled(!m_editingLocked && hasModelSelection);
+    if (QMenu *copyMenu = findChild<QMenu *>(QStringLiteral("copyToViewMenu")))
+        copyMenu->setEnabled(!m_editingLocked && !selection.isEmpty() && m_controller->document().views().size() > 1);
     if (m_lockAction) {
         const QSignalBlocker blocker(m_lockAction);
         m_lockAction->setChecked(m_editingLocked);
@@ -1378,7 +1726,7 @@ bool MainWindow::exportXmile()
     if (QFileInfo(fileName).suffix().isEmpty())
         fileName += QStringLiteral(".xmile");
     QString error;
-    if (!qds::io::XmileFile::exportFile(fileName, m_controller->document(), &error)) {
+    if (!qds::io::XmileFile::exportFile(fileName, m_controller->document(), m_controller->activeViewId(), &error)) {
         QMessageBox::warning(this, tr("Export failed"), error);
         return false;
     }

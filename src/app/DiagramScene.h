@@ -50,6 +50,7 @@ public:
     bool spacePressed() const { return m_spacePressed; }
     void clearSpacePressed() { m_spacePressed = false; }
     qds::core::EntityId createElementAt(qds::core::ElementKind kind, const QPointF &position);
+    void rebuildActiveView();
 
 signals:
     void editingFinished();
@@ -60,6 +61,8 @@ signals:
 
 public:
     void removeSelected();
+    bool copySelectedToView(qds::core::ViewId targetViewId);
+    void deleteSelectedFromModel();
     bool renameSelected(const QString &newName);
     bool setSelectedEquation(const QString &equation);
     const qds::core::ModelElement *selectedModelElement() const;
@@ -136,7 +139,6 @@ private:
     void updateCreationPreview(const QPointF &position);
     void clearCreationPreview();
     void addEditingLockAction(QMenu &menu);
-    void deleteSelectedFromModel();
     void syncLiteralEditor();
     DiagramItem *realLinkItem(const qds::core::LoopLink &link) const;
     void addLinkHighlight(const QPainterPath &path, bool projected);

@@ -364,7 +364,7 @@ void AnalysisBuilder::resolveMacroDependencies()
 void AnalysisBuilder::addDiagramConsistencyIssues()
 {
     QSet<QPair<EntityId, EntityId>> connectors;
-    for (const ViewElement &element : m_document.diagram().elements()) {
+    for (const DocumentElement &element : m_document.elements()) {
         if (element.kind() != ElementKind::Connector)
             continue;
         const Connector &connector = static_cast<const Connector &>(element);
@@ -383,7 +383,7 @@ void AnalysisBuilder::addDiagramConsistencyIssues()
     QSet<QPair<EntityId, EntityId>> reportedWarnings;
     QSet<QPair<EntityId, EntityId>> reportedPolarityMismatches;
     QHash<EntityId, QHash<EntityId, LoopPolarity>> polarities;
-    for (const ViewElement &element : m_document.diagram().elements()) {
+    for (const DocumentElement &element : m_document.elements()) {
         if (element.kind() != ElementKind::Connector)
             continue;
         const Connector &connector = static_cast<const Connector &>(element);
@@ -493,7 +493,7 @@ AnalysisReport analyzeDocument(const Document &document)
         }
         result.setMacroDependencies(definition.signature(), std::move(dependencies));
     }
-    for (const ViewElement &element : document.diagram().elements()) {
+    for (const DocumentElement &element : document.elements()) {
         if (element.kind() == ElementKind::Connector) {
             const Connector &connector = static_cast<const Connector &>(element);
             result.addStructuralUse(connector.from());

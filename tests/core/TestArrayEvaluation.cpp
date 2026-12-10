@@ -58,10 +58,10 @@ void TestArrayEvaluation::initTestCase()
 {
     document.defineDimension("Location", {"Boston", "Chicago", "LA"});
     document.defineDimension("N", 2);
-    a = document.createVariable(ElementKind::Variable);
-    b = document.createVariable(ElementKind::Variable);
-    c = document.createVariable(ElementKind::Variable);
-    result = document.createVariable(ElementKind::Variable);
+    a = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    b = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    c = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    result = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(a, "A");
     document.rename(b, "B");
     document.rename(c, "C");

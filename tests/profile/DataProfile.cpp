@@ -215,10 +215,10 @@ void profileBoundQueries(int iterations, QTextStream &out)
     const char *equations[] = {"samples", "GET_DATA_BETWEEN_TIMES(samples, TIME, 0)"};
     for (int scenario = 0; scenario < 2; ++scenario) {
         Document document;
-        const EntityId samples = document.createVariable(ElementKind::Data);
+        const EntityId samples = document.createVariable(kDefaultViewId, ElementKind::Data);
         document.rename(samples, "samples");
         document.setRawSeries(samples, makeSeries(64, 1));
-        const EntityId result = document.createVariable(ElementKind::Variable);
+        const EntityId result = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(result, "result");
         document.setEquation(result, equations[scenario]);
         document.setSimulationSettings({0.0, 63.0, 1.0, 1.0});
@@ -251,25 +251,25 @@ void profileBoundQueries(int iterations, QTextStream &out)
 void profileDerived(int iterations, QTextStream &out)
 {
     Document document;
-    const EntityId a = document.createVariable(ElementKind::Data);
+    const EntityId a = document.createVariable(kDefaultViewId, ElementKind::Data);
     document.rename(a, "a");
     document.setRawSeries(a, makeSeries(64, 1));
-    const EntityId b = document.createVariable(ElementKind::Data);
+    const EntityId b = document.createVariable(kDefaultViewId, ElementKind::Data);
     document.rename(b, "b");
     document.setRawSeries(b, makeSeries(64, 1));
-    const EntityId intermediate = document.createVariable(ElementKind::Data);
+    const EntityId intermediate = document.createVariable(kDefaultViewId, ElementKind::Data);
     document.rename(intermediate, "intermediate");
     document.setEquation(intermediate, "a + b");
-    const EntityId result = document.createVariable(ElementKind::Data);
+    const EntityId result = document.createVariable(kDefaultViewId, ElementKind::Data);
     document.rename(result, "result");
     document.setEquation(result, "intermediate * 2");
-    const EntityId shifted = document.createVariable(ElementKind::Data);
+    const EntityId shifted = document.createVariable(kDefaultViewId, ElementKind::Data);
     document.rename(shifted, "shifted");
     document.setEquation(shifted, "TIME_SHIFT(result, 1)");
-    const EntityId cumulative = document.createVariable(ElementKind::Data);
+    const EntityId cumulative = document.createVariable(kDefaultViewId, ElementKind::Data);
     document.rename(cumulative, "cumulative");
     document.setEquation(cumulative, "CUMULATE(result)");
-    const EntityId filled = document.createVariable(ElementKind::Data);
+    const EntityId filled = document.createVariable(kDefaultViewId, ElementKind::Data);
     document.rename(filled, "filled");
     document.setEquation(filled, "X_IF_MISSING(a + b, 0)");
     const DataCompilationResult initial = compileDataSeries(document);

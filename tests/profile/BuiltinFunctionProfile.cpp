@@ -478,9 +478,9 @@ int main(int argc, char **argv)
             << QString::number(checksum / iterations, 'g', 17) << ",\n";
     }
     Document lookupDocument;
-    const EntityId lookup = lookupDocument.createLookup();
+    const EntityId lookup = lookupDocument.createLookup(kDefaultViewId);
     lookupDocument.setLookup(lookup, LookupDefinition::create({0.0, 1.0, 2.0}, {1.0, 1.0, 2.0}, LookupKind::Continuous));
-    const EntityId lookupOutput = lookupDocument.createVariable(ElementKind::Variable);
+    const EntityId lookupOutput = lookupDocument.createVariable(kDefaultViewId, ElementKind::Variable);
     lookupDocument.rename(lookupOutput, "output");
     lookupDocument.setEquation(lookupOutput,
         "lookup_area(Lookup1,0.5,2.5) + lookup_forward(Lookup1,1.5)"
@@ -511,10 +511,10 @@ int main(int argc, char **argv)
             << QString::number(checksum / iterations, 'g', 17) << ",\n";
     }
     Document lookupNaDocument;
-    const EntityId lookupNa = lookupNaDocument.createLookup();
+    const EntityId lookupNa = lookupNaDocument.createLookup(kDefaultViewId);
     lookupNaDocument.setLookup(lookupNa,
         LookupDefinition::create({0.0, 1.0, 2.0}, {1.0, 1.0, 2.0}, LookupKind::Continuous));
-    const EntityId lookupNaOutput = lookupNaDocument.createVariable(ElementKind::Variable);
+    const EntityId lookupNaOutput = lookupNaDocument.createVariable(kDefaultViewId, ElementKind::Variable);
     lookupNaDocument.rename(lookupNaOutput, "output");
     lookupNaDocument.setEquation(lookupNaOutput, "lookup_invert(Lookup1,1) + lookup_slope(Lookup1,1.5,0)");
     lookupNaDocument.setSimulationSettings({0.0, 0.0, 1.0, 1.0});

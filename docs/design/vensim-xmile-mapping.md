@@ -10,7 +10,7 @@
 - Vensim [Rate Class](https://www.vensim.com/documentation/22930.html)：Rate 表示进出 Level 的流，包含阀门、管线和必要的源/汇云团。
 - Vensim [Adding Auxiliaries and Arrows](https://www.vensim.com/documentation/20335.html)：Arrow 可连接 Rate 名称或阀门，二者在结构上是同一个变量。
 - Vensim [Variable Types](https://www.vensim.com/documentation/ref_variable_types.html)：Level、Constant、Data、Auxiliary 等变量分类。
-- Vensim [Sketch Comment](https://www.vensim.com/documentation/22940.html)：注释属于视图展示，不是模型结构；只有作为 Arrow Junction 时才可接入箭头。
+- Vensim [Sketch Comment](https://www.vensim.com/documentation/22940.html)：注释属于视图展示；Vensim 可将注释作为 Arrow Junction，但本项目不复制该连接能力。
 - OASIS [XMILE 1.1](https://xmile.systemdynamics.org/1.1/xmile-v1.1.html)：模型变量包括 stock、flow、aux；stock 通过 inflow/outflow 引用 flow，视图使用 connector、text_box 等对象。1.1 没有标准 `<cloud>` 显示对象；本地保存的 1.0 规范仅用于旧文件兼容核对。
 
 ## 2. 元素对应表
@@ -22,10 +22,10 @@
 | Variable | Vensim Auxiliary/Constant/Initial 等普通变量 | model/view `<aux>` | 统一为 ElementKind::Variable；常量等显示角色由实际公式判断 |
 | DataVariable | Vensim Data 变量类型 | model/view `<aux>`；Data 专属语义无标准表示 | 独立 ElementKind::Data 和 ModelElement 子类，已支持原始序列及取数策略；派生 Data 留待后续阶段，见 [Data 与 NA 设计](data-and-na.md) |
 | Cloud | Rate 的 source/sink 云团 | XMILE 1.1 无标准 `<cloud>`；不是 model 变量 | 移出语义变量集合，成为只有 EntityId 的视图对象；布局与端点绑定保存在 workspace |
-| Annotation | Sketch Comment；可为 Arrow Junction | view `<text_box>` 等 | 移出语义变量集合，不拥有模型方程；只有 content，不需要唯一名称 |
+| Annotation | Sketch Comment | view `<text_box>` 等 | 移出语义变量集合，不拥有模型方程；只有 content，不需要唯一名称；不能作为 Connector 端点 |
 | “依赖线” / Information | Arrow；变量间可称因果箭头 | view `<connector>` | 更名“箭头”；不使用“依赖线”作为正式术语 |
 | “物料流” / MaterialFlow | 没有独立于 Rate 的此类工具 | stock 的 `<inflow>`/`<outflow>` 与 view flow | 删除独立类型；物料关系属于流量实体 |
-| Annotation Connection | 普通 Arrow 接入 Arrow Junction；不是另一种标准连接 | 仍是 `<connector>` | 不保留独立连接类型；由端点对象决定是否具有模型结构意义 |
+| Annotation Connection | Vensim Arrow Junction / XMILE 指向注释的 connector | 不生成核心 Connector；导入时仅保留 Comment 本体并忽略该展示连线 |
 
 ## 3. 核心结论
 
@@ -38,7 +38,7 @@
 
 ### 3.2 XMILE 没有“依赖线”类型
 
-XMILE connector 是视图对象，通过 from/to 指向其他对象。标准没有本项目的 Information/Annotation 枚举。目标模型只保留一种 Connector/Arrow；连接是否具有因果结构意义由端点类型决定，注释或普通展示连接不得参与方程依赖和仿真。
+XMILE connector 是视图对象，通过 from/to 指向其他对象。标准没有本项目的 Information/Annotation 枚举。目标模型只保留一种 Connector/Arrow，端点必须是 ModelElement/Flow；指向 Comment 或其它纯展示对象的 connector 在导入时忽略，不进入方程依赖和仿真。
 
 ### 3.3 语义模型与视图对象必须分层
 
@@ -47,15 +47,15 @@ XMILE connector 是视图对象，通过 from/to 指向其他对象。标准没�
 ```text
 Document
 ├── Model                  Stock、Flow、Variable 等语义变量
-└── DiagramDefinition      位置、路径、Cloud、Comment、Connector、视图状态
+└── ViewDefinition      位置、路径、Cloud、Comment、Connector、视图状态
 ```
 
 - XMILE 读写将 Variable 映射为 aux；常量等显示角色由实际公式判断。目标 DataVariable 同样映射为 aux，但 Data 类型、原始序列和取数策略由 QDS 或登记的厂商扩展保存，不能从普通 aux 公式猜测。
 - Cloud、Comment 和 Connector 使用统一 EntityId，但不进入 Model 的变量索引，也不需要 displayName/nameKey；Comment 保存 content。
 - Stock、Flow、Variable 需要唯一 displayName，并由 Document 集中维护 `nameKey → EntityId` 索引供重名判断和公式解析。
 - XMILE uid 仅用于文件内显示对象引用，加载时映射为新 EntityId，不作为内部永久身份。Cloud 在 XMILE 1.1 中没有标准标签，其布局与端点引用只能进入 workspace。
-- Flow 的端点校验属于 Document 聚合层，因为端点既可能是 Model 中的 Stock，也可能是 DiagramDefinition 中的 Cloud。
-- Connector 属于 DiagramDefinition；只有两端均为语义变量时才表达因果结构。
+- Flow 的端点校验属于 Document 聚合层，因为端点既可能是 Model 中的 Stock，也可能是 ViewDefinition 中的 Cloud。
+- Connector 属于 ViewDefinition；只有两端均为语义变量时才表达因果结构。
 - 所有文档对象仍共用一个 EntityId 生成器，语义/视图分层不产生第二套 ID 空间。
 
 ## 4. 对当前目标设计的修正
@@ -85,7 +85,7 @@ Vensim Sketch 工具默认 sticky，并支持键盘选择；本项目 Variable�
 ## 5. 后续设计审查清单
 
 - 每个面板名称是否能在上表中找到明确对应。
-- 每个对象是否明确属于 Model 或 DiagramDefinition。
+- 每个对象是否明确属于 Model 或 ViewDefinition。
 - 是否误把 Cloud、Comment 当作可计算变量。
 - 是否存在 MaterialFlow 或“依赖线”等平行概念。
 - 是否把同一 Rate 的阀门、名称或管线拆成多个语义 ID。

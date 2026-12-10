@@ -18,12 +18,12 @@ struct Fixture {
 Fixture makeFixture()
 {
     Fixture result;
-    const EntityId a = result.document.createVariable(ElementKind::Variable);
-    const EntityId b = result.document.createVariable(ElementKind::Variable);
-    const EntityId stock = result.document.createVariable(ElementKind::Stock);
-    const EntityId cloud = result.document.createCloud();
-    const EntityId flow = result.document.createFlow(cloud, stock);
-    const EntityId output = result.document.createVariable(ElementKind::Variable);
+    const EntityId a = result.document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId b = result.document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId stock = result.document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = result.document.createCloud(kDefaultViewId);
+    const EntityId flow = result.document.createFlow(kDefaultViewId,cloud, stock);
+    const EntityId output = result.document.createVariable(kDefaultViewId, ElementKind::Variable);
     result.document.rename(a, "A");
     result.document.rename(b, "B");
     result.document.rename(stock, "Stock");
@@ -275,8 +275,8 @@ void TestExperiment::summariesAndResultIndependence()
 void TestExperiment::caseFailureIsolationAndBaselineFailure()
 {
     Document document;
-    const EntityId a = document.createVariable(ElementKind::Variable);
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId a = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(a, "A");
     document.rename(output, "Output");
     document.setEquation(a, "1");
@@ -307,8 +307,8 @@ void TestExperiment::caseFailureIsolationAndBaselineFailure()
 void TestExperiment::randomRunBatchSeed()
 {
     Document document;
-    const EntityId a = document.createVariable(ElementKind::Variable);
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId a = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(a, "A");
     document.rename(output, "Output");
     document.setEquation(a, "2");
@@ -358,10 +358,10 @@ void TestExperiment::cancellationAndTargetValidation()
     QVERIFY(!result.issues.isEmpty());
 
     Document longDocument;
-    const EntityId stock = longDocument.createVariable(ElementKind::Stock);
-    const EntityId cloud = longDocument.createCloud();
-    const EntityId flow = longDocument.createFlow(cloud, stock);
-    const EntityId a = longDocument.createVariable(ElementKind::Variable);
+    const EntityId stock = longDocument.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = longDocument.createCloud(kDefaultViewId);
+    const EntityId flow = longDocument.createFlow(kDefaultViewId, cloud, stock);
+    const EntityId a = longDocument.createVariable(kDefaultViewId, ElementKind::Variable);
     longDocument.rename(stock, "Stock");
     longDocument.rename(a, "A");
     longDocument.setInitialEquation(stock, "0");

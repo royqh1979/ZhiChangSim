@@ -43,10 +43,10 @@ private slots:
 void TestAnalysis::symbolResolution()
 {
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock);
-    const EntityId first = document.createVariable(ElementKind::Variable);
-    const EntityId second = document.createVariable(ElementKind::Variable);
-    const EntityId third = document.createVariable(ElementKind::Variable);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId first = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId second = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId third = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.setEquation(first, "Stock1 + MAX(1, 2) + TIME + PI");
     document.setEquation(second, "Variable1 + ABS(Stock1) + Stock1");
     document.setEquation(third, "Variable1(3) + UnknownFn(Stock1) + Missing + ABS(1, 2)");
@@ -82,7 +82,7 @@ void TestAnalysis::symbolResolution()
 void TestAnalysis::functionSignatures()
 {
     Document document;
-    const EntityId auxiliary = document.createVariable(ElementKind::Variable);
+    const EntityId auxiliary = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.setEquation(auxiliary,
         "DELAYN(Variable1, 1, 2, 3) + NORMAL(0, 1) + SMTHN(Variable1, 1, 2, 3) + RANK(Variable1, 1) + SIZE(Variable1) + SELF"
         " + LOG(Variable1) + INTEGR(Variable1, 1) + SMOOTH(Variable1, 1) + LOOKUP(Variable1)"
@@ -138,8 +138,8 @@ void TestAnalysis::functionSignatures()
 void TestAnalysis::dependencyCycles()
 {
     Document document;
-    const EntityId first = document.createVariable(ElementKind::Variable);
-    const EntityId second = document.createVariable(ElementKind::Variable);
+    const EntityId first = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId second = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.setEquation(first, "Variable2");
     document.setEquation(second, "Variable1");
     const AnalysisReport analysis = analyzeDocument(document);
@@ -148,24 +148,24 @@ void TestAnalysis::dependencyCycles()
     QCOMPARE(analysis.dependencies().edges().value(second), QVector<EntityId> {first});
 
     Document connectors;
-    const EntityId source = connectors.createVariable(ElementKind::Variable);
-    const EntityId target = connectors.createVariable(ElementKind::Variable);
-    connectors.createConnector(source, target);
-    connectors.createConnector(target, source);
+    const EntityId source = connectors.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId target = connectors.createVariable(kDefaultViewId, ElementKind::Variable);
+    connectors.createConnector(kDefaultViewId, source, target);
+    connectors.createConnector(kDefaultViewId, target, source);
     QVERIFY(!hasIssue(analyzeDocument(connectors), "algebraic-cycle"));
 }
 
 void TestAnalysis::structuralUse()
 {
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock);
-    const EntityId first = document.createVariable(ElementKind::Variable);
-    const EntityId second = document.createVariable(ElementKind::Variable);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId first = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId second = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.setEquation(first, "Stock1");
     document.setEquation(second, "Variable1");
-    const EntityId flowedStock = document.createVariable(ElementKind::Stock);
-    const EntityId cloud = document.createCloud();
-    const EntityId flow = document.createFlow(flowedStock, cloud);
+    const EntityId flowedStock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId flow = document.createFlow(kDefaultViewId, flowedStock, cloud);
     const AnalysisReport analysis = analyzeDocument(document);
     QVERIFY(!hasWarning(document, analysis, stock));
     QVERIFY(!hasWarning(document, analysis, first));
@@ -177,20 +177,20 @@ void TestAnalysis::structuralUse()
 void TestAnalysis::diagramEquationConsistency()
 {
     Document document;
-    const EntityId a = document.createVariable(ElementKind::Variable);
-    const EntityId b = document.createVariable(ElementKind::Variable);
-    const EntityId c = document.createVariable(ElementKind::Variable);
-    const EntityId empty1 = document.createVariable(ElementKind::Variable);
-    const EntityId empty2 = document.createVariable(ElementKind::Variable);
-    const EntityId comment = document.createComment("Note");
+    const EntityId a = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId b = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId c = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId empty1 = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId empty2 = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId comment = document.createComment(kDefaultViewId, "Note");
     document.setEquation(a, "1");
     document.setEquation(b, "Variable1 + Variable3");
     document.setEquation(c, "1");
-    document.createConnector(a, b);
-    document.createConnector(empty1, b);
-    document.createConnector(empty1, b);
-    document.createConnector(empty1, empty2);
-    document.createConnector(comment, b);
+    document.createConnector(kDefaultViewId, a, b);
+    document.createConnector(kDefaultViewId, empty1, b);
+    document.createConnector(kDefaultViewId, empty1, b);
+    document.createConnector(kDefaultViewId, empty1, empty2);
+    document.createConnector(kDefaultViewId, comment, b);
     const AnalysisReport analysis = analyzeDocument(document);
     int warnings = 0;
     int notes = 0;
@@ -214,8 +214,8 @@ void TestAnalysis::diagramEquationConsistency()
 
     Document arrays;
     QVERIFY(arrays.defineDimension("D", 2));
-    const EntityId source = arrays.createVariable(ElementKind::Variable);
-    const EntityId target = arrays.createVariable(ElementKind::Variable);
+    const EntityId source = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId target = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
     arrays.setEquation(source, "1");
     QVERIFY(arrays.setDimensions(target, {"D"}));
     QVERIFY(arrays.setElementEquation(target, {0}, "Variable1"));
@@ -226,8 +226,8 @@ void TestAnalysis::diagramEquationConsistency()
     }));
 
     Document macros;
-    const EntityId macroSource = macros.createVariable(ElementKind::Variable);
-    const EntityId macroTarget = macros.createVariable(ElementKind::Variable);
+    const EntityId macroSource = macros.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId macroTarget = macros.createVariable(kDefaultViewId, ElementKind::Variable);
     macros.setEquation(macroSource, "1");
     MacroDefinitionData macro;
     macro.displayName = "scale";
@@ -241,8 +241,8 @@ void TestAnalysis::diagramEquationConsistency()
     }));
 
     Document ordered;
-    const EntityId first = ordered.createVariable(ElementKind::Variable);
-    const EntityId second = ordered.createVariable(ElementKind::Variable);
+    const EntityId first = ordered.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId second = ordered.createVariable(kDefaultViewId, ElementKind::Variable);
     ordered.setEquation(first, "Missing");
     ordered.setEquation(second, "Variable1");
     const auto orderedIssues = analyzeDocument(ordered).issues();
@@ -254,13 +254,13 @@ void TestAnalysis::diagramEquationConsistency()
 void TestAnalysis::connectorPolarityMismatch()
 {
     Document document;
-    const EntityId source = document.createVariable(ElementKind::Variable);
-    const EntityId target = document.createVariable(ElementKind::Variable);
+    const EntityId source = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId target = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(source, "Source");
     document.rename(target, "Target");
     document.setEquation(source, "1");
     document.setEquation(target, "-Source");
-    const EntityId connector = document.createConnector(source, target, ConnectorPolarity::Positive);
+    const EntityId connector = document.createConnector(kDefaultViewId, source, target, ConnectorPolarity::Positive);
 
     const auto mismatchCount = [](const AnalysisReport &analysis) {
         return std::count_if(analysis.issues().begin(), analysis.issues().end(), [](const ModelIssue &issue) {

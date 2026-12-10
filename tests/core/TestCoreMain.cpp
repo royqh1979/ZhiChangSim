@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 
 QObject *createTestDocument();
+QObject *createTestViews();
 QObject *createTestArrays();
 
 int main(int argc, char **argv)
@@ -10,6 +11,7 @@ int main(int argc, char **argv)
     QCoreApplication application(argc, argv);
     qds::testing::TestSuiteRunner runner(argc, argv);
     runner.run(createTestDocument);
+    runner.run(createTestViews);
     runner.run(createTestArrays);
     return runner.finish();
 }

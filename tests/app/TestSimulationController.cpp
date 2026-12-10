@@ -37,9 +37,9 @@ namespace {
 void createModel(DocumentController &document, double stop = 2.0)
 {
     Document model;
-    const EntityId stock = model.createVariable(ElementKind::Stock, {});
-    const EntityId cloud = model.createCloud({100.0, 0.0});
-    model.createFlow(cloud, stock);
+    const EntityId stock = model.createVariable(kDefaultViewId, ElementKind::Stock, {});
+    const EntityId cloud = model.createCloud(kDefaultViewId, {100.0, 0.0});
+    model.createFlow(kDefaultViewId,cloud, stock);
     model.rename(stock, "Stock");
     model.setInitialEquation(stock, "0");
     model.setEquation(model.findByName("Flow1")->id(), "1");
@@ -329,7 +329,7 @@ void TestSimulationController::definitionTypeUndoRedo()
     const quint64 simulationRevision = document.simulationRevision();
     const quint64 compilationRevision = document.compilationRevision();
 
-    ElementData data = *document.document().capture(id);
+    ElementSnapshot data = *document.document().capture(id);
     data.kind = ElementKind::Data;
     data.dataInterpolation = DataInterpolationMode::HoldBackward;
     QVERIFY(document.applyDefinition(data));
@@ -350,11 +350,11 @@ void TestSimulationController::definitionTypeUndoRedo()
     QCOMPARE(document.undoStack().count(), beforeNoOp);
     QCOMPARE(document.simulationRevision(), noOpRevision);
 
-    ElementData raw = data;
+    ElementSnapshot raw = data;
     raw.equation.clear();
     raw.rawSeries = *DataSeries::create({0.0, 1.0}, {2.0, 3.0});
     QVERIFY(document.applyDefinition(raw));
-    ElementData lookup = raw;
+    ElementSnapshot lookup = raw;
     lookup.kind = ElementKind::Lookup;
     lookup.dataInterpolation = DataInterpolationMode::Interpolate;
     lookup.rawSeries = {};
@@ -416,11 +416,11 @@ void TestSimulationController::namedRunsAndOverwrite()
 void TestSimulationController::scalarLiteralPlanReuse()
 {
     Document model;
-    const EntityId initial = model.createVariable(ElementKind::Variable);
-    const EntityId rate = model.createVariable(ElementKind::Variable);
-    const EntityId stock = model.createVariable(ElementKind::Stock);
-    const EntityId cloud = model.createCloud();
-    const EntityId flow = model.createFlow(cloud, stock);
+    const EntityId initial = model.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId rate = model.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId stock = model.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = model.createCloud(kDefaultViewId);
+    const EntityId flow = model.createFlow(kDefaultViewId,cloud, stock);
     model.rename(initial, "start_value");
     model.rename(rate, "rate");
     model.rename(stock, "stock");
@@ -532,13 +532,13 @@ void TestSimulationController::compilationFailure()
 void TestSimulationController::stockDiagnosticSourceMapping()
 {
     Document model;
-    const EntityId variable = model.createVariable(ElementKind::Variable);
+    const EntityId variable = model.createVariable(kDefaultViewId, ElementKind::Variable);
     model.rename(variable, "Variable1");
     model.setEquation(variable, "144");
-    const EntityId stock = model.createVariable(ElementKind::Stock);
+    const EntityId stock = model.createVariable(kDefaultViewId, ElementKind::Stock);
     model.rename(stock, "Stock1");
-    const EntityId cloud = model.createCloud();
-    const EntityId flow = model.createFlow(cloud, stock);
+    const EntityId cloud = model.createCloud(kDefaultViewId);
+    const EntityId flow = model.createFlow(kDefaultViewId,cloud, stock);
     model.setEquation(flow, "Variable1*Stock1");
     DocumentController document;
     document.replaceDocument(std::move(model));
@@ -564,7 +564,7 @@ void TestSimulationController::externalData()
     file.close();
 
     Document model;
-    const EntityId input = model.createVariable(ElementKind::Data);
+    const EntityId input = model.createVariable(kDefaultViewId, ElementKind::Data);
     model.rename(input, "input");
     model.setEquation(input, "GET_DIRECT_DATA('input.csv', '', '1', 'B2')");
     model.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
@@ -651,7 +651,7 @@ void TestSimulationController::sensitivityWorkerLifecycle()
 void TestSimulationController::missingValuePresentation()
 {
     Document document;
-    const EntityId variable = document.createVariable(ElementKind::Variable);
+    const EntityId variable = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(variable, "variable");
     document.setEquation(variable, "if_then_else(Time = 1, :NA:, Time)");
     document.setSimulationSettings({0.0, 2.0, 1.0, 1.0});

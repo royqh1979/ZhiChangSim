@@ -84,8 +84,10 @@ LayerPanel::LayerPanel(DocumentController *controller, QWidget *parent, QAction 
         });
     connect(m_list, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem *) { renameSelected(); });
     connect(m_list->model(), &QAbstractItemModel::rowsMoved, this, &LayerPanel::layerRowsMoved);
-    if (m_controller)
+    if (m_controller) {
         connect(m_controller, &DocumentController::documentChanged, this, &LayerPanel::refresh);
+        connect(m_controller, &DocumentController::activeViewChanged, this, &LayerPanel::refresh);
+    }
     refresh();
 }
 
@@ -151,7 +153,7 @@ void LayerPanel::refresh()
     const LayerId selected = m_controller ? m_controller->activeLayerId() : kDefaultLayerId;
     m_list->setUpdatesEnabled(false);
     for (auto it = m_entries.begin(); it != m_entries.end();) {
-        if (m_controller && m_controller->document().diagram().findLayer(it.key())) {
+        if (m_controller && m_controller->document().view(m_controller->activeViewId()).findLayer(it.key())) {
             ++it;
             continue;
         }
@@ -166,7 +168,7 @@ void LayerPanel::refresh()
         it = m_entries.erase(it);
     }
     if (m_controller) {
-        const auto &layers = m_controller->document().diagram().layers();
+        const auto &layers = m_controller->document().view(m_controller->activeViewId()).layers();
         for (int index = 0; index < layers.size(); ++index) {
             const LayerData &layer = layers[index];
             QListWidgetItem *item = nullptr;
@@ -204,8 +206,8 @@ void LayerPanel::updateButtons()
 {
     const LayerId id = selectedLayerId();
     const bool locked = m_lockAction && m_lockAction->isChecked();
-    const int index = m_controller ? m_controller->document().diagram().layerIndex(id) : -1;
-    const int count = m_controller ? m_controller->document().diagram().layers().size() : 0;
+    const int index = m_controller ? m_controller->document().view(m_controller->activeViewId()).layerIndex(id) : -1;
+    const int count = m_controller ? m_controller->document().view(m_controller->activeViewId()).layers().size() : 0;
     m_addButton->setEnabled(!locked && m_controller);
     m_deleteButton->setEnabled(!locked && id != 0 && id != kDefaultLayerId);
     m_renameButton->setEnabled(!locked && index >= 0);
@@ -223,7 +225,7 @@ void LayerPanel::stateClicked(LayerId id)
         return;
     }
     m_controller->setActiveLayerId(id);
-    const LayerData *layer = m_controller->document().diagram().findLayer(id);
+    const LayerData *layer = m_controller->document().view(m_controller->activeViewId()).findLayer(id);
     const LayerRow row = m_entries.value(id);
     if (!layer || !row.widget)
         return;
@@ -243,7 +245,7 @@ void LayerPanel::addLayer()
 void LayerPanel::renameSelected()
 {
     const LayerId id = selectedLayerId();
-    const LayerData *layer = m_controller ? m_controller->document().diagram().findLayer(id) : nullptr;
+    const LayerData *layer = m_controller ? m_controller->document().view(m_controller->activeViewId()).findLayer(id) : nullptr;
     if (!layer || (m_lockAction && m_lockAction->isChecked()))
         return;
     bool accepted = false;
@@ -259,7 +261,7 @@ void LayerPanel::deleteSelected()
     if (!m_controller || id == 0 || id == kDefaultLayerId || (m_lockAction && m_lockAction->isChecked()))
         return;
     LayerDeletionMode mode = LayerDeletionMode::MoveToDefault;
-    const int count = m_controller->document().diagram().layerElementCount(id);
+    const int count = m_controller->document().view(m_controller->activeViewId()).layerElementCount(id);
     if (count > 0) {
         QMessageBox dialog(this);
         dialog.setWindowTitle(tr("Delete Layer"));
@@ -281,7 +283,7 @@ void LayerPanel::deleteSelected()
 void LayerPanel::moveSelected(int delta)
 {
     const LayerId id = selectedLayerId();
-    const int index = m_controller ? m_controller->document().diagram().layerIndex(id) : -1;
+    const int index = m_controller ? m_controller->document().view(m_controller->activeViewId()).layerIndex(id) : -1;
     if (index >= 0)
         m_controller->moveLayer(id, index + delta);
 }

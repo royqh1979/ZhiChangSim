@@ -523,14 +523,14 @@ void ModelElementEditorDialog::updateFilePreview()
         m_previewStatus->setText(tr("Preview limited to the first 64 rows and 256 KiB."));
 }
 
-bool ModelElementEditorDialog::discardsOriginalContent(const ElementData &target) const
+bool ModelElementEditorDialog::discardsOriginalContent(const ElementSnapshot &target) const
 {
     if (!m_controller)
         return false;
     const ModelElement *model = dynamic_cast<const ModelElement *>(m_controller->document().find(m_id));
     if (!model)
         return false;
-    const ElementData original = *m_controller->document().capture(m_id);
+    const ElementSnapshot original = *m_controller->document().capture(m_id);
     if (original.kind == target.kind)
         return false;
     if (original.lookup && target.kind != ElementKind::Lookup)
@@ -559,7 +559,7 @@ void ModelElementEditorDialog::accept()
     const ModelElement *model = dynamic_cast<const ModelElement *>(m_controller->document().find(m_id));
     if (!model)
         return;
-    ElementData target = *m_controller->document().capture(m_id);
+    ElementSnapshot target = *m_controller->document().capture(m_id);
     target.displayName = m_name->text();
     target.kind = currentKind();
     target.unit = m_unit->text();

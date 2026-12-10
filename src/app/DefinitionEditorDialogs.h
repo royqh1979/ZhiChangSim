@@ -31,7 +31,7 @@ private:
     void updateRangeAvailability();
     QString fileEquation() const;
     void updateFilePreview();
-    bool discardsOriginalContent(const qds::core::ElementData &target) const;
+    bool discardsOriginalContent(const qds::core::ElementSnapshot &target) const;
 
     QPointer<DocumentController> m_controller;
     qds::core::EntityId m_id;

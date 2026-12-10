@@ -15,7 +15,7 @@ namespace {
 
 EntityId addVariable(Document &document, const QString &name, const QString &equation)
 {
-    const EntityId id = document.createVariable(ElementKind::Variable);
+    const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(id, name);
     document.setEquation(id, equation);
     return id;
@@ -216,7 +216,7 @@ void TestSimultaneous::diagnostics()
     QVERIFY(hasIssue(compile(array), "unsupported-simultaneous-array"));
 
     Document stock;
-    const EntityId stockId = stock.createVariable(ElementKind::Stock);
+    const EntityId stockId = stock.createVariable(kDefaultViewId, ElementKind::Stock);
     stock.rename(stockId, "stock");
     stock.setInitialEquation(stockId, "SIMULTANEOUS(1, 0)");
     QVERIFY(hasIssue(compile(stock), "unsupported-simultaneous-array"));

@@ -11,7 +11,7 @@ namespace {
 
 EntityId add(Document &document, const QString &name, const QString &equation, ElementKind kind = ElementKind::Variable)
 {
-    const EntityId id = document.createVariable(kind);
+    const EntityId id = document.createVariable(kDefaultViewId, kind);
     document.rename(id, name);
     document.setEquation(id, equation);
     return id;

@@ -24,12 +24,12 @@ int main(int argc, char **argv)
     QVector<EntityId> ids;
     ids.reserve(static_cast<std::size_t>(count));
     for (int index = 0; index < count; ++index)
-        ids.push_back(document.createVariable(ElementKind::Stock, {index * 10.0, index * 5.0}));
+        ids.push_back(document.createVariable(kDefaultViewId, ElementKind::Stock, {index * 10.0, index * 5.0}));
     const qint64 createNs = timer.nsecsElapsed();
 
     timer.restart();
     for (int index = 1; index < count; ++index)
-        document.createConnector(ids[static_cast<std::size_t>(index - 1)], ids[static_cast<std::size_t>(index)]);
+        document.createConnector(kDefaultViewId, ids[static_cast<std::size_t>(index - 1)], ids[static_cast<std::size_t>(index)]);
     const qint64 connectNs = timer.nsecsElapsed();
 
     timer.restart();
@@ -63,7 +63,7 @@ int main(int argc, char **argv)
 
     timer.restart();
     for (int index = 0; index < count; ++index)
-        document.setPosition(ids[static_cast<std::size_t>(index)], {index * 11.0, index * 6.0});
+        document.setPosition(kDefaultViewId, ids[static_cast<std::size_t>(index)], {index * 11.0, index * 6.0});
     const qint64 moveNs = timer.nsecsElapsed();
 
     timer.restart();

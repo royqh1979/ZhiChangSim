@@ -12,7 +12,8 @@
 #include <QVector>
 
 struct ClipboardData {
-    QVector<qds::core::ElementData> elements;
+    QVector<qds::core::ElementSnapshot> elements;
+    QVector<qds::core::ElementViewSnapshot> projections;
 
     bool empty() const { return elements.empty(); }
 };
@@ -30,6 +31,14 @@ public:
     quint64 simulationRevision() const { return m_simulationRevision; }
     quint64 compilationRevision() const { return m_compilationRevision; }
     QUndoStack &undoStack();
+
+    qds::core::ViewId activeViewId() const { return m_activeViewId; }
+    bool setActiveViewId(qds::core::ViewId id);
+    qds::core::ViewId createView(const QString &name = {});
+    qds::core::ViewId duplicateView(qds::core::ViewId id);
+    bool renameView(qds::core::ViewId id, const QString &name);
+    bool moveView(qds::core::ViewId id, int newIndex);
+    bool deleteView(qds::core::ViewId id);
 
     qds::core::EntityId createVariable(qds::core::ElementKind kind, const QPointF &position);
     qds::core::EntityId createLookup(const QPointF &position);
@@ -58,7 +67,7 @@ public:
     bool setLookup(qds::core::EntityId id, const std::optional<qds::core::LookupDefinition> &lookup);
     bool setDataDefinition(qds::core::EntityId id, const QString &equation,
         qds::core::DataInterpolationMode mode, const qds::core::DataSeries &series);
-    bool applyDefinition(const qds::core::ElementData &data);
+    bool applyDefinition(const qds::core::ElementSnapshot &data);
     bool defineMacro(const qds::core::MacroDefinitionData &macro);
     bool setMacro(const qds::core::MacroSignature &signature, const qds::core::MacroDefinitionData &macro);
     bool removeMacro(const qds::core::MacroSignature &signature);
@@ -71,7 +80,7 @@ public:
     bool reconnectConnector(qds::core::EntityId id, qds::core::EntityId from, qds::core::EntityId to);
     bool setConnectorAnnotations(qds::core::EntityId id, qds::core::ConnectorPolarity polarity, bool delayMark);
     void setRoute(qds::core::EntityId id, const qds::core::Route &route);
-    qds::core::LayerId activeLayerId() const { return m_activeLayerId; }
+    qds::core::LayerId activeLayerId() const;
     bool setActiveLayerId(qds::core::LayerId id);
     bool canCreateInActiveLayer() const;
     bool canEditFromCanvas(qds::core::EntityId id) const;
@@ -84,6 +93,7 @@ public:
     void setElementsLayer(const QVector<qds::core::EntityId> &ids, qds::core::LayerId layerId);
     void removeProjections(const QVector<qds::core::EntityId> &ids);
     bool addProjection(qds::core::EntityId id, const QPointF &position);
+    bool copyElementsToView(qds::core::ViewId targetViewId, const QVector<qds::core::EntityId> &ids);
     bool canAssociateNewElement(qds::core::EntityId id, const QString &name) const;
     bool associateNewElement(qds::core::EntityId id, const QString &name);
     void replaceDocument(qds::core::Document document);
@@ -92,20 +102,33 @@ public:
 
 signals:
     void documentChanged(const qds::core::ChangeNotification &notification);
+    void activeViewChanged(qds::core::ViewId id);
+    void viewDuplicated(qds::core::ViewId source, qds::core::ViewId copy);
 
 private:
     void rollbackCreated(const QVector<qds::core::EntityId> &created);
     bool assignActiveLayer(qds::core::EntityId id);
     void appendProjectionRemoval(const QVector<qds::core::EntityId> &ids, qds::core::ChangeSet &changes);
-    void appendAutomaticConnectors(const QVector<qds::core::EntityId> &ids, qds::core::ChangeSet &changes);
+    void appendAutomaticConnectors(qds::core::ViewId viewId, qds::core::LayerId layerId,
+        qds::core::ViewId layoutSourceViewId, const QVector<qds::core::EntityId> &ids, qds::core::ChangeSet &changes);
+    bool appendCopiedProjection(qds::core::ViewId sourceViewId, qds::core::ViewId targetViewId,
+        qds::core::LayerId targetLayerId, qds::core::EntityId id, qds::core::ChangeSet &changes,
+        QVector<qds::core::EntityId> &added);
+    qds::core::EntityId appendCopiedPrivateElement(qds::core::ViewId sourceViewId, qds::core::ViewId targetViewId,
+        qds::core::LayerId targetLayerId, qds::core::EntityId id, qds::core::ChangeSet &changes);
     bool appendAddedProjection(qds::core::EntityId id, const QPointF &position,
         qds::core::ChangeSet &changes, QVector<qds::core::EntityId> &added);
     void appendLayerRecord(qds::core::LayerId id, const qds::core::LayerData &before, int beforeIndex,
         qds::core::ChangeSet &changes);
     void pushChanges(const qds::core::ChangeSet &changes, bool alreadyApplied = false);
     void applyChanges(const qds::core::ChangeSet &changes, bool after);
-    void applyRecord(const qds::core::ChangeRecord &record, bool after, qds::core::ChangeNotification &notification);
+    void applyRecord(const qds::core::ElementChangeRecord &record, bool after,
+        qds::core::ChangeNotification &notification);
+    void applyProjectionRecord(const qds::core::ElementViewChangeRecord &record, bool after,
+        bool preserveDefinition, qds::core::ChangeNotification &notification);
     void applyLayerRecord(const qds::core::LayerChangeRecord &record, bool after,
+        qds::core::ChangeNotification &notification);
+    void applyViewRecord(const qds::core::ViewChangeRecord &record, bool after,
         qds::core::ChangeNotification &notification);
     void updateSimulationRevisions(const qds::core::ChangeSet &changes);
     void notifyMacroChange();
@@ -114,7 +137,8 @@ private:
     qds::core::Document m_document;
     QUndoStack m_undoStack;
     QSet<qds::core::EntityId> m_newPlaceholders;
-    qds::core::LayerId m_activeLayerId = qds::core::kDefaultLayerId;
+    qds::core::ViewId m_activeViewId = qds::core::kDefaultViewId;
+    QHash<qds::core::ViewId, qds::core::LayerId> m_activeLayerIds;
     quint64 m_simulationRevision = 0;
     quint64 m_compilationRevision = 0;
 };

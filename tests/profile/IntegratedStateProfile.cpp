@@ -78,9 +78,9 @@ Document integratedDocument(const Scenario &scenario, int steps, int arraySize, 
     elements = scenario.array ? arraySize : 1;
     if (scenario.array)
         document.defineDimension("N", elements);
-    const EntityId input = document.createVariable(ElementKind::Variable);
+    const EntityId input = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(input, "input");
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(output, "output");
     if (scenario.array) {
         document.setDimensions(input, {"N"});

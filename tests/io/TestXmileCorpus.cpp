@@ -126,11 +126,14 @@ private slots:
                 for (const ArrayElementFormula &entry : element.elementEquations())
                     checkFormula(entry.equation());
             }
-            for (const auto &entry : document.diagram().routes()) {
-                const auto &points = entry.second.controlPoints;
+            for (const DocumentElement *element : document.view(kDefaultViewId).projectedElements()) {
+                if (element->kind() != ElementKind::Flow && element->kind() != ElementKind::Connector)
+                    continue;
+                const Route route = document.view(kDefaultViewId).route(element->id());
+                const auto &points = route.controlPoints;
                 const bool hasFixedPoints = std::any_of(points.begin(), points.end(),
                     [](const RoutePoint &point) { return !point.automatic; });
-                if (entry.second.manual || hasFixedPoints)
+                if (route.manual || hasFixedPoints)
                     failures.append(path + ": fixed route data");
             }
         }

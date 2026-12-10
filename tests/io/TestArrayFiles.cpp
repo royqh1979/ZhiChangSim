@@ -50,8 +50,8 @@ void TestArrayFiles::arrayRoundTrips()
     Document document;
     document.defineDimension("Location", {"Boston", "New York"});
     document.defineDimension("N", 2);
-    const EntityId apply = document.createVariable(ElementKind::Variable);
-    const EntityId individual = document.createVariable(ElementKind::Variable);
+    const EntityId apply = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId individual = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(apply, "Apply");
     document.rename(individual, "Individual");
     document.setDimensions(apply, {"Location", "N"});
@@ -71,7 +71,7 @@ void TestArrayFiles::arrayRoundTrips()
     verifyArrayDefinitions(native);
 
     const QString xmilePath = directory.filePath(QStringLiteral("arrays.xmile"));
-    QVERIFY2(qds::io::XmileFile::exportFile(xmilePath, document, &error), qPrintable(error));
+    QVERIFY2(qds::io::XmileFile::exportFile(xmilePath, document, kDefaultViewId, &error), qPrintable(error));
     QFile file(xmilePath);
     QVERIFY(file.open(QIODevice::ReadOnly));
     const QByteArray xml = file.readAll();
@@ -118,7 +118,7 @@ void TestArrayFiles::realArrayImports()
 
     QTemporaryDir directory;
     const QString path = directory.filePath(QStringLiteral("individual.xmile"));
-    QVERIFY2(qds::io::XmileFile::exportFile(path, individual, &error), qPrintable(error));
+    QVERIFY2(qds::io::XmileFile::exportFile(path, individual, kDefaultViewId, &error), qPrintable(error));
     Document reimported;
     QVERIFY2(qds::io::XmileFile::importFile(path, reimported, &error), qPrintable(error));
     rate = reimported.model().findByName("Rate A");

@@ -21,11 +21,11 @@ private slots:
 void TestCausalAnalysis::treesAndShortestChain()
 {
     Document document;
-    const EntityId a = document.createVariable(ElementKind::Variable);
-    const EntityId b = document.createVariable(ElementKind::Variable);
-    const EntityId c = document.createVariable(ElementKind::Variable);
-    const EntityId d = document.createVariable(ElementKind::Variable);
-    const EntityId e = document.createVariable(ElementKind::Variable);
+    const EntityId a = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId b = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId c = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId d = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId e = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.setEquation(a, "1");
     document.setEquation(b, "Variable1");
     document.setEquation(c, "Variable1");
@@ -62,8 +62,8 @@ void TestCausalAnalysis::treesAndShortestChain()
 void TestCausalAnalysis::cyclesAndEmptyStates()
 {
     Document document;
-    const EntityId first = document.createVariable(ElementKind::Variable);
-    const EntityId second = document.createVariable(ElementKind::Variable);
+    const EntityId first = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId second = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.setEquation(first, "Variable2");
     document.setEquation(second, "Variable1");
     const CausalNode tree = causalTree(document, first, CausalDirection::Causes);
@@ -75,7 +75,7 @@ void TestCausalAnalysis::cyclesAndEmptyStates()
     QVERIFY(tree.children[0].children[0].children.isEmpty());
     QCOMPARE(causalChain(document, first, second), (QVector<EntityId> {first, second}));
 
-    const EntityId isolated = document.createVariable(ElementKind::Variable);
+    const EntityId isolated = document.createVariable(kDefaultViewId, ElementKind::Variable);
     QVERIFY(causalTree(document, isolated, CausalDirection::Causes).children.isEmpty());
     QVERIFY(causalTree(document, isolated, CausalDirection::Uses).children.isEmpty());
 }
@@ -83,10 +83,10 @@ void TestCausalAnalysis::cyclesAndEmptyStates()
 void TestCausalAnalysis::depthLimit()
 {
     Document document;
-    const EntityId a = document.createVariable(ElementKind::Variable);
-    const EntityId b = document.createVariable(ElementKind::Variable);
-    const EntityId c = document.createVariable(ElementKind::Variable);
-    const EntityId d = document.createVariable(ElementKind::Variable);
+    const EntityId a = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId b = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId c = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId d = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.setEquation(a, "1");
     document.setEquation(b, "Variable1");
     document.setEquation(c, "Variable2");
@@ -104,10 +104,10 @@ void TestCausalAnalysis::depthLimit()
 void TestCausalAnalysis::stockFlowDependencies()
 {
     Document document;
-    const EntityId inventory = document.createVariable(ElementKind::Stock);
-    const EntityId cloud = document.createCloud();
-    const EntityId production = document.createFlow(cloud, inventory);
-    const EntityId sales = document.createFlow(inventory, cloud);
+    const EntityId inventory = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId production = document.createFlow(kDefaultViewId, cloud, inventory);
+    const EntityId sales = document.createFlow(kDefaultViewId, inventory, cloud);
     document.setInitialEquation(inventory, "300");
     document.setEquation(production, "1");
     document.setEquation(sales, "1");
@@ -121,8 +121,8 @@ void TestCausalAnalysis::stockFlowDependencies()
     QCOMPARE(uses.children[0].id, inventory);
 
     Document initialOnly;
-    const EntityId initialValue = initialOnly.createVariable(ElementKind::Variable);
-    const EntityId stock = initialOnly.createVariable(ElementKind::Stock);
+    const EntityId initialValue = initialOnly.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId stock = initialOnly.createVariable(kDefaultViewId, ElementKind::Stock);
     initialOnly.setEquation(initialValue, "1");
     initialOnly.setInitialEquation(stock, "Variable1");
     QVERIFY(causalTree(initialOnly, stock, CausalDirection::Causes).children.isEmpty());
@@ -132,8 +132,8 @@ void TestCausalAnalysis::stockFlowDependencies()
 void TestCausalAnalysis::macroAndArrayDependencies()
 {
     Document document;
-    const EntityId source = document.createVariable(ElementKind::Variable);
-    const EntityId target = document.createVariable(ElementKind::Variable);
+    const EntityId source = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId target = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.setEquation(source, "1");
     MacroDefinitionData macro;
     macro.displayName = "evaluate";
@@ -144,7 +144,7 @@ void TestCausalAnalysis::macroAndArrayDependencies()
     QCOMPARE(causalChain(document, source, target), (QVector<EntityId> {source, target}));
 
     QVERIFY(document.defineDimension("D", 2));
-    const EntityId array = document.createVariable(ElementKind::Variable);
+    const EntityId array = document.createVariable(kDefaultViewId, ElementKind::Variable);
     QVERIFY(document.setDimensions(array, {"D"}));
     QVERIFY(document.setElementEquation(array, {0}, "Variable1"));
     QVERIFY(document.setElementEquation(array, {1}, "1"));

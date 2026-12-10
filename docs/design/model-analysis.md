@@ -55,7 +55,7 @@
 - 画了 Connector A→B 但 B 的公式未引用 A：**Warning**——用户明确画过，更可能是重构残留或画错。
 - B 的公式引用了 A 但未画 Connector：**Note**——常是刻意省略（全局参数被大量引用、数组/宏引用），只提示不施压。
 - Note 是低于 Warning 的新严重级别，需要扩展 `IssueSeverity` 增加 `Note`；展示排序 Note 排在 Warning/Error 之后。
-- 只覆盖普通因果 Connector；排除 Comment 虚线连接和 Flow 物料管线（Flow 端点本身是语义实体，不属于标注对照）。
+- 只覆盖普通因果 Connector；排除 Flow 物料管线（Flow 端点本身是语义实体，不属于标注对照）。Comment/LoopIdentifier 不是 Connector 端点。
 - **公式为空的变量不参与一致性检查**，两个方向都不报：CLD 模型中大量变量无公式，空公式既不产生"引用未连接"的 Note，也不使其入射 Connector 触发"连接未引用"的 Warning。
 - 结果进入 Check Model 统一诊断通道，定位到具体变量对；不阻止运行，不进公式编辑器内联错误。按类/按变量对抑制留待后续，首版只列出。
 

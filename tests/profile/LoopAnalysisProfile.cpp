@@ -20,7 +20,7 @@ Document createDocument(QVector<EntityId> &variables, EntityId &stock)
     Document document;
     variables.reserve(497);
     for (int index = 0; index < 497; ++index) {
-        const EntityId id = document.createVariable(ElementKind::Variable);
+        const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(id, variableName(index));
         variables.push_back(id);
     }
@@ -33,12 +33,12 @@ Document createDocument(QVector<EntityId> &variables, EntityId &stock)
     document.setEquation(variables[4], "ABS(V005)");
     document.setEquation(variables[5], "V004");
 
-    stock = document.createVariable(ElementKind::Stock);
+    stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
     document.rename(stock, "Stock");
     document.setInitialEquation(stock, "100");
-    const EntityId cloud = document.createCloud();
-    const EntityId inflow = document.createFlow(cloud, stock);
-    const EntityId outflow = document.createFlow(stock, cloud);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId inflow = document.createFlow(kDefaultViewId, cloud, stock);
+    const EntityId outflow = document.createFlow(kDefaultViewId, stock, cloud);
     document.rename(inflow, "Inflow");
     document.rename(outflow, "Outflow");
     document.setEquation(inflow, "Stock");
@@ -51,29 +51,29 @@ Document createSketchDocument(QVector<EntityId> &variables, EntityId &stock)
     Document document;
     variables.reserve(497);
     for (int index = 0; index < 497; ++index) {
-        const EntityId id = document.createVariable(ElementKind::Variable);
+        const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(id, variableName(index));
         variables.push_back(id);
     }
     for (int index = 1; index < variables.size(); ++index) {
         const ConnectorPolarity polarity = index == 5 ? ConnectorPolarity::None : ConnectorPolarity::Positive;
-        document.createConnector(variables[index - 1], variables[index], polarity);
+        document.createConnector(kDefaultViewId, variables[index - 1], variables[index], polarity);
     }
-    document.createConnector(variables[1], variables[0], ConnectorPolarity::Negative);
-    document.createConnector(variables[3], variables[2], ConnectorPolarity::Positive);
-    document.createConnector(variables[5], variables[4], ConnectorPolarity::Positive);
+    document.createConnector(kDefaultViewId, variables[1], variables[0], ConnectorPolarity::Negative);
+    document.createConnector(kDefaultViewId, variables[3], variables[2], ConnectorPolarity::Positive);
+    document.createConnector(kDefaultViewId, variables[5], variables[4], ConnectorPolarity::Positive);
 
-    stock = document.createVariable(ElementKind::Stock);
+    stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
     document.rename(stock, "Stock");
-    const EntityId cloud = document.createCloud();
-    const EntityId inflow = document.createFlow(cloud, stock);
-    const EntityId outflow = document.createFlow(stock, cloud);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId inflow = document.createFlow(kDefaultViewId, cloud, stock);
+    const EntityId outflow = document.createFlow(kDefaultViewId, stock, cloud);
     document.rename(inflow, "Inflow");
     document.rename(outflow, "Outflow");
-    document.createConnector(stock, inflow, ConnectorPolarity::Positive);
-    document.createConnector(inflow, stock, ConnectorPolarity::Positive);
-    document.createConnector(stock, outflow, ConnectorPolarity::Positive);
-    document.createConnector(outflow, stock, ConnectorPolarity::Negative);
+    document.createConnector(kDefaultViewId, stock, inflow, ConnectorPolarity::Positive);
+    document.createConnector(kDefaultViewId, inflow, stock, ConnectorPolarity::Positive);
+    document.createConnector(kDefaultViewId, stock, outflow, ConnectorPolarity::Positive);
+    document.createConnector(kDefaultViewId, outflow, stock, ConnectorPolarity::Negative);
     return document;
 }
 
@@ -139,7 +139,7 @@ int main(int argc, char **argv)
     LoopAnalysisResult full;
     timer.restart();
     for (int iteration = 0; iteration < iterations; ++iteration) {
-        full = analyzeLoops(document);
+        full = analyzeLoops(document, 0, 50, LoopAnalysisSource::Equations, kDefaultViewId);
         fullChecksum += loopChecksum(full);
     }
     printResult("loop_analysis", iterations, timer.nsecsElapsed(), full.loops.size(), full.enumeratedLoops, fullChecksum);
@@ -148,7 +148,7 @@ int main(int argc, char **argv)
     LoopAnalysisResult selected;
     timer.restart();
     for (int iteration = 0; iteration < iterations; ++iteration) {
-        selected = analyzeLoops(document, stock);
+        selected = analyzeLoops(document, stock, 50, LoopAnalysisSource::Equations, kDefaultViewId);
         selectedChecksum += loopChecksum(selected);
     }
     printResult("selected_loop_analysis", iterations, timer.nsecsElapsed(), selected.loops.size(), selected.enumeratedLoops, selectedChecksum);
@@ -169,7 +169,7 @@ int main(int argc, char **argv)
     LoopAnalysisResult truncated;
     timer.restart();
     for (int iteration = 0; iteration < iterations; ++iteration) {
-        truncated = analyzeLoops(document, 0, 2);
+        truncated = analyzeLoops(document, 0, 2, LoopAnalysisSource::Equations, kDefaultViewId);
         truncatedChecksum += loopChecksum(truncated);
     }
     printResult("truncated_analysis", iterations, timer.nsecsElapsed(), truncated.loops.size(), truncated.enumeratedLoops, truncatedChecksum);
@@ -177,7 +177,7 @@ int main(int argc, char **argv)
     qulonglong sketchGraphChecksum = 0;
     timer.restart();
     for (int iteration = 0; iteration < iterations; ++iteration) {
-        const CausalGraph graph = buildSketchCausalGraph(sketchDocument);
+        const CausalGraph graph = buildSketchCausalGraph(sketchDocument, kDefaultViewId);
         sketchGraphChecksum += graph.links.size();
     }
     printResult("sketch_graph_build", iterations, timer.nsecsElapsed(), 0, 0, sketchGraphChecksum);
@@ -186,7 +186,7 @@ int main(int argc, char **argv)
     LoopAnalysisResult sketchFull;
     timer.restart();
     for (int iteration = 0; iteration < iterations; ++iteration) {
-        sketchFull = analyzeLoops(sketchDocument, 0, 50, LoopAnalysisSource::Sketch);
+        sketchFull = analyzeLoops(sketchDocument, 0, 50, LoopAnalysisSource::Sketch, kDefaultViewId);
         sketchFullChecksum += loopChecksum(sketchFull);
     }
     printResult("sketch_loop_analysis", iterations, timer.nsecsElapsed(), sketchFull.loops.size(), sketchFull.enumeratedLoops, sketchFullChecksum);
@@ -195,7 +195,7 @@ int main(int argc, char **argv)
     LoopAnalysisResult sketchSelected;
     timer.restart();
     for (int iteration = 0; iteration < iterations; ++iteration) {
-        sketchSelected = analyzeLoops(sketchDocument, sketchStock, 50, LoopAnalysisSource::Sketch);
+        sketchSelected = analyzeLoops(sketchDocument, sketchStock, 50, LoopAnalysisSource::Sketch, kDefaultViewId);
         sketchSelectedChecksum += loopChecksum(sketchSelected);
     }
     printResult("sketch_selected_loop_analysis", iterations, timer.nsecsElapsed(), sketchSelected.loops.size(), sketchSelected.enumeratedLoops, sketchSelectedChecksum);

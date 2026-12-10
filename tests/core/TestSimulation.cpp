@@ -61,9 +61,9 @@ void expectNear(double actual, double expected, double tolerance)
 Document exponentialDocument(double timeStep)
 {
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock);
-    const EntityId cloud = document.createCloud();
-    const EntityId flow = document.createFlow(cloud, stock);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId flow = document.createFlow(kDefaultViewId,cloud, stock);
     document.rename(stock, "stock");
     document.setInitialEquation(stock, "1");
     document.setEquation(flow, "stock");
@@ -75,7 +75,7 @@ Document randomDocument(int samples = 10000)
 {
     Document document;
     const auto add = [&document](const QString &name, const QString &equation) {
-        const EntityId id = document.createVariable(ElementKind::Variable);
+        const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(id, name);
         document.setEquation(id, equation);
     };
@@ -201,10 +201,10 @@ private slots:
 void TestSimulation::initializationAndEvaluationOrder()
 {
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock);
-    const EntityId auxiliary = document.createVariable(ElementKind::Variable);
-    const EntityId offset = document.createVariable(ElementKind::Variable);
-    const EntityId base = document.createVariable(ElementKind::Variable);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId auxiliary = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId offset = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId base = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(stock, "stock");
     document.rename(auxiliary, "twice");
     document.rename(offset, "offset");
@@ -232,9 +232,9 @@ void TestSimulation::initializationAndEvaluationOrder()
 void TestSimulation::stockFlowsAndConservation()
 {
     Document document;
-    const EntityId source = document.createVariable(ElementKind::Stock);
-    const EntityId target = document.createVariable(ElementKind::Stock);
-    const EntityId flow = document.createFlow(source, target);
+    const EntityId source = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId target = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId flow = document.createFlow(kDefaultViewId,source, target);
     document.rename(source, "source");
     document.rename(target, "target");
     document.setInitialEquation(source, "10");
@@ -276,9 +276,9 @@ void TestSimulation::exponentialEulerAndConvergence()
 void TestSimulation::logisticAndOscillatorBenchmarks()
 {
     Document logistic;
-    const EntityId logisticStock = logistic.createVariable(ElementKind::Stock);
-    const EntityId logisticCloud = logistic.createCloud();
-    const EntityId logisticFlow = logistic.createFlow(logisticCloud, logisticStock);
+    const EntityId logisticStock = logistic.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId logisticCloud = logistic.createCloud(kDefaultViewId);
+    const EntityId logisticFlow = logistic.createFlow(kDefaultViewId, logisticCloud, logisticStock);
     logistic.rename(logisticStock, "stock");
     logistic.setInitialEquation(logisticStock, "1");
     logistic.setEquation(logisticFlow, "Stock * (1 - Stock / 10)");
@@ -289,11 +289,11 @@ void TestSimulation::logisticAndOscillatorBenchmarks()
     expectNear(logisticRun.series("stock").back(), logisticExpected, 0.01);
 
     Document oscillator;
-    const EntityId position = oscillator.createVariable(ElementKind::Stock);
-    const EntityId velocity = oscillator.createVariable(ElementKind::Stock);
-    const EntityId cloud = oscillator.createCloud();
-    const EntityId positionFlow = oscillator.createFlow(cloud, position);
-    const EntityId velocityFlow = oscillator.createFlow(cloud, velocity);
+    const EntityId position = oscillator.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId velocity = oscillator.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = oscillator.createCloud(kDefaultViewId);
+    const EntityId positionFlow = oscillator.createFlow(kDefaultViewId, cloud, position);
+    const EntityId velocityFlow = oscillator.createFlow(kDefaultViewId, cloud, velocity);
     oscillator.rename(position, "position");
     oscillator.rename(velocity, "velocity");
     oscillator.setInitialEquation(position, "1");
@@ -315,9 +315,9 @@ void TestSimulation::logisticAndOscillatorBenchmarks()
 void TestSimulation::saveIntervalsAndTimeBounds()
 {
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock);
-    const EntityId cloud = document.createCloud();
-    const EntityId flow = document.createFlow(cloud, stock);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId flow = document.createFlow(kDefaultViewId,cloud, stock);
     document.setInitialEquation(stock, "0");
     document.setEquation(flow, "1");
     QVERIFY(document.setSimulationSettings({0.0, 1.0, 0.3, 0.6}));
@@ -343,12 +343,12 @@ void TestSimulation::macrosAndResultAccess()
     scale.parameters = {{"x", {}}, {"factor", "offset"}};
     scale.equations = {{"Scale", "x * factor"}};
     QVERIFY(document.defineMacro(scale));
-    const EntityId offset = document.createVariable(ElementKind::Variable);
+    const EntityId offset = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(offset, "offset");
     document.setEquation(offset, "2");
-    const EntityId stock = document.createVariable(ElementKind::Stock);
-    const EntityId cloud = document.createCloud();
-    const EntityId flow = document.createFlow(cloud, stock);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId flow = document.createFlow(kDefaultViewId,cloud, stock);
     document.rename(stock, "stock");
     document.setInitialEquation(stock, "1");
     document.setEquation(flow, "Scale(Stock)");
@@ -367,7 +367,7 @@ void TestSimulation::macrosAndResultAccess()
     square.parameters = {{"x", {}}, {"factor", "x"}};
     square.equations = {{"Square", "x * factor"}};
     QVERIFY(defaults.defineMacro(square));
-    const EntityId result = defaults.createVariable(ElementKind::Variable);
+    const EntityId result = defaults.createVariable(kDefaultViewId, ElementKind::Variable);
     defaults.rename(result, "result");
     defaults.setEquation(result, "Square(3)");
     defaults.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
@@ -387,13 +387,13 @@ void TestSimulation::powerModuloFunction()
     logarithm.parameters = {{"value", {}}, {"base", {}}};
     logarithm.equations = {{logarithm.displayName, "LOG(value, base)"}};
     QVERIFY(document.defineMacro(logarithm));
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(output, "output");
     document.setEquation(output, "PowerFn(2, 0.8) + MODULO(-5, 3)");
-    const EntityId direct = document.createVariable(ElementKind::Variable);
+    const EntityId direct = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(direct, "direct");
     document.setEquation(direct, "2 ^ 0.8");
-    const EntityId logOutput = document.createVariable(ElementKind::Variable);
+    const EntityId logOutput = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(logOutput, "logarithm");
     document.setEquation(logOutput, "LogFn(4, 2) + LOG(4, 16)");
     for (const IntegrationMethod method : {IntegrationMethod::Euler, IntegrationMethod::RungeKutta4}) {
@@ -408,7 +408,7 @@ void TestSimulation::powerModuloFunction()
         QCOMPARE(run.series("logarithm"), (QVector<double> {2.5, 2.5, 2.5}));
     }
     Document invalid;
-    const EntityId invalidOutput = invalid.createVariable(ElementKind::Variable);
+    const EntityId invalidOutput = invalid.createVariable(kDefaultViewId, ElementKind::Variable);
     invalid.rename(invalidOutput, "output");
     invalid.setEquation(invalidOutput, "LOG(4, 1)");
     invalid.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
@@ -420,14 +420,14 @@ void TestSimulation::supplyAtPriceFunction()
     Document document;
     QVERIFY(document.defineDimension("Supplier", 3));
     QVERIFY(document.defineDimension("PProfile", 4));
-    const EntityId capacity = document.createVariable(ElementKind::Variable);
+    const EntityId capacity = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(capacity, "capacity");
     document.setDimensions(capacity, {"Supplier"});
     document.setEquation(capacity, "500, 300, 750");
-    const EntityId profile = document.createVariable(ElementKind::Variable);
+    const EntityId profile = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(profile, "profile");
     document.setDimensions(profile, {"Supplier", "PProfile"});
-    const EntityId supply = document.createVariable(ElementKind::Variable);
+    const EntityId supply = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(supply, "supply");
     document.setDimensions(supply, {"Supplier"});
     const QVector<double> multipliers {1.0, 0.25, 0.125, 0.5, 0.5, 0.0625};
@@ -470,7 +470,7 @@ void TestSimulation::macroArgumentsAreEvaluatedOnce()
     square.parameters = {{"x", {}}};
     square.equations = {{"Square", "x * x"}};
     QVERIFY(document.defineMacro(square));
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(output, "output");
     document.setEquation(output, "Square(RANDOM(0, 1))");
     document.setSimulationSettings({0.0, 10.0, 1.0, 1.0});
@@ -500,10 +500,10 @@ void TestSimulation::staticMacroRungeKutta4()
     smooth.parameters = {{"input", {}}, {"time", {}}};
     smooth.equations = {{"VSMOOTH", "INTEG((input - VSMOOTH) / time, input)"}};
     QVERIFY(document.defineMacro(smooth));
-    const EntityId expanded = document.createVariable(ElementKind::Variable);
+    const EntityId expanded = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(expanded, "expanded");
     document.setEquation(expanded, "VSMOOTH(STEP(3, 1), 2)");
-    const EntityId direct = document.createVariable(ElementKind::Variable);
+    const EntityId direct = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(direct, "direct");
     document.setEquation(direct, "INTEG((STEP(3, 1) - direct) / 2, STEP(3, 1))");
     document.setSimulationSettings({0.0, 2.0, 0.25, 0.25, IntegrationMethod::RungeKutta4});
@@ -533,15 +533,15 @@ void TestSimulation::statefulMacroArrayUsesRuntimeShape()
     smooth.parameters = {{"input", {}}, {"time", {}}};
     smooth.equations = {{"VSMOOTH", "INTEG((input - VSMOOTH) / time, input)"}};
     QVERIFY(document.defineMacro(smooth));
-    const EntityId input = document.createVariable(ElementKind::Variable);
+    const EntityId input = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(input, "input");
     document.setDimensions(input, {"N"});
     document.setEquation(input, "N + TIME");
-    const EntityId expanded = document.createVariable(ElementKind::Variable);
+    const EntityId expanded = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(expanded, "expanded");
     document.setDimensions(expanded, {"N"});
     document.setEquation(expanded, "VSMOOTH(input, 2)");
-    const EntityId direct = document.createVariable(ElementKind::Variable);
+    const EntityId direct = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(direct, "direct");
     document.setDimensions(direct, {"N"});
     document.setEquation(direct, "INTEG((input - direct) / 2, input)");
@@ -567,18 +567,18 @@ void TestSimulation::arrayMacroArgumentsUseCopyOnWrite()
     identity.parameters = {{"input", {}}};
     identity.equations = {{"Identity", "input"}};
     QVERIFY(document.defineMacro(identity));
-    const EntityId input = document.createVariable(ElementKind::Variable);
+    const EntityId input = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(input, "input");
     document.setDimensions(input, {"N"});
     document.setEquation(input, "N + TIME");
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(output, "output");
     document.setDimensions(output, {"N"});
     document.setEquation(output, "Identity(input)");
-    const EntityId scalar = document.createVariable(ElementKind::Variable);
+    const EntityId scalar = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(scalar, "scalar");
     document.setEquation(scalar, "7");
-    const EntityId broadcast = document.createVariable(ElementKind::Variable);
+    const EntityId broadcast = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(broadcast, "broadcast");
     document.setDimensions(broadcast, {"N"});
     document.setEquation(broadcast, "scalar");
@@ -610,11 +610,11 @@ void TestSimulation::arrayMacroArgumentsUseCopyOnWrite()
     QVERIFY(reordered.defineDimension("A", 2));
     QVERIFY(reordered.defineDimension("B", 2));
     QVERIFY(reordered.defineMacro(identity));
-    const EntityId source = reordered.createVariable(ElementKind::Variable);
+    const EntityId source = reordered.createVariable(kDefaultViewId, ElementKind::Variable);
     reordered.rename(source, "source");
     reordered.setDimensions(source, {"A", "B"});
     reordered.setEquation(source, "A + 10 * B");
-    const EntityId result = reordered.createVariable(ElementKind::Variable);
+    const EntityId result = reordered.createVariable(kDefaultViewId, ElementKind::Variable);
     reordered.rename(result, "result");
     reordered.setDimensions(result, {"B", "A"});
     reordered.setEquation(result, "Identity(source)");
@@ -633,11 +633,11 @@ void TestSimulation::arrayMacroArgumentsUseCopyOnWrite()
     Document incompatible;
     QVERIFY(incompatible.defineDimension("N", 2));
     QVERIFY(incompatible.defineDimension("M", 3));
-    const EntityId sourceValue = incompatible.createVariable(ElementKind::Variable);
+    const EntityId sourceValue = incompatible.createVariable(kDefaultViewId, ElementKind::Variable);
     incompatible.rename(sourceValue, "source");
     incompatible.setDimensions(sourceValue, {"N"});
     incompatible.setEquation(sourceValue, "1");
-    const EntityId incompatibleResult = incompatible.createVariable(ElementKind::Variable);
+    const EntityId incompatibleResult = incompatible.createVariable(kDefaultViewId, ElementKind::Variable);
     incompatible.rename(incompatibleResult, "result");
     incompatible.setDimensions(incompatibleResult, {"M"});
     incompatible.setEquation(incompatibleResult, "source");
@@ -667,7 +667,7 @@ void TestSimulation::macroArgumentsKeepTheirOwnDimensions()
     scaled.equations = {{"Scaled", "SUM(x) * factor"}};
     QVERIFY(document.defineMacro(scaled));
     const auto add = [&document](const QString &name, const QString &equation) {
-        const EntityId id = document.createVariable(ElementKind::Variable);
+        const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(id, name);
         document.setDimensions(id, {"N"});
         document.setEquation(id, equation);
@@ -704,7 +704,7 @@ void TestSimulation::macroScalarArgumentsBroadcastAfterEvaluation()
     QVERIFY(document.defineDimension("N", 3));
     MacroDefinitionData square {"Square", {{"x", {}}}, "x * x"};
     QVERIFY(document.defineMacro(square));
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(output, "output");
     document.setDimensions(output, {"N"});
     document.setEquation(output, "Square(RANDOM(0, 1))");
@@ -737,15 +737,15 @@ void TestSimulation::outputParameters()
     scale.equations = {{"Scale", "x * 2"}, {"low", "x - 1"}, {"high", "x + 1"}};
     scale.outputs = {{"high"}, {"low"}};
     QVERIFY(document.defineMacro(scale));
-    const EntityId input = document.createVariable(ElementKind::Variable);
+    const EntityId input = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(input, "input");
     document.setEquation(input, "4");
-    const EntityId main = document.createVariable(ElementKind::Variable);
+    const EntityId main = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(main, "main");
     document.setEquation(main, "Scale(input:high_value, low_value)");
-    const EntityId low = document.createVariable(ElementKind::Variable);
+    const EntityId low = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(low, "low_value");
-    const EntityId high = document.createVariable(ElementKind::Variable);
+    const EntityId high = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(high, "high_value");
     document.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
     const SimulationRun run = runModel(document);
@@ -767,10 +767,10 @@ void TestSimulation::outputParameters()
     outer.equations = {{"Outer", "Inner(x:result)"}, {"result", "result"}};
     outer.outputs = {{"result"}};
     QVERIFY(nested.defineMacro(outer));
-    const EntityId nestedMain = nested.createVariable(ElementKind::Variable);
+    const EntityId nestedMain = nested.createVariable(kDefaultViewId, ElementKind::Variable);
     nested.rename(nestedMain, "main");
     nested.setEquation(nestedMain, "Outer(3:forwarded)");
-    const EntityId forwarded = nested.createVariable(ElementKind::Variable);
+    const EntityId forwarded = nested.createVariable(kDefaultViewId, ElementKind::Variable);
     nested.rename(forwarded, "forwarded");
     nested.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
     QVERIFY(hasIssue(compileSimulation(nested), "duplicate-output-write"));
@@ -783,10 +783,10 @@ void TestSimulation::outputParameters()
     forwarding.equations = {{"temp", "0"}, {"Forwarding", "Inner(x:temp) + 0 * temp"}, {"result", "temp"}};
     forwarding.outputs = {{"result"}};
     QVERIFY(forwardedNested.defineMacro(forwarding));
-    const EntityId forwardingMain = forwardedNested.createVariable(ElementKind::Variable);
+    const EntityId forwardingMain = forwardedNested.createVariable(kDefaultViewId, ElementKind::Variable);
     forwardedNested.rename(forwardingMain, "main");
     forwardedNested.setEquation(forwardingMain, "Forwarding(3:forwarded)");
-    const EntityId forwardedResult = forwardedNested.createVariable(ElementKind::Variable);
+    const EntityId forwardedResult = forwardedNested.createVariable(kDefaultViewId, ElementKind::Variable);
     forwardedNested.rename(forwardedResult, "forwarded");
     forwardedNested.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
     const SimulationRun forwardedRun = runModel(forwardedNested);
@@ -802,15 +802,15 @@ void TestSimulation::outputParameters()
     local.equations = {{"LocalArray", "shared + 1"}, {"extra", "shared - 1"}, {"shared", "x * 2"}};
     local.outputs = {{"extra"}};
     QVERIFY(arrays.defineMacro(local));
-    const EntityId arrayInput = arrays.createVariable(ElementKind::Variable);
+    const EntityId arrayInput = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
     arrays.rename(arrayInput, "input");
     arrays.setDimensions(arrayInput, {"N"});
     arrays.setEquation(arrayInput, "N");
-    const EntityId arrayMain = arrays.createVariable(ElementKind::Variable);
+    const EntityId arrayMain = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
     arrays.rename(arrayMain, "main");
     arrays.setDimensions(arrayMain, {"N"});
     arrays.setEquation(arrayMain, "LocalArray(input:extra_value)");
-    const EntityId extra = arrays.createVariable(ElementKind::Variable);
+    const EntityId extra = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
     arrays.rename(extra, "extra_value");
     arrays.setDimensions(extra, {"N"});
     arrays.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
@@ -828,10 +828,10 @@ void TestSimulation::outputParameters()
         {"delta", "input - SmoothOut"}};
     smooth.outputs = {{"delta"}};
     QVERIFY(stateful.defineMacro(smooth));
-    const EntityId smoothMain = stateful.createVariable(ElementKind::Variable);
+    const EntityId smoothMain = stateful.createVariable(kDefaultViewId, ElementKind::Variable);
     stateful.rename(smoothMain, "smooth_main");
     stateful.setEquation(smoothMain, "SmoothOut(STEP(3, 1), 2:smooth_delta)");
-    const EntityId smoothDelta = stateful.createVariable(ElementKind::Variable);
+    const EntityId smoothDelta = stateful.createVariable(kDefaultViewId, ElementKind::Variable);
     stateful.rename(smoothDelta, "smooth_delta");
     stateful.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
     const SimulationRun statefulRun = runModel(stateful);
@@ -849,10 +849,10 @@ void TestSimulation::outputParametersAreEvaluatedOnce()
     randomMacro.equations = {{"RandomOut", "x"}, {"sample", "RANDOM(0, 1)"}};
     randomMacro.outputs = {{"sample"}};
     QVERIFY(randomDocument.defineMacro(randomMacro));
-    const EntityId randomMain = randomDocument.createVariable(ElementKind::Variable);
+    const EntityId randomMain = randomDocument.createVariable(kDefaultViewId, ElementKind::Variable);
     randomDocument.rename(randomMain, "random_main");
     randomDocument.setEquation(randomMain, "RandomOut(1:random_output)");
-    const EntityId randomOutput = randomDocument.createVariable(ElementKind::Variable);
+    const EntityId randomOutput = randomDocument.createVariable(kDefaultViewId, ElementKind::Variable);
     randomDocument.rename(randomOutput, "random_output");
     randomDocument.setSimulationSettings({0.0, 20.0, 1.0, 1.0});
     const SimulationRun randomRun = runModel(randomDocument);
@@ -872,10 +872,10 @@ void TestSimulation::outputParametersAreEvaluatedOnce()
     stateMacro.equations = {{"StateOut", "x"}, {"state", "INTEG(x, x)"}};
     stateMacro.outputs = {{"state"}};
     QVERIFY(stateDocument.defineMacro(stateMacro));
-    const EntityId stateMain = stateDocument.createVariable(ElementKind::Variable);
+    const EntityId stateMain = stateDocument.createVariable(kDefaultViewId, ElementKind::Variable);
     stateDocument.rename(stateMain, "state_main");
     stateDocument.setEquation(stateMain, "StateOut(STEP(1, 1):state_output)");
-    const EntityId stateOutput = stateDocument.createVariable(ElementKind::Variable);
+    const EntityId stateOutput = stateDocument.createVariable(kDefaultViewId, ElementKind::Variable);
     stateDocument.rename(stateOutput, "state_output");
     QString stateProducer;
     for (const IntegrationMethod method : {IntegrationMethod::Euler, IntegrationMethod::RungeKutta4}) {
@@ -902,7 +902,7 @@ void TestSimulation::outputTargetRoles()
     macro.equations = {{"Scale", "x * 2"}, {"extra", "x"}};
     macro.outputs = {{"extra"}};
     QVERIFY(document.defineMacro(macro));
-    const EntityId main = document.createVariable(ElementKind::Variable);
+    const EntityId main = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(main, "main");
 
     document.setEquation(main, "Scale(2:x)");
@@ -919,9 +919,9 @@ void TestSimulation::arrayStockEulerAndResults()
 {
     Document document;
     QVERIFY(document.defineDimension("N", 2));
-    const EntityId stock = document.createVariable(ElementKind::Stock);
-    const EntityId cloud = document.createCloud();
-    const EntityId flow = document.createFlow(cloud, stock);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId flow = document.createFlow(kDefaultViewId,cloud, stock);
     document.rename(stock, "stock");
     document.rename(flow, "rate");
     document.setDimensions(stock, {"N"});
@@ -951,18 +951,18 @@ void TestSimulation::arrayElementEquationsAndBroadcast()
 {
     Document document;
     QVERIFY(document.defineDimension("N", 2));
-    const EntityId rate = document.createVariable(ElementKind::Variable);
+    const EntityId rate = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(rate, "rate");
     document.setDimensions(rate, {"N"});
     document.setElementEquation(rate, {0}, "0.01");
     document.setElementEquation(rate, {1}, "0.2");
-    const EntityId stock = document.createVariable(ElementKind::Stock);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
     document.rename(stock, "stock");
     document.setDimensions(stock, {"N"});
     document.setElementEquation(stock, {0}, "1");
     document.setElementEquation(stock, {1}, "2");
-    const EntityId cloud = document.createCloud();
-    const EntityId flow = document.createFlow(cloud, stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId flow = document.createFlow(kDefaultViewId,cloud, stock);
     document.setDimensions(flow, {"N"});
     document.setEquation(flow, "Rate[N] + 1");
     document.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
@@ -982,9 +982,9 @@ void TestSimulation::arrayRungeKutta4AndConservation()
 {
     Document document;
     QVERIFY(document.defineDimension("N", 2));
-    const EntityId source = document.createVariable(ElementKind::Stock);
-    const EntityId target = document.createVariable(ElementKind::Stock);
-    const EntityId flow = document.createFlow(source, target);
+    const EntityId source = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId target = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId flow = document.createFlow(kDefaultViewId,source, target);
     document.rename(source, "source");
     document.rename(target, "target");
     document.setDimensions(source, {"N"});
@@ -1016,18 +1016,18 @@ void TestSimulation::arrayDimensionReordering()
     Document document;
     QVERIFY(document.defineDimension("A", 2));
     QVERIFY(document.defineDimension("B", 2));
-    const EntityId matrix = document.createVariable(ElementKind::Variable);
+    const EntityId matrix = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(matrix, "Matrix");
     document.setDimensions(matrix, {"A", "B"});
     document.setElementEquation(matrix, {0, 0}, "1");
     document.setElementEquation(matrix, {0, 1}, "2");
     document.setElementEquation(matrix, {1, 0}, "3");
     document.setElementEquation(matrix, {1, 1}, "4");
-    const EntityId stock = document.createVariable(ElementKind::Stock);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
     document.setDimensions(stock, {"B", "A"});
     document.setInitialEquation(stock, "0");
-    const EntityId cloud = document.createCloud();
-    const EntityId flow = document.createFlow(cloud, stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId flow = document.createFlow(kDefaultViewId,cloud, stock);
     document.setDimensions(flow, {"A", "B"});
     document.setEquation(flow, "Matrix");
     document.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
@@ -1051,7 +1051,7 @@ void TestSimulation::arrayStorageSemantics()
     document.defineDimension("A", 2);
     document.defineDimension("B", 2);
     const auto add = [&document](const QString &name, const QVector<QString> &dimensions, const QString &equation) {
-        const EntityId id = document.createVariable(ElementKind::Variable);
+        const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(id, name);
         document.setDimensions(id, dimensions);
         document.setEquation(id, equation);
@@ -1065,7 +1065,7 @@ void TestSimulation::arrayStorageSemantics()
     add("transposed", {"A", "B"}, "reversed'");
     add("sliced", {"A"}, "reversed[1, *]");
     add("ranged", {"B"}, "reversed[1:2, 1]");
-    const EntityId explicitOutput = document.createVariable(ElementKind::Variable);
+    const EntityId explicitOutput = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(explicitOutput, "explicit_output");
     document.setDimensions(explicitOutput, {"B", "A"});
     for (std::size_t b = 0; b < 2; ++b) {
@@ -1110,7 +1110,7 @@ void TestSimulation::arrayStorageSemantics()
 
     Document linear;
     linear.defineDimension("N", 4);
-    const EntityId linearRandom = linear.createVariable(ElementKind::Variable);
+    const EntityId linearRandom = linear.createVariable(kDefaultViewId, ElementKind::Variable);
     linear.rename(linearRandom, "random_output");
     linear.setDimensions(linearRandom, {"N"});
     linear.setEquation(linearRandom, "RANDOM(0, 1)");
@@ -1120,7 +1120,7 @@ void TestSimulation::arrayStorageSemantics()
     Document matrix;
     matrix.defineDimension("A", 2);
     matrix.defineDimension("B", 2);
-    const EntityId matrixRandom = matrix.createVariable(ElementKind::Variable);
+    const EntityId matrixRandom = matrix.createVariable(kDefaultViewId, ElementKind::Variable);
     matrix.rename(matrixRandom, "random_output");
     matrix.setDimensions(matrixRandom, {"B", "A"});
     matrix.setEquation(matrixRandom, "RANDOM(0, 1)");
@@ -1138,11 +1138,11 @@ void TestSimulation::arrayDimensionFailures()
     Document document;
     QVERIFY(document.defineDimension("N", 2));
     QVERIFY(document.defineDimension("M", 3));
-    const EntityId stock = document.createVariable(ElementKind::Stock);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
     document.setDimensions(stock, {"N"});
     document.setInitialEquation(stock, "1");
-    const EntityId cloud = document.createCloud();
-    const EntityId flow = document.createFlow(cloud, stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId flow = document.createFlow(kDefaultViewId,cloud, stock);
     document.setDimensions(flow, {"M"});
     document.setEquation(flow, "1");
     document.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
@@ -1158,10 +1158,10 @@ void TestSimulation::arrayDimensionFailures()
 
     Document scalarStock;
     scalarStock.defineDimension("N", 2);
-    const EntityId scalar = scalarStock.createVariable(ElementKind::Stock);
+    const EntityId scalar = scalarStock.createVariable(kDefaultViewId, ElementKind::Stock);
     scalarStock.setInitialEquation(scalar, "1");
-    const EntityId scalarCloud = scalarStock.createCloud();
-    const EntityId arrayFlow = scalarStock.createFlow(scalarCloud, scalar);
+    const EntityId scalarCloud = scalarStock.createCloud(kDefaultViewId);
+    const EntityId arrayFlow = scalarStock.createFlow(kDefaultViewId, scalarCloud, scalar);
     scalarStock.setDimensions(arrayFlow, {"N"});
     scalarStock.setEquation(arrayFlow, "1");
     scalarStock.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
@@ -1193,9 +1193,9 @@ void TestSimulation::rungeKutta4()
     QVERIFY(coarseError < fineError * 18.0);
 
     Document timeDocument;
-    const EntityId timeStock = timeDocument.createVariable(ElementKind::Stock);
-    const EntityId cloud = timeDocument.createCloud();
-    const EntityId timeFlow = timeDocument.createFlow(cloud, timeStock);
+    const EntityId timeStock = timeDocument.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = timeDocument.createCloud(kDefaultViewId);
+    const EntityId timeFlow = timeDocument.createFlow(kDefaultViewId, cloud, timeStock);
     timeDocument.setInitialEquation(timeStock, "0");
     timeDocument.setEquation(timeFlow, "TIME");
     QVERIFY(timeDocument.setSimulationSettings({0.0, 1.0, 1.0, 1.0, IntegrationMethod::RungeKutta4}));
@@ -1207,9 +1207,9 @@ void TestSimulation::rungeKutta4()
 void TestSimulation::rungeKutta4StageFailure()
 {
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock);
-    const EntityId cloud = document.createCloud();
-    const EntityId flow = document.createFlow(cloud, stock);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId flow = document.createFlow(kDefaultViewId,cloud, stock);
     document.setInitialEquation(stock, "1");
     document.setEquation(flow, "1 / (TIME - 0.5)");
     QVERIFY(document.setSimulationSettings({0.0, 1.0, 1.0, 1.0, IntegrationMethod::RungeKutta4}));
@@ -1225,7 +1225,7 @@ void TestSimulation::rungeKutta4StageFailure()
 void TestSimulation::runtimeErrorsUseUserSourceSpans()
 {
     const auto addLookup = [](Document &document) {
-        const EntityId lookup = document.createLookup();
+        const EntityId lookup = document.createLookup(kDefaultViewId);
         document.rename(lookup, "Lookup Table");
         document.setLookup(lookup,
             LookupDefinition::create({0.0, 1.0}, {0.0, 1.0}, LookupKind::Continuous));
@@ -1234,7 +1234,7 @@ void TestSimulation::runtimeErrorsUseUserSourceSpans()
 
     Document ordinary;
     addLookup(ordinary);
-    const EntityId output = ordinary.createVariable(ElementKind::Variable);
+    const EntityId output = ordinary.createVariable(kDefaultViewId, ElementKind::Variable);
     ordinary.setEquation(output, QStringLiteral("1 + ") + equation);
     ordinary.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
     const SimulationRun ordinaryRun = runModel(ordinary);
@@ -1244,7 +1244,7 @@ void TestSimulation::runtimeErrorsUseUserSourceSpans()
 
     Document stockInitial;
     addLookup(stockInitial);
-    const EntityId stock = stockInitial.createVariable(ElementKind::Stock);
+    const EntityId stock = stockInitial.createVariable(kDefaultViewId, ElementKind::Stock);
     stockInitial.setInitialEquation(stock, equation);
     stockInitial.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
     const SimulationRun stockRun = runModel(stockInitial);
@@ -1255,7 +1255,7 @@ void TestSimulation::runtimeErrorsUseUserSourceSpans()
     Document array;
     addLookup(array);
     QVERIFY(array.defineDimension("N", 2));
-    const EntityId elements = array.createVariable(ElementKind::Variable);
+    const EntityId elements = array.createVariable(kDefaultViewId, ElementKind::Variable);
     array.setDimensions(elements, {"N"});
     array.setElementEquation(elements, {0}, "1");
     array.setElementEquation(elements, {1}, equation);
@@ -1298,12 +1298,12 @@ void TestSimulation::unifiedRunMetadata()
 void TestSimulation::scalarLiteralRunInputs()
 {
     Document document;
-    const EntityId initial = document.createVariable(ElementKind::Variable);
-    const EntityId rate = document.createVariable(ElementKind::Variable);
-    const EntityId cached = document.createVariable(ElementKind::Variable);
-    const EntityId stock = document.createVariable(ElementKind::Stock);
-    const EntityId cloud = document.createCloud();
-    const EntityId flow = document.createFlow(cloud, stock);
+    const EntityId initial = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId rate = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId cached = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId flow = document.createFlow(kDefaultViewId,cloud, stock);
     document.rename(initial, "start_value");
     document.rename(rate, "rate");
     document.rename(cached, "initial_rate");
@@ -1377,7 +1377,7 @@ void TestSimulation::seriesValueSemantics()
     {
         Document document;
         document.defineDimension("N", 2);
-        const EntityId id = document.createVariable(ElementKind::Variable);
+        const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(id, "stock");
         document.setDimensions(id, {"N"});
         document.setEquation(id, "1");
@@ -1395,13 +1395,13 @@ void TestSimulation::seriesValueSemantics()
 void TestSimulation::referenceBindingSemantics()
 {
     Document special;
-    const EntityId stock = special.createVariable(ElementKind::Stock);
-    const EntityId cloud = special.createCloud();
-    const EntityId flow = special.createFlow(cloud, stock);
-    const EntityId namedTime = special.createVariable(ElementKind::Variable);
+    const EntityId stock = special.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = special.createCloud(kDefaultViewId);
+    const EntityId flow = special.createFlow(kDefaultViewId, cloud, stock);
+    const EntityId namedTime = special.createVariable(kDefaultViewId, ElementKind::Variable);
     QVERIFY(!special.rename(namedTime, "time"));
     special.setEquation(namedTime, "100");
-    const EntityId observed = special.createVariable(ElementKind::Variable);
+    const EntityId observed = special.createVariable(kDefaultViewId, ElementKind::Variable);
     special.rename(observed, "observed");
     special.setEquation(observed, "time");
     special.setInitialEquation(stock, "0");
@@ -1413,10 +1413,10 @@ void TestSimulation::referenceBindingSemantics()
 
     Document dimensions;
     dimensions.defineDimension("Kind", {"First", "Second"});
-    const EntityId selected = dimensions.createVariable(ElementKind::Variable);
+    const EntityId selected = dimensions.createVariable(kDefaultViewId, ElementKind::Variable);
     dimensions.rename(selected, "selected");
     dimensions.setEquation(selected, "Kind.Second");
-    const EntityId current = dimensions.createVariable(ElementKind::Variable);
+    const EntityId current = dimensions.createVariable(kDefaultViewId, ElementKind::Variable);
     dimensions.rename(current, "current");
     dimensions.setDimensions(current, {"Kind"});
     dimensions.setEquation(current, "Kind");
@@ -1437,7 +1437,7 @@ void TestSimulation::boundAstOwnershipAndMacroRecursion()
     twice.parameters = {{"x", {}}};
     twice.equations = {{"Twice", "x * 2"}};
     QVERIFY(document.defineMacro(twice));
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     QVERIFY(document.rename(output, "output"));
     QVERIFY(document.setEquation(output, "Twice(5)"));
     QVERIFY(document.setSimulationSettings({0.0, 0.0, 1.0, 1.0}));
@@ -1471,7 +1471,7 @@ void TestSimulation::boundAstOwnershipAndMacroRecursion()
     fact.parameters = {{"x", {}}};
     fact.equations = {{"Fact", "IF x <= 1 THEN 1 ELSE x * Fact(x - 1)"}};
     QVERIFY(recursive.defineMacro(fact));
-    const EntityId recursiveOutput = recursive.createVariable(ElementKind::Variable);
+    const EntityId recursiveOutput = recursive.createVariable(kDefaultViewId, ElementKind::Variable);
     recursive.setEquation(recursiveOutput, "Fact(5)");
     const SimulationCompileResult rejected = compileSimulation(recursive);
     QVERIFY(!rejected.plan);
@@ -1540,11 +1540,11 @@ void TestSimulation::lookupDefinitions()
 void TestSimulation::lookupSimulation()
 {
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock);
-    const EntityId cloud = document.createCloud();
-    const EntityId flow = document.createFlow(cloud, stock);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId flow = document.createFlow(kDefaultViewId,cloud, stock);
     document.setInitialEquation(stock, "0");
-    const EntityId lookup = document.createLookup();
+    const EntityId lookup = document.createLookup(kDefaultViewId);
     QVERIFY(document.rename(lookup, "Rate Table"));
     QVERIFY(document.setLookup(lookup, LookupDefinition::create({0.0, 2.0}, {0.0, 4.0}, LookupKind::Continuous)));
     document.setEquation(flow, "\"Rate Table\"(TIME)");
@@ -1556,10 +1556,10 @@ void TestSimulation::lookupSimulation()
         QVERIFY(variable.kind() != ElementKind::Lookup);
 
     Document inlineDocument;
-    const EntityId input = inlineDocument.createVariable(ElementKind::Variable);
+    const EntityId input = inlineDocument.createVariable(kDefaultViewId, ElementKind::Variable);
     inlineDocument.rename(input, "input");
     inlineDocument.setEquation(input, "TIME");
-    const EntityId output = inlineDocument.createVariable(ElementKind::Variable);
+    const EntityId output = inlineDocument.createVariable(kDefaultViewId, ElementKind::Variable);
     inlineDocument.rename(output, "output");
     inlineDocument.setEquation(output, "input");
     QVERIFY(inlineDocument.setLookup(output,
@@ -1571,19 +1571,19 @@ void TestSimulation::lookupSimulation()
 
     Document arrayDocument;
     arrayDocument.defineDimension("N", 2);
-    const EntityId arrayInput = arrayDocument.createVariable(ElementKind::Variable);
+    const EntityId arrayInput = arrayDocument.createVariable(kDefaultViewId, ElementKind::Variable);
     arrayDocument.rename(arrayInput, "input");
     arrayDocument.setDimensions(arrayInput, {"N"});
     arrayDocument.setEquation(arrayInput, "1");
-    const EntityId arrayLookup = arrayDocument.createLookup();
+    const EntityId arrayLookup = arrayDocument.createLookup(kDefaultViewId);
     arrayDocument.rename(arrayLookup, "Rate Table");
     arrayDocument.setLookup(arrayLookup,
         LookupDefinition::create({0.0, 1.0}, {0.0, 2.0}, LookupKind::Continuous));
-    const EntityId called = arrayDocument.createVariable(ElementKind::Variable);
+    const EntityId called = arrayDocument.createVariable(kDefaultViewId, ElementKind::Variable);
     arrayDocument.rename(called, "called");
     arrayDocument.setDimensions(called, {"N"});
     arrayDocument.setEquation(called, "\"Rate Table\"(input)");
-    const EntityId inlined = arrayDocument.createVariable(ElementKind::Variable);
+    const EntityId inlined = arrayDocument.createVariable(kDefaultViewId, ElementKind::Variable);
     arrayDocument.rename(inlined, "inlined");
     arrayDocument.setDimensions(inlined, {"N"});
     arrayDocument.setEquation(inlined, "input");
@@ -1600,11 +1600,11 @@ void TestSimulation::lookupSimulation()
 void TestSimulation::lookupOperations()
 {
     Document document;
-    const EntityId lookup = document.createLookup();
+    const EntityId lookup = document.createLookup(kDefaultViewId);
     document.rename(lookup, "Table");
     document.setLookup(lookup, LookupDefinition::create({0.0, 1.0, 2.0}, {1.0, 1.0, 2.0}, LookupKind::Continuous));
     const auto add = [&document](const QString &name, const QString &equation) {
-        const EntityId id = document.createVariable(ElementKind::Variable);
+        const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(id, name);
         document.setEquation(id, equation);
     };
@@ -1636,17 +1636,17 @@ void TestSimulation::lookupOperations()
 
     Document array;
     array.defineDimension("N", 2);
-    const EntityId arrayLookup = array.createLookup();
+    const EntityId arrayLookup = array.createLookup(kDefaultViewId);
     array.setLookup(arrayLookup, LookupDefinition::create({0.0, 1.0, 2.0}, {1.0, 1.0, 2.0}, LookupKind::Continuous));
-    const EntityId input = array.createVariable(ElementKind::Variable);
+    const EntityId input = array.createVariable(kDefaultViewId, ElementKind::Variable);
     array.rename(input, "input");
     array.setDimensions(input, {"N"});
     array.setEquation(input, "0.5,1.5");
-    const EntityId output = array.createVariable(ElementKind::Variable);
+    const EntityId output = array.createVariable(kDefaultViewId, ElementKind::Variable);
     array.rename(output, "output");
     array.setDimensions(output, {"N"});
     array.setEquation(output, "lookup_forward(Lookup1, input)");
-    const EntityId slopeOutput = array.createVariable(ElementKind::Variable);
+    const EntityId slopeOutput = array.createVariable(kDefaultViewId, ElementKind::Variable);
     array.rename(slopeOutput, "slope_output");
     array.setDimensions(slopeOutput, {"N"});
     array.setEquation(slopeOutput, "lookup_slope(Lookup1, input, 0)");
@@ -1657,17 +1657,17 @@ void TestSimulation::lookupOperations()
     QCOMPARE(arrayRun.arraySeries("slope_output").front().values(), (QVector<double> {0.0, 1.0}));
 
     Document invalid;
-    const EntityId ordinary = invalid.createVariable(ElementKind::Variable);
+    const EntityId ordinary = invalid.createVariable(kDefaultViewId, ElementKind::Variable);
     invalid.rename(ordinary, "ordinary");
     invalid.setEquation(ordinary, "1");
-    const EntityId invalidOutput = invalid.createVariable(ElementKind::Variable);
+    const EntityId invalidOutput = invalid.createVariable(kDefaultViewId, ElementKind::Variable);
     invalid.setEquation(invalidOutput, "lookup_area(ordinary, 0, 1)");
     QVERIFY(hasIssue(compileSimulation(invalid), "invalid-lookup-operand"));
 
     Document invalidMode;
-    const EntityId modeLookup = invalidMode.createLookup();
+    const EntityId modeLookup = invalidMode.createLookup(kDefaultViewId);
     invalidMode.setLookup(modeLookup, LookupDefinition::create({0.0, 1.0}, {0.0, 1.0}, LookupKind::Continuous));
-    const EntityId modeOutput = invalidMode.createVariable(ElementKind::Variable);
+    const EntityId modeOutput = invalidMode.createVariable(kDefaultViewId, ElementKind::Variable);
     invalidMode.setEquation(modeOutput, "lookup_slope(Lookup1, 0.5, 2)");
     QCOMPARE(runModel(invalidMode).status(), SimulationRunStatus::Failed);
 }
@@ -1686,7 +1686,7 @@ void TestSimulation::stateNaBoundaries()
     };
     for (const QString &equation : equations) {
         Document document;
-        const EntityId output = document.createVariable(ElementKind::Variable);
+        const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(output, "output");
         document.setEquation(output, equation);
         document.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
@@ -1696,10 +1696,10 @@ void TestSimulation::stateNaBoundaries()
     }
 
     Document order;
-    const EntityId orderInput = order.createVariable(ElementKind::Variable);
+    const EntityId orderInput = order.createVariable(kDefaultViewId, ElementKind::Variable);
     order.rename(orderInput, "order_input");
     order.setEquation(orderInput, ":NA:");
-    const EntityId orderOutput = order.createVariable(ElementKind::Variable);
+    const EntityId orderOutput = order.createVariable(kDefaultViewId, ElementKind::Variable);
     order.rename(orderOutput, "output");
     order.setEquation(orderOutput, "DELAY_N(1,1,0,order_input)");
     order.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
@@ -1709,11 +1709,11 @@ void TestSimulation::stateNaBoundaries()
 
     Document array;
     array.defineDimension("N", 2);
-    const EntityId input = array.createVariable(ElementKind::Variable);
+    const EntityId input = array.createVariable(kDefaultViewId, ElementKind::Variable);
     array.rename(input, "input");
     array.setDimensions(input, {"N"});
     array.setEquation(input, "1,:NA:");
-    const EntityId output = array.createVariable(ElementKind::Variable);
+    const EntityId output = array.createVariable(kDefaultViewId, ElementKind::Variable);
     array.rename(output, "output");
     array.setDimensions(output, {"N"});
     array.setEquation(output, "DELAY1(input,1)");
@@ -1723,13 +1723,13 @@ void TestSimulation::stateNaBoundaries()
     QCOMPARE(SimulationRunner(*arrayCompiled.plan).run().status(), SimulationRunStatus::Failed);
 
     Document cached;
-    const EntityId initial = cached.createVariable(ElementKind::Variable);
+    const EntityId initial = cached.createVariable(kDefaultViewId, ElementKind::Variable);
     cached.rename(initial, "cached_initial");
     cached.setEquation(initial, "INITIAL(:NA:)");
-    const EntityId cachedInput = cached.createVariable(ElementKind::Variable);
+    const EntityId cachedInput = cached.createVariable(kDefaultViewId, ElementKind::Variable);
     cached.rename(cachedInput, "input");
     cached.setEquation(cachedInput, "IF TIME = 0 THEN :NA: ELSE 1");
-    const EntityId previous = cached.createVariable(ElementKind::Variable);
+    const EntityId previous = cached.createVariable(kDefaultViewId, ElementKind::Variable);
     cached.rename(previous, "previous_value");
     cached.setEquation(previous, "PREVIOUS(input,0)");
     cached.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
@@ -1743,7 +1743,7 @@ void TestSimulation::cachedValueNaBoundaries()
 {
     Document cached;
     const auto add = [&cached](const QString &name, const QString &equation) {
-        const EntityId id = cached.createVariable(ElementKind::Variable);
+        const EntityId id = cached.createVariable(kDefaultViewId, ElementKind::Variable);
         cached.rename(id, name);
         cached.setEquation(id, equation);
     };
@@ -1777,7 +1777,7 @@ void TestSimulation::cachedValueNaBoundaries()
     Document arrays;
     arrays.defineDimension("N", 2);
     const auto addArray = [&arrays](const QString &name, const QString &equation) {
-        const EntityId id = arrays.createVariable(ElementKind::Variable);
+        const EntityId id = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
         arrays.rename(id, name);
         arrays.setDimensions(id, {"N"});
         arrays.setEquation(id, equation);
@@ -1801,10 +1801,10 @@ void TestSimulation::cachedValueNaBoundaries()
     const QString conditionError = QStringLiteral("NA is not supported as a SAMPLE IF TRUE condition");
     for (const IntegrationMethod method : {IntegrationMethod::Euler, IntegrationMethod::RungeKutta4}) {
         Document scalar;
-        const EntityId condition = scalar.createVariable(ElementKind::Variable);
+        const EntityId condition = scalar.createVariable(kDefaultViewId, ElementKind::Variable);
         scalar.rename(condition, "condition");
         scalar.setEquation(condition, "IF TIME = 0 THEN 0 ELSE :NA:");
-        const EntityId output = scalar.createVariable(ElementKind::Variable);
+        const EntityId output = scalar.createVariable(kDefaultViewId, ElementKind::Variable);
         scalar.rename(output, "output");
         scalar.setEquation(output, "sample_if_true(condition,TIME + 1,7)");
         scalar.setSimulationSettings({0.0, 2.0, 1.0, 1.0, method});
@@ -1817,11 +1817,11 @@ void TestSimulation::cachedValueNaBoundaries()
 
         Document array;
         array.defineDimension("N", 2);
-        const EntityId arrayCondition = array.createVariable(ElementKind::Variable);
+        const EntityId arrayCondition = array.createVariable(kDefaultViewId, ElementKind::Variable);
         array.rename(arrayCondition, "condition");
         array.setDimensions(arrayCondition, {"N"});
         array.setEquation(arrayCondition, "0,:NA:");
-        const EntityId arrayOutput = array.createVariable(ElementKind::Variable);
+        const EntityId arrayOutput = array.createVariable(kDefaultViewId, ElementKind::Variable);
         array.rename(arrayOutput, "output");
         array.setDimensions(arrayOutput, {"N"});
         array.setEquation(arrayOutput, "sample_if_true(condition,1,7)");
@@ -1838,7 +1838,7 @@ void TestSimulation::timeFunctionBoundaries()
 {
     Document document;
     const auto addVariable = [&document](const QString &name, const QString &equation) {
-        const EntityId id = document.createVariable(ElementKind::Variable);
+        const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
         QVERIFY(document.rename(id, name));
         document.setEquation(id, equation);
     };
@@ -1874,19 +1874,19 @@ void TestSimulation::timeFunctionBoundaries()
 
     Document array;
     array.defineDimension("N", 2);
-    const EntityId height = array.createVariable(ElementKind::Variable);
+    const EntityId height = array.createVariable(kDefaultViewId, ElementKind::Variable);
     array.rename(height, "height");
     array.setDimensions(height, {"N"});
     array.setEquation(height, "2,3");
-    const EntityId start = array.createVariable(ElementKind::Variable);
+    const EntityId start = array.createVariable(kDefaultViewId, ElementKind::Variable);
     array.rename(start, "start");
     array.setDimensions(start, {"N"});
     array.setEquation(start, "0,1");
-    const EntityId output = array.createVariable(ElementKind::Variable);
+    const EntityId output = array.createVariable(kDefaultViewId, ElementKind::Variable);
     array.rename(output, "output");
     array.setDimensions(output, {"N"});
     array.setEquation(output, "STEP(height, start)");
-    const EntityId pulse = array.createVariable(ElementKind::Variable);
+    const EntityId pulse = array.createVariable(kDefaultViewId, ElementKind::Variable);
     array.rename(pulse, "array_pulse");
     array.setDimensions(pulse, {"N"});
     array.setEquation(pulse, "PULSE(height, start)");
@@ -1933,7 +1933,7 @@ void TestSimulation::randomFunctionsReproducibility()
 
     Document independent;
     const auto add = [&independent](const QString &name, const QString &equation) {
-        const EntityId id = independent.createVariable(ElementKind::Variable);
+        const EntityId id = independent.createVariable(kDefaultViewId, ElementKind::Variable);
         independent.rename(id, name);
         independent.setEquation(id, equation);
     };
@@ -1949,7 +1949,7 @@ void TestSimulation::randomFunctionsReproducibility()
 
     Document arrays;
     arrays.defineDimension("N", 4);
-    const EntityId values = arrays.createVariable(ElementKind::Variable);
+    const EntityId values = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
     arrays.rename(values, "values");
     arrays.setDimensions(values, {"N"});
     arrays.setEquation(values, "RANDOM(0, 1)");
@@ -1968,7 +1968,7 @@ void TestSimulation::randomFunctionsReproducibility()
     noiseMacro.parameters = {{"x", {}}};
     noiseMacro.equations = {{noiseMacro.displayName, "x + RANDOM(0, 1)"}};
     QVERIFY(macros.defineMacro(noiseMacro));
-    const EntityId output = macros.createVariable(ElementKind::Variable);
+    const EntityId output = macros.createVariable(kDefaultViewId, ElementKind::Variable);
     macros.rename(output, "output");
     macros.setEquation(output, "Noise(0) + Noise(0)");
     macros.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
@@ -2023,7 +2023,7 @@ void TestSimulation::randomFunctionDistributionsAndErrors()
     };
     for (const QString &equation : invalid) {
         Document document;
-        const EntityId output = document.createVariable(ElementKind::Variable);
+        const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(output, "output");
         document.setEquation(output, equation);
         document.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
@@ -2042,7 +2042,7 @@ void TestSimulation::extendedRandomContinuous()
 {
     Document document;
     const auto add = [&document](const QString &name, const QString &equation) {
-        const EntityId id = document.createVariable(ElementKind::Variable);
+        const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(id, name);
         document.setEquation(id, equation);
     };
@@ -2074,10 +2074,10 @@ void TestSimulation::extendedRandomContinuous()
     }) < 0.02);
 
     Document edges;
-    const EntityId constant = edges.createVariable(ElementKind::Variable);
+    const EntityId constant = edges.createVariable(kDefaultViewId, ElementKind::Variable);
     edges.rename(constant, "constant");
     edges.setEquation(constant, "RANDOM_EXPONENTIAL(0, 10, 5, 0, 0)");
-    const EntityId truncated = edges.createVariable(ElementKind::Variable);
+    const EntityId truncated = edges.createVariable(kDefaultViewId, ElementKind::Variable);
     edges.rename(truncated, "truncated");
     edges.setEquation(truncated, "RANDOM_GAMMA(0, 1, 2, 5, 1, 0)");
     edges.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
@@ -2091,7 +2091,7 @@ void TestSimulation::extendedRandomContinuous()
              QStringLiteral("RANDOM_WEIBULL(0, 1, 0, 0, 1, 0)"),
              QStringLiteral("RANDOM_GAMMA(0, 1, 2, 0, 1, -1)")}) {
         Document invalid;
-        const EntityId output = invalid.createVariable(ElementKind::Variable);
+        const EntityId output = invalid.createVariable(kDefaultViewId, ElementKind::Variable);
         invalid.rename(output, "output");
         invalid.setEquation(output, equation);
         invalid.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
@@ -2100,7 +2100,7 @@ void TestSimulation::extendedRandomContinuous()
 
     Document arrays;
     arrays.defineDimension("N", 4);
-    const EntityId values = arrays.createVariable(ElementKind::Variable);
+    const EntityId values = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
     arrays.rename(values, "values");
     arrays.setDimensions(values, {"N"});
     arrays.setEquation(values, "RANDOM_WEIBULL(0, 100, 2, 0, 1, 0)");
@@ -2116,7 +2116,7 @@ void TestSimulation::extendedRandomDiscrete()
 {
     Document document;
     const auto add = [&document](const QString &name, const QString &equation) {
-        const EntityId id = document.createVariable(ElementKind::Variable);
+        const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(id, name);
         document.setEquation(id, equation);
     };
@@ -2147,13 +2147,13 @@ void TestSimulation::extendedRandomDiscrete()
     }
 
     Document edges;
-    const EntityId constantNormal = edges.createVariable(ElementKind::Variable);
+    const EntityId constantNormal = edges.createVariable(kDefaultViewId, ElementKind::Variable);
     edges.rename(constantNormal, "constant_normal");
     edges.setEquation(constantNormal, "RANDOM_NORMAL(0, 10, 5, 0, 0)");
-    const EntityId constantNegative = edges.createVariable(ElementKind::Variable);
+    const EntityId constantNegative = edges.createVariable(kDefaultViewId, ElementKind::Variable);
     edges.rename(constantNegative, "constant_negative");
     edges.setEquation(constantNegative, "RANDOM_NEGATIVE_BINOMIAL(0, 10, 1, 4, 0)");
-    const EntityId missing = edges.createVariable(ElementKind::Variable);
+    const EntityId missing = edges.createVariable(kDefaultViewId, ElementKind::Variable);
     edges.rename(missing, "missing");
     edges.setEquation(missing, "RANDOM_NORMAL(0, 1, 2, 0, 0)");
     edges.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
@@ -2169,7 +2169,7 @@ void TestSimulation::extendedRandomDiscrete()
              QStringLiteral("RANDOM_NEGATIVE_BINOMIAL(0, 100, 0, 2, 0)"),
              QStringLiteral("RANDOM_POISSON(0, 100, -1, 0, 1, 0)")}) {
         Document invalid;
-        const EntityId output = invalid.createVariable(ElementKind::Variable);
+        const EntityId output = invalid.createVariable(kDefaultViewId, ElementKind::Variable);
         invalid.rename(output, "output");
         invalid.setEquation(output, equation);
         invalid.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
@@ -2178,7 +2178,7 @@ void TestSimulation::extendedRandomDiscrete()
 
     Document arrays;
     arrays.defineDimension("N", 4);
-    const EntityId values = arrays.createVariable(ElementKind::Variable);
+    const EntityId values = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
     arrays.rename(values, "values");
     arrays.setDimensions(values, {"N"});
     arrays.setEquation(values, "RANDOM_NEGATIVE_BINOMIAL(0, 100, 0.3, 4, 0)");
@@ -2193,7 +2193,7 @@ void TestSimulation::extendedRandomBetaTriangular()
 {
     Document document;
     const auto add = [&document](const QString &name, const QString &equation) {
-        const EntityId id = document.createVariable(ElementKind::Variable);
+        const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(id, name);
         document.setEquation(id, equation);
     };
@@ -2217,10 +2217,10 @@ void TestSimulation::extendedRandomBetaTriangular()
     }) < 0.02);
 
     Document edges;
-    const EntityId constant = edges.createVariable(ElementKind::Variable);
+    const EntityId constant = edges.createVariable(kDefaultViewId, ElementKind::Variable);
     edges.rename(constant, "constant");
     edges.setEquation(constant, "RANDOM_BETA(0, 10, 2, 3, 5, 0, 0)");
-    const EntityId missing = edges.createVariable(ElementKind::Variable);
+    const EntityId missing = edges.createVariable(kDefaultViewId, ElementKind::Variable);
     edges.rename(missing, "missing");
     edges.setEquation(missing, "RANDOM_BETA(2, 3, 2, 3, 0, 1, 0)");
     edges.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
@@ -2234,7 +2234,7 @@ void TestSimulation::extendedRandomBetaTriangular()
              QStringLiteral("RANDOM_TRIANGULAR(0, 10, 1, 2, 1, 0)"),
              QStringLiteral("RANDOM_TRIANGULAR(0, 10, 0, -1, 10, 0)")}) {
         Document invalid;
-        const EntityId output = invalid.createVariable(ElementKind::Variable);
+        const EntityId output = invalid.createVariable(kDefaultViewId, ElementKind::Variable);
         invalid.rename(output, "output");
         invalid.setEquation(output, equation);
         invalid.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
@@ -2243,7 +2243,7 @@ void TestSimulation::extendedRandomBetaTriangular()
 
     Document arrays;
     arrays.defineDimension("N", 4);
-    const EntityId values = arrays.createVariable(ElementKind::Variable);
+    const EntityId values = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
     arrays.rename(values, "values");
     arrays.setDimensions(values, {"N"});
     arrays.setEquation(values, "RANDOM_BETA(0, 100, 2, 3, 10, 2, 0)");
@@ -2257,12 +2257,12 @@ void TestSimulation::extendedRandomBetaTriangular()
 void TestSimulation::randomLookupFunction()
 {
     Document document;
-    const EntityId pdf = document.createLookup();
+    const EntityId pdf = document.createLookup(kDefaultViewId);
     document.rename(pdf, "pdf");
     const auto definition = LookupDefinition::create({0.0, 1.0, 2.0}, {0.0, 1.0, 0.0}, LookupKind::Continuous);
     QVERIFY(definition);
     QVERIFY(document.setLookup(pdf, definition));
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(output, "output");
     document.setEquation(output, "RANDOM_LOOKUP(pdf, 0, 2, 0, 1, 0)");
     document.setSimulationSettings({0.0, 9999.0, 1.0, 1.0});
@@ -2281,13 +2281,13 @@ void TestSimulation::randomLookupFunction()
     }) < 0.02);
 
     Document edges;
-    const EntityId edgePdf = edges.createLookup();
+    const EntityId edgePdf = edges.createLookup(kDefaultViewId);
     edges.rename(edgePdf, "pdf");
     QVERIFY(edges.setLookup(edgePdf, definition));
-    const EntityId constant = edges.createVariable(ElementKind::Variable);
+    const EntityId constant = edges.createVariable(kDefaultViewId, ElementKind::Variable);
     edges.rename(constant, "constant");
     edges.setEquation(constant, "RANDOM_LOOKUP(pdf, 0, 10, 5, 0, 0)");
-    const EntityId missing = edges.createVariable(ElementKind::Variable);
+    const EntityId missing = edges.createVariable(kDefaultViewId, ElementKind::Variable);
     edges.rename(missing, "missing");
     edges.setEquation(missing, "RANDOM_LOOKUP(pdf, 3, 4, 0, 1, 0)");
     edges.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
@@ -2299,12 +2299,12 @@ void TestSimulation::randomLookupFunction()
 
     for (const QVector<double> densities : {QVector<double> {0.0, 0.0, 0.0}, QVector<double> {-1.0, 1.0, 0.0}}) {
         Document invalid;
-        const EntityId invalidPdf = invalid.createLookup();
+        const EntityId invalidPdf = invalid.createLookup(kDefaultViewId);
         invalid.rename(invalidPdf, "pdf");
         const auto invalidDefinition = LookupDefinition::create({0.0, 1.0, 2.0}, densities, LookupKind::Continuous);
         QVERIFY(invalidDefinition);
         invalid.setLookup(invalidPdf, invalidDefinition);
-        const EntityId invalidOutput = invalid.createVariable(ElementKind::Variable);
+        const EntityId invalidOutput = invalid.createVariable(kDefaultViewId, ElementKind::Variable);
         invalid.rename(invalidOutput, "output");
         invalid.setEquation(invalidOutput, "RANDOM_LOOKUP(pdf, 0, 2, 0, 1, 0)");
         invalid.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
@@ -2312,20 +2312,20 @@ void TestSimulation::randomLookupFunction()
     }
 
     Document invalidInput;
-    const EntityId ordinary = invalidInput.createVariable(ElementKind::Variable);
+    const EntityId ordinary = invalidInput.createVariable(kDefaultViewId, ElementKind::Variable);
     invalidInput.rename(ordinary, "ordinary");
     invalidInput.setEquation(ordinary, "1");
-    const EntityId invalidOutput = invalidInput.createVariable(ElementKind::Variable);
+    const EntityId invalidOutput = invalidInput.createVariable(kDefaultViewId, ElementKind::Variable);
     invalidInput.rename(invalidOutput, "output");
     invalidInput.setEquation(invalidOutput, "RANDOM_LOOKUP(ordinary, 0, 2, 0, 1, 0)");
     QVERIFY(hasIssue(compileSimulation(invalidInput), "invalid-lookup-operand"));
 
     Document arrays;
-    const EntityId arrayPdf = arrays.createLookup();
+    const EntityId arrayPdf = arrays.createLookup(kDefaultViewId);
     arrays.rename(arrayPdf, "pdf");
     arrays.setLookup(arrayPdf, definition);
     arrays.defineDimension("N", 4);
-    const EntityId values = arrays.createVariable(ElementKind::Variable);
+    const EntityId values = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
     arrays.rename(values, "values");
     arrays.setDimensions(values, {"N"});
     arrays.setEquation(values, "RANDOM_LOOKUP(pdf, 0, 2, 0, 1, 0)");
@@ -2340,7 +2340,7 @@ void TestSimulation::initialFunctionState()
 {
     Document document;
     const auto add = [&document](const QString &name, const QString &equation) {
-        const EntityId id = document.createVariable(ElementKind::Variable);
+        const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(id, name);
         document.setEquation(id, equation);
     };
@@ -2362,23 +2362,23 @@ void TestSimulation::initialFunctionState()
 
     Document arrays;
     arrays.defineDimension("N", 3);
-    const EntityId arrayInput = arrays.createVariable(ElementKind::Variable);
+    const EntityId arrayInput = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
     arrays.rename(arrayInput, "input");
     arrays.setDimensions(arrayInput, {"N"});
     arrays.setEquation(arrayInput, "N + STEP(5, 1)");
-    const EntityId arrayOutput = arrays.createVariable(ElementKind::Variable);
+    const EntityId arrayOutput = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
     arrays.rename(arrayOutput, "output");
     arrays.setDimensions(arrayOutput, {"N"});
     arrays.setEquation(arrayOutput, "INITIAL(input)");
-    const EntityId randomOutput = arrays.createVariable(ElementKind::Variable);
+    const EntityId randomOutput = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
     arrays.rename(randomOutput, "random_output");
     arrays.setDimensions(randomOutput, {"N"});
     arrays.setEquation(randomOutput, "INITIAL(RANDOM(0, 1))");
-    const EntityId conditionalOutput = arrays.createVariable(ElementKind::Variable);
+    const EntityId conditionalOutput = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
     arrays.rename(conditionalOutput, "conditional_output");
     arrays.setDimensions(conditionalOutput, {"N"});
     arrays.setEquation(conditionalOutput, "if_then_else(TIME >= 1, INITIAL(input), 0)");
-    const EntityId explicitOutput = arrays.createVariable(ElementKind::Variable);
+    const EntityId explicitOutput = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
     arrays.rename(explicitOutput, "explicit_output");
     arrays.setDimensions(explicitOutput, {"N"});
     for (std::size_t index = 0; index < 3; ++index)
@@ -2419,7 +2419,7 @@ void TestSimulation::initialFunctionState()
     definition.parameters = {{"x", {}}};
     definition.equations = {{definition.displayName, "INITIAL(x)"}};
     macro.defineMacro(definition);
-    const EntityId macroOutput = macro.createVariable(ElementKind::Variable);
+    const EntityId macroOutput = macro.createVariable(kDefaultViewId, ElementKind::Variable);
     macro.rename(macroOutput, "macro_output");
     macro.setEquation(macroOutput, "StatefulInitial(TIME)");
     macro.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
@@ -2430,7 +2430,7 @@ void TestSimulation::initialFunctionState()
     Document macroArray;
     QVERIFY(macroArray.defineMacro(definition));
     macroArray.defineDimension("N", 3);
-    const EntityId macroArrayOutput = macroArray.createVariable(ElementKind::Variable);
+    const EntityId macroArrayOutput = macroArray.createVariable(kDefaultViewId, ElementKind::Variable);
     macroArray.rename(macroArrayOutput, "output");
     macroArray.setDimensions(macroArrayOutput, {"N"});
     macroArray.setEquation(macroArrayOutput, "StatefulInitial(N)");
@@ -2447,7 +2447,7 @@ void TestSimulation::activeInitialFunction()
 {
     Document document;
     const auto add = [&document](const QString &name, const QString &equation, ElementKind kind = ElementKind::Variable) {
-        const EntityId id = document.createVariable(kind);
+        const EntityId id = document.createVariable(kDefaultViewId, kind);
         document.rename(id, name);
         document.setEquation(id, equation);
     };
@@ -2455,8 +2455,8 @@ void TestSimulation::activeInitialFunction()
     add("value_a", "ACTIVE_INITIAL(Time, 45)");
     const EntityId stock = document.findByName("stock_a")->id();
     document.setInitialEquation(stock, "value_a");
-    const EntityId cloud = document.createCloud();
-    const EntityId flow = document.createFlow(cloud, stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId flow = document.createFlow(kDefaultViewId,cloud, stock);
     document.rename(flow, "flow_a");
     document.setEquation(flow, "1");
     document.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
@@ -2471,7 +2471,7 @@ void TestSimulation::activeInitialFunction()
     Document arrays;
     arrays.defineDimension("N", 3);
     const auto addArray = [&arrays](const QString &name, const QString &equation) {
-        const EntityId id = arrays.createVariable(ElementKind::Variable);
+        const EntityId id = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
         arrays.rename(id, name);
         arrays.setDimensions(id, {"N"});
         arrays.setEquation(id, equation);
@@ -2493,7 +2493,7 @@ void TestSimulation::activeInitialFunction()
     definition.parameters = {{"x", {}}};
     definition.equations = {{definition.displayName, "ACTIVE_INITIAL(x, 10)"}};
     macro.defineMacro(definition);
-    const EntityId macroOutput = macro.createVariable(ElementKind::Variable);
+    const EntityId macroOutput = macro.createVariable(kDefaultViewId, ElementKind::Variable);
     macro.rename(macroOutput, "output");
     macro.setEquation(macroOutput, "WithInitial(TIME)");
     macro.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
@@ -2502,14 +2502,14 @@ void TestSimulation::activeInitialFunction()
     QCOMPARE(macroRun.series("output"), (QVector<double> {0.0, 1.0}));
 
     Document validDelay;
-    const EntityId delayOutput = validDelay.createVariable(ElementKind::Variable);
+    const EntityId delayOutput = validDelay.createVariable(kDefaultViewId, ElementKind::Variable);
     validDelay.rename(delayOutput, "output");
     validDelay.setEquation(delayOutput, "ACTIVE_INITIAL(SMOOTH(TIME, 1), 0)");
     validDelay.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
     QCOMPARE(runModel(validDelay).status(), SimulationRunStatus::Completed);
 
     Document invalid;
-    const EntityId invalidOutput = invalid.createVariable(ElementKind::Variable);
+    const EntityId invalidOutput = invalid.createVariable(kDefaultViewId, ElementKind::Variable);
     invalid.setEquation(invalidOutput, "ACTIVE_INITIAL(TIME, 1) + 1");
     QVERIFY(hasIssue(compileSimulation(invalid), "invalid-active-initial-placement"));
 }
@@ -2517,10 +2517,10 @@ void TestSimulation::activeInitialFunction()
 void TestSimulation::conditionalDependencies()
 {
     Document accepted;
-    const EntityId input = accepted.createVariable(ElementKind::Variable);
+    const EntityId input = accepted.createVariable(kDefaultViewId, ElementKind::Variable);
     accepted.rename(input, "input");
     accepted.setEquation(input, "TIME");
-    const EntityId output = accepted.createVariable(ElementKind::Variable);
+    const EntityId output = accepted.createVariable(kDefaultViewId, ElementKind::Variable);
     accepted.rename(output, "output");
     accepted.setEquation(output, "IF 1 THEN ABS(input) ELSE input");
     accepted.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
@@ -2529,44 +2529,44 @@ void TestSimulation::conditionalDependencies()
     QCOMPARE(run.series("output"), (QVector<double> {0.0, 1.0}));
 
     Document literal;
-    const EntityId literalInput = literal.createVariable(ElementKind::Variable);
+    const EntityId literalInput = literal.createVariable(kDefaultViewId, ElementKind::Variable);
     literal.rename(literalInput, "input");
     literal.setEquation(literalInput, "TIME");
-    const EntityId literalOutput = literal.createVariable(ElementKind::Variable);
+    const EntityId literalOutput = literal.createVariable(kDefaultViewId, ElementKind::Variable);
     literal.rename(literalOutput, "output");
     literal.setEquation(literalOutput, "IF 1 THEN input ELSE 0");
     QVERIFY(hasIssue(compileSimulation(literal), "unsupported-conditional-dependencies"));
 
     Document different;
-    const EntityId differentInput = different.createVariable(ElementKind::Variable);
+    const EntityId differentInput = different.createVariable(kDefaultViewId, ElementKind::Variable);
     different.rename(differentInput, "input");
     different.setEquation(differentInput, "TIME");
-    const EntityId differentOutput = different.createVariable(ElementKind::Variable);
+    const EntityId differentOutput = different.createVariable(kDefaultViewId, ElementKind::Variable);
     different.setEquation(differentOutput, "IF input THEN input ELSE 0");
     QVERIFY(hasIssue(compileSimulation(different), "unsupported-conditional-dependencies"));
 
     Document cyclic;
-    const EntityId first = cyclic.createVariable(ElementKind::Variable);
+    const EntityId first = cyclic.createVariable(kDefaultViewId, ElementKind::Variable);
     cyclic.rename(first, "first");
-    const EntityId second = cyclic.createVariable(ElementKind::Variable);
+    const EntityId second = cyclic.createVariable(kDefaultViewId, ElementKind::Variable);
     cyclic.rename(second, "second");
     cyclic.setEquation(first, "IF 1 THEN second ELSE 0");
     cyclic.setEquation(second, "first + 1");
     QVERIFY(hasIssue(compileSimulation(cyclic), "unsupported-conditional-dependencies"));
 
     Document skippedCycle;
-    const EntityId skippedFirst = skippedCycle.createVariable(ElementKind::Variable);
+    const EntityId skippedFirst = skippedCycle.createVariable(kDefaultViewId, ElementKind::Variable);
     skippedCycle.rename(skippedFirst, "first");
-    const EntityId skippedSecond = skippedCycle.createVariable(ElementKind::Variable);
+    const EntityId skippedSecond = skippedCycle.createVariable(kDefaultViewId, ElementKind::Variable);
     skippedCycle.rename(skippedSecond, "second");
     skippedCycle.setEquation(skippedFirst, "IF 0 THEN second ELSE 0");
     skippedCycle.setEquation(skippedSecond, "first + 1");
     QVERIFY(hasIssue(compileSimulation(skippedCycle), "unsupported-conditional-dependencies"));
 
     Document ordinaryCycle;
-    const EntityId left = ordinaryCycle.createVariable(ElementKind::Variable);
+    const EntityId left = ordinaryCycle.createVariable(kDefaultViewId, ElementKind::Variable);
     ordinaryCycle.rename(left, "left");
-    const EntityId right = ordinaryCycle.createVariable(ElementKind::Variable);
+    const EntityId right = ordinaryCycle.createVariable(kDefaultViewId, ElementKind::Variable);
     ordinaryCycle.rename(right, "right");
     ordinaryCycle.setEquation(left, "right + 1");
     ordinaryCycle.setEquation(right, "left + 1");
@@ -2576,10 +2576,10 @@ void TestSimulation::conditionalDependencies()
 void TestSimulation::sampleIfTrueFunction()
 {
     Document document;
-    const EntityId input = document.createVariable(ElementKind::Variable);
+    const EntityId input = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(input, "input");
     document.setEquation(input, "STEP(5, 1) - 1");
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(output, "output");
     document.setEquation(output, "1 + sample_if_true(input > 0, input, 99)");
     document.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
@@ -2593,7 +2593,7 @@ void TestSimulation::sampleIfTrueFunction()
     definition.parameters = {{"x", {}}};
     definition.equations = {{definition.displayName, "sample_if_true(x > 0, x, 0)"}};
     macro.defineMacro(definition);
-    const EntityId macroOutput = macro.createVariable(ElementKind::Variable);
+    const EntityId macroOutput = macro.createVariable(kDefaultViewId, ElementKind::Variable);
     macro.rename(macroOutput, "macro_output");
     macro.setEquation(macroOutput, "StatefulSample(TIME)");
     macro.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
@@ -2605,7 +2605,7 @@ void TestSimulation::sampleIfTrueFunction()
     arrays.defineDimension("A", 2);
     arrays.defineDimension("B", 2);
     const auto add = [&arrays](const QString &name, const QVector<QString> &dimensions, const QString &equation) {
-        const EntityId id = arrays.createVariable(ElementKind::Variable);
+        const EntityId id = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
         arrays.rename(id, name);
         arrays.setDimensions(id, dimensions);
         arrays.setEquation(id, equation);
@@ -2627,7 +2627,7 @@ void TestSimulation::previousAndReinitialFunction()
 {
     Document document;
     const auto add = [&document](const QString &name, const QString &equation) {
-        const EntityId id = document.createVariable(ElementKind::Variable);
+        const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(id, name);
         document.setEquation(id, equation);
     };
@@ -2646,19 +2646,19 @@ void TestSimulation::previousAndReinitialFunction()
 
     Document arrays;
     arrays.defineDimension("N", 3);
-    const EntityId input = arrays.createVariable(ElementKind::Variable);
+    const EntityId input = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
     arrays.rename(input, "input");
     arrays.setDimensions(input, {"N"});
     arrays.setEquation(input, "N + TIME");
-    const EntityId output = arrays.createVariable(ElementKind::Variable);
+    const EntityId output = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
     arrays.rename(output, "output");
     arrays.setDimensions(output, {"N"});
     arrays.setEquation(output, "PREVIOUS(input, -N)");
-    const EntityId scalarInitial = arrays.createVariable(ElementKind::Variable);
+    const EntityId scalarInitial = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
     arrays.rename(scalarInitial, "scalar_initial");
     arrays.setDimensions(scalarInitial, {"N"});
     arrays.setEquation(scalarInitial, "PREVIOUS(input, -1)");
-    const EntityId explicitOutput = arrays.createVariable(ElementKind::Variable);
+    const EntityId explicitOutput = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
     arrays.rename(explicitOutput, "explicit_output");
     arrays.setDimensions(explicitOutput, {"N"});
     for (std::size_t index = 0; index < 3; ++index)
@@ -2680,10 +2680,10 @@ void TestSimulation::previousAndReinitialFunction()
     QCOMPARE(scalarInitialValues[2].values(), expected[2]);
 
     Document invalid;
-    const EntityId invalidInput = invalid.createVariable(ElementKind::Variable);
+    const EntityId invalidInput = invalid.createVariable(kDefaultViewId, ElementKind::Variable);
     invalid.rename(invalidInput, "input");
     invalid.setEquation(invalidInput, "1");
-    const EntityId invalidOutput = invalid.createVariable(ElementKind::Variable);
+    const EntityId invalidOutput = invalid.createVariable(kDefaultViewId, ElementKind::Variable);
     invalid.setEquation(invalidOutput, "PREVIOUS(input + 1, 0)");
     invalid.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
     QVERIFY(hasIssue(compileSimulation(invalid), "invalid-previous-variable"));
@@ -2694,7 +2694,7 @@ void TestSimulation::previousAndReinitialFunction()
 void TestSimulation::integralFunction()
 {
     Document document;
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(output, "output");
     document.setEquation(output, "INTEG(2, 10)");
     for (const IntegrationMethod method : {IntegrationMethod::Euler, IntegrationMethod::RungeKutta4}) {
@@ -2713,13 +2713,13 @@ void TestSimulation::integralFunction()
     expectNear(runModel(document).series("output").back(), 3.0, 1e-11);
 
     Document dependencies;
-    const EntityId rate = dependencies.createVariable(ElementKind::Variable);
+    const EntityId rate = dependencies.createVariable(kDefaultViewId, ElementKind::Variable);
     dependencies.rename(rate, "rate");
     dependencies.setEquation(rate, "TIME");
-    const EntityId initial = dependencies.createVariable(ElementKind::Variable);
+    const EntityId initial = dependencies.createVariable(kDefaultViewId, ElementKind::Variable);
     dependencies.rename(initial, "initial_value");
     dependencies.setEquation(initial, "1");
-    const EntityId integrated = dependencies.createVariable(ElementKind::Variable);
+    const EntityId integrated = dependencies.createVariable(kDefaultViewId, ElementKind::Variable);
     dependencies.rename(integrated, "integrated");
     dependencies.setEquation(integrated, "INTEG(rate, initial_value)");
     const SimulationCompileResult dependencyPlan = compileSimulation(dependencies);
@@ -2731,7 +2731,7 @@ void TestSimulation::integralFunction()
     QVERIFY(hasIssue(compileSimulation(document), "invalid-integ-placement"));
 
     Document feedback;
-    const EntityId level = feedback.createVariable(ElementKind::Variable);
+    const EntityId level = feedback.createVariable(kDefaultViewId, ElementKind::Variable);
     feedback.rename(level, "level");
     feedback.setEquation(level, "INTEG(level * 0.1, 1)");
     feedback.setSimulationSettings({0.0, 1.0, 0.125, 0.125, IntegrationMethod::RungeKutta4});
@@ -2741,7 +2741,7 @@ void TestSimulation::integralFunction()
 
     Document arrays;
     arrays.defineDimension("N", 3);
-    const EntityId arrayOutput = arrays.createVariable(ElementKind::Variable);
+    const EntityId arrayOutput = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
     arrays.rename(arrayOutput, "output");
     arrays.setDimensions(arrayOutput, {"N"});
     arrays.setEquation(arrayOutput, "INTEG(N, 10)");
@@ -2758,11 +2758,11 @@ void TestSimulation::integralFunction()
     Document changed;
     changed.defineDimension("N", 3);
     changed.defineDimension("M", 2);
-    const EntityId changedInput = changed.createVariable(ElementKind::Variable);
+    const EntityId changedInput = changed.createVariable(kDefaultViewId, ElementKind::Variable);
     changed.rename(changedInput, "input");
     changed.setDimensions(changedInput, {"N"});
     changed.setEquation(changedInput, "IF TIME < 1 THEN N ELSE M");
-    const EntityId changedOutput = changed.createVariable(ElementKind::Variable);
+    const EntityId changedOutput = changed.createVariable(kDefaultViewId, ElementKind::Variable);
     changed.rename(changedOutput, "output");
     changed.setDimensions(changedOutput, {"N"});
     changed.setEquation(changedOutput, "INTEG(input, 0)");
@@ -2777,7 +2777,7 @@ void TestSimulation::integralFunction()
 void TestSimulation::missingValueFunction()
 {
     Document document;
-    const EntityId scalar = document.createVariable(ElementKind::Variable);
+    const EntityId scalar = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(scalar, "variable");
     document.setEquation(scalar, "if_then_else(Time > 5, :NA:, Time)");
     for (const IntegrationMethod method : {IntegrationMethod::Euler, IntegrationMethod::RungeKutta4}) {
@@ -2793,7 +2793,7 @@ void TestSimulation::missingValueFunction()
 
     Document arrayDocument;
     QVERIFY(arrayDocument.defineDimension("N", 2));
-    const EntityId array = arrayDocument.createVariable(ElementKind::Variable);
+    const EntityId array = arrayDocument.createVariable(kDefaultViewId, ElementKind::Variable);
     arrayDocument.rename(array, "array_result");
     arrayDocument.setDimensions(array, {"N"});
     arrayDocument.setEquation(array, "if_then_else(N = 2, :NA:, N)");
@@ -2841,7 +2841,7 @@ void TestSimulation::dataVariables()
     QCOMPARE(sampleData(*partialArrays, DataInterpolationMode::Raw, 0.5), Value(missingValue()));
 
     Document emptyDocument;
-    const EntityId emptyInput = emptyDocument.createVariable(ElementKind::Data);
+    const EntityId emptyInput = emptyDocument.createVariable(kDefaultViewId, ElementKind::Data);
     emptyDocument.rename(emptyInput, "empty");
     emptyDocument.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
     const SimulationRun emptyRun = runModel(emptyDocument);
@@ -2849,11 +2849,11 @@ void TestSimulation::dataVariables()
     QCOMPARE(emptyRun.series("empty"), QVector<double> {missingValue()});
 
     Document document;
-    const EntityId input = document.createVariable(ElementKind::Data);
+    const EntityId input = document.createVariable(kDefaultViewId, ElementKind::Data);
     QVERIFY(input);
     document.rename(input, "input");
     QVERIFY(document.setRawSeries(input, *series));
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(output, "output");
     document.setEquation(output, "input");
     document.setSimulationSettings({0.0, 2.0, 0.5, 0.5});
@@ -2904,7 +2904,7 @@ void TestSimulation::dataVariables()
     QCOMPARE(secondRun.series("input"), (QVector<double> {20.0, 20.0, 40.0, 40.0, 80.0}));
 
     Document invalid;
-    const EntityId derived = invalid.createVariable(ElementKind::Data);
+    const EntityId derived = invalid.createVariable(kDefaultViewId, ElementKind::Data);
     invalid.rename(derived, "derived");
     QVERIFY(invalid.setEquation(derived, "1"));
     const SimulationCompileResult derivedCompile = compileSimulation(invalid);
@@ -2928,16 +2928,16 @@ void TestSimulation::npvFunction()
     npvMacro.parameters = {{"stream", {}}, {"rate", {}}, {"initial", {}}, {"factor", {}}};
     npvMacro.equations = {{"NPVMacro", "NPV(stream, rate, initial, factor)"}};
     QVERIFY(document.defineMacro(npvMacro));
-    const EntityId stream = document.createVariable(ElementKind::Variable);
+    const EntityId stream = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(stream, "stream");
     document.setEquation(stream, "STEP(100, 1) + STEP(-40, 3)");
-    const EntityId rate = document.createVariable(ElementKind::Variable);
+    const EntityId rate = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(rate, "rate");
     document.setEquation(rate, "0.1 + STEP(0.1, 2)");
-    const EntityId npv = document.createVariable(ElementKind::Variable);
+    const EntityId npv = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(npv, "npv_result");
     document.setEquation(npv, "NPVMacro(stream, rate, 7, TIME + 1)");
-    const EntityId npve = document.createVariable(ElementKind::Variable);
+    const EntityId npve = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(npve, "npve_result");
     document.setEquation(npve, "NPVE(stream, rate, 7, TIME + 1)");
     for (const IntegrationMethod method : {IntegrationMethod::Euler, IntegrationMethod::RungeKutta4}) {
@@ -2974,7 +2974,7 @@ void TestSimulation::npvFunction()
         }
     }
     Document invalidRate;
-    const EntityId invalidNpv = invalidRate.createVariable(ElementKind::Variable);
+    const EntityId invalidNpv = invalidRate.createVariable(kDefaultViewId, ElementKind::Variable);
     invalidRate.rename(invalidNpv, "npv_result");
     invalidRate.setEquation(invalidNpv, "NPV(1, -1, 0, 1)");
     invalidRate.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
@@ -2982,7 +2982,7 @@ void TestSimulation::npvFunction()
     QCOMPARE(invalidRateRun.status(), SimulationRunStatus::Failed);
     QVERIFY(!invalidRateRun.issues().isEmpty());
     Document invalidFactor;
-    const EntityId invalidFactorNpv = invalidFactor.createVariable(ElementKind::Variable);
+    const EntityId invalidFactorNpv = invalidFactor.createVariable(kDefaultViewId, ElementKind::Variable);
     invalidFactor.rename(invalidFactorNpv, "npv_result");
     invalidFactor.setEquation(invalidFactorNpv, "NPV(1, 0.1, 0, INF)");
     invalidFactor.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
@@ -2995,7 +2995,7 @@ void TestSimulation::forecastAndTrendFunctions()
 {
     Document document;
     const auto add = [&document](const QString &name, const QString &equation) {
-        const EntityId id = document.createVariable(ElementKind::Variable);
+        const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(id, name);
         document.setEquation(id, equation);
     };
@@ -3019,10 +3019,10 @@ void TestSimulation::forecastAndTrendFunctions()
     }
 
     Document zero;
-    const EntityId zeroInput = zero.createVariable(ElementKind::Variable);
+    const EntityId zeroInput = zero.createVariable(kDefaultViewId, ElementKind::Variable);
     zero.rename(zeroInput, "input");
     zero.setEquation(zeroInput, "STEP(10, 1)");
-    const EntityId zeroOutput = zero.createVariable(ElementKind::Variable);
+    const EntityId zeroOutput = zero.createVariable(kDefaultViewId, ElementKind::Variable);
     zero.rename(zeroOutput, "output");
     zero.setEquation(zeroOutput, "FORECAST(input, 5, 10)");
     zero.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
@@ -3032,15 +3032,15 @@ void TestSimulation::forecastAndTrendFunctions()
 
     Document arrays;
     arrays.defineDimension("N", 2);
-    const EntityId arrayInput = arrays.createVariable(ElementKind::Variable);
+    const EntityId arrayInput = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
     arrays.rename(arrayInput, "input");
     arrays.setDimensions(arrayInput, {"N"});
     arrays.setEquation(arrayInput, "N * 10");
-    const EntityId arrayForecast = arrays.createVariable(ElementKind::Variable);
+    const EntityId arrayForecast = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
     arrays.rename(arrayForecast, "forecast_output");
     arrays.setDimensions(arrayForecast, {"N"});
     arrays.setEquation(arrayForecast, "FORECAST(input, 5, 10)");
-    const EntityId arrayTrend = arrays.createVariable(ElementKind::Variable);
+    const EntityId arrayTrend = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
     arrays.rename(arrayTrend, "trend_output");
     arrays.setDimensions(arrayTrend, {"N"});
     arrays.setEquation(arrayTrend, "TREND(input, 5, 0.1)");
@@ -3056,7 +3056,7 @@ void TestSimulation::forecastAndTrendFunctions()
     lowDimensional.defineDimension("N", 2);
     lowDimensional.defineDimension("M", 2);
     const auto addLow = [&lowDimensional](const QString &name, const QVector<QString> &dimensions, const QString &equation) {
-        const EntityId id = lowDimensional.createVariable(ElementKind::Variable);
+        const EntityId id = lowDimensional.createVariable(kDefaultViewId, ElementKind::Variable);
         lowDimensional.rename(id, name);
         lowDimensional.setDimensions(id, dimensions);
         lowDimensional.setEquation(id, equation);
@@ -3070,12 +3070,12 @@ void TestSimulation::forecastAndTrendFunctions()
     QCOMPARE(lowDimensionalRun.arraySeries("output").front().values(), (QVector<double> {0.0, 0.0, 0.0, 0.0}));
 
     Document invalid;
-    const EntityId invalidOutput = invalid.createVariable(ElementKind::Variable);
+    const EntityId invalidOutput = invalid.createVariable(kDefaultViewId, ElementKind::Variable);
     invalid.setEquation(invalidOutput, "TREND(1, 5)");
     QVERIFY(hasIssue(compileSimulation(invalid), "invalid-arity"));
 
     Document failing;
-    const EntityId failingOutput = failing.createVariable(ElementKind::Variable);
+    const EntityId failingOutput = failing.createVariable(kDefaultViewId, ElementKind::Variable);
     failing.setEquation(failingOutput, "TREND(1, 0, 0)");
     failing.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
     QCOMPARE(runModel(failing).status(), SimulationRunStatus::Failed);
@@ -3084,13 +3084,13 @@ void TestSimulation::forecastAndTrendFunctions()
 void TestSimulation::delayPFunction()
 {
     Document document;
-    const EntityId input = document.createVariable(ElementKind::Variable);
+    const EntityId input = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(input, "input");
     document.setEquation(input, "-1 + STEP(5, 1)");
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(output, "output");
     document.setEquation(output, "delayp(input, 3:pipeline)");
-    const EntityId pipeline = document.createVariable(ElementKind::Variable);
+    const EntityId pipeline = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(pipeline, "pipeline");
     document.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
     const SimulationRun run = runModel(document);
@@ -3100,15 +3100,15 @@ void TestSimulation::delayPFunction()
 
     Document arrays;
     arrays.defineDimension("N", 2);
-    const EntityId arrayInput = arrays.createVariable(ElementKind::Variable);
+    const EntityId arrayInput = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
     arrays.rename(arrayInput, "input");
     arrays.setDimensions(arrayInput, {"N"});
     arrays.setEquation(arrayInput, "N + 1");
-    const EntityId arrayOutput = arrays.createVariable(ElementKind::Variable);
+    const EntityId arrayOutput = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
     arrays.rename(arrayOutput, "output");
     arrays.setDimensions(arrayOutput, {"N"});
     arrays.setEquation(arrayOutput, "delayp(input, 6:pipeline)");
-    const EntityId arrayPipeline = arrays.createVariable(ElementKind::Variable);
+    const EntityId arrayPipeline = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
     arrays.rename(arrayPipeline, "pipeline");
     arrays.setDimensions(arrayPipeline, {"N"});
     arrays.setSimulationSettings({0.0, 1.0, 1.0, 1.0, IntegrationMethod::RungeKutta4});
@@ -3125,10 +3125,10 @@ void TestSimulation::delayPFunction()
 void TestSimulation::delayFunctionBoundaries()
 {
     Document document;
-    const EntityId input = document.createVariable(ElementKind::Variable);
+    const EntityId input = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(input, "input");
     document.setEquation(input, "STEP(1, 1)");
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(output, "output");
     document.setEquation(output, "delayn(input, 2, 5, 3)");
     document.setSimulationSettings({0.0, 0.25, 0.25, 0.25});
@@ -3156,11 +3156,11 @@ void TestSimulation::delayFunctionBoundaries()
 
     Document arrays;
     arrays.defineDimension("N", 3);
-    const EntityId arrayInput = arrays.createVariable(ElementKind::Variable);
+    const EntityId arrayInput = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
     arrays.rename(arrayInput, "input");
     arrays.setDimensions(arrayInput, {"N"});
     arrays.setEquation(arrayInput, "N + STEP(1, 0.25)");
-    const EntityId arrayOutput = arrays.createVariable(ElementKind::Variable);
+    const EntityId arrayOutput = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
     arrays.rename(arrayOutput, "output");
     arrays.setDimensions(arrayOutput, {"N"});
     arrays.setEquation(arrayOutput, "delayn(input, 4, N, N)");
@@ -3194,11 +3194,11 @@ void TestSimulation::delayFunctionBoundaries()
     Document reordered;
     reordered.defineDimension("A", 2);
     reordered.defineDimension("B", 2);
-    const EntityId reorderedInput = reordered.createVariable(ElementKind::Variable);
+    const EntityId reorderedInput = reordered.createVariable(kDefaultViewId, ElementKind::Variable);
     reordered.rename(reorderedInput, "input");
     reordered.setDimensions(reorderedInput, {"A", "B"});
     reordered.setEquation(reorderedInput, "A + 10 * B");
-    const EntityId reorderedOutput = reordered.createVariable(ElementKind::Variable);
+    const EntityId reorderedOutput = reordered.createVariable(kDefaultViewId, ElementKind::Variable);
     reordered.rename(reorderedOutput, "output");
     reordered.setDimensions(reorderedOutput, {"B", "A"});
     reordered.setEquation(reorderedOutput, "delayn(input, 4, input, 1)");
@@ -3211,7 +3211,7 @@ void TestSimulation::delayFunctionBoundaries()
     QCOMPARE(reorderedRk4.arraySeries("output").front().values(), (QVector<double> {11.0, 12.0, 21.0, 22.0}));
 
     Document conditional;
-    const EntityId conditionalOutput = conditional.createVariable(ElementKind::Variable);
+    const EntityId conditionalOutput = conditional.createVariable(kDefaultViewId, ElementKind::Variable);
     conditional.rename(conditionalOutput, "output");
     conditional.setEquation(conditionalOutput, "if_then_else(0, delay(1, 1, 0), 5)");
     conditional.setSimulationSettings({0.0, 1.0, 0.25, 0.25});
@@ -3220,13 +3220,13 @@ void TestSimulation::delayFunctionBoundaries()
     QCOMPARE(skipped.series("output"), (QVector<double> {5.0, 5.0, 5.0, 5.0, 5.0}));
 
     Document mixed;
-    const EntityId fixedOutput = mixed.createVariable(ElementKind::Variable);
+    const EntityId fixedOutput = mixed.createVariable(kDefaultViewId, ElementKind::Variable);
     mixed.rename(fixedOutput, "fixed");
     mixed.setEquation(fixedOutput, "delay(1, 1, 0)");
-    const EntityId discreteOutput = mixed.createVariable(ElementKind::Variable);
+    const EntityId discreteOutput = mixed.createVariable(kDefaultViewId, ElementKind::Variable);
     mixed.rename(discreteOutput, "discrete");
     mixed.setEquation(discreteOutput, "delayn(1, 2, 0, 2)");
-    const EntityId continuousOutput = mixed.createVariable(ElementKind::Variable);
+    const EntityId continuousOutput = mixed.createVariable(kDefaultViewId, ElementKind::Variable);
     mixed.rename(continuousOutput, "continuous");
     mixed.setEquation(continuousOutput, "delay1(1, 2, 0)");
     mixed.setSimulationSettings({0.0, 0.5, 0.25, 0.25, IntegrationMethod::RungeKutta4});
@@ -3243,7 +3243,7 @@ void TestSimulation::delayFunctionBoundaries()
     definition.parameters = {{"x", {}}};
     definition.equations = {{definition.displayName, "DELAY1(x, 2)"}};
     macro.defineMacro(definition);
-    const EntityId macroOutput = macro.createVariable(ElementKind::Variable);
+    const EntityId macroOutput = macro.createVariable(kDefaultViewId, ElementKind::Variable);
     macro.rename(macroOutput, "macro_output");
     macro.setEquation(macroOutput, "Stateful(1)");
     macro.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
@@ -3252,7 +3252,7 @@ void TestSimulation::delayFunctionBoundaries()
     QCOMPARE(macroRun.series("macro_output"), (QVector<double> {1.0, 1.0, 1.0}));
 
     Document nested;
-    const EntityId nestedOutput = nested.createVariable(ElementKind::Variable);
+    const EntityId nestedOutput = nested.createVariable(kDefaultViewId, ElementKind::Variable);
     nested.setEquation(nestedOutput, "1 + delayn(1, 2, 1, 2)");
     nested.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
     QVERIFY(hasIssue(compileSimulation(nested), "invalid-delayn-placement"));
@@ -3260,7 +3260,7 @@ void TestSimulation::delayFunctionBoundaries()
     QVERIFY(hasIssue(compileSimulation(nested), "invalid-delayn-placement"));
 
     Document fixedPlacement;
-    const EntityId fixedPlacementOutput = fixedPlacement.createVariable(ElementKind::Variable);
+    const EntityId fixedPlacementOutput = fixedPlacement.createVariable(kDefaultViewId, ElementKind::Variable);
     fixedPlacement.setEquation(fixedPlacementOutput, "ABS(delay_fixed(1, 1, 0))");
     QVERIFY(hasIssue(compileSimulation(fixedPlacement), "invalid-delay-fixed-placement"));
 }
@@ -3277,7 +3277,7 @@ void TestSimulation::delayIntegrationBenchmarks()
     };
     for (const auto &entry : cases) {
         Document document;
-        const EntityId output = document.createVariable(ElementKind::Variable);
+        const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(output, "output");
         document.setEquation(output, entry.function + "(1, 2, 0)");
         document.setSimulationSettings({0.0, 0.25, 0.25, 0.25});
@@ -3303,40 +3303,40 @@ void TestSimulation::delayIntegrationBenchmarks()
 void TestSimulation::compilationDiagnostics()
 {
     Document missing;
-    const EntityId missingStock = missing.createVariable(ElementKind::Stock);
+    const EntityId missingStock = missing.createVariable(kDefaultViewId, ElementKind::Stock);
     const SimulationCompileResult missingResult = compileSimulation(missing);
     QVERIFY(hasIssue(missingResult, "missing-stock-initial-formula"));
     QCOMPARE(missingResult.issues.front().elementNameKey, QStringLiteral("stock1"));
     QCOMPARE(missingResult.issues.front().message, QStringLiteral("Stock has no initial value formula."));
 
     Document missingVariable;
-    const EntityId variable = missingVariable.createVariable(ElementKind::Variable);
+    const EntityId variable = missingVariable.createVariable(kDefaultViewId, ElementKind::Variable);
     const SimulationCompileResult variableResult = compileSimulation(missingVariable);
     QVERIFY(hasIssue(variableResult, "missing-simulation-equation"));
     QCOMPARE(variableResult.issues.front().elementNameKey, QStringLiteral("variable1"));
     QCOMPARE(variableResult.issues.front().message, QStringLiteral("Variable has no simulation equation."));
 
     Document unsupported;
-    const EntityId unsupportedOutput = unsupported.createVariable(ElementKind::Variable);
+    const EntityId unsupportedOutput = unsupported.createVariable(kDefaultViewId, ElementKind::Variable);
     unsupported.setEquation(unsupportedOutput, "LOOKUP(1)");
     QVERIFY(hasIssue(compileSimulation(unsupported), "unsupported-simulation-function"));
 
     Document data;
-    const EntityId dataElement = data.createVariable(ElementKind::Variable);
+    const EntityId dataElement = data.createVariable(kDefaultViewId, ElementKind::Variable);
     data.setEquation(dataElement, "1");
     QVERIFY(compileSimulation(data).plan);
 
     Document array;
     array.defineDimension("N", 2);
-    const EntityId arrayElement = array.createVariable(ElementKind::Variable);
+    const EntityId arrayElement = array.createVariable(kDefaultViewId, ElementKind::Variable);
     array.setDimensions(arrayElement, {"N"});
     array.setElementEquation(arrayElement, {0}, "1");
     array.setElementEquation(arrayElement, {1}, "2");
     QVERIFY(compileSimulation(array).plan);
 
     Document initialCycle;
-    const EntityId firstStock = initialCycle.createVariable(ElementKind::Stock);
-    const EntityId secondStock = initialCycle.createVariable(ElementKind::Stock);
+    const EntityId firstStock = initialCycle.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId secondStock = initialCycle.createVariable(kDefaultViewId, ElementKind::Stock);
     initialCycle.rename(firstStock, "First");
     initialCycle.rename(secondStock, "Second");
     initialCycle.setInitialEquation(firstStock, "Second");
@@ -3344,8 +3344,8 @@ void TestSimulation::compilationDiagnostics()
     QVERIFY(hasIssue(compileSimulation(initialCycle), "simultaneous-initial-equations"));
 
     Document runtimeCycle;
-    const EntityId first = runtimeCycle.createVariable(ElementKind::Variable);
-    const EntityId second = runtimeCycle.createVariable(ElementKind::Variable);
+    const EntityId first = runtimeCycle.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId second = runtimeCycle.createVariable(kDefaultViewId, ElementKind::Variable);
     runtimeCycle.rename(first, "First");
     runtimeCycle.rename(second, "Second");
     runtimeCycle.setEquation(first, "Second");
@@ -3365,9 +3365,9 @@ void TestSimulation::cancellationAndRuntimeFailure()
     QVERIFY(hasIssue(SimulationCompileResult {{}, cancelled.issues()}, "simulation-cancelled"));
 
     Document failure;
-    const EntityId stock = failure.createVariable(ElementKind::Stock);
-    const EntityId cloud = failure.createCloud();
-    const EntityId flow = failure.createFlow(cloud, stock);
+    const EntityId stock = failure.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = failure.createCloud(kDefaultViewId);
+    const EntityId flow = failure.createFlow(kDefaultViewId, cloud, stock);
     failure.rename(stock, "stock");
     failure.setInitialEquation(stock, "1");
     failure.setEquation(flow, "1 / (Stock - 1)");

@@ -90,13 +90,13 @@ CausalGraph buildCausalGraph(const Document &document, const AnalysisReport &ana
     return graph;
 }
 
-CausalGraph buildSketchCausalGraph(const Document &document)
+CausalGraph buildSketchCausalGraph(const Document &document, ViewId viewId)
 {
     CausalGraph graph;
-    for (const ViewElement &element : document.diagram().elements()) {
-        if (element.kind() != ElementKind::Connector)
+    for (const ViewElement *element : document.view(viewId).elements()) {
+        if (element->kind() != ElementKind::Connector)
             continue;
-        const Connector &connector = static_cast<const Connector &>(element);
+        const Connector &connector = static_cast<const Connector &>(*element);
         const auto *source = dynamic_cast<const ModelElement *>(document.find(connector.from()));
         const auto *target = dynamic_cast<const ModelElement *>(document.find(connector.to()));
         if (source && target)

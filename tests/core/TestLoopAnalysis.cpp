@@ -39,12 +39,12 @@ const ModelLoop *findLoop(const LoopAnalysisResult &result, const QVector<Entity
 void TestLoopAnalysis::polarityArithmetic()
 {
     Document document;
-    const EntityId x = document.createVariable(ElementKind::Variable);
-    const EntityId y = document.createVariable(ElementKind::Variable);
+    const EntityId x = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId y = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(x, "X");
     document.rename(y, "Y");
-    const EntityId positive = document.createVariable(ElementKind::Variable);
-    const EntityId negative = document.createVariable(ElementKind::Variable);
+    const EntityId positive = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId negative = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(positive, "P");
     document.rename(negative, "N");
     document.setEquation(positive, "2");
@@ -74,14 +74,14 @@ void TestLoopAnalysis::polarityArithmetic()
     };
     int number = 0;
     for (const auto &entry : cases) {
-        const EntityId target = document.createVariable(ElementKind::Variable);
+        const EntityId target = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(target, QStringLiteral("T%1").arg(++number));
         document.setEquation(target, entry.first);
         const LoopPolarity actual = polarity(document, x, target);
         QVERIFY2(actual == entry.second, qPrintable(QStringLiteral("%1: actual=%2 expected=%3")
             .arg(entry.first).arg(static_cast<int>(actual)).arg(static_cast<int>(entry.second))));
     }
-    const EntityId independent = document.createVariable(ElementKind::Variable);
+    const EntityId independent = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.setEquation(independent, "1");
     QVERIFY(inferCausalPolarities(document, independent).isEmpty());
 }
@@ -89,7 +89,7 @@ void TestLoopAnalysis::polarityArithmetic()
 void TestLoopAnalysis::polarityFunctions()
 {
     Document document;
-    const EntityId x = document.createVariable(ElementKind::Variable);
+    const EntityId x = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(x, "X");
     const QVector<QPair<QString, LoopPolarity>> cases {
         {"MIN(X,2)", LoopPolarity::Positive},
@@ -115,7 +115,7 @@ void TestLoopAnalysis::polarityFunctions()
     };
     int number = 0;
     for (const auto &entry : cases) {
-        const EntityId target = document.createVariable(ElementKind::Variable);
+        const EntityId target = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(target, QStringLiteral("T%1").arg(++number));
         document.setEquation(target, entry.first);
         QCOMPARE(polarity(document, x, target), entry.second);
@@ -125,15 +125,15 @@ void TestLoopAnalysis::polarityFunctions()
 void TestLoopAnalysis::polarityArraysAndMacros()
 {
     Document document;
-    const EntityId x = document.createVariable(ElementKind::Variable);
-    const EntityId target = document.createVariable(ElementKind::Variable);
+    const EntityId x = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId target = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(x, "X");
     QVERIFY(document.defineDimension("D", 2));
     QVERIFY(document.setDimensions(target, {"D"}));
     document.setEquation(target, "-X");
     QCOMPARE(polarity(document, x, target), LoopPolarity::Unknown);
 
-    const EntityId macroTarget = document.createVariable(ElementKind::Variable);
+    const EntityId macroTarget = document.createVariable(kDefaultViewId, ElementKind::Variable);
     MacroDefinitionData macro;
     macro.displayName = "evaluate";
     macro.parameters.push_back({"x", {}});
@@ -146,11 +146,11 @@ void TestLoopAnalysis::polarityArraysAndMacros()
 void TestLoopAnalysis::loopEnumerationAndPolarity()
 {
     Document document;
-    const EntityId a = document.createVariable(ElementKind::Variable);
-    const EntityId b = document.createVariable(ElementKind::Variable);
-    const EntityId c = document.createVariable(ElementKind::Variable);
-    const EntityId d = document.createVariable(ElementKind::Variable);
-    const EntityId e = document.createVariable(ElementKind::Variable);
+    const EntityId a = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId b = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId c = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId d = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId e = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(a, "A");
     document.rename(b, "B");
     document.rename(c, "C");
@@ -162,7 +162,7 @@ void TestLoopAnalysis::loopEnumerationAndPolarity()
     document.setEquation(d, "C");
     document.setEquation(e, "-E");
 
-    const LoopAnalysisResult result = analyzeLoops(document);
+    const LoopAnalysisResult result = analyzeLoops(document, 0, 50, LoopAnalysisSource::Equations, kDefaultViewId);
     QCOMPARE(result.loops.size(), 3);
     QCOMPARE(result.enumeratedLoops, 3);
     QVERIFY(!result.truncated);
@@ -182,12 +182,12 @@ void TestLoopAnalysis::loopEnumerationAndPolarity()
     QCOMPARE(self->links[0].source, e);
     QCOMPARE(self->links[0].target, e);
 
-    QCOMPARE(analyzeLoops(document, a).loops.size(), 1);
-    QVERIFY(analyzeLoops(document, 9999).loops.isEmpty());
-    QVERIFY(analyzeLoops(Document()).loops.isEmpty());
+    QCOMPARE(analyzeLoops(document, a, 50, LoopAnalysisSource::Equations, kDefaultViewId).loops.size(), 1);
+    QVERIFY(analyzeLoops(document, 9999, 50, LoopAnalysisSource::Equations, kDefaultViewId).loops.isEmpty());
+    QVERIFY(analyzeLoops(Document(), 0, 50, LoopAnalysisSource::Equations, kDefaultViewId).loops.isEmpty());
 
     document.setEquation(a, "ABS(B)");
-    const LoopAnalysisResult unknown = analyzeLoops(document, a);
+    const LoopAnalysisResult unknown = analyzeLoops(document, a, 50, LoopAnalysisSource::Equations, kDefaultViewId);
     QCOMPARE(unknown.loops.size(), 1);
     QCOMPARE(unknown.loops[0].polarity, LoopPolarity::Unknown);
 }
@@ -195,9 +195,9 @@ void TestLoopAnalysis::loopEnumerationAndPolarity()
 void TestLoopAnalysis::loopLimitAndMultipleCycles()
 {
     Document document;
-    const EntityId a = document.createVariable(ElementKind::Variable);
-    const EntityId b = document.createVariable(ElementKind::Variable);
-    const EntityId c = document.createVariable(ElementKind::Variable);
+    const EntityId a = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId b = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId c = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(a, "A");
     document.rename(b, "B");
     document.rename(c, "C");
@@ -205,15 +205,15 @@ void TestLoopAnalysis::loopLimitAndMultipleCycles()
     document.setEquation(b, "A+C");
     document.setEquation(c, "A+B");
 
-    const LoopAnalysisResult all = analyzeLoops(document, 0, 10);
+    const LoopAnalysisResult all = analyzeLoops(document, 0, 10, LoopAnalysisSource::Equations, kDefaultViewId);
     QCOMPARE(all.loops.size(), 5);
     QCOMPARE(all.enumeratedLoops, 5);
     QVERIFY(!all.truncated);
     for (const ModelLoop &loop : all.loops)
         QCOMPARE(loop.polarity, LoopPolarity::Positive);
-    QCOMPARE(analyzeLoops(document, a, 10).loops.size(), 4);
+    QCOMPARE(analyzeLoops(document, a, 10, LoopAnalysisSource::Equations, kDefaultViewId).loops.size(), 4);
 
-    const LoopAnalysisResult limited = analyzeLoops(document, 0, 2);
+    const LoopAnalysisResult limited = analyzeLoops(document, 0, 2, LoopAnalysisSource::Equations, kDefaultViewId);
     QCOMPARE(limited.loops.size(), 2);
     QCOMPARE(limited.enumeratedLoops, 3);
     QVERIFY(limited.truncated);
@@ -222,11 +222,11 @@ void TestLoopAnalysis::loopLimitAndMultipleCycles()
 void TestLoopAnalysis::stronglyConnectedComponentsAndSelectedWork()
 {
     Document document;
-    const EntityId chainFirst = document.createVariable(ElementKind::Variable);
-    const EntityId chainSecond = document.createVariable(ElementKind::Variable);
-    const EntityId x = document.createVariable(ElementKind::Variable);
-    const EntityId y = document.createVariable(ElementKind::Variable);
-    const EntityId self = document.createVariable(ElementKind::Variable);
+    const EntityId chainFirst = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId chainSecond = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId x = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId y = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId self = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(chainFirst, "ChainFirst");
     document.rename(chainSecond, "ChainSecond");
     document.rename(x, "X");
@@ -237,45 +237,45 @@ void TestLoopAnalysis::stronglyConnectedComponentsAndSelectedWork()
     document.setEquation(y, "X");
     document.setEquation(self, "-LoopSelf");
 
-    const LoopAnalysisResult all = analyzeLoops(document);
+    const LoopAnalysisResult all = analyzeLoops(document, 0, 50, LoopAnalysisSource::Equations, kDefaultViewId);
     QCOMPARE(all.loops.size(), 2);
     QCOMPARE(all.enumeratedLoops, 2);
-    const LoopAnalysisResult selected = analyzeLoops(document, x);
+    const LoopAnalysisResult selected = analyzeLoops(document, x, 50, LoopAnalysisSource::Equations, kDefaultViewId);
     QCOMPARE(selected.loops.size(), 1);
     QCOMPARE(selected.enumeratedLoops, 1);
     QVERIFY(selected.loops[0].path.contains(x));
     QVERIFY(selected.loops[0].path.contains(y));
-    QVERIFY(analyzeLoops(document, chainFirst).loops.isEmpty());
+    QVERIFY(analyzeLoops(document, chainFirst, 50, LoopAnalysisSource::Equations, kDefaultViewId).loops.isEmpty());
 }
 
 void TestLoopAnalysis::sketchLoopsAndPolarity()
 {
     Document document;
-    const EntityId a = document.createVariable(ElementKind::Variable);
-    const EntityId b = document.createVariable(ElementKind::Variable);
-    const EntityId c = document.createVariable(ElementKind::Variable);
-    const EntityId d = document.createVariable(ElementKind::Variable);
-    const EntityId e = document.createVariable(ElementKind::Variable);
-    const EntityId f = document.createVariable(ElementKind::Variable);
+    const EntityId a = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId b = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId c = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId d = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId e = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId f = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(a, "A");
     document.rename(b, "B");
     document.rename(c, "C");
     document.rename(d, "D");
     document.rename(e, "E");
     document.rename(f, "F");
-    document.createConnector(a, b, ConnectorPolarity::Positive);
-    document.createConnector(b, a, ConnectorPolarity::Positive);
-    document.createConnector(c, d, ConnectorPolarity::Positive);
-    document.createConnector(d, c, ConnectorPolarity::Negative);
-    const EntityId delayed = document.createConnector(e, f, ConnectorPolarity::None);
-    document.createConnector(f, e, ConnectorPolarity::Positive);
+    document.createConnector(kDefaultViewId, a, b, ConnectorPolarity::Positive);
+    document.createConnector(kDefaultViewId, b, a, ConnectorPolarity::Positive);
+    document.createConnector(kDefaultViewId, c, d, ConnectorPolarity::Positive);
+    document.createConnector(kDefaultViewId, d, c, ConnectorPolarity::Negative);
+    const EntityId delayed = document.createConnector(kDefaultViewId, e, f, ConnectorPolarity::None);
+    document.createConnector(kDefaultViewId, f, e, ConnectorPolarity::Positive);
     QVERIFY(document.setConnectorAnnotations(delayed, ConnectorPolarity::None, true));
-    const EntityId comment = document.createComment("Comment");
-    document.createConnector(comment, a, ConnectorPolarity::Positive);
-    document.createConnector(a, comment, ConnectorPolarity::Positive);
-    document.createLoopIdentifier(LoopKind::Reinforcing, LoopDirection::Clockwise);
+    const EntityId comment = document.createComment(kDefaultViewId, "Comment");
+    document.createConnector(kDefaultViewId, comment, a, ConnectorPolarity::Positive);
+    document.createConnector(kDefaultViewId, a, comment, ConnectorPolarity::Positive);
+    document.createLoopIdentifier(kDefaultViewId, LoopKind::Reinforcing, LoopDirection::Clockwise);
 
-    const LoopAnalysisResult result = analyzeLoops(document, 0, 50, LoopAnalysisSource::Sketch);
+    const LoopAnalysisResult result = analyzeLoops(document, 0, 50, LoopAnalysisSource::Sketch, kDefaultViewId);
     QCOMPARE(result.loops.size(), 3);
     QCOMPARE(result.enumeratedLoops, 3);
     int reinforcing = 0;
@@ -289,10 +289,10 @@ void TestLoopAnalysis::sketchLoopsAndPolarity()
     QCOMPARE(reinforcing, 1);
     QCOMPARE(balancing, 1);
     QCOMPARE(unknown, 1);
-    QVERIFY(analyzeLoops(document).loops.isEmpty());
-    QCOMPARE(analyzeLoops(document, a, 50, LoopAnalysisSource::Sketch).loops.size(), 1);
-    QVERIFY(analyzeLoops(document, 9999, 50, LoopAnalysisSource::Sketch).loops.isEmpty());
-    const LoopAnalysisResult limited = analyzeLoops(document, 0, 2, LoopAnalysisSource::Sketch);
+    QVERIFY(analyzeLoops(document, 0, 50, LoopAnalysisSource::Equations, kDefaultViewId).loops.isEmpty());
+    QCOMPARE(analyzeLoops(document, a, 50, LoopAnalysisSource::Sketch, kDefaultViewId).loops.size(), 1);
+    QVERIFY(analyzeLoops(document, 9999, 50, LoopAnalysisSource::Sketch, kDefaultViewId).loops.isEmpty());
+    const LoopAnalysisResult limited = analyzeLoops(document, 0, 2, LoopAnalysisSource::Sketch, kDefaultViewId);
     QCOMPARE(limited.loops.size(), 2);
     QCOMPARE(limited.enumeratedLoops, 3);
     QVERIFY(limited.truncated);
@@ -301,18 +301,18 @@ void TestLoopAnalysis::sketchLoopsAndPolarity()
 void TestLoopAnalysis::sketchAndEquationsRemainSeparate()
 {
     Document document;
-    const EntityId a = document.createVariable(ElementKind::Variable);
-    const EntityId b = document.createVariable(ElementKind::Variable);
+    const EntityId a = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId b = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(a, "A");
     document.rename(b, "B");
     document.setEquation(a, "-B");
     document.setEquation(b, "A");
-    document.createConnector(a, b, ConnectorPolarity::Positive);
-    document.createConnector(b, a, ConnectorPolarity::Positive);
+    document.createConnector(kDefaultViewId, a, b, ConnectorPolarity::Positive);
+    document.createConnector(kDefaultViewId, b, a, ConnectorPolarity::Positive);
 
-    const LoopAnalysisResult equations = analyzeLoops(document);
-    const LoopAnalysisResult explicitEquations = analyzeLoops(document, 0, 50, LoopAnalysisSource::Equations);
-    const LoopAnalysisResult sketch = analyzeLoops(document, 0, 50, LoopAnalysisSource::Sketch);
+    const LoopAnalysisResult equations = analyzeLoops(document, 0, 50, LoopAnalysisSource::Equations, kDefaultViewId);
+    const LoopAnalysisResult explicitEquations = analyzeLoops(document, 0, 50, LoopAnalysisSource::Equations, kDefaultViewId);
+    const LoopAnalysisResult sketch = analyzeLoops(document, 0, 50, LoopAnalysisSource::Sketch, kDefaultViewId);
     QCOMPARE(equations.loops.size(), 1);
     QCOMPARE(explicitEquations.loops.size(), 1);
     QCOMPARE(sketch.loops.size(), 1);
@@ -324,11 +324,11 @@ void TestLoopAnalysis::sketchAndEquationsRemainSeparate()
 void TestLoopAnalysis::stockFlowPolarityAndInitialExclusion()
 {
     Document document;
-    const EntityId stock = document.createVariable(ElementKind::Stock);
-    const EntityId initial = document.createVariable(ElementKind::Variable);
-    const EntityId cloud = document.createCloud();
-    const EntityId inflow = document.createFlow(cloud, stock);
-    const EntityId outflow = document.createFlow(stock, cloud);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId initial = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId inflow = document.createFlow(kDefaultViewId, cloud, stock);
+    const EntityId outflow = document.createFlow(kDefaultViewId, stock, cloud);
     document.rename(stock, "Stock");
     document.rename(initial, "Initial");
     document.rename(inflow, "Inflow");
@@ -338,7 +338,7 @@ void TestLoopAnalysis::stockFlowPolarityAndInitialExclusion()
     document.setEquation(inflow, "Stock");
     document.setEquation(outflow, "Stock");
 
-    const LoopAnalysisResult result = analyzeLoops(document);
+    const LoopAnalysisResult result = analyzeLoops(document, 0, 50, LoopAnalysisSource::Equations, kDefaultViewId);
     QCOMPARE(result.loops.size(), 2);
     const ModelLoop *incoming = findLoop(result, {stock, inflow});
     const ModelLoop *outgoing = findLoop(result, {stock, outflow});

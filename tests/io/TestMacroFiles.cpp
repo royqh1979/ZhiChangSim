@@ -52,7 +52,7 @@ void TestMacroFiles::macroRoundTrips()
     macro.parameters = {{"x", {}}, {"factor", "2"}};
     macro.equations = {{"Scale", "x * factor"}};
     QVERIFY(document.defineMacro(macro));
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.setEquation(output, "Scale(5)");
 
     QTemporaryDir directory;
@@ -66,7 +66,7 @@ void TestMacroFiles::macroRoundTrips()
     verifyMacro(native);
 
     const QString xmilePath = directory.filePath(QStringLiteral("macro.xmile"));
-    QVERIFY2(qds::io::XmileFile::exportFile(xmilePath, document, &error), qPrintable(error));
+    QVERIFY2(qds::io::XmileFile::exportFile(xmilePath, document, kDefaultViewId, &error), qPrintable(error));
     QFile file(xmilePath);
     QVERIFY(file.open(QIODevice::ReadOnly));
     const QByteArray xml = file.readAll();
@@ -92,17 +92,17 @@ void TestMacroFiles::macroRoundTrips()
     const SimulationRun multipleRun = SimulationRunner(*multipleCompiled.plan).run();
     QCOMPARE(multipleRun.status(), SimulationRunStatus::Completed);
     QCOMPARE(multipleRun.series(multipleOutput->nameKey()).front(), 11.0);
-    QVERIFY(!qds::io::XmileFile::exportFile(xmilePath, multiple, &error));
+    QVERIFY(!qds::io::XmileFile::exportFile(xmilePath, multiple, kDefaultViewId, &error));
     QVERIFY(!error.isEmpty());
 }
 
 void TestMacroFiles::userFormulaNativeRoundTrip()
 {
     Document document;
-    const EntityId observed = document.createVariable(ElementKind::Variable);
+    const EntityId observed = document.createVariable(kDefaultViewId, ElementKind::Variable);
     QVERIFY(document.rename(observed, QStringLiteral("Observed Data")));
     QVERIFY(document.setEquation(observed, QStringLiteral("1")));
-    const EntityId output = document.createVariable(ElementKind::Variable);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
     QVERIFY(document.rename(output, QStringLiteral("output")));
     const QString source = QStringLiteral("Observed Data + RANDOM NORMAL(0,100,2,1,0)");
     QVERIFY(document.setEquation(output, source));

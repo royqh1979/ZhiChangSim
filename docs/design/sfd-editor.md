@@ -24,7 +24,7 @@
 
 - Flow 对应 Vensim Rate，是 Model 中的独立语义实体，具有名称、方程、单位、端点、管线和阀门；不是 Connector。
 - Rate 工具一次创建完整 Flow 实体，直接连接 Stock/Cloud；不得用“流量节点 + 两条物料连接”拼装，也不存在独立 MaterialFlow 工具。
-- Arrow 对应 DiagramDefinition 中唯一的 Connector 类型，表示因果/信息关系；接入 Comment Junction 时仍只是展示对象。
+- Arrow 对应唯一的 Connector 类型，表示 ModelElement/Flow 间的因果或信息关系；不支持 Comment Junction。
 - XMILE 中 Flow 保存为 `<flow>` 和 `<eqn>`，Stock 的 `<inflow>`/`<outflow>` 引用 Flow；Arrow 保存为 view `<connector>`，不得写成存量流入/流出。
 - Flow 仅支持 Straight/Bezier，默认 Straight；Arrow 支持 Straight/Orthogonal/Bezier，默认 Bezier。Bezier 为二次曲线（单个控制点），句柄是曲线上 t=0.5 的经过点。
 
@@ -96,9 +96,9 @@
 
 ### 3.4 连接语义
 
-- Flow 是 ModelElement，直接持有 Stock/Cloud 端点；Arrow 是 DiagramDefinition 中唯一的 Connector 类型。
+- Flow 是 ModelElement，直接持有 Stock/Cloud 端点；Arrow 是 Document 唯一的 Connector 定义类型，ViewDefinition 保存其逐 View 投影。
 - 表达 Stock→Stock、Cloud→Stock、Stock→Cloud 的 Flow，不额外生成物料 Connector。
-- Arrow 表达变量→变量、变量→Flow 的因果关系，也可连接 Comment Junction；Comment 只能位于一端，禁止 Comment→Comment。普通 Connector 使用单实线，任一端为 Comment 时使用虚线。
+- Arrow 只表达 ModelElement→ModelElement、ModelElement→Flow 的因果/信息关系；端点不能是 Comment、LoopIdentifier、Cloud 或其它 Connector。所有 Connector 使用单实线，不再支持 Comment Junction 或注释虚线连接。
 - 检查非法端点、自连接、重复连接和悬空引用。
 - 删除 Stock/Cloud 时必须级联删除所有关联 Flow 及相关 Arrow，并通过 ChangeSet 整体撤销。
 - Flow 和 Arrow 只有在两端对象一并复制时才可粘贴，不保留外部端点。
@@ -137,7 +137,7 @@
 - 错误定位到对应变量或方程位置。
 - Lookup 表函数数据及图形化编辑。
 - 属性修改立即反映到画布，并纳入撤销/重做。
-- Stock、Variable、Flow 和 Comment 支持逐元素字体族和字号。DisplayPropertiesDialog 提供 Font/Size，DiagramDefinition 保存核心值对象 `FontStyle{family, pointSize}`，空值继承应用默认字体；实际变化通过 ElementData/ChangeSet 撤销、复制和恢复，QDS 以 `font-family`/`font-size` 保存，XMILE 不扩展专有字体语义。内联名称编辑器使用同一字体。
+- Stock、Variable、Flow 和 Comment 支持逐元素字体族和字号。DisplayPropertiesDialog 提供 Font/Size，ViewDefinition 保存核心值对象 `FontStyle{family, pointSize}`，空值继承应用默认字体；实际变化通过 ElementSnapshot/ChangeSet 撤销、复制和恢复，QDS 以 `font-family`/`font-size` 保存，XMILE 不扩展专有字体语义。内联名称编辑器使用同一字体。
 
 所有新增菜单、右键项、对话框标题、字段、按钮、预览状态和诊断均使用 `tr()`，C++ 源码不直接包含中文；中文文本只修改 `translations/qds_zh_CN.ts`，QM 继续由构建生成并内嵌。测试覆盖翻译加载和代表性新增条目，不以英文源码代替中文翻译。完成用户可见功能后更新 NEWS 当前版本节，但不记录开发中临时引入又修复的问题。
 

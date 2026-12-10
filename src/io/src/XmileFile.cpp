@@ -481,7 +481,7 @@ void writeXmileArrayDefinition(QXmlStreamWriter &writer, const core::Document &d
     }
 }
 
-QByteArray writeXml(const core::Document &document, QString *errorMessage)
+QByteArray writeXml(const core::Document &document, core::ViewId viewId, QString *errorMessage)
 {
     for (const core::ModelElement &element : document.model().elements()) {
         if (element.kind() == core::ElementKind::Data) {
@@ -594,7 +594,7 @@ QByteArray writeXml(const core::Document &document, QString *errorMessage)
             continue;
         writer.writeStartElement(element.kind() == core::ElementKind::Lookup
             ? QStringLiteral("aux") : variableTag(element.kind()));
-        const core::Vec2 position = document.diagram().position(element.id());
+        const core::Vec2 position = document.view(viewId).position(element.id());
         if (element.kind() != core::ElementKind::Comment)
             writer.writeAttribute(QStringLiteral("name"), elementName(element));
         else
@@ -604,25 +604,25 @@ QByteArray writeXml(const core::Document &document, QString *errorMessage)
         if (element.kind() == core::ElementKind::Flow) {
             const auto &flow = static_cast<const core::Flow &>(element);
             writer.writeStartElement(QStringLiteral("pts"));
-            writePoint(writer, document.diagram().position(flow.endpoints().from));
-            writePoint(writer, document.diagram().position(flow.endpoints().to));
+            writePoint(writer, document.view(viewId).position(flow.endpoints().from));
+            writePoint(writer, document.view(viewId).position(flow.endpoints().to));
             writer.writeEndElement();
         }
         if (element.kind() == core::ElementKind::Comment)
             writer.writeCharacters(elementName(element));
         writer.writeEndElement();
     }
-    for (const core::ViewElement &element : document.diagram().elements()) {
-        if (element.kind() != core::ElementKind::Connector)
+    for (const core::ViewElement *element : document.view(viewId).elements()) {
+        if (element->kind() != core::ElementKind::Connector)
             continue;
-        const auto &connection = static_cast<const core::Connector &>(element);
+        const auto &connection = static_cast<const core::Connector &>(*element);
         const core::DocumentElement *from = document.find(connection.from());
         const core::DocumentElement *to = document.find(connection.to());
         if (!from || !to || !dynamic_cast<const core::ModelElement *>(from)
             || !dynamic_cast<const core::ModelElement *>(to))
             continue;
-        const core::Vec2 fromPosition = document.diagram().position(connection.from());
-        const core::Vec2 toPosition = document.diagram().position(connection.to());
+        const core::Vec2 fromPosition = document.view(viewId).position(connection.from());
+        const core::Vec2 toPosition = document.view(viewId).position(connection.to());
         double angle = std::atan2(-(toPosition.y - fromPosition.y), toPosition.x - fromPosition.x) * 180.0 / 3.14159265358979323846;
         if (angle < 0.0)
             angle += 360.0;
@@ -789,11 +789,23 @@ bool parseXmileArrayElement(QXmlStreamReader &reader, const core::Document &docu
     return false;
 }
 
+bool restoreXmileModelElement(core::Document &document, const core::ElementSnapshot &data)
+{
+    if (!document.restore(data))
+        return false;
+    const core::ModelElement *element = document.findByName(data.displayName);
+    if (!element)
+        return false;
+    core::ViewProjection projection;
+    projection.layerId = document.view(core::kDefaultViewId).defaultLayerId();
+    return document.addProjection(core::kDefaultViewId, element->id(), projection);
+}
+
 bool parseVariable(
     QXmlStreamReader &reader,
     core::Document &model,
-    QVector<core::ElementData> &pendingFlows,
-    QVector<core::ElementData> &pendingAuxiliaries,
+    QVector<core::ElementSnapshot> &pendingFlows,
+    QVector<core::ElementSnapshot> &pendingAuxiliaries,
     QVector<PendingFlowEndpoint> &pendingFlowEndpoints,
     QString *errorMessage)
 {
@@ -804,13 +816,12 @@ bool parseVariable(
         return false;
     }
 
-    core::ElementData variable;
+    core::ElementSnapshot variable;
     variable.displayName = name;
     if (tag == QStringLiteral("stock"))
         variable.kind = core::ElementKind::Stock;
     else if (tag == QStringLiteral("flow")) {
         variable.kind = core::ElementKind::Flow;
-        variable.route.mode = core::RouteMode::Straight;
     } else if (tag == QStringLiteral("gf")) {
         variable.kind = core::ElementKind::Lookup;
     } else {
@@ -898,7 +909,7 @@ bool parseVariable(
         pendingFlows.push_back(std::move(variable));
     } else if (variable.kind == core::ElementKind::Variable) {
         pendingAuxiliaries.push_back(std::move(variable));
-    } else if (!model.restore(variable)) {
+    } else if (!restoreXmileModelElement(model, variable)) {
         setError(errorMessage, translate("The model contains a duplicate variable name: %1").arg(name));
         return false;
     }
@@ -909,7 +920,7 @@ bool parseVariable(
     return true;
 }
 
-bool validateSettingMirror(const core::ElementData &variable, const core::SimulationSettings &settings,
+bool validateSettingMirror(const core::ElementSnapshot &variable, const core::SimulationSettings &settings,
     bool &skip, QString *errorMessage)
 {
     skip = false;
@@ -941,14 +952,14 @@ bool validateSettingMirror(const core::ElementData &variable, const core::Simula
 bool parseVariables(
     QXmlStreamReader &reader,
     core::Document &model,
-    QVector<core::ElementData> &pendingFlows,
-    QVector<core::ElementData> &pendingAuxiliaries,
+    QVector<core::ElementSnapshot> &pendingFlows,
+    QVector<core::ElementSnapshot> &pendingAuxiliaries,
     QVector<PendingFlowEndpoint> &pendingFlowEndpoints,
     QString *errorMessage)
 {
     while (reader.readNext() != QXmlStreamReader::Invalid) {
         if (reader.isEndElement() && reader.name() == QStringLiteral("variables")) {
-            for (core::ElementData &auxiliary : pendingAuxiliaries) {
+            for (core::ElementSnapshot &auxiliary : pendingAuxiliaries) {
                 bool skip = false;
                 if (!validateSettingMirror(auxiliary, model.simulationSettings(), skip, errorMessage))
                     return false;
@@ -960,9 +971,8 @@ bool parseVariables(
                     });
                 if (usedAsFlow) {
                     auxiliary.kind = core::ElementKind::Flow;
-                    auxiliary.route.mode = core::RouteMode::Straight;
                     pendingFlows.push_back(std::move(auxiliary));
-                } else if (!model.restore(auxiliary)) {
+                } else if (!restoreXmileModelElement(model, auxiliary)) {
                     setError(errorMessage, translate("The model contains a duplicate variable name: %1")
                         .arg((auxiliary.displayName)));
                     return false;
@@ -1070,9 +1080,9 @@ void parseView(
                     QString content = reader.readElementText(QXmlStreamReader::IncludeChildElements);
                     if (content.isEmpty())
                         content = attributes.value(QStringLiteral("name")).toString();
-                    created = model.createComment(content);
+                    created = model.createComment(core::kDefaultViewId, content);
                 } else {
-                    created = model.createCloud();
+                    created = model.createCloud(core::kDefaultViewId);
                 }
                 variable = model.find(created);
                 const quint64 uid = attributes.value(QStringLiteral("uid")).toULongLong();
@@ -1084,7 +1094,7 @@ void parseView(
             const double x = attributes.value(QStringLiteral("x")).toDouble(&xOk);
             const double y = attributes.value(QStringLiteral("y")).toDouble(&yOk);
             if (variable && xOk && yOk) {
-                model.setPosition(variable->id(), {x, y});
+                model.setPosition(core::kDefaultViewId, variable->id(), {x, y});
                 if (tag == QStringLiteral("stock") || tag == QStringLiteral("aux"))
                     positioned.insert(variable->id());
             }
@@ -1130,7 +1140,7 @@ void layoutMissingVariables(core::Document &document, const std::unordered_set<c
         return left->id() < right->id();
     });
     for (std::size_t index = 0; index < missing.size(); ++index) {
-        document.setPosition(
+        document.setPosition(core::kDefaultViewId,
             missing[index]->id(),
             {100.0 + static_cast<int>(index % 5) * 180.0,
              100.0 + static_cast<int>(index / 5) * 140.0});
@@ -1147,13 +1157,13 @@ const PendingFlowLayout *findFlowLayout(const QVector<PendingFlowLayout> &routes
 
 bool createImportedFlows(
     core::Document &document,
-    const QVector<core::ElementData> &flows,
+    const QVector<core::ElementSnapshot> &flows,
     const QVector<PendingFlowEndpoint> &endpoints,
     const QVector<PendingFlowLayout> &routes,
     QString *errorMessage)
 {
     for (const PendingFlowEndpoint &endpoint : endpoints) {
-        const auto found = std::find_if(flows.begin(), flows.end(), [&endpoint](const core::ElementData &flow) {
+        const auto found = std::find_if(flows.begin(), flows.end(), [&endpoint](const core::ElementSnapshot &flow) {
             return core::normalizeIdentifier(flow.displayName) == core::normalizeIdentifier(endpoint.flow);
         });
         if (found == flows.end() || !document.model().findByName(endpoint.stock)) {
@@ -1163,7 +1173,7 @@ bool createImportedFlows(
     }
 
     std::size_t flowIndex = 0;
-    for (const core::ElementData &source : flows) {
+    for (const core::ElementSnapshot &source : flows) {
         core::EntityId fromStock = 0;
         core::EntityId toStock = 0;
         for (const PendingFlowEndpoint &endpoint : endpoints) {
@@ -1190,11 +1200,11 @@ bool createImportedFlows(
         core::Vec2 fromPosition;
         core::Vec2 toPosition;
         if (fromStock != 0) {
-            fromPosition = document.diagram().position(fromStock);
+            fromPosition = document.view(core::kDefaultViewId).position(fromStock);
         } else if (hasPath) {
             fromPosition = points.front();
         } else if (toStock != 0) {
-            fromPosition = document.diagram().position(toStock) + core::Vec2 {-160.0, 0.0};
+            fromPosition = document.view(core::kDefaultViewId).position(toStock) + core::Vec2 {-160.0, 0.0};
         } else if (view && view->hasValveCenter) {
             fromPosition = view->valveCenter + core::Vec2 {-80.0, 0.0};
         } else {
@@ -1202,7 +1212,7 @@ bool createImportedFlows(
                             100.0 + static_cast<int>(flowIndex / 5) * 180.0};
         }
         if (toStock != 0) {
-            toPosition = document.diagram().position(toStock);
+            toPosition = document.view(core::kDefaultViewId).position(toStock);
         } else if (hasPath) {
             toPosition = points.back();
         } else if (fromStock != 0) {
@@ -1213,20 +1223,17 @@ bool createImportedFlows(
             toPosition = fromPosition + core::Vec2 {160.0, 0.0};
         }
 
-        const core::EntityId from = fromStock != 0 ? fromStock : document.createCloud(fromPosition);
-        const core::EntityId to = toStock != 0 ? toStock : document.createCloud(toPosition);
-        const core::EntityId id = document.createFlow(from, to);
+        const core::EntityId from = fromStock != 0 ? fromStock : document.createCloud(core::kDefaultViewId, fromPosition);
+        const core::EntityId to = toStock != 0 ? toStock : document.createCloud(core::kDefaultViewId, toPosition);
+        const core::EntityId id = document.createFlow(core::kDefaultViewId, from, to);
         if (id == 0) {
             setError(errorMessage, translate("Could not create flow endpoints for: %1")
                 .arg((source.displayName)));
             return false;
         }
-        core::ElementData target = source;
+        core::ElementSnapshot target = source;
         target.id = id;
         target.flowEndpoints = {from, to};
-        target.position = {(fromPosition.x + toPosition.x) / 2.0, (fromPosition.y + toPosition.y) / 2.0};
-        target.route = core::Route();
-        target.route.mode = core::RouteMode::Straight;
         if (!document.apply(target)) {
             setError(errorMessage, translate("The model contains a duplicate or invalid flow: %1")
                 .arg((source.displayName)));
@@ -1247,8 +1254,8 @@ bool parseXml(
     reader.setNamespaceProcessing(false);
     core::Document parsed;
     QVector<PendingConnection> pendingConnections;
-    QVector<core::ElementData> pendingFlows;
-    QVector<core::ElementData> pendingAuxiliaries;
+    QVector<core::ElementSnapshot> pendingFlows;
+    QVector<core::ElementSnapshot> pendingAuxiliaries;
     QVector<PendingFlowEndpoint> pendingFlowEndpoints;
     QVector<PendingFlowLayout> pendingFlowLayouts;
     std::unordered_set<core::EntityId> positioned;
@@ -1311,12 +1318,12 @@ bool parseXml(
             : findElementByName(parsed, connection.to);
         if (!from || !to)
             continue;
-        core::EntityId id = parsed.createConnector(from->id(), to->id(), connection.polarity);
+        core::EntityId id = parsed.createConnector(core::kDefaultViewId, from->id(), to->id(), connection.polarity);
         if (id == 0) {
-            for (const core::ViewElement &element : parsed.diagram().elements()) {
-                if (element.kind() != core::ElementKind::Connector)
+            for (const core::ViewElement *element : parsed.view(core::kDefaultViewId).elements()) {
+                if (element->kind() != core::ElementKind::Connector)
                     continue;
-                const auto &existing = static_cast<const core::Connector &>(element);
+                const auto &existing = static_cast<const core::Connector &>(*element);
                 if (existing.from() == from->id() && existing.to() == to->id()) {
                     id = existing.id();
                     break;
@@ -1375,9 +1382,10 @@ bool XmileFile::importFile(const QString &fileName, core::Document &document, QS
     return parseXml(xml, document, uids, errorMessage);
 }
 
-bool XmileFile::exportFile(const QString &fileName, const core::Document &document, QString *errorMessage)
+bool XmileFile::exportFile(const QString &fileName, const core::Document &document, core::ViewId viewId,
+    QString *errorMessage)
 {
-    const QByteArray xml = writeXml(document, errorMessage);
+    const QByteArray xml = writeXml(document, viewId, errorMessage);
     return !xml.isEmpty() && writeFileBytes(fileName, xml, errorMessage);
 }
 

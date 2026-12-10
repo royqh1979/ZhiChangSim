@@ -4,7 +4,7 @@
 
 本文记录当前核心文档与画布设计。现有实现已有稳定 ID、Document、命令、ChangeNotification、Scene 增量同步、端点/拐点句柄和基础自动布线；高级端口分配和更多路径优化按后续阶段实施。
 
-当前单一 DiagramDefinition 的目标演进见 [可视化工作区、Run 管理与多 View 设计](visualization-workspace.md)（待评审）：模型实体仍由 Document 全局共享，每个 View 独立拥有投影、布局、View 私有对象和 Layer。本文关于“当前视图”和对象位置的描述代表现状及迁移来源，不要求新增一套平行 Document。
+多 View 核心与管理已经按 [多 View 详细设计](views.md) 实施：模型实体和 Connector 定义由 Document 全局共享，每个 View 独立拥有投影、布局、View 私有对象和 Layer；DocumentController 持有活动 ViewId，首版 MainWindow 只维护一个活动 Scene。Run/Chart 等后续工作区阶段仍以 [可视化工作区设计](visualization-workspace.md) 为目标，不在本次多 View 范围内。
 
 目标是明确核心元素、画布元素、连接线和控制句柄的类体系，以及核心文档与 QGraphicsScene 的互找和一致性维护方式，避免双向指针、重复可写状态、循环更新和撤销失效。
 
@@ -25,8 +25,9 @@
 
 ### 2.1 变更术语
 
-- **ChangeRecord**：一个对象的一条变化，保存 undo/redo 所需的 before/after 内存值；作为已经发生的历史事实，构造完成后不可变。
-- **ChangeSet**：一次原子操作包含的全部 ChangeRecord，由命令持有，用于 undo/redo；不是整个 Document 或 Scene 的副本；进入命令后不可再增删或改写记录。
+- **ElementChangeRecord / ElementViewChangeRecord**：一个语义对象或一个 `(ViewId, EntityId)` 投影的变化，保存 undo/redo 所需的 before/after 值；构造完成后不可变。
+- **LayerChangeRecord / ViewChangeRecord**：所属 View 的 Layer 或 View 定义与顺序变化。
+- **ChangeSet**：一次原子操作包含的上述全部记录，由命令持有，用于 undo/redo；不是整个 Document 或 Scene 的副本；进入命令后不可再增删或改写记录。
 - **ChangeNotification**：Document 修改成功后发给 Scene 的差异通知，只负责同步，不进入撤销栈；发布后是不可变消息，接收方不得修改。
 - **Recovery Copy**：自动保存到磁盘的文档恢复副本，与上述内存变更结构无关。
 
@@ -45,25 +46,22 @@ core::Document
 │   └── DataVariable             原始/派生 Data，XMILE 使用 aux；派生 Data 待后续阶段
 ├── Dimension                    Document 级数组维度定义
 ├── MacroDefinition              Document 级自定义函数定义
-└── DiagramDefinition            当前视图的图形对象与持久布局
-    ├── Connector                Vensim Arrow / XMILE connector，保存 from/to
-    ├── Cloud                    流量源/汇 / XMILE view cloud，可作为 Flow 端点
-    ├── Comment                  Vensim Sketch Comment / XMILE text_box，保存正文
-    ├── LoopIdentifier           CLD 环标记，保存 L/R/B、方向、名称和连续显示序号
-    ├── Route                    Flow 与 Connector 的逐 View 路径
-    ├── Layer                    当前隐式 View 的有序 Layer、投影成员关系与 LayerId
-    └── 位置、字体和其他持久视图状态
+├── 共享 Cloud / Connector 定义     Document 级身份与端点/标注语义
+└── 有序 ViewDefinition 集合
+    ├── ViewProjection              模型 / Cloud / Connector 的逐 View 位置、Route、字体和 LayerId
+    ├── Comment / LoopIdentifier    View 私有定义及其唯一投影
+    └── Layer                       所属 View 的有序 Layer 集合
 
 MainWindow / DiagramView
 └── Workspace                    当前视口、缩放和滚动位置，保存时生成 qds::io::Workspace DTO
 ```
 
-| 对象 | 在 Document | 在 Model | 在 DiagramDefinition | 说明 |
+| 对象 | 在 Document | 在 Model | 在 ViewDefinition | 说明 |
 | --- | :---: | :---: | :---: | --- |
 | Stock、Flow、Variable、DataVariable | 是 | 是 | 保存其布局 | 具有名称和方程等模型语义；Data 可保存原始序列 |
 | Arrow / Connector | 是 | 否 | 是 | 保存 from/to、Route、极性和 Delay 记号；不是可计算变量 |
 | Cloud | 是 | 否 | 是 | 只表示流量的源/汇 |
-| Comment / Annotation | 是 | 否 | 是 | 保存正文；作为 Arrow Junction 时可接 Connector |
+| Comment / Annotation | 是 | 否 | 是 | 保存正文；不能作为 Connector 端点 |
 | LoopIdentifier | 是 | 否 | 是 | 纯 CLD 视图标记；显示序号不是 EntityId，增删改型保持同组连续 |
 | Dimension | 是 | 否 | 否 | Document 级数组定义，不是 ModelElement |
 | MacroDefinition | 是 | 否 | 否 | Document 级自定义函数定义，不分配 EntityId |
@@ -72,10 +70,10 @@ MainWindow / DiagramView
 因此，“不属于 Model”不等于“不属于 Document”。Arrow、Cloud、Comment、LoopIdentifier 都由 Document 持有，参与统一 ID、撤销/重做和持久化，但不进入仿真变量索引。Dimensions 和 Macros 同样属于 Document；XMILE 中 macro 与 model 是根级并列定义。宏体、默认参数及其它定义的用户 source、内部 parsedSource、位置映射和不可变 AST 统一封装为 Formula，由对应 Document 定义持有；QDS 只持久化 source，AnalysisReport 不复制这些 AST。
 
 - 当前 `core::Model` 只是模型变量集合的只读门面，不是脱离 Document 即可独立求值的完整语义模型；公式分析和求值使用 Document 级上下文，同时访问变量、Dimensions 和 Macros。
-- `DiagramDefinition` 描述 SFD 对象及持久布局；位置、Route 和 FontStyle 继续与对象身份一同参与 ChangeSet、复制粘贴和级联删除，不建立平行 Layout 模型。
+- `ViewDefinition` 描述 SFD 对象及持久布局；位置、Route 和 FontStyle 继续与对象身份一同参与 ChangeSet、复制粘贴和级联删除，不建立平行 Layout 模型。
 - Flow 是 Model 中的实体，不是 Connector；FlowEndpoints 只是该实体的源/目标属性。
 - 两者及所有画布图元共用同一个 `EntityId` 空间。
-- Flow 端点可以是 Model 中的 Stock 或 DiagramDefinition 中的 Cloud，端点合法性由 Document 聚合层校验。
+- Flow 端点可以是 Model 中的 Stock 或 ViewDefinition 中的 Cloud，端点合法性由 Document 聚合层校验。
 - 选中、悬停、拖动预览等临时状态只存在 UI。
 - 当前缩放和滚动位置属于工作区状态，不属于模型语义。
 
@@ -85,15 +83,15 @@ MainWindow / DiagramView
 | --- | --- |
 | `Element.h` | EntityId、ElementKind 和不携带其他语义的 DocumentElement 基类 |
 | `Model.h/.cpp` | ModelElement、Stock、Variable、Flow、ModelRange 和 Model 只读门面；Stock 初值独立于 equation |
-| `Diagram.h/.cpp` | Vec2、Route、FontStyle、ViewElement 及其派生类、ViewRange、DiagramDefinition |
+| `Diagram.h/.cpp` | Vec2、Route、FontStyle、ViewElement 及其派生类、ViewRange、ViewDefinition |
 | `Dimension.h/.cpp` | Dimension、DimensionElement 及维度元素查找 |
 | `Macro.h` | MacroDefinitionData、MacroDefinition、MacroParameter 和参数个数规则 |
 | `Identifier.h/.cpp` | trimDisplayName、normalizeIdentifier 的共享名称规范 |
 | `ElementRange.h` | Document 元素存储上的通用只读过滤迭代器，不拥有对象 |
-| `Document.h/.cpp` | Document 聚合、ElementData、编辑、级联删除和 Capture/Apply/Restore；不含 Workspace |
+| `Document.h/.cpp` | Document 聚合、ElementSnapshot、编辑、级联删除和 Capture/Apply/Restore；不含 Workspace |
 | `formula/Formula.h/.cpp`、`formula/Function.h/.cpp`、`formula/Analysis.h/.cpp`、`formula/Evaluation.h/.cpp` | 公式 AST、内置函数、符号与依赖分析、求值组成的公式子系统 |
 
-Document.h 组合语义对象及 DiagramDefinition，但不包含 Workspace。Model.cpp 不实现 Dimension 或通用名称规范。Validation 仍位于 core 根层，因为它提供 Document 级 ModelIssue 和 validateDocument()，不只是公式语法检查。formula 子目录只组织源码，不增加子命名空间或独立 CMake 库。qds::io::Workspace 只是 View 与 I/O 的交换 DTO；本项迁移不得改变 QDS 外部 XML 格式、XMILE 语义或现有绘制行为。
+Document.h 组合语义对象及有序 ViewDefinition 集合，但不包含 Workspace。Model.cpp 不实现 Dimension 或通用名称规范。Validation 仍位于 core 根层，因为它提供 Document 级 ModelIssue 和 validateDocument()，不只是公式语法检查。formula 子目录只组织源码，不增加子命名空间或独立 CMake 库。qds::io::Workspace 只是逐 View 视口与 I/O 的交换 DTO，不进入核心语义。
 
 ### 3.2 稳定标识
 
@@ -169,7 +167,7 @@ DiagramItem *DiagramScene::item(EntityId id) const;
 所有权与索引规则：
 
 - Document 使用 `unordered_map<EntityId, unique_ptr<DocumentElement>>` 唯一拥有全部核心对象；ID 查找与所有权使用同一个容器，不再维护非拥有注册表。
-- Model 和 DiagramDefinition 只提供按 ElementKind 过滤的非拥有视图，不持有对象所有权，也不保存对象副本。
+- Model 和 ViewDefinition 只提供按 ElementKind 过滤的非拥有视图，不持有对象所有权，也不保存对象副本。
 - 添加、删除、清空和恢复只能经过 Document API，不允许外部直接修改元素容器。
 - Scene 的 `QHash<EntityId, DiagramItem *>` 是画布投影索引，与 Document 使用同一 ID，但不拥有核心对象。
 
@@ -178,10 +176,10 @@ DiagramItem *DiagramScene::item(EntityId id) const;
 ```cpp
 for (const DocumentElement &element : document.elements()) { ... }
 for (const ModelElement &element : document.model().elements()) { ... }
-for (const ViewElement &element : document.diagram().elements()) { ... }
+for (const ViewElement *element : document.view(viewId).elements()) { ... }
 ```
 
-三个范围都提供一致的 `begin()/end()`、`empty()` 和迭代器只读访问。Model/DiagramDefinition 的范围只是 Document 元素范围的过滤投影，不重新复制对象。迭代期间不得添加或删除元素；编辑命令先收集 EntityId，再执行修改，避免迭代器失效。
+三个范围都提供一致的 `begin()/end()`、`empty()` 和迭代器只读访问。Model/ViewDefinition 的范围只是 Document 元素范围的过滤投影，不重新复制对象。迭代期间不得添加或删除元素；编辑命令先收集 EntityId，再执行修改，避免迭代器失效。
 
 ### 3.5 名称、nameKey 索引与重名判断
 
@@ -245,7 +243,7 @@ QGraphicsObject
     ├── VariableItem           Model 中非路由语义变量的投影
     ├── ViewObjectItem         Cloud / Comment / LoopIdentifier 的投影
     └── RoutedItem
-        ├── ArrowItem          DiagramDefinition::Connector 的投影
+        ├── ArrowItem          ViewDefinition::Connector 的投影
         └── FlowItem           Model::Flow 的投影
 ```
 
@@ -286,11 +284,11 @@ ArrowItem 与 FlowItem 都保存 EntityId 并复用 RoutedItem 的路径能力�
 
 它不直接修改核心连接关系，不承担自动避障、吸附决策和撤销命令职责。Flow 默认使用直线；Arrow 默认使用贝塞尔曲线，也可显式选择直线或直角自动布线。Bezier 为二次曲线：Route 持有一个数学控制点 C，用户句柄是曲线上 t=0.5 的经过点 Q = (P0+2C+P2)/4，拖动时反解 C = 2Q − (P0+P2)/2（`curveHandlePosition`/`curveHandleToRoutePoint`）；自动控制点为相对坐标 {0.5, −50}。Bezier 路线的控制点数量校验为至多一个，多于一个的文件明确报错。
 
-Connector 的端点合法性由 Document 聚合层统一校验，create、restore、reconnect 共用同一规则：Comment 只能作为一端 Junction，禁止 Comment→Comment。ArrowItem 在普通端点间绘制单实线，在 Comment 与另一端之间绘制虚线；该显示规则不改变 Connector 的因果或展示语义。
+Connector 的端点合法性由 Document 聚合层统一校验，create、restore、reconnect 共用同一规则：两端都必须是 ModelElement，且允许指向 Flow；Comment、LoopIdentifier、Cloud、Connector 均不能作为端点。ArrowItem 只绘制单实线，不再保留 Comment Junction 或注释虚线显示分支。
 
 **Connector 与公式的关系**：方程是因果语义的唯一权威，依赖图由公式分析建立；Connector 是图面标注，不进入语义、不影响任何计算。因此公式引用不要求对应 Connector 存在，公式编辑器补全不按 Connector 过滤；图面与方程的一致性只以诊断方式检查（见 [模型分析与验证工具设计](model-analysis.md) 图-方程一致性检查节）。Connector 的极性/Delay 标注同样是声明而非推断（见该文档 CLD 绘图标注节）。
 
-画布连接工具与端点句柄共用 `connectionEndpointAt()` 命中规则：按场景叠放顺序选择普通实体或 FlowItem，排除 ArrowItem 和控制句柄；普通实体拖动仍使用独立的 `nodeAt()`，不因 Flow 可连接而改变 RoutedItem 的选择/框选行为。命中只产生候选 EntityId，具体组合仍交由 Document 校验，Cloud、Comment→Comment、重复连接等非法操作不会创建命令。橡皮线和路径布局都以端点的 `center()` 为参考，因此 Flow 作为源或目标时使用阀门中心而不是 Item 的 `pos()`。
+画布连接工具与端点句柄按操作类型使用同一 `connectionEndpointAt()` 命中入口：Connector 只选择 ModelElement 或 FlowItem，排除 Comment、LoopIdentifier、Cloud、ArrowItem 和控制句柄；Flow 仍选择 Stock/Cloud 或允许空白端自动建云，不因 Connector 规则缩窄物料端点。普通实体拖动使用独立的 `nodeAt()`，不因 Flow 可连接而改变 RoutedItem 的选择/框选行为。命中只产生候选 EntityId，具体组合仍交由 Document 校验，自连接、重复连接等非法操作不会创建命令。橡皮线和路径布局都以端点的 `center()` 为参考，因此 Flow 作为源或目标时使用阀门中心而不是 Item 的 `pos()`。
 
 连接创建和端点重连拖动期间，Scene 用独立 `m_endpointTarget` 跟踪当前命中项。DiagramItem 的 endpoint-target 状态与 `isSelected()` 无关：选中保持蓝色（普通 Variable 为 2px 虚线，其它实体按各自实线样式），命中提示使用橙色虚线，Flow 的管线和阀门采用同一提示。未选中的 Flow 与其它实体共用 `EntityOutlineColor`，不再使用接近选中蓝的独立默认色，因此蓝色只表达选中或编辑状态。Cloud 的权威 `cloudOutline()` 统一按 0.4 缩放，绘制、命中、边界交点和 `boundingRect()` 均由缩放后的路径派生，不保留旧尺寸命中区域。命中变化只调用 Item `update()`，不修改选择集合或 Document；移到空白、切换目标、释放、右键/工具切换取消及文档重置时清除。`DiagramPalette.h` 集中保存选中、命中、实体、路径、文字、句柄和画布颜色常量，后续引入参数化主题时只替换这一入口，不在各绘制函数散布颜色字面值。
 
@@ -320,7 +318,7 @@ XMILE 中未被任何 Stock 引用的 Flow 仍是语义变量，导入时不得�
 
 Flow.from/to 是唯一权威关系。当前不引入 Stock 流入/流出派生索引，查询直接遍历 Flow；只有 profile 证明存在性能瓶颈时，才在 Document/Model 层统一增加集中式派生索引，不把索引分散保存在 Stock 对象中。nameKey 索引是另一项基础语义索引，按第 3.5 节始终维护。
 
-所有 RoutedItem 的 Route 按统一 EntityId 存入 DiagramDefinition。Flow 只接受 Straight/Bezier，默认 Straight，不运行直角自动避障；Arrow 默认由 `defaultConnectorRoute()` 生成 Bezier 路径，可显式选择 Straight 或 Orthogonal。
+所有 RoutedItem 的 Route 按统一 EntityId 存入 ViewDefinition。Flow 只接受 Straight/Bezier，默认 Straight，不运行直角自动避障；Arrow 默认由 `defaultConnectorRoute()` 生成 Bezier 路径，可显式选择 Straight 或 Orthogonal。
 
 RoutePoint 使用相对坐标：`relative.x` 是沿源→目标方向的比例，`relative.y` 是沿路径法线的像素偏移，场景坐标仅在绘制和拖动时派生。`automatic=true` 表示自动布线点，`false` 表示用户手动点。自动贝塞尔点与手动点一样显示控制句柄并可编辑，句柄位于曲线上（t=0.5 经过点）；任意控制点新增、移动或删除时，整条曲线的控制点转为手动。正交自动布线点仍隐藏。QDS 同时保存相对值和 automatic 属性；恢复未手动编辑的贝塞尔 Connector 时按当前 `defaultConnectorRoute()` 重建派生点，保留 locked，手动路径原样恢复。
 
@@ -353,13 +351,13 @@ FlowItem 的名称使用独立 `labelRect()` 计算，`shape()` 由路径描边�
 
 ### 4.2.4 原生 QDS 单 XML 格式
 
-I/O 职责按格式拆分为独立类和源码文件：`DocumentFile` 负责 QDS/ZIP，`XmileFile` 只负责未压缩 XMILE 导入/导出，不共享格式兼容层。原生文件使用 `.qds` 后缀，ZIP 容器中只有一个 `document.xml`。XML 根元素为 `<qds-document version="1">`，内部以 `<model>`、`<diagram>` 和可选 `<workspace>` 分区；代码模型与视图分层不要求拆成多个文件。开发阶段不读取旧版 model.xmile/workspace.xml ZIP，也不为其设置兼容层。
+I/O 职责按格式拆分为独立类和源码文件：`DocumentFile` 负责 QDS/ZIP，`XmileFile` 只负责未压缩 XMILE 导入/导出，不共享格式兼容层。原生文件使用 `.qds` 后缀，ZIP 容器中只有一个 `document.xml`。XML 根元素为 `<qds-document version="2">`，内部以 `<model>`、`<views>` 和 `<workspace>` 分区；代码模型与视图分层不要求拆成多个文件。version 1 单视图文件只在读取边界一次性升级，运行时不保留单/多 View 双写或 `diagram()` 兼容入口；开发阶段不读取旧版 model.xmile/workspace.xml ZIP。
 
-`model` 保存 Stock、Flow、Variable 及方程、单位、说明和 Flow 端点；通用变量使用单一 `<variable>` 标签，不读取旧类型标签；Stock 初值使用独立 `<initial>`，不写入普通 `<eqn>`；`diagram` 保存 Cloud、Comment、Connector、LoopIdentifier、位置和 Route。所有对象使用文件内 uid 引用，加载时重新分配 EntityId 并建立 uid→EntityId 映射。displayName 持久化，nameKey 加载时派生；Comment 保存 content，Cloud 不使用名称；Connector 保存极性和 Delay 记号；LoopIdentifier 保存类型、方向、用户名称和同组连续显示序号。
+`model` 保存 Stock、Flow、Variable 及方程、单位、说明、Flow 端点，以及共享 Cloud/Connector 定义；通用变量使用单一 `<variable>` 标签，Stock 初值使用独立 `<initial>`。每个 `view` 保存 ViewId/name、独立 Layer、共享对象的 ElementViewSnapshot，以及 View 私有 Comment/LoopIdentifier 的定义与投影。所有对象使用文件内 uid 引用，加载时分别重新分配 EntityId/ViewId/LayerId 并建立映射。displayName 持久化，nameKey 加载时派生；Comment 保存 content，Cloud 不使用名称；Connector 保存极性和 Delay 记号；LoopIdentifier 保存类型、方向、用户名称和所属 View 同组连续显示序号。详细身份与投影边界见 [多 View 核心与管理详细设计](views.md)。
 
-原生读取采用两阶段构建：先建立非路由对象，再按映射建立 Flow、Connector。原生往返必须完整保留 ElementKind、重复 Comment、Cloud、端点、路径模式、控制点和锁定状态。ZIP 中缺少 document.xml、XML 损坏或引用无效时加载失败并保留原 Document。XMILE 导入通道遇到 ZIP 直接报错，不尝试猜测旧格式。
+原生读取先建立全局非路由对象，再按映射建立 Flow、Connector，最后恢复各 View 私有对象和投影。原生往返必须完整保留 ElementKind、View 顺序、重复 Comment、Cloud、端点、独立路径模式、控制点、字体和锁定状态。ZIP 中缺少 document.xml、XML 损坏、空 View 集合、重复 ID 或引用无效时加载失败并保留原 Document。XMILE 导入通道遇到 ZIP 直接报错，不尝试猜测旧格式。
 
-DocumentFile::save/open 显式交换独立的 qds::io::Workspace DTO；XmileFile 接口不涉及 Workspace，经 DocumentFile 打开 XMILE 时返回默认值。I/O 不依赖 DiagramScene、DiagramView 或其它 Widgets。MainWindow 保存时从实际 DiagramView 捕获 Workspace，加载成功后才由 Controller 替换 Document 并应用 Workspace；解析或校验失败不得改变当前文档、视口或撤销栈。
+DocumentFile::save/open 显式交换独立的 qds::io::Workspace DTO，其中保存 activeViewId 和逐 View zoom/center/scroll；旧单视口在读取边界映射到初始 View。XmileFile 接口不涉及 Workspace，经 DocumentFile 打开 XMILE 时返回默认值。I/O 不依赖 DiagramScene、DiagramView 或其它 Widgets。MainWindow 保存时从实际 DiagramView 捕获当前及缓存的逐 View Workspace，加载成功后才由 Controller 替换 Document 并应用 Workspace；解析或校验失败不得改变当前文档、视口或撤销栈。
 
 ### 4.3 吸附点和端口
 
@@ -407,7 +405,7 @@ DocumentElement *find(EntityId id);
 const DocumentElement *find(EntityId id) const;
 ```
 
-内部使用 `unordered_map<EntityId, unique_ptr<DocumentElement>>` 同时承担所有权和统一查找。Model 与 DiagramDefinition 不再拥有对象，只提供过滤范围；添加、删除、清空和恢复由 Document 原子完成。
+内部使用 `unordered_map<EntityId, unique_ptr<DocumentElement>>` 同时承担所有权和统一查找。Model 与 ViewDefinition 不再拥有对象，只提供过滤范围；添加、删除、清空和恢复由 Document 原子完成。
 
 ### 5.2 Scene 索引
 
@@ -471,15 +469,18 @@ ChangeNotification 当前接口如下：
 
 ```cpp
 struct ChangeNotification {
+    ViewId viewId = 0;
     QVector<EntityId> added;
     QVector<EntityId> updated;
     QVector<EntityId> diagramUpdated;
     QVector<EntityId> removed;
+    bool layersChanged = false;
+    bool viewsChanged = false;
     bool documentReset = false;
 };
 ```
 
-上述字段只表示通知的逻辑内容。正式接口在发布前允许受控组装，发布后只提供 const 访问，不允许 Scene 或其它接收方修改通知。`updated` 保留已有对象任意模型或显示属性变化的完整语义；`diagramUpdated` 是它的子集，由 Controller 根据 ChangeRecord 的 before/after 统一分类。只有 `kind`、`displayName`、`content`、Connector 的极性/Delay 记号、LoopIdentifier 的类型/方向/名称/显示序号、`flowEndpoints`、`from/to`、`position`、`route`、`font`、`projected` 和 `layerId` 的变化进入画布子集；公式、单位、SimulationRange 和 Data 等纯模型变化不得触发 Item 刷新。Layer 定义、属性和顺序由独立 LayerChangeRecord 表达并设置 `layersChanged`。后续新增画布投影时必须先扩展这一权威分类，不能由 Scene 自行猜测。
+上述字段只表示通知的逻辑内容。正式接口在发布前允许受控组装，发布后只提供 const 访问，不允许 Scene 或其它接收方修改通知。`viewId` 明确通知针对的活动 View。`updated` 保留已有语义对象任意模型或显示属性变化的完整语义；`diagramUpdated` 是活动 Scene 需要刷新的子集。ElementChangeRecord 根据 `kind`、`displayName`、`content`、Connector 的极性/Delay、LoopIdentifier 定义及 `flowEndpoints/from/to` 判断语义外观变化；ElementViewChangeRecord 根据 `position`、`route`、`font` 和 `layerId` 判断目标投影变化，投影增删进入 added/removed。公式、单位、SimulationRange 和 Data 等纯模型变化不得触发 Item 刷新。Layer 和 View 定义/顺序分别由 LayerChangeRecord、ViewChangeRecord 表达，并设置 layersChanged/viewsChanged。撤销/重做按实际应用的 before/after 方向生成通知并去重，不能按记录原始方向猜测。
 
 `DiagramScene::apply(ChangeNotification)` 不再按对象类别使用平行通道：
 
@@ -503,14 +504,14 @@ struct ChangeNotification {
 
 ### 6.4 撤销与重做
 
-命令持有一个 ChangeSet，ChangeSet 由本次原子操作的全部 ChangeRecord 组成，不保存对象指针：
+命令持有一个 ChangeSet，分别收集语义、投影、Layer 和 View 记录，不保存对象指针：
 
 ```cpp
-struct ChangeRecord {
-    EntityId id;
-    ElementKind kind;
-    std::optional<ElementData> before;
-    std::optional<ElementData> after;
+struct ChangeSet {
+    QVector<ElementChangeRecord> records;
+    QVector<ElementViewChangeRecord> projectionRecords;
+    QVector<LayerChangeRecord> layerRecords;
+    QVector<ViewChangeRecord> viewRecords;
 };
 
 class DocumentCommand : public QUndoCommand {
@@ -518,14 +519,14 @@ class DocumentCommand : public QUndoCommand {
 };
 ```
 
-ChangeRecord/ChangeSet 的逻辑字段通过受控构造确定，完成后只读。可变收集过程使用构建器或内部编辑接口；命令和 undo/redo 不得修改记录。kind 等可派生信息应在构造时校验或消除重复，不能与其它字段发生矛盾。
+各记录的逻辑字段通过受控构造确定，完成后只读。语义记录携带 ElementSnapshot，投影记录显式携带 ViewId 和 ElementViewSnapshot，View CRUD 使用 ViewSnapshot；任何 apply 都不猜测 Default View。
 
 - redo() 应用各记录的 after，undo() 应用 before。
 - 创建、修改、删除可使用同一结构表达；删除时 after 表示不存在，创建时 before 表示不存在。
-- 属性修改只保存受影响字段，结构删除保存被删除对象及级联对象所需的完整内存值。
+- 属性修改保存修改前后的完整语义或投影值，结构删除保存被删除对象及级联对象所需的完整内存值。
 - 两者均通过 DocumentController 并产生 ChangeNotification。
 - Scene 不区分普通编辑、撤销和重做。
-- 复合编辑把全部 ChangeRecord 收入同一个 ChangeSet，作为一次撤销单元。
+- 复合编辑把全部相关记录收入同一个 ChangeSet，作为一次撤销单元。
 
 ## 7. 生命周期与所有权
 
@@ -535,12 +536,12 @@ ChangeRecord/ChangeSet 的逻辑字段通过受控构造确定，完成后只读
 
 | 层 | 拥有者 | 所有权形式 | 非拥有索引/引用 |
 | --- | --- | --- | --- |
-| 全部核心语义对象 | Document | `unordered_map<EntityId, unique_ptr<DocumentElement>>` | Model/DiagramDefinition 的过滤范围 |
+| 全部核心语义对象 | Document | `unordered_map<EntityId, unique_ptr<DocumentElement>>` | Model/ViewDefinition 的过滤范围 |
 | 当前视口 | DiagramView | 实际 transform、滚动条与中心 | 保存时生成 Workspace DTO |
 | 画布图元 | QGraphicsScene | `addItem()` 接管 DiagramItem* | Scene 的 ID 索引、RoutedItem 的 `QPointer<DiagramItem>` 端点弱引用 |
 | 临时控制句柄 | QGraphicsScene | `addItem()` 接管 | Scene 当前句柄列表 |
 
-Document 是唯一核心所有者，Model 与 DiagramDefinition 只是分类视图。Scene 索引不拥有图元。命令不得保存已删除对象指针；核心对象不得保存 QGraphicsItem/QObject；DocumentElement 的地址只在对象存活期间有效。
+Document 是唯一核心所有者，Model 与 ViewDefinition 只是分类视图。Scene 索引不拥有图元。命令不得保存已删除对象指针；核心对象不得保存 QGraphicsItem/QObject；DocumentElement 的地址只在对象存活期间有效。
 
 find() 等查询返回的 raw pointer 通常只能在当前调用栈上即时使用，不得保存为成员、放入长期容器或由异步任务/长命 lambda 持有。Document 修改、删除、移动、清空或替换后，旧指针一律失效，需要时重新通过 EntityId 获取。对象地址不承担身份语义。唯一例外是 [统一名称管理、宏展开与绑定 AST 设计](call-resolution.md) 定义的 Plan 绑定：ExpandedModel 和执行 AST 由 Plan 拥有，Lookup const 指针只指向同一 Plan 内的不可变定义，SimulationRunRequest 共享持有 Plan。
 
@@ -580,11 +581,11 @@ RoutedItem 的端点是非拥有弱引用，使用 `QPointer<DiagramItem>` 防�
 
 ### 7.4 撤销与重做
 
-- 删除命令在核心对象仍存在时建立 ChangeSet：每条 ChangeRecord 保存类型、ID、名称/方程、端点、位置、Route 及级联对象的 before 值。
+- 删除命令在核心对象仍存在时建立 ChangeSet：语义和投影记录分别保存类型、ID、名称/方程、端点、位置、Route 及级联对象的 before 值。
 - 删除后，原核心指针和原图元指针立即失效，命令不得继续持有或复用它们。
 - 撤销根据 ChangeSet 的 before 值重新创建核心对象、恢复相同 ID 和布局；ChangeNotification 驱动 Scene 创建全新的 DiagramItem。
 - 重走删除时再次销毁本次创建的对象；ID 稳定不等于对象地址稳定。
-- 复合操作作为一个撤销单元，所有 ChangeRecord 在首个对象删除前取得。
+- 复合操作作为一个撤销单元，所有相关记录在首个对象删除前取得。
 
 ### 7.5 文档重置
 
@@ -654,10 +655,10 @@ ControlPointHandle
 | --- | --- |
 | 语义变量名称、方程、单位、类型 | core::Model |
 | FlowEndpoints | core::Model::Flow；端点合法性由 Document 校验 |
-| Connector 的 from/to | core::Document::DiagramDefinition |
-| Cloud、Comment 的内容和类型 | core::Document::DiagramDefinition |
-| 元素坐标、路径、字体、投影成员关系和 LayerId | DiagramDefinition |
-| Layer 定义、属性与顺序 | DiagramDefinition（当前隐式 View；未来 ViewDefinition） |
+| Connector 的 from/to | core::Document::ViewDefinition |
+| Cloud、Comment 的内容和类型 | core::Document::ViewDefinition |
+| 元素坐标、路径、字体、投影成员关系和 LayerId | ViewDefinition |
+| Layer 定义、属性与顺序 | ViewDefinition（当前隐式 View；未来 ViewDefinition） |
 | 逻辑端口、边界交点 | 从语义与布局派生的几何，不独立持久化 |
 | 当前缩放、滚动位置 | DiagramView；保存时生成 Workspace DTO |
 | 当前选中项、悬停项 | DiagramScene/编辑器 |
@@ -673,7 +674,7 @@ ControlPointHandle
   DocumentElement
   ModelElement / ViewElement
   Model：Variable / Flow
-  DiagramDefinition：Connector / Cloud / Comment / Route
+  ViewDefinition：Connector / Cloud / Comment / Route
   PortGeometry
 
 图元：
@@ -702,8 +703,8 @@ ControlPointHandle
 - Scene 实体数量与 Document 当前视图实体数量一致。
 - 每个 DiagramItem 的 ID 都能在 Document 找到。
 - 每个 FlowItem 的 ID 都对应 Model::Flow，而不是 Connector。
-- 每个 ArrowItem 的 ID 都对应 DiagramDefinition::Connector。
-- CloudItem、CommentItem 只对应 DiagramDefinition 对象，不出现在 Model::variables()。
+- 每个 ArrowItem 的 ID 都对应 ViewDefinition::Connector。
+- CloudItem、CommentItem 只对应 ViewDefinition 对象，不出现在 Model::variables()。
 - 每条 Connector 和 Flow 的端点对象均存在；稳定 Document 中 Flow 两端均为有效 Stock/Cloud，不存在 0 端点或半连接 Flow。
 - Document::find(id) 能返回任意 Stock、Flow、Variable、Connector、Cloud 或 Comment，且结果 kind() 与实际对象一致。
 - 每个 DiagramItem::id() 均可通过 Document::find() 找到对应核心对象；DiagramScene 的每个图元都对应所属 View 的一个有效投影，未投影模型仍可由 Model/仿真访问。

@@ -1,13 +1,11 @@
 #pragma once
 
 #include <core/Element.h>
-#include <core/ElementRange.h>
 
 #include <QString>
-#include <unordered_map>
-#include <unordered_set>
-#include <utility>
 #include <QVector>
+#include <unordered_map>
+#include <utility>
 
 namespace qds::core {
 
@@ -20,11 +18,7 @@ struct Vec2 {
     Vec2 operator+(const Vec2 &other) const { return {x + other.x, y + other.y}; }
 };
 
-enum class RouteMode {
-    Straight,
-    Orthogonal,
-    Bezier
-};
+enum class RouteMode { Straight, Orthogonal, Bezier };
 
 struct RoutePoint {
     Vec2 relative;
@@ -42,13 +36,16 @@ struct Route {
 
     bool operator==(const Route &other) const
     {
-        return mode == other.mode && controlPoints == other.controlPoints && manual == other.manual && locked == other.locked;
+        return mode == other.mode && controlPoints == other.controlPoints
+            && manual == other.manual && locked == other.locked;
     }
     bool operator!=(const Route &other) const { return !(*this == other); }
 };
 
 Route defaultConnectorRoute();
 
+using ViewId = quint64;
+inline constexpr ViewId kDefaultViewId = 1;
 using LayerId = quint64;
 inline constexpr LayerId kDefaultLayerId = 1;
 
@@ -67,10 +64,7 @@ struct LayerData {
     bool operator!=(const LayerData &other) const { return !(*this == other); }
 };
 
-enum class LayerDeletionMode {
-    MoveToDefault,
-    RemoveProjections
-};
+enum class LayerDeletionMode { MoveToDefault, RemoveProjections };
 
 struct FontStyle {
     QString family;
@@ -78,6 +72,31 @@ struct FontStyle {
 
     bool operator==(const FontStyle &other) const { return family == other.family && pointSize == other.pointSize; }
     bool operator!=(const FontStyle &other) const { return !(*this == other); }
+};
+
+struct ViewProjection {
+    Vec2 position;
+    Route route;
+    FontStyle font;
+    LayerId layerId = 0;
+
+    bool operator==(const ViewProjection &other) const
+    {
+        return position == other.position && route == other.route && font == other.font && layerId == other.layerId;
+    }
+    bool operator!=(const ViewProjection &other) const { return !(*this == other); }
+};
+
+struct ElementViewSnapshot {
+    ViewId viewId = 0;
+    EntityId elementId = 0;
+    ViewProjection projection;
+
+    bool operator==(const ElementViewSnapshot &other) const
+    {
+        return viewId == other.viewId && elementId == other.elementId && projection == other.projection;
+    }
+    bool operator!=(const ElementViewSnapshot &other) const { return !(*this == other); }
 };
 
 class ViewElement : public DocumentElement
@@ -89,11 +108,7 @@ protected:
     }
 };
 
-enum class ConnectorPolarity {
-    None,
-    Positive,
-    Negative
-};
+enum class ConnectorPolarity { None, Positive, Negative };
 
 class Connector final : public ViewElement
 {
@@ -110,12 +125,7 @@ public:
 
 private:
     friend class Document;
-    void setEndpoints(EntityId from, EntityId to)
-    {
-        m_from = from;
-        m_to = to;
-    }
-
+    void setEndpoints(EntityId from, EntityId to) { m_from = from; m_to = to; }
     void setAnnotations(ConnectorPolarity polarity, bool delayMark)
     {
         m_polarity = polarity;
@@ -150,20 +160,11 @@ public:
 private:
     friend class Document;
     void setContent(QString content) { m_content = std::move(content); }
-
     QString m_content;
 };
 
-enum class LoopKind {
-    Generic,
-    Reinforcing,
-    Balancing
-};
-
-enum class LoopDirection {
-    Clockwise,
-    CounterClockwise
-};
+enum class LoopKind { Generic, Reinforcing, Balancing };
+enum class LoopDirection { Clockwise, CounterClockwise };
 
 class LoopIdentifier final : public ViewElement
 {
@@ -201,42 +202,43 @@ private:
 };
 
 class Document;
-using ViewRange = ElementRange<ViewElement>;
 
-class DiagramDefinition
+class ViewDefinition
 {
 public:
-    explicit DiagramDefinition(const Document &document)
+    explicit ViewDefinition(const Document &document, ViewId id, QString name, LayerId defaultLayerId)
         : m_document(document)
+        , m_id(id)
+        , m_name(std::move(name))
+        , m_defaultLayerId(defaultLayerId)
+        , m_layers {{defaultLayerId, QStringLiteral("Default"), true, true, false}}
     {
     }
 
-    ViewRange elements() const;
-    ElementRange<DocumentElement> projectedElements() const;
-    bool isProjected(EntityId id) const;
-    Vec2 position(EntityId id) const;
-    Route route(EntityId id) const;
-    FontStyle fontStyle(EntityId id) const;
-    LayerId defaultLayerId() const { return kDefaultLayerId; }
+    ViewId id() const { return m_id; }
+    const QString &name() const { return m_name; }
+    LayerId defaultLayerId() const { return m_defaultLayerId; }
     const QVector<LayerData> &layers() const { return m_layers; }
     const LayerData *findLayer(LayerId id) const;
     int layerIndex(LayerId id) const;
+    bool isProjected(EntityId id) const;
+    const ViewProjection *projection(EntityId id) const;
     LayerId layerId(EntityId id) const;
+    Vec2 position(EntityId id) const;
+    Route route(EntityId id) const;
+    FontStyle fontStyle(EntityId id) const;
     int layerElementCount(LayerId id) const;
-    const std::unordered_map<EntityId, Vec2> &positions() const { return m_positions; }
-    const std::unordered_map<EntityId, Route> &routes() const { return m_routes; }
-    const std::unordered_map<EntityId, FontStyle> &fontStyles() const { return m_fontStyles; }
+    QVector<const DocumentElement *> projectedElements() const;
+    QVector<const ViewElement *> elements() const;
 
 private:
     friend class Document;
     const Document &m_document;
-    std::unordered_map<EntityId, Vec2> m_positions;
-    std::unordered_map<EntityId, Route> m_routes;
-    std::unordered_map<EntityId, FontStyle> m_fontStyles;
-    std::unordered_map<EntityId, LayerId> m_layerIds;
-    std::unordered_set<EntityId> m_projections;
-    QVector<LayerData> m_layers {{kDefaultLayerId, QStringLiteral("Default"), true, true, false}};
-    LayerId m_nextLayerId = kDefaultLayerId + 1;
+    ViewId m_id = 0;
+    QString m_name;
+    LayerId m_defaultLayerId = 0;
+    QVector<LayerData> m_layers;
+    std::unordered_map<EntityId, ViewProjection> m_projections;
 };
 
 } // namespace qds::core

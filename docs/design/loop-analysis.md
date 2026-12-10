@@ -90,7 +90,7 @@ LoopAnalysisResult analyzeLoops(const Document &document, EntityId selected = 0,
 ## 5. Connector 极性交叉校验
 
 - 在既有图-方程一致性检查中增加 `connector-polarity-mismatch`，严重级别 Warning，定位到 target，文本给出 source、target、声明极性和推断极性。
-- 仅当 Connector 声明 + 或 −，且公式直接推断为已知相反符号时报告；无声明、Unknown、空公式、Comment 虚线和 Flow 不报告。Delay 记号不改变极性。
+- 仅当 Connector 声明 + 或 −，且公式直接推断为已知相反符号时报告；无声明、Unknown、空公式和 Flow 不报告。Comment/LoopIdentifier 不是 Connector 端点，Delay 记号不改变极性。
 - 宏展开造成的间接引用若没有源公式级可证明映射，保持 Unknown，不据此警告。
 - 校验复用同一 target 的极性映射和既有诊断排序，不增加第二次 analyzeDocument()，不自动改写 Connector。
 

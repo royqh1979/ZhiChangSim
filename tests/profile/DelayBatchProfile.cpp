@@ -14,7 +14,7 @@ Document batchDocument(bool array, IntegrationMethod method, int steps, int arra
     if (array)
         document.defineDimension("N", arraySize);
     const auto add = [&document, array](const QString &name, const QString &equation) {
-        const EntityId id = document.createVariable(ElementKind::Variable);
+        const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(id, name);
         document.setEquation(id, equation);
         if (array)

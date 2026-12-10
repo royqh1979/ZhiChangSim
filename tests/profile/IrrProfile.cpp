@@ -20,7 +20,7 @@ std::atomic<quint64> allocationBytes = 0;
 
 EntityId addVariable(Document &document, const QString &name, const QString &equation)
 {
-    const EntityId id = document.createVariable(ElementKind::Variable);
+    const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(id, name);
     document.setEquation(id, equation);
     return id;

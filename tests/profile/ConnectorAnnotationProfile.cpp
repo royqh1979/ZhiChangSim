@@ -35,10 +35,10 @@ int main(int argc, char **argv)
     for (int index = 0; index < count; ++index) {
         const double x = (index % 25) * 150.0;
         const double y = (index / 25) * 110.0;
-        const EntityId source = document.createVariable(ElementKind::Variable, {x, y});
-        const EntityId target = document.createVariable(ElementKind::Variable, {x + 60.0, y});
+        const EntityId source = document.createVariable(kDefaultViewId, ElementKind::Variable, {x, y});
+        const EntityId target = document.createVariable(kDefaultViewId, ElementKind::Variable, {x + 60.0, y});
         const ConnectorPolarity polarity = index % 2 == 0 ? ConnectorPolarity::Positive : ConnectorPolarity::Negative;
-        const EntityId connector = document.createConnector(source, target, polarity);
+        const EntityId connector = document.createConnector(kDefaultViewId,source, target, polarity);
         if (connector == 0 || !document.setConnectorAnnotations(connector, polarity, true))
             return 2;
         connectors.push_back(connector);

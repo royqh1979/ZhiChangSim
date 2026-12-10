@@ -54,15 +54,15 @@ int main(int argc, char **argv)
 
     timer.restart();
     Document document;
-    document.createVariable(ElementKind::Stock);
+    document.createVariable(kDefaultViewId, ElementKind::Stock);
     QString previousName = "Stock1";
     for (int index = 0; index < count; ++index) {
-        const EntityId id = document.createVariable(ElementKind::Variable);
+        const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
         const QString currentName = "Equation" + QString::number(index);
         if (!document.rename(id, currentName))
             return 4;
         for (const QChar prefix : QString("bcdef")) {
-            const EntityId input = document.createVariable(ElementKind::Variable);
+            const EntityId input = document.createVariable(kDefaultViewId, ElementKind::Variable);
             if (!document.rename(input, prefix + QString::number(index)))
                 return 4;
         }
@@ -124,8 +124,8 @@ int main(int argc, char **argv)
     arrays.defineDimension("Location", {"Boston", "Chicago"});
     arrays.defineDimension("N", 3);
     for (int index = 0; index < count; ++index) {
-        const EntityId input = arrays.createVariable(ElementKind::Variable);
-        const EntityId array = arrays.createVariable(ElementKind::Variable);
+        const EntityId input = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
+        const EntityId array = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
         const QString inputName = "Input" + QString::number(index);
         if (!arrays.rename(input, inputName) || !arrays.rename(array, "Array" + QString::number(index))
             || !arrays.setDimensions(array, {"Location", "N"}))
@@ -162,8 +162,8 @@ int main(int argc, char **argv)
     QHash<QString, Value> arrayValues;
     QVector<EntityId> evaluatedArrayIds;
     for (int index = 0; index < count; ++index) {
-        const EntityId input = evaluatedArrays.createVariable(ElementKind::Variable);
-        const EntityId array = evaluatedArrays.createVariable(ElementKind::Variable);
+        const EntityId input = evaluatedArrays.createVariable(kDefaultViewId, ElementKind::Variable);
+        const EntityId array = evaluatedArrays.createVariable(kDefaultViewId, ElementKind::Variable);
         const QString inputName = "Input" + QString::number(index);
         const QString arrayName = "Array" + QString::number(index);
         if (!evaluatedArrays.rename(input, inputName) || !evaluatedArrays.rename(array, arrayName)
@@ -227,7 +227,7 @@ int main(int argc, char **argv)
 
     timer.restart();
     Document macros;
-    const EntityId macroGlobal = macros.createVariable(ElementKind::Variable);
+    const EntityId macroGlobal = macros.createVariable(kDefaultViewId, ElementKind::Variable);
     macros.rename(macroGlobal, "Global");
     MacroDefinitionData macro;
     macro.displayName = "Scale";
@@ -238,8 +238,8 @@ int main(int argc, char **argv)
     QHash<QString, Value> macroValues {{"global", 10.0}};
     QVector<EntityId> macroOutputs;
     for (int index = 0; index < count; ++index) {
-        const EntityId input = macros.createVariable(ElementKind::Variable);
-        const EntityId output = macros.createVariable(ElementKind::Variable);
+        const EntityId input = macros.createVariable(kDefaultViewId, ElementKind::Variable);
+        const EntityId output = macros.createVariable(kDefaultViewId, ElementKind::Variable);
         const QString inputName = "Input" + QString::number(index);
         macros.rename(input, inputName);
         macros.rename(output, "Output" + QString::number(index));
@@ -295,7 +295,7 @@ int main(int argc, char **argv)
     }
     QVector<EntityId> nestedOutputs;
     for (int index = 0; index < count; ++index) {
-        const EntityId output = nestedMacros.createVariable(ElementKind::Variable);
+        const EntityId output = nestedMacros.createVariable(kDefaultViewId, ElementKind::Variable);
         nestedMacros.setEquation(output, "Identity4(4)");
         nestedOutputs.push_back(output);
     }

@@ -374,19 +374,22 @@ void writeNativeFont(QXmlStreamWriter &writer, const core::FontStyle &font)
         writer.writeAttribute(QStringLiteral("font-size"), QString::number(font.pointSize));
 }
 
-void writeNativeProjection(QXmlStreamWriter &writer, const core::Document &document, core::EntityId id)
+void writeNativeProjection(QXmlStreamWriter &writer, const core::ViewDefinition &view,
+    const core::DocumentElement &element)
 {
-    if (!document.diagram().isProjected(id)) {
-        writer.writeAttribute(QStringLiteral("projected"), QStringLiteral("0"));
-        return;
-    }
-    writer.writeAttribute(QStringLiteral("layer-id"), QString::number(document.diagram().layerId(id)));
+    const core::ViewProjection &projection = *view.projection(element.id());
+    writer.writeAttribute(QStringLiteral("layer-id"), QString::number(projection.layerId));
+    writer.writeAttribute(QStringLiteral("x"), QString::number(projection.position.x, 'g', 15));
+    writer.writeAttribute(QStringLiteral("y"), QString::number(projection.position.y, 'g', 15));
+    writeNativeFont(writer, projection.font);
+    if (element.kind() == core::ElementKind::Flow || element.kind() == core::ElementKind::Connector)
+        writeNativeRoute(writer, projection.route);
 }
 
-void writeNativeLayers(QXmlStreamWriter &writer, const core::Document &document)
+void writeNativeLayers(QXmlStreamWriter &writer, const core::ViewDefinition &view)
 {
     writer.writeStartElement(QStringLiteral("layers"));
-    for (const core::LayerData &layer : document.diagram().layers()) {
+    for (const core::LayerData &layer : view.layers()) {
         writer.writeEmptyElement(QStringLiteral("layer"));
         writer.writeAttribute(QStringLiteral("uid"), QString::number(layer.id));
         writer.writeAttribute(QStringLiteral("name"), layer.name);
@@ -474,7 +477,7 @@ void writeNativeDataSeries(QXmlStreamWriter &writer, const core::DataSeries &ser
     writer.writeEndElement();
 }
 
-bool parseNativeDataSeries(QXmlStreamReader &reader, core::ElementData &data, const core::Document &document)
+bool parseNativeDataSeries(QXmlStreamReader &reader, core::ElementSnapshot &data, const core::Document &document)
 {
     QVector<double> times;
     QVector<core::Value> values;
@@ -654,7 +657,7 @@ QByteArray writeNativeXml(const core::Document &document, const Workspace &works
     writer.setAutoFormatting(true);
     writer.writeStartDocument();
     writer.writeStartElement(QStringLiteral("qds-document"));
-    writer.writeAttribute(QStringLiteral("version"), QStringLiteral("1"));
+    writer.writeAttribute(QStringLiteral("version"), QStringLiteral("2"));
     writeNativeDimensions(writer, document);
     writeNativeMacros(writer, document);
     writer.writeStartElement(QStringLiteral("model"));
@@ -667,16 +670,10 @@ QByteArray writeNativeXml(const core::Document &document, const Workspace &works
                 QStringLiteral("%1,%2,%3").arg(QString::number(range->minimum, 'g', 17),
                     QString::number(range->maximum, 'g', 17), QString::number(range->step, 'g', 17)));
         }
-        writeNativeFont(writer, document.diagram().fontStyle(element.id()));
-        writeNativeProjection(writer, document, element.id());
-        const core::Vec2 position = document.diagram().position(element.id());
-        writer.writeAttribute(QStringLiteral("x"), QString::number(position.x, 'g', 15));
-        writer.writeAttribute(QStringLiteral("y"), QString::number(position.y, 'g', 15));
         if (element.kind() == core::ElementKind::Flow) {
             const auto &flow = static_cast<const core::Flow &>(element);
             writer.writeAttribute(QStringLiteral("from"), QString::number(flow.endpoints().from));
             writer.writeAttribute(QStringLiteral("to"), QString::number(flow.endpoints().to));
-            writeNativeRoute(writer, document.diagram().route(element.id()));
         }
         if (const auto *data = dynamic_cast<const core::DataVariable *>(&element))
             writer.writeAttribute(QStringLiteral("interpolation"), dataModeName(data->interpolationMode()));
@@ -697,6 +694,24 @@ QByteArray writeNativeXml(const core::Document &document, const Workspace &works
             writer.writeTextElement(QStringLiteral("doc"), (element.comment()));
         writer.writeEndElement();
     }
+    for (const core::DocumentElement &element : document.elements()) {
+        if (element.kind() != core::ElementKind::Cloud && element.kind() != core::ElementKind::Connector)
+            continue;
+        writer.writeStartElement(nativeKindTag(element.kind()));
+        writer.writeAttribute(QStringLiteral("uid"), QString::number(element.id()));
+        if (element.kind() == core::ElementKind::Connector) {
+            const auto &connector = static_cast<const core::Connector &>(element);
+            writer.writeAttribute(QStringLiteral("from"), QString::number(connector.from()));
+            writer.writeAttribute(QStringLiteral("to"), QString::number(connector.to()));
+            if (connector.polarity() == core::ConnectorPolarity::Positive)
+                writer.writeAttribute(QStringLiteral("polarity"), QStringLiteral("+"));
+            else if (connector.polarity() == core::ConnectorPolarity::Negative)
+                writer.writeAttribute(QStringLiteral("polarity"), QStringLiteral("-"));
+            if (connector.hasDelayMark())
+                writer.writeAttribute(QStringLiteral("delay"), QStringLiteral("true"));
+        }
+        writer.writeEndElement();
+    }
     writer.writeEndElement();
 
     const core::SimulationSettings &simulation = document.simulationSettings();
@@ -713,58 +728,59 @@ QByteArray writeNativeXml(const core::Document &document, const Workspace &works
         writer.writeAttribute(QStringLiteral("time-unit"), simulation.timeUnit());
     writer.writeEndElement();
 
-    writer.writeStartElement(QStringLiteral("diagram"));
-    writeNativeLayers(writer, document);
-    for (const core::DocumentElement &element : document.elements()) {
-        if (element.kind() < core::ElementKind::Connector)
-            continue;
-        writer.writeStartElement(nativeKindTag(element.kind()));
-        writer.writeAttribute(QStringLiteral("uid"), QString::number(element.id()));
-        writeNativeFont(writer, document.diagram().fontStyle(element.id()));
-        writeNativeProjection(writer, document, element.id());
-        const core::Vec2 position = document.diagram().position(element.id());
-        writer.writeAttribute(QStringLiteral("x"), QString::number(position.x, 'g', 15));
-        writer.writeAttribute(QStringLiteral("y"), QString::number(position.y, 'g', 15));
-        if (element.kind() == core::ElementKind::Connector) {
-            const auto &connector = static_cast<const core::Connector &>(element);
-            writer.writeAttribute(QStringLiteral("from"), QString::number(connector.from()));
-            writer.writeAttribute(QStringLiteral("to"), QString::number(connector.to()));
-            if (connector.polarity() == core::ConnectorPolarity::Positive)
-                writer.writeAttribute(QStringLiteral("polarity"), QStringLiteral("+"));
-            else if (connector.polarity() == core::ConnectorPolarity::Negative)
-                writer.writeAttribute(QStringLiteral("polarity"), QStringLiteral("-"));
-            if (connector.hasDelayMark())
-                writer.writeAttribute(QStringLiteral("delay"), QStringLiteral("true"));
-            writeNativeRoute(writer, document.diagram().route(element.id()));
-        } else if (element.kind() == core::ElementKind::Comment) {
-            writer.writeCharacters((static_cast<const core::Comment &>(element).content()));
-        } else if (element.kind() == core::ElementKind::LoopIdentifier) {
-            const auto &loop = static_cast<const core::LoopIdentifier &>(element);
-            const QString kind = loop.loopKind() == core::LoopKind::Reinforcing ? QStringLiteral("reinforcing")
-                : loop.loopKind() == core::LoopKind::Balancing ? QStringLiteral("balancing") : QStringLiteral("generic");
-            writer.writeAttribute(QStringLiteral("kind"), kind);
-            writer.writeAttribute(QStringLiteral("direction"),
-                loop.direction() == core::LoopDirection::CounterClockwise ? QStringLiteral("counter-clockwise")
-                                                                          : QStringLiteral("clockwise"));
-            writer.writeAttribute(QStringLiteral("serial"), QString::number(loop.serial()));
-            writer.writeCharacters(loop.name());
+    writer.writeStartElement(QStringLiteral("views"));
+    for (const core::ViewDefinition *view : document.views()) {
+        writer.writeStartElement(QStringLiteral("view"));
+        writer.writeAttribute(QStringLiteral("uid"), QString::number(view->id()));
+        writer.writeAttribute(QStringLiteral("name"), view->name());
+        writer.writeAttribute(QStringLiteral("default-layer"), QString::number(view->defaultLayerId()));
+        writeNativeLayers(writer, *view);
+        QVector<const core::DocumentElement *> elements = view->projectedElements();
+        std::sort(elements.begin(), elements.end(), [](const core::DocumentElement *left,
+            const core::DocumentElement *right) { return left->id() < right->id(); });
+        for (const core::DocumentElement *element : elements) {
+            const bool owned = element->kind() == core::ElementKind::Comment
+                || element->kind() == core::ElementKind::LoopIdentifier;
+            writer.writeStartElement(owned ? nativeKindTag(element->kind()) : QStringLiteral("projection"));
+            writer.writeAttribute(owned ? QStringLiteral("uid") : QStringLiteral("ref"),
+                QString::number(element->id()));
+            writeNativeProjection(writer, *view, *element);
+            if (element->kind() == core::ElementKind::Comment) {
+                writer.writeCharacters(static_cast<const core::Comment &>(*element).content());
+            } else if (element->kind() == core::ElementKind::LoopIdentifier) {
+                const auto &loop = static_cast<const core::LoopIdentifier &>(*element);
+                const QString kind = loop.loopKind() == core::LoopKind::Reinforcing ? QStringLiteral("reinforcing")
+                    : loop.loopKind() == core::LoopKind::Balancing ? QStringLiteral("balancing") : QStringLiteral("generic");
+                writer.writeAttribute(QStringLiteral("kind"), kind);
+                writer.writeAttribute(QStringLiteral("direction"),
+                    loop.direction() == core::LoopDirection::CounterClockwise ? QStringLiteral("counter-clockwise")
+                                                                              : QStringLiteral("clockwise"));
+                writer.writeAttribute(QStringLiteral("serial"), QString::number(loop.serial()));
+                writer.writeCharacters(loop.name());
+            }
+            writer.writeEndElement();
         }
         writer.writeEndElement();
     }
     writer.writeEndElement();
-    if (workspace.hasViewport) {
-        writer.writeStartElement(QStringLiteral("workspace"));
-        writer.writeAttribute(QStringLiteral("zoom"), QString::number(workspace.zoom, 'g', 15));
-        writer.writeAttribute(QStringLiteral("center-x"), QString::number(workspace.center.x, 'g', 15));
-        writer.writeAttribute(QStringLiteral("center-y"), QString::number(workspace.center.y, 'g', 15));
-        if (workspace.hasScrollValues) {
-            writer.writeAttribute(QStringLiteral("scroll-x"), QString::number(workspace.scrollX));
-            writer.writeAttribute(QStringLiteral("scroll-y"), QString::number(workspace.scrollY));
+
+    writer.writeStartElement(QStringLiteral("workspace"));
+    writer.writeAttribute(QStringLiteral("active-view"), QString::number(workspace.activeViewId));
+    for (const ViewWorkspace &view : workspace.views) {
+        writer.writeStartElement(QStringLiteral("view"));
+        writer.writeAttribute(QStringLiteral("ref"), QString::number(view.viewId));
+        if (view.hasViewport) {
+            writer.writeAttribute(QStringLiteral("zoom"), QString::number(view.zoom, 'g', 15));
+            writer.writeAttribute(QStringLiteral("center-x"), QString::number(view.center.x, 'g', 15));
+            writer.writeAttribute(QStringLiteral("center-y"), QString::number(view.center.y, 'g', 15));
+        }
+        if (view.hasScrollValues) {
+            writer.writeAttribute(QStringLiteral("scroll-x"), QString::number(view.scrollX));
+            writer.writeAttribute(QStringLiteral("scroll-y"), QString::number(view.scrollY));
         }
         writer.writeEndElement();
-    } else {
-        writer.writeEmptyElement(QStringLiteral("workspace"));
     }
+    writer.writeEndElement();
     writer.writeEndElement();
     writer.writeEndDocument();
     return output;
@@ -772,7 +788,9 @@ QByteArray writeNativeXml(const core::Document &document, const Workspace &works
 
 struct NativeRecord {
     quint64 uid = 0;
-    core::ElementData data;
+    core::ElementSnapshot data;
+    core::ViewProjection projection;
+    bool hasProjection = true;
     quint8 legacyHideLevel = 0;
     bool legacyHideExact = false;
 };
@@ -894,21 +912,36 @@ bool parseNativeArrayElement(QXmlStreamReader &reader, core::ArrayElementEquatio
     return false;
 }
 
-bool parseNativeElement(QXmlStreamReader &reader, NativeRecord &record, const core::Document &document)
+bool parseNativeElement(QXmlStreamReader &reader, NativeRecord &record, const core::Document &document,
+    bool requireProjection = true)
 {
     const QString tag = reader.name().toString();
     bool validKind = false;
     record.data.kind = nativeKind(tag, validKind);
+    record.projection.layerId = core::kDefaultLayerId;
+    record.hasProjection = requireProjection;
     if (!validKind)
         return false;
     const QXmlStreamAttributes attributes = reader.attributes();
+    if (!requireProjection) {
+        const QStringList layoutAttributes {QStringLiteral("x"), QStringLiteral("y"), QStringLiteral("font-family"),
+            QStringLiteral("font-size"), QStringLiteral("projected"), QStringLiteral("layer-id"), QStringLiteral("mode"),
+            QStringLiteral("manual"), QStringLiteral("locked"), QStringLiteral("hide-level"), QStringLiteral("hide-exact")};
+        for (const QString &name : layoutAttributes) {
+            if (attributes.hasAttribute(name))
+                return false;
+        }
+        record.projection.layerId = 0;
+    }
     bool uidOk = false;
     record.uid = attributes.value(QStringLiteral("uid")).toULongLong(&uidOk);
     bool xOk = false;
     bool yOk = false;
-    record.data.position = {attributes.value(QStringLiteral("x")).toDouble(&xOk),
-                            attributes.value(QStringLiteral("y")).toDouble(&yOk)};
-    if (!uidOk || record.uid == 0 || !xOk || !yOk)
+    if (requireProjection) {
+        record.projection.position = {attributes.value(QStringLiteral("x")).toDouble(&xOk),
+            attributes.value(QStringLiteral("y")).toDouble(&yOk)};
+    }
+    if (!uidOk || record.uid == 0 || (requireProjection && (!xOk || !yOk)))
         return false;
     record.data.displayName = attributes.value(QStringLiteral("name")).toString();
     if (attributes.hasAttribute(QStringLiteral("range"))) {
@@ -925,25 +958,25 @@ bool parseNativeElement(QXmlStreamReader &reader, NativeRecord &record, const co
             return false;
         record.data.simulationRange = core::SimulationRange {minimum, maximum, step};
     }
-    record.data.font.family = attributes.value(QStringLiteral("font-family")).toString();
+    record.projection.font.family = attributes.value(QStringLiteral("font-family")).toString();
     if (attributes.hasAttribute(QStringLiteral("projected"))) {
         const QString projected = attributes.value(QStringLiteral("projected")).toString();
         if (projected != QStringLiteral("0") && projected != QStringLiteral("1"))
             return false;
-        record.data.projected = projected == QStringLiteral("1");
+        record.hasProjection = projected == QStringLiteral("1");
     }
-    if (!record.data.projected)
-        record.data.layerId = 0;
+    if (!record.hasProjection)
+        record.projection.layerId = 0;
     if (attributes.hasAttribute(QStringLiteral("layer-id"))) {
         bool layerOk = false;
-        record.data.layerId = attributes.value(QStringLiteral("layer-id")).toULongLong(&layerOk);
-        if (!layerOk || record.data.layerId == 0 || !record.data.projected)
+        record.projection.layerId = attributes.value(QStringLiteral("layer-id")).toULongLong(&layerOk);
+        if (!layerOk || record.projection.layerId == 0 || !record.hasProjection)
             return false;
     }
     if (attributes.hasAttribute(QStringLiteral("font-size"))) {
         bool fontSizeOk = false;
-        record.data.font.pointSize = attributes.value(QStringLiteral("font-size")).toInt(&fontSizeOk);
-        if (!fontSizeOk || record.data.font.pointSize <= 0)
+        record.projection.font.pointSize = attributes.value(QStringLiteral("font-size")).toInt(&fontSizeOk);
+        if (!fontSizeOk || record.projection.font.pointSize <= 0)
             return false;
     }
     if (attributes.hasAttribute(QStringLiteral("hide-level"))) {
@@ -986,16 +1019,16 @@ bool parseNativeElement(QXmlStreamReader &reader, NativeRecord &record, const co
         else if (!delay.isEmpty())
             return false;
     }
-    record.data.route.mode = record.data.kind == core::ElementKind::Flow
+    record.projection.route.mode = record.data.kind == core::ElementKind::Flow
         ? core::RouteMode::Straight
         : core::RouteMode::Bezier;
     const QString mode = attributes.value(QStringLiteral("mode")).toString();
     if (mode == QStringLiteral("straight"))
-        record.data.route.mode = core::RouteMode::Straight;
+        record.projection.route.mode = core::RouteMode::Straight;
     else if (mode == QStringLiteral("bezier"))
-        record.data.route.mode = core::RouteMode::Bezier;
-    record.data.route.manual = attributes.value(QStringLiteral("manual")).toInt() != 0;
-    record.data.route.locked = attributes.value(QStringLiteral("locked")).toInt() != 0;
+        record.projection.route.mode = core::RouteMode::Bezier;
+    record.projection.route.manual = attributes.value(QStringLiteral("manual")).toInt() != 0;
+    record.projection.route.locked = attributes.value(QStringLiteral("locked")).toInt() != 0;
     if (record.data.kind == core::ElementKind::LoopIdentifier) {
         const QString kind = attributes.value(QStringLiteral("kind")).toString();
         if (kind == QStringLiteral("generic"))
@@ -1058,13 +1091,15 @@ bool parseNativeElement(QXmlStreamReader &reader, NativeRecord &record, const co
         else if (child == QStringLiteral("doc"))
             record.data.comment = reader.readElementText();
         else if (child == QStringLiteral("pt")) {
+            if (!record.hasProjection)
+                return false;
             bool alongOk = false;
             bool offsetOk = false;
             const double along = reader.attributes().value(QStringLiteral("along")).toDouble(&alongOk);
             const double offset = reader.attributes().value(QStringLiteral("offset")).toDouble(&offsetOk);
             if (!alongOk || !offsetOk)
                 return false;
-            record.data.route.controlPoints.push_back({{along, offset}, reader.attributes().value(QStringLiteral("automatic")).toInt() != 0});
+            record.projection.route.controlPoints.push_back({{along, offset}, reader.attributes().value(QStringLiteral("automatic")).toInt() != 0});
         } else {
             reader.skipCurrentElement();
         }
@@ -1111,23 +1146,93 @@ bool parseNativeLayers(QXmlStreamReader &reader, core::Document &document)
     if (layers.isEmpty() || !ids.contains(core::kDefaultLayerId))
         return false;
     for (int index = 0; index < layers.size(); ++index) {
-        if (!document.restoreLayer(layers[index], index))
+        if (!document.restoreLayer(core::kDefaultViewId, layers[index], index))
             return false;
     }
     return true;
 }
 
-bool validWorkspace(const Workspace &workspace)
+bool parseNativeSimulation(QXmlStreamReader &reader, core::Document &document, QString *errorMessage)
 {
-    return std::isfinite(workspace.zoom) && workspace.zoom > 0.0
+    const QXmlStreamAttributes attributes = reader.attributes();
+    const core::SimulationSettings &current = document.simulationSettings();
+    double start = current.initialTime();
+    double stop = current.finalTime();
+    double timeStep = current.timeStep();
+    double savePeriod = current.savePeriod();
+    bool startOk = true;
+    bool stopOk = true;
+    bool dtOk = true;
+    bool saveIntervalOk = true;
+    if (attributes.hasAttribute(QStringLiteral("start")))
+        start = attributes.value(QStringLiteral("start")).toDouble(&startOk);
+    if (attributes.hasAttribute(QStringLiteral("stop")))
+        stop = attributes.value(QStringLiteral("stop")).toDouble(&stopOk);
+    if (attributes.hasAttribute(QStringLiteral("dt")))
+        timeStep = attributes.value(QStringLiteral("dt")).toDouble(&dtOk);
+    if (attributes.hasAttribute(QStringLiteral("save-interval")))
+        savePeriod = attributes.value(QStringLiteral("save-interval")).toDouble(&saveIntervalOk);
+    const QString method = attributes.value(QStringLiteral("method")).toString().trimmed();
+    core::IntegrationMethod integrationMethod = current.integrationMethod();
+    if (method.compare(QStringLiteral("euler"), Qt::CaseInsensitive) == 0) {
+        integrationMethod = core::IntegrationMethod::Euler;
+    } else if (method.compare(QStringLiteral("rk4"), Qt::CaseInsensitive) == 0) {
+        integrationMethod = core::IntegrationMethod::RungeKutta4;
+    } else if (!method.isEmpty()) {
+        setError(errorMessage, translate("The QDS integration method is invalid."));
+        return false;
+    }
+    const QString timeUnit = attributes.hasAttribute(QStringLiteral("time-unit"))
+        ? attributes.value(QStringLiteral("time-unit")).toString() : current.timeUnit();
+    const QString savePerText = attributes.value(QStringLiteral("save-per-time-step")).toString().trimmed();
+    bool savePerTimeStep = false;
+    bool savePerTimeStepOk = true;
+    if (savePerText.compare(QStringLiteral("true"), Qt::CaseInsensitive) == 0 || savePerText == QStringLiteral("1")) {
+        savePerTimeStep = true;
+    } else if (!savePerText.isEmpty() && savePerText.compare(QStringLiteral("false"), Qt::CaseInsensitive) != 0
+        && savePerText != QStringLiteral("0")) {
+        savePerTimeStepOk = false;
+    }
+    if (!startOk || !stopOk || !dtOk || !saveIntervalOk || !savePerTimeStepOk
+        || !document.setSimulationSettings({start, stop, timeStep, savePeriod, integrationMethod, timeUnit, savePerTimeStep})) {
+        setError(errorMessage, translate("The QDS simulation settings are invalid."));
+        return false;
+    }
+    reader.skipCurrentElement();
+    return true;
+}
+
+bool validViewWorkspace(const ViewWorkspace &workspace)
+{
+    return workspace.viewId != 0 && std::isfinite(workspace.zoom) && workspace.zoom > 0.0
         && std::isfinite(workspace.center.x) && std::isfinite(workspace.center.y);
 }
 
-bool parseNativeXml(const QByteArray &xml, core::Document &document, Workspace &workspace, QString *errorMessage)
+bool validWorkspace(const core::Document &document, const Workspace &workspace)
+{
+    bool activeFound = false;
+    for (const core::ViewDefinition *view : document.views())
+        activeFound = activeFound || view->id() == workspace.activeViewId;
+    if (!activeFound)
+        return false;
+    QSet<core::ViewId> ids;
+    for (const ViewWorkspace &view : workspace.views) {
+        bool found = false;
+        for (const core::ViewDefinition *candidate : document.views())
+            found = found || candidate->id() == view.viewId;
+        if (!found || ids.contains(view.viewId) || !validViewWorkspace(view))
+            return false;
+        ids.insert(view.viewId);
+    }
+    return true;
+}
+
+bool parseLegacyNativeXml(const QByteArray &xml, core::Document &document, Workspace &workspace, QString *errorMessage)
 {
     QXmlStreamReader reader(xml);
     core::Document parsed;
-    Workspace parsedWorkspace;
+    ViewWorkspace parsedWorkspace;
+    parsedWorkspace.viewId = core::kDefaultViewId;
     QVector<NativeRecord> records;
     std::unordered_set<quint64> uniqueUids;
     bool foundRoot = false;
@@ -1165,52 +1270,8 @@ bool parseNativeXml(const QByteArray &xml, core::Document &document, Workspace &
             continue;
         }
         if (reader.name() == QStringLiteral("simulation")) {
-            const QXmlStreamAttributes attributes = reader.attributes();
-            const core::SimulationSettings &current = parsed.simulationSettings();
-            double start = current.initialTime();
-            double stop = current.finalTime();
-            double timeStep = current.timeStep();
-            double savePeriod = current.savePeriod();
-            bool startOk = true;
-            bool stopOk = true;
-            bool dtOk = true;
-            bool saveIntervalOk = true;
-            if (attributes.hasAttribute(QStringLiteral("start")))
-                start = attributes.value(QStringLiteral("start")).toDouble(&startOk);
-            if (attributes.hasAttribute(QStringLiteral("stop")))
-                stop = attributes.value(QStringLiteral("stop")).toDouble(&stopOk);
-            if (attributes.hasAttribute(QStringLiteral("dt")))
-                timeStep = attributes.value(QStringLiteral("dt")).toDouble(&dtOk);
-            if (attributes.hasAttribute(QStringLiteral("save-interval")))
-                savePeriod = attributes.value(QStringLiteral("save-interval")).toDouble(&saveIntervalOk);
-            const QString method = attributes.value(QStringLiteral("method")).toString().trimmed();
-            core::IntegrationMethod integrationMethod = current.integrationMethod();
-            if (method.compare(QStringLiteral("euler"), Qt::CaseInsensitive) == 0) {
-                integrationMethod = core::IntegrationMethod::Euler;
-            } else if (method.compare(QStringLiteral("rk4"), Qt::CaseInsensitive) == 0) {
-                integrationMethod = core::IntegrationMethod::RungeKutta4;
-            } else if (!method.isEmpty()) {
-                setError(errorMessage, translate("The QDS integration method is invalid."));
+            if (!parseNativeSimulation(reader, parsed, errorMessage))
                 return false;
-            }
-            const QString timeUnit = attributes.hasAttribute(QStringLiteral("time-unit"))
-                ? attributes.value(QStringLiteral("time-unit")).toString() : current.timeUnit();
-            const QString savePerText = attributes.value(QStringLiteral("save-per-time-step")).toString().trimmed();
-            bool savePerTimeStep = false;
-            bool savePerTimeStepOk = true;
-            if (savePerText.compare(QStringLiteral("true"), Qt::CaseInsensitive) == 0
-                || savePerText == QStringLiteral("1")) {
-                savePerTimeStep = true;
-            } else if (!savePerText.isEmpty() && savePerText.compare(QStringLiteral("false"), Qt::CaseInsensitive) != 0
-                && savePerText != QStringLiteral("0")) {
-                savePerTimeStepOk = false;
-            }
-            if (!startOk || !stopOk || !dtOk || !saveIntervalOk || !savePerTimeStepOk
-                || !parsed.setSimulationSettings({start, stop, timeStep, savePeriod, integrationMethod, timeUnit, savePerTimeStep})) {
-                setError(errorMessage, translate("The QDS simulation settings are invalid."));
-                return false;
-            }
-            reader.skipCurrentElement();
             continue;
         }
         if (reader.name() == QStringLiteral("workspace")) {
@@ -1240,7 +1301,7 @@ bool parseNativeXml(const QByteArray &xml, core::Document &document, Workspace &
                 parsedWorkspace.hasScrollValues = true;
                 parsedWorkspace.scrollY = attributes.value(QStringLiteral("scroll-y")).toInt(&scrollYOk);
             }
-            if (!zoomOk || !xOk || !yOk || !scrollXOk || !scrollYOk || !validWorkspace(parsedWorkspace)) {
+            if (!zoomOk || !xOk || !yOk || !scrollXOk || !scrollYOk || !validViewWorkspace(parsedWorkspace)) {
                 setError(errorMessage, translate("The QDS workspace is invalid."));
                 return false;
             }
@@ -1275,18 +1336,18 @@ bool parseNativeXml(const QByteArray &xml, core::Document &document, Workspace &
         std::sort(orderedLevels.begin(), orderedLevels.end());
         QHash<quint8, core::LayerId> layerIds;
         for (quint8 level : orderedLevels) {
-            const core::LayerId id = parsed.createLayer(QStringLiteral("Level %1").arg(level));
-            if (id == 0 || !parsed.setLayerState(id, false, true, false)
-                || (parsed.diagram().layers().size() > 2
-                    && !parsed.moveLayer(id, parsed.diagram().layers().size() - 2))) {
+            const core::LayerId id = parsed.createLayer(core::kDefaultViewId, QStringLiteral("Level %1").arg(level));
+            if (id == 0 || !parsed.setLayerState(core::kDefaultViewId, id, false, true, false)
+                || (parsed.view(core::kDefaultViewId).layers().size() > 2
+                    && !parsed.moveLayer(core::kDefaultViewId, id, parsed.view(core::kDefaultViewId).layers().size() - 2))) {
                 setError(errorMessage, translate("Could not upgrade the QDS hidden levels."));
                 return false;
             }
             layerIds.insert(level, id);
         }
         for (NativeRecord &record : records) {
-            if (record.data.projected)
-                record.data.layerId = layerIds.value(record.legacyHideLevel, core::kDefaultLayerId);
+            if (record.hasProjection)
+                record.projection.layerId = layerIds.value(record.legacyHideLevel, core::kDefaultLayerId);
         }
     }
 
@@ -1314,6 +1375,11 @@ bool parseNativeXml(const QByteArray &xml, core::Document &document, Workspace &
             setError(errorMessage, translate("Could not restore a QDS model element."));
             return false;
         }
+        if (record.hasProjection
+            && !parsed.applyProjection({core::kDefaultViewId, nextId, record.projection})) {
+            setError(errorMessage, translate("Could not restore a QDS projection."));
+            return false;
+        }
         uids[record.uid] = nextId++;
     }
     for (const NativeRecord &record : records) {
@@ -1329,16 +1395,507 @@ bool parseNativeXml(const QByteArray &xml, core::Document &document, Workspace &
             setError(errorMessage, translate("The QDS document contains an invalid endpoint reference."));
             return false;
         }
+        if (record.data.kind == core::ElementKind::Connector
+            && (!dynamic_cast<const core::ModelElement *>(parsed.find(mapped.data.from))
+                || !dynamic_cast<const core::ModelElement *>(parsed.find(mapped.data.to))))
+            continue;
         if (!parsed.restore(mapped.data)) {
             setError(errorMessage, translate("Could not restore a routed QDS element."));
+            return false;
+        }
+        if (record.hasProjection
+            && !parsed.applyProjection({core::kDefaultViewId, nextId, record.projection})) {
+            setError(errorMessage, translate("Could not restore a QDS projection."));
             return false;
         }
         uids[record.uid] = nextId++;
     }
     parsed.rebuildFormulas();
+    workspace = {};
+    if (parsedWorkspace.hasViewport || parsedWorkspace.hasScrollValues)
+        workspace.views.push_back(parsedWorkspace);
+    document = std::move(parsed);
+    return true;
+}
+
+struct NativeProjectionRecord {
+    quint64 uid = 0;
+    core::ViewProjection projection;
+};
+
+struct NativeViewRecord {
+    quint64 uid = 0;
+    QString name;
+    quint64 defaultLayerUid = 0;
+    QVector<core::LayerData> layers;
+    QVector<NativeProjectionRecord> projections;
+    QVector<NativeRecord> ownedElements;
+};
+
+bool parseNativeProjection(QXmlStreamReader &reader, NativeProjectionRecord &record)
+{
+    const QXmlStreamAttributes attributes = reader.attributes();
+    bool uidOk = false;
+    bool layerOk = false;
+    bool xOk = false;
+    bool yOk = false;
+    record.uid = attributes.value(QStringLiteral("ref")).toULongLong(&uidOk);
+    record.projection.layerId = attributes.value(QStringLiteral("layer-id")).toULongLong(&layerOk);
+    record.projection.position = {attributes.value(QStringLiteral("x")).toDouble(&xOk),
+        attributes.value(QStringLiteral("y")).toDouble(&yOk)};
+    if (!uidOk || record.uid == 0 || !layerOk || record.projection.layerId == 0 || !xOk || !yOk
+        || !std::isfinite(record.projection.position.x) || !std::isfinite(record.projection.position.y))
+        return false;
+    record.projection.font.family = attributes.value(QStringLiteral("font-family")).toString();
+    if (attributes.hasAttribute(QStringLiteral("font-size"))) {
+        bool sizeOk = false;
+        record.projection.font.pointSize = attributes.value(QStringLiteral("font-size")).toInt(&sizeOk);
+        if (!sizeOk || record.projection.font.pointSize <= 0)
+            return false;
+    }
+    const QString manual = attributes.value(QStringLiteral("manual")).toString();
+    const QString locked = attributes.value(QStringLiteral("locked")).toString();
+    if (!validNativeFlag(manual) || !validNativeFlag(locked))
+        return false;
+    record.projection.route.manual = manual == QStringLiteral("1");
+    record.projection.route.locked = locked == QStringLiteral("1");
+    const QString mode = attributes.value(QStringLiteral("mode")).toString();
+    if (mode == QStringLiteral("straight"))
+        record.projection.route.mode = core::RouteMode::Straight;
+    else if (mode == QStringLiteral("bezier"))
+        record.projection.route.mode = core::RouteMode::Bezier;
+    else if (mode == QStringLiteral("orthogonal"))
+        record.projection.route.mode = core::RouteMode::Orthogonal;
+    else if (!mode.isEmpty())
+        return false;
+    while (reader.readNext() != QXmlStreamReader::Invalid) {
+        if (reader.isEndElement() && reader.name() == QStringLiteral("projection"))
+            return record.projection.route.mode != core::RouteMode::Bezier
+                || record.projection.route.controlPoints.size() <= 1;
+        if (!reader.isStartElement())
+            continue;
+        if (reader.name() != QStringLiteral("pt"))
+            return false;
+        bool alongOk = false;
+        bool offsetOk = false;
+        const double along = reader.attributes().value(QStringLiteral("along")).toDouble(&alongOk);
+        const double offset = reader.attributes().value(QStringLiteral("offset")).toDouble(&offsetOk);
+        const QString automatic = reader.attributes().value(QStringLiteral("automatic")).toString();
+        if (!alongOk || !offsetOk || !std::isfinite(along) || !std::isfinite(offset) || !validNativeFlag(automatic))
+            return false;
+        record.projection.route.controlPoints.push_back({{along, offset}, automatic == QStringLiteral("1")});
+        reader.skipCurrentElement();
+    }
+    return false;
+}
+
+bool parseNativeLayerDefinitions(QXmlStreamReader &reader, QVector<core::LayerData> &layers)
+{
+    QSet<core::LayerId> ids;
+    QSet<QString> names;
+    while (reader.readNext() != QXmlStreamReader::Invalid) {
+        if (reader.isEndElement() && reader.name() == QStringLiteral("layers"))
+            return !layers.isEmpty();
+        if (!reader.isStartElement())
+            continue;
+        if (reader.name() != QStringLiteral("layer"))
+            return false;
+        const QXmlStreamAttributes attributes = reader.attributes();
+        bool idOk = false;
+        core::LayerData layer;
+        layer.id = attributes.value(QStringLiteral("uid")).toULongLong(&idOk);
+        layer.name = attributes.value(QStringLiteral("name")).toString().trimmed();
+        const QString folded = layer.name.toCaseFolded();
+        if (!idOk || layer.id == 0 || layer.name.isEmpty() || ids.contains(layer.id) || names.contains(folded))
+            return false;
+        const QString visible = attributes.value(QStringLiteral("visible")).toString();
+        const QString selectable = attributes.value(QStringLiteral("selectable")).toString();
+        const QString locked = attributes.value(QStringLiteral("locked")).toString();
+        if (!validNativeFlag(visible) || !validNativeFlag(selectable) || !validNativeFlag(locked))
+            return false;
+        layer.visible = visible != QStringLiteral("0");
+        layer.selectable = selectable != QStringLiteral("0");
+        layer.locked = locked == QStringLiteral("1");
+        ids.insert(layer.id);
+        names.insert(folded);
+        layers.push_back(layer);
+        reader.skipCurrentElement();
+    }
+    return false;
+}
+
+bool parseNativeView(QXmlStreamReader &reader, NativeViewRecord &view, const core::Document &document,
+    std::unordered_set<quint64> &uniqueUids)
+{
+    const QXmlStreamAttributes attributes = reader.attributes();
+    bool uidOk = false;
+    bool defaultOk = false;
+    view.uid = attributes.value(QStringLiteral("uid")).toULongLong(&uidOk);
+    view.name = attributes.value(QStringLiteral("name")).toString().trimmed();
+    view.defaultLayerUid = attributes.value(QStringLiteral("default-layer")).toULongLong(&defaultOk);
+    if (!uidOk || view.uid == 0 || view.name.isEmpty() || !defaultOk || view.defaultLayerUid == 0)
+        return false;
+    bool layersSeen = false;
+    QSet<quint64> projectionIds;
+    while (reader.readNext() != QXmlStreamReader::Invalid) {
+        if (reader.isEndElement() && reader.name() == QStringLiteral("view")) {
+            if (!layersSeen)
+                return false;
+            bool defaultFound = false;
+            for (const core::LayerData &layer : view.layers)
+                defaultFound = defaultFound || layer.id == view.defaultLayerUid;
+            return defaultFound;
+        }
+        if (!reader.isStartElement())
+            continue;
+        if (reader.name() == QStringLiteral("layers")) {
+            if (layersSeen || !view.projections.isEmpty() || !view.ownedElements.isEmpty()
+                || !parseNativeLayerDefinitions(reader, view.layers))
+                return false;
+            layersSeen = true;
+        } else if (reader.name() == QStringLiteral("projection")) {
+            NativeProjectionRecord projection;
+            if (!parseNativeProjection(reader, projection) || projectionIds.contains(projection.uid))
+                return false;
+            projectionIds.insert(projection.uid);
+            view.projections.push_back(std::move(projection));
+        } else if (reader.name() == QStringLiteral("comment") || reader.name() == QStringLiteral("loop")) {
+            NativeRecord record;
+            if (!parseNativeElement(reader, record, document) || !uniqueUids.insert(record.uid).second
+                || projectionIds.contains(record.uid))
+                return false;
+            projectionIds.insert(record.uid);
+            view.ownedElements.push_back(std::move(record));
+        } else {
+            return false;
+        }
+    }
+    return false;
+}
+
+bool parseNativeViews(QXmlStreamReader &reader, QVector<NativeViewRecord> &views, const core::Document &document,
+    std::unordered_set<quint64> &uniqueUids)
+{
+    QSet<quint64> ids;
+    QSet<QString> names;
+    QSet<core::LayerId> layerIds;
+    while (reader.readNext() != QXmlStreamReader::Invalid) {
+        if (reader.isEndElement() && reader.name() == QStringLiteral("views"))
+            return !views.isEmpty() && ids.contains(core::kDefaultViewId);
+        if (!reader.isStartElement())
+            continue;
+        if (reader.name() != QStringLiteral("view"))
+            return false;
+        NativeViewRecord view;
+        if (!parseNativeView(reader, view, document, uniqueUids) || ids.contains(view.uid)
+            || names.contains(view.name.toCaseFolded()))
+            return false;
+        for (const core::LayerData &layer : view.layers) {
+            if (layerIds.contains(layer.id))
+                return false;
+            layerIds.insert(layer.id);
+        }
+        ids.insert(view.uid);
+        names.insert(view.name.toCaseFolded());
+        views.push_back(std::move(view));
+    }
+    return false;
+}
+
+bool parseNativeWorkspaceV2(QXmlStreamReader &reader, Workspace &workspace)
+{
+    bool activeOk = false;
+    workspace.activeViewId = reader.attributes().value(QStringLiteral("active-view")).toULongLong(&activeOk);
+    if (!activeOk || workspace.activeViewId == 0)
+        return false;
+    QSet<core::ViewId> ids;
+    while (reader.readNext() != QXmlStreamReader::Invalid) {
+        if (reader.isEndElement() && reader.name() == QStringLiteral("workspace"))
+            return true;
+        if (!reader.isStartElement())
+            continue;
+        if (reader.name() != QStringLiteral("view"))
+            return false;
+        const QXmlStreamAttributes attributes = reader.attributes();
+        ViewWorkspace view;
+        bool idOk = false;
+        bool zoomOk = true;
+        bool xOk = true;
+        bool yOk = true;
+        bool scrollXOk = true;
+        bool scrollYOk = true;
+        view.viewId = attributes.value(QStringLiteral("ref")).toULongLong(&idOk);
+        if (attributes.hasAttribute(QStringLiteral("zoom"))) {
+            view.hasViewport = true;
+            view.zoom = attributes.value(QStringLiteral("zoom")).toDouble(&zoomOk);
+        }
+        if (attributes.hasAttribute(QStringLiteral("center-x"))) {
+            view.hasViewport = true;
+            view.center.x = attributes.value(QStringLiteral("center-x")).toDouble(&xOk);
+        }
+        if (attributes.hasAttribute(QStringLiteral("center-y"))) {
+            view.hasViewport = true;
+            view.center.y = attributes.value(QStringLiteral("center-y")).toDouble(&yOk);
+        }
+        if (attributes.hasAttribute(QStringLiteral("scroll-x"))) {
+            view.hasScrollValues = true;
+            view.scrollX = attributes.value(QStringLiteral("scroll-x")).toInt(&scrollXOk);
+        }
+        if (attributes.hasAttribute(QStringLiteral("scroll-y"))) {
+            view.hasScrollValues = true;
+            view.scrollY = attributes.value(QStringLiteral("scroll-y")).toInt(&scrollYOk);
+        }
+        if (!idOk || ids.contains(view.viewId) || !zoomOk || !xOk || !yOk || !scrollXOk || !scrollYOk
+            || !validViewWorkspace(view))
+            return false;
+        ids.insert(view.viewId);
+        workspace.views.push_back(view);
+        reader.skipCurrentElement();
+    }
+    return false;
+}
+
+bool applyNativeProjection(core::Document &document, core::ViewId viewId, core::EntityId id,
+    const core::ViewProjection &projection)
+{
+    if (!document.applyProjection({viewId, id, projection})
+        || !document.setFontStyle(viewId, id, projection.font))
+        return false;
+    const core::DocumentElement *element = document.find(id);
+    if (element && (element->kind() == core::ElementKind::Flow || element->kind() == core::ElementKind::Connector))
+        return document.setRoute(viewId, id, projection.route);
+    return true;
+}
+
+bool restoreNativeViews(core::Document &document, const QVector<NativeViewRecord> &records,
+    UidMap &uids, core::EntityId &nextId, Workspace &workspace, QString *errorMessage)
+{
+    QHash<quint64, core::ViewId> viewIds;
+    QHash<quint64, QHash<quint64, core::LayerId>> layerIds;
+    for (const NativeViewRecord &record : records) {
+        core::ViewId viewId = core::kDefaultViewId;
+        if (record.uid == core::kDefaultViewId) {
+            if (!document.renameView(viewId, record.name))
+                return false;
+        } else {
+            viewId = document.createView(record.name);
+            if (viewId == 0)
+                return false;
+        }
+        viewIds.insert(record.uid, viewId);
+        QHash<quint64, core::LayerId> mapping;
+        QVector<core::LayerData> mappedLayers;
+        for (const core::LayerData &layer : record.layers) {
+            core::LayerData mapped = layer;
+            if (layer.id == record.defaultLayerUid) {
+                mapped.id = document.view(viewId).defaultLayerId();
+            } else {
+                mapped.id = document.createLayer(viewId, layer.name);
+                if (mapped.id == 0)
+                    return false;
+            }
+            mapping.insert(layer.id, mapped.id);
+            mappedLayers.push_back(mapped);
+        }
+        core::ViewSnapshot snapshot = document.captureView(viewId);
+        snapshot.layers = mappedLayers;
+        if (!document.applyView(snapshot, -1))
+            return false;
+        layerIds.insert(record.uid, mapping);
+    }
+    for (int index = 0; index < records.size(); ++index) {
+        const core::ViewId id = viewIds.value(records[index].uid);
+        int current = 0;
+        const QVector<const core::ViewDefinition *> ordered = document.views();
+        while (current < ordered.size() && ordered[current]->id() != id)
+            ++current;
+        if (current != index && !document.moveView(id, index))
+            return false;
+    }
+
+    QSet<quint64> privateUids;
+    for (const NativeViewRecord &view : records) {
+        const core::ViewId viewId = viewIds.value(view.uid);
+        const QHash<quint64, core::LayerId> layers = layerIds.value(view.uid);
+        for (const NativeRecord &owned : view.ownedElements) {
+            NativeRecord mapped = owned;
+            mapped.data.id = nextId++;
+            mapped.projection.layerId = layers.value(owned.projection.layerId);
+            if (mapped.projection.layerId == 0 || !document.restore(mapped.data)
+                || !applyNativeProjection(document, viewId, mapped.data.id, mapped.projection))
+                return false;
+            uids[owned.uid] = mapped.data.id;
+            privateUids.insert(owned.uid);
+        }
+    }
+    for (const NativeViewRecord &view : records) {
+        const core::ViewId viewId = viewIds.value(view.uid);
+        const QHash<quint64, core::LayerId> layers = layerIds.value(view.uid);
+        for (const NativeProjectionRecord &projection : view.projections) {
+            if (privateUids.contains(projection.uid))
+                return false;
+            const core::EntityId id = mappedId(uids, projection.uid);
+            core::ViewProjection mapped = projection.projection;
+            mapped.layerId = layers.value(mapped.layerId);
+            if (id == 0 || mapped.layerId == 0 || !applyNativeProjection(document, viewId, id, mapped)) {
+                setError(errorMessage, translate("The QDS document contains an invalid projection reference."));
+                return false;
+            }
+        }
+    }
+    for (ViewWorkspace &view : workspace.views) {
+        const core::ViewId mapped = viewIds.value(view.viewId);
+        if (mapped == 0)
+            return false;
+        view.viewId = mapped;
+    }
+    workspace.activeViewId = viewIds.value(workspace.activeViewId);
+    return workspace.activeViewId != 0;
+}
+
+bool parseNativeXmlV2(const QByteArray &xml, core::Document &document, Workspace &workspace, QString *errorMessage)
+{
+    QXmlStreamReader reader(xml);
+    core::Document parsed;
+    Workspace parsedWorkspace;
+    QVector<NativeRecord> records;
+    QVector<NativeViewRecord> views;
+    std::unordered_set<quint64> uniqueUids;
+    bool foundRoot = false;
+    bool modelSeen = false;
+    bool viewsSeen = false;
+    bool workspaceSeen = false;
+    while (!reader.atEnd()) {
+        reader.readNext();
+        if (!reader.isStartElement())
+            continue;
+        if (reader.name() == QStringLiteral("qds-document")) {
+            foundRoot = reader.attributes().value(QStringLiteral("version")).toString() == QStringLiteral("2");
+            continue;
+        }
+        if (reader.name() == QStringLiteral("model")) {
+            if (modelSeen)
+                return false;
+            modelSeen = true;
+            continue;
+        }
+        if (reader.name() == QStringLiteral("views")) {
+            if (viewsSeen || !parseNativeViews(reader, views, parsed, uniqueUids)) {
+                setError(errorMessage, translate("The QDS views are invalid."));
+                return false;
+            }
+            viewsSeen = true;
+            continue;
+        }
+        if (reader.name() == QStringLiteral("workspace")) {
+            if (workspaceSeen || !parseNativeWorkspaceV2(reader, parsedWorkspace)) {
+                setError(errorMessage, translate("The QDS workspace is invalid."));
+                return false;
+            }
+            workspaceSeen = true;
+            continue;
+        }
+        if (reader.name() == QStringLiteral("macros")) {
+            if (!parseNativeMacros(reader, parsed))
+                return false;
+            continue;
+        }
+        if (reader.name() == QStringLiteral("dimensions")) {
+            if (!parseNativeDimensions(reader, parsed))
+                return false;
+            continue;
+        }
+        if (reader.name() == QStringLiteral("simulation")) {
+            if (!parseNativeSimulation(reader, parsed, errorMessage))
+                return false;
+            continue;
+        }
+        bool validKind = false;
+        const core::ElementKind kind = nativeKind(reader.name().toString(), validKind);
+        if (!validKind || kind == core::ElementKind::Comment || kind == core::ElementKind::LoopIdentifier) {
+            reader.skipCurrentElement();
+            continue;
+        }
+        NativeRecord record;
+        if (!parseNativeElement(reader, record, parsed, false) || !uniqueUids.insert(record.uid).second) {
+            setError(errorMessage, translate("The QDS document contains an invalid or duplicate element."));
+            return false;
+        }
+        records.push_back(std::move(record));
+    }
+    if (reader.hasError() || !foundRoot || !modelSeen || !viewsSeen || !workspaceSeen) {
+        setError(errorMessage, translate("The document is not a supported QDS file."));
+        return false;
+    }
+
+    UidMap uids;
+    core::EntityId nextId = 1;
+    for (const NativeRecord &record : records) {
+        if (record.data.kind == core::ElementKind::Flow || record.data.kind == core::ElementKind::Connector)
+            continue;
+        NativeRecord mapped = record;
+        mapped.data.id = nextId++;
+        if (!parsed.restore(mapped.data))
+            return false;
+        uids[record.uid] = mapped.data.id;
+    }
+    for (const NativeRecord &record : records) {
+        if (record.data.kind != core::ElementKind::Flow && record.data.kind != core::ElementKind::Connector)
+            continue;
+        NativeRecord mapped = record;
+        mapped.data.id = nextId++;
+        mapped.data.flowEndpoints = {mappedId(uids, mapped.data.flowEndpoints.from), mappedId(uids, mapped.data.flowEndpoints.to)};
+        mapped.data.from = mappedId(uids, mapped.data.from);
+        mapped.data.to = mappedId(uids, mapped.data.to);
+        if ((record.data.kind == core::ElementKind::Flow
+                && (mapped.data.flowEndpoints.from == 0 || mapped.data.flowEndpoints.to == 0))
+            || (record.data.kind == core::ElementKind::Connector && (mapped.data.from == 0 || mapped.data.to == 0))
+            || !parsed.restore(mapped.data)) {
+            setError(errorMessage, translate("The QDS document contains an invalid endpoint reference."));
+            return false;
+        }
+        uids[record.uid] = mapped.data.id;
+    }
+    for (const NativeViewRecord &view : views) {
+        QHash<int, QVector<int>> serials;
+        for (const NativeRecord &owned : view.ownedElements) {
+            if (owned.data.kind == core::ElementKind::LoopIdentifier)
+                serials[static_cast<int>(owned.data.loopKind)].push_back(owned.data.loopSerial);
+        }
+        for (QVector<int> &values : serials) {
+            std::sort(values.begin(), values.end());
+            for (int index = 0; index < values.size(); ++index) {
+                if (values[index] != index + 1)
+                    return false;
+            }
+        }
+    }
+    if (!restoreNativeViews(parsed, views, uids, nextId, parsedWorkspace, errorMessage)) {
+        setError(errorMessage, translate("Could not restore the QDS views."));
+        return false;
+    }
+    parsed.rebuildFormulas();
     workspace = parsedWorkspace;
     document = std::move(parsed);
     return true;
+}
+
+bool parseNativeXml(const QByteArray &xml, core::Document &document, Workspace &workspace, QString *errorMessage)
+{
+    QXmlStreamReader reader(xml);
+    while (!reader.atEnd() && !reader.isStartElement())
+        reader.readNext();
+    if (reader.name() != QStringLiteral("qds-document")) {
+        setError(errorMessage, translate("The document is not a supported QDS file."));
+        return false;
+    }
+    const QString version = reader.attributes().value(QStringLiteral("version")).toString();
+    if (version == QStringLiteral("1"))
+        return parseLegacyNativeXml(xml, document, workspace, errorMessage);
+    if (version == QStringLiteral("2"))
+        return parseNativeXmlV2(xml, document, workspace, errorMessage);
+    setError(errorMessage, translate("The document is not a supported QDS file."));
+    return false;
 }
 
 bool readFileBytes(const QString &fileName, QByteArray &contents, QString *errorMessage)
@@ -1374,7 +1931,7 @@ bool writeFileBytes(const QString &fileName, const QByteArray &contents, QString
 
 QByteArray DocumentFile::toXml(const core::Document &document, const Workspace &workspace, QString *errorMessage)
 {
-    if (!validWorkspace(workspace)) {
+    if (!validWorkspace(document, workspace)) {
         setError(errorMessage, translate("The QDS workspace is invalid."));
         return {};
     }

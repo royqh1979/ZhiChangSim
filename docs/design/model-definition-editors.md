@@ -19,8 +19,8 @@ Model 面板以是否属于可模拟定义为收录标准，按 Stocks、Flows�
 - Aux 与派生 Data 互转保留同一用户公式；其它方向先判断原有公式、Raw 序列、文件来源或 Lookup 点表能否在目标类型中继续表达。能保留的内容必须保留，Document 不保存未提交或隐藏的第二份可写定义。
 - 对话框可保留本次会话各页的临时内容，以便 Cancel 或切换回来；只有 OK 才提交。需要丢弃原有内容时明确询问“切换并丢弃”或取消，取消确认则保持对话框且不修改 Document。无内容损失不提示，同类型为 no-op。
 - 类型切换通过一个原子 Controller 命令提交；保留 EntityId、名称、公式引用和已有视图投影。undo/redo 完整恢复切换前类型及被丢弃内容。Lock 或运行中 Type 只读，普通编辑禁止。
-- Document 增加同 ID 的原子定义替换能力，复用 restore 的校验和对象工厂，但不在已有 ID 上套用 restore。先完整构建并校验目标 ElementData，再一次替换 unique_ptr、同步 named/invokable 索引和 Formula；失败保持原对象不变。不得用两个独立 remove/create 命令模拟切换，以免触发级联删除、产生中间空状态和丢失历史内容。
-- Controller 的 ChangeRecord 保存切换前后完整 ElementData；类型不同时走上述原子替换，仍产生 updated/diagramUpdated 和 Structural 编译修订。现有 AST、DataCompiler、Evaluator 和 QDS 格式不需要平行重写，下一次编译按新类型工作。
+- Document 增加同 ID 的原子定义替换能力，复用 restore 的校验和对象工厂，但不在已有 ID 上套用 restore。先完整构建并校验目标 ElementSnapshot，再一次替换 unique_ptr、同步 named/invokable 索引和 Formula；失败保持原对象不变。不得用两个独立 remove/create 命令模拟切换，以免触发级联删除、产生中间空状态和丢失历史内容。
+- Controller 的 ChangeRecord 保存切换前后完整 ElementSnapshot；类型不同时走上述原子替换，仍产生 updated/diagramUpdated 和 Structural 编译修订。现有 AST、DataCompiler、Evaluator 和 QDS 格式不需要平行重写，下一次编译按新类型工作。
 
 ## 2. SeriesTable 通用表格
 
