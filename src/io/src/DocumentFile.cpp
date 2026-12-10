@@ -1276,7 +1276,7 @@ bool parseNativeXml(const QByteArray &xml, core::Document &document, Workspace &
         QHash<quint8, core::LayerId> layerIds;
         for (quint8 level : orderedLevels) {
             const core::LayerId id = parsed.createLayer(QStringLiteral("Level %1").arg(level));
-            if (id == 0 || !parsed.setLayerState(id, false, false, false)
+            if (id == 0 || !parsed.setLayerState(id, false, true, false)
                 || (parsed.diagram().layers().size() > 2
                     && !parsed.moveLayer(id, parsed.diagram().layers().size() - 2))) {
                 setError(errorMessage, translate("Could not upgrade the QDS hidden levels."));

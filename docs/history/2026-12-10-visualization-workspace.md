@@ -2,7 +2,7 @@
 
 创建时间：2026-12-10 10:03:50 +0800
 
-状态：已定稿，分阶段实施中。第一阶段 Layer/投影/删除/模型剪贴板随 `2026-12-08-scene-layers` 实施；后续阶段未获实施授权。目标语义以 `docs/design/visualization-workspace.md` 为准。
+状态：已定稿，分阶段实施中。第一阶段 Layer/投影/删除/模型剪贴板已随 `2026-12-08-scene-layers-done` 完成；后续阶段未获实施授权。目标语义以 `docs/design/visualization-workspace.md` 为准。
 
 ## 1. 目标与问题证据
 
@@ -57,7 +57,7 @@
 
 每个阶段都是独立功能和独立审核门禁；不得因本计划已评审就自动连续实施。每阶段按项目规则建立/使用明确分支，先定稿对应详细设计，再实现、测试和 profile。
 
-1. **前置 Layer 垂直迁移**：完成 `2026-12-08-scene-layers` 计划，但 Layer 归属采用当前 DiagramDefinition/未来 ViewDefinition，Locked 明确为 View 局部；不实现多 View。
+1. **前置 Layer 垂直迁移**：已由 `2026-12-08-scene-layers-done` 完成，Layer 归属采用当前 DiagramDefinition/未来 ViewDefinition，Locked 为 View 局部；未实现多 View。
 2. **RunCatalog 与管理器**：统一 Discovered/Loaded 会话目录，实现模态 RunManagerDialog、文件操作及加载错误；解除 loaded 的全局图显隐含义。
 3. **逐 Chart 图例**：现有 TimeSeriesChartWidget 增加本图 Run 显隐、tooltip 和管理入口；Table/Causes/Compare 改用局部选择，不保留 Datasets 全局开关。
 4. **Chart 画布对象**：建立 Core ChartDefinition、Controller 命令、Scene 代理和 QDS 往返；Graph 改为活动 View 创建 Chart，删除结果 Dock 的平行 Graph 路径。

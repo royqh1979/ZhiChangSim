@@ -155,7 +155,7 @@ Settings 的 Editing 页提供 `When pressing Delete on the canvas` 三项选择
 - **Layer Locked 只禁止通过所属 View 编辑锁定投影和 View 私有对象**，包括移动、删除、重连、Route 修改以及从该投影发起的名称/公式编辑。
 - Model 面板的全局语义编辑不受某个 View 的 Layer Locked 影响；全局 **Lock model** 继续负责整个 Document 的编辑锁定及运行期限制。
 - Model 面板执行全局删除时不被个别 View 的 Layer Locked 阻断，所有 View 的级联在同一个命令中完成。
-- Layer Dock 随活动 View 切换，并明确显示所属 View 名称；不显示 AssistLayer。
+- Layer Dock 随活动 View 切换，并明确显示所属 View 名称；不显示 AssistLayer，也不暴露 Selectable 控件，后者仅由内部接口维护。
 - Duplicate View 复制 Layer 名称、属性、顺序和投影归属，但分配新的 LayerId。
 - 删除非空 Layer 时由用户选择 **Move objects to Default Layer**（默认）或 **Remove objects from this View**；空 Layer 可直接删除。前者只改归属，后者执行当前 View 的投影删除和存在级联，但不提升为模型删除。两种选择与 Layer 删除都在同一个原子 undo 命令中；Default Layer 不可删除。
 

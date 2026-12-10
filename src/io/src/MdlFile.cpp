@@ -1024,7 +1024,7 @@ void applyImportedLayer(Document &document, EntityId id, int rawHid)
     }
     if (layerId == 0) {
         layerId = document.createLayer(name);
-        document.setLayerState(layerId, false, false, false);
+        document.setLayerState(layerId, false, true, false);
         if (document.diagram().layers().size() > 2)
             document.moveLayer(layerId, document.diagram().layers().size() - 2);
     }

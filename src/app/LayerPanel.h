@@ -28,7 +28,6 @@ private:
         QWidget *widget = nullptr;
         QLabel *name = nullptr;
         QToolButton *visible = nullptr;
-        QToolButton *selectable = nullptr;
         QToolButton *locked = nullptr;
     };
 

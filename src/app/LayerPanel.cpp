@@ -107,19 +107,16 @@ void LayerPanel::createRow(LayerId id, QListWidgetItem *item)
     name->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     auto *visible = makeIconButton(QIcon(QStringLiteral(":/icons/layer-visible.svg")), tr("Toggle visibility"),
         QStringLiteral("layerVisibleButton"), widget);
-    auto *selectable = makeIconButton(QIcon(QStringLiteral(":/icons/select.svg")), tr("Toggle selectability"),
-        QStringLiteral("layerSelectableButton"), widget);
     auto *locked = makeIconButton(QIcon(QStringLiteral(":/icons/route-lock.svg")), tr("Toggle locking"),
         QStringLiteral("layerLockedButton"), widget);
-    for (QToolButton *button : {visible, selectable, locked}) {
+    for (QToolButton *button : {visible, locked}) {
         button->setCheckable(true);
         layout->addWidget(button);
     }
     layout->addWidget(name, 1);
     connect(visible, &QToolButton::clicked, this, [this, id]() { stateClicked(id); });
-    connect(selectable, &QToolButton::clicked, this, [this, id]() { stateClicked(id); });
     connect(locked, &QToolButton::clicked, this, [this, id]() { stateClicked(id); });
-    m_entries.insert(id, {widget, name, visible, selectable, locked});
+    m_entries.insert(id, {widget, name, visible, locked});
     item->setSizeHint(QSize(160, 24));
     m_list->setItemWidget(item, widget);
 }
@@ -142,11 +139,6 @@ void LayerPanel::updateRow(LayerId id, const LayerData &layer)
     row.visible->setIcon(QIcon(layer.visible ? QStringLiteral(":/icons/layer-visible.svg")
                                              : QStringLiteral(":/icons/layer-hidden.svg")));
     row.visible->setToolTip(layer.visible ? tr("Visible; click to hide") : tr("Hidden; click to show"));
-    row.selectable->setChecked(layer.selectable);
-    row.selectable->setIcon(QIcon(layer.selectable ? QStringLiteral(":/icons/select.svg")
-                                                   : QStringLiteral(":/icons/layer-unselectable.svg")));
-    row.selectable->setToolTip(layer.selectable ? tr("Selectable; click to disable selection")
-                                                : tr("Selection disabled; click to enable"));
     row.locked->setChecked(layer.locked);
     row.locked->setIcon(QIcon(layer.locked ? QStringLiteral(":/icons/route-lock.svg")
                                            : QStringLiteral(":/icons/layer-unlocked.svg")));
@@ -235,7 +227,7 @@ void LayerPanel::stateClicked(LayerId id)
     const LayerRow row = m_entries.value(id);
     if (!layer || !row.widget)
         return;
-    m_controller->setLayerState(id, row.visible->isChecked(), row.selectable->isChecked(), row.locked->isChecked());
+    m_controller->setLayerState(id, row.visible->isChecked(), layer->selectable, row.locked->isChecked());
 }
 
 void LayerPanel::addLayer()

@@ -129,7 +129,7 @@ int main(int argc, char **argv)
     const bool valid = visibilityOperations == 200 && reorderOperations == 100 && selected == 1000
         && firstHighlightItems == 1000 && secondHighlightItems == 1000 && scene.assistLayerItemCount() == 0
         && scene.sceneLayerCount() == 100 && documentResets == 0
-        && panelReorderOperations == 100 && panelRows == 100 && panelButtons == 305
+        && panelReorderOperations == 100 && panelRows == 100 && panelButtons == 205
         && controller.simulationRevision() == simulationRevision
         && controller.compilationRevision() == compilationRevision;
     return valid ? 0 : 3;

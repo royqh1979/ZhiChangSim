@@ -11,7 +11,7 @@
 - 右键“重置自动布线”和“锁定路径”移入“布线类型”子菜单，减少顶层菜单重复层级。
 - 新增 CLD Connector 标注：工具栏 Connector/Connector+/Connector− 下拉组、右键极性与 Delay 记号、撤销和复制；QDS 保存全部标注，XMILE/MDL 保留极性。
 - 新增 CLD Loop Identifier：工具栏 L/R/B 环标记组、顺/逆时针、持久化连续序号和多行名称，支持右键编辑、复制及整组撤销重排；MDL 导入保留环标记，wfinv.mdl 中央负反馈环正确显示为 B1，不再变成空 Comment。
-- 新增 View 局部 Layer：紧凑 Layer Dock 采用图标状态切换和拖放排序，支持增删、改名、Visible/Selectable/Locked、上下移动和 Move to Layer；运行时 View Level、Hide to Level / Only Appear on Level 和状态栏层级控制彻底移除。MDL level/hid/exact 与旧 QDS 隐藏字段仅在导入时转换为 Layer。删除 Layer 可选择移动 Default 或从当前 View 移除；画布删除与 Delete from Model 分离，Connector 使用共享定义和独立投影，支持自动补入已有连接、重画更新极性及新占位元素关联已有模型实体。
+- 新增 View 局部 Layer：紧凑 Layer Dock 采用图标状态切换和拖放排序，支持增删、改名、Visible/Locked、上下移动和 Move to Layer，Selectable 仅作为内部属性保留；运行时 View Level、Hide to Level / Only Appear on Level 和状态栏层级控制彻底移除。MDL level/hid/exact 与旧 QDS 隐藏字段仅在导入时转换为 Layer。删除 Layer 可选择移动 Default 或从当前 View 移除；画布删除与 Delete from Model 分离，Connector 使用共享定义和独立投影，支持自动补入已有连接、重画更新极性及新占位元素关联已有模型实体。
 - Bezier 连接线简化为二次曲线：单个控制点、曲线上句柄（拖动线经过的点）、不再显示控制连线；自动控制点默认 {0.5, −50}；含两个控制点的旧文件明确报错。Model 面板树表头改为“模型”。
 - 菜单整理：Routing 并入 Edit 子菜单；新增 Model 菜单（Check Model Ctrl+T 显示校验面板，Units Check 禁用占位）；View 菜单顶部新增 Panels/Toolbars 子菜单，关闭的面板和工具栏可从这里恢复；顶层菜单顺序固定为 File/Edit/View/Model/Simulation/Tools。Edit 菜单只保留撤销/恢复、剪贴板与选择组、Layout/Routing 子菜单，绘图元素工具与对象级操作（公式编辑器、显示属性）不在 Edit 菜单，后者入口在元素右键菜单。
 - Ctrl+拖动复制改为原元素不动、半透明副本预览跟随鼠标；拖动中按下/松开 Ctrl 即时在移动/复制间切换且视觉连续；修复拖动中按下 Ctrl 时拖拽集依赖选择状态导致可能不复制的问题。

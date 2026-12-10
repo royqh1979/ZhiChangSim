@@ -362,8 +362,8 @@ void TestXmileFile::nativeLayers()
     QVERIFY(legacyStockLayer && legacyAuxLayer);
     QCOMPARE(legacyStockLayer->name, QStringLiteral("Level 3"));
     QCOMPARE(legacyAuxLayer->name, QStringLiteral("Level 2"));
-    QVERIFY(!legacyStockLayer->visible && !legacyStockLayer->selectable);
-    QVERIFY(!legacyAuxLayer->visible && !legacyAuxLayer->selectable);
+    QVERIFY(!legacyStockLayer->visible && legacyStockLayer->selectable);
+    QVERIFY(!legacyAuxLayer->visible && legacyAuxLayer->selectable);
 }
 
 void TestXmileFile::nativeUnprojectedElements()

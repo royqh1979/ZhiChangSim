@@ -664,7 +664,7 @@ void TestMdlFile::layerMapping()
     QCOMPARE(layerName(b->id()), QStringLiteral("Level 5"));
     QCOMPARE(document.diagram().layerId(c->id()), kDefaultLayerId);
     const LayerData *level5 = document.diagram().findLayer(document.diagram().layerId(b->id()));
-    QVERIFY(level5 && !level5->visible && !level5->selectable);
+    QVERIFY(level5 && !level5->visible && level5->selectable);
 
     const Connector *visible = connector(document, a->id(), b->id());
     const Connector *hidden = connector(document, a->id(), c->id());
@@ -726,7 +726,7 @@ void TestMdlFile::openCloudLifecycle()
     const LayerData *initialLayer = document.diagram().findLayer(document.diagram().layerId(initialLink->id()));
     QVERIFY(initialLayer);
     QCOMPARE(initialLayer->name, QStringLiteral("Level 1"));
-    QVERIFY(!initialLayer->visible && !initialLayer->selectable);
+    QVERIFY(!initialLayer->visible && initialLayer->selectable);
     QCOMPARE(document.diagram().layerId(workforce->id()), kDefaultLayerId);
     QCOMPARE(warnings.size(), 1);
 }

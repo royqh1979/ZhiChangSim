@@ -65,7 +65,6 @@
         <file>icons/layer-hidden.svg</file>
         <file>icons/layer-up.svg</file>
         <file>icons/layer-down.svg</file>
-        <file>icons/layer-unselectable.svg</file>
         <file>icons/layer-unlocked.svg</file>
     </qresource>
 </RCC>

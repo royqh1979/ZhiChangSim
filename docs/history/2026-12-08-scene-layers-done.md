@@ -2,7 +2,7 @@
 
 创建时间：2026-12-08 14:46:53 +0800
 
-状态：基础实现已提交 `8345b07`。用户审核后的紧凑图标 Layer 面板、三组左置双状态行内图标、5px 布局、tooltip 和 DnD 排序已完成；剪切提示改为强调从模型删除。最终 Release、Debug 全量回归均 39/39 通过，Layer/AssistLayer/紧凑面板 profile 通过，行控件数稳定。当前在 `feature/compact-layer-panel` 保留未提交复审改动，等待用户审核。
+状态：已完成并经用户验收。基础实现提交 `8345b07`，紧凑面板复审提交 `0e313ea`；Selectable 最终保留为 Core/QDS/Controller 内部属性，Layer 行只显示左置 Visible/Locked 图标和名称，MDL/旧 QDS 用户 Layer 默认 Selectable=true。最终 Release、Debug 全量回归均 39/39 通过，Layer/AssistLayer/紧凑面板 profile 通过，205 个按钮数稳定。
 
 ## 1. 目标
 
