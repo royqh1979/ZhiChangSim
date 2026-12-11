@@ -44,7 +44,6 @@ public:
     void setLoopCreationKind(qds::core::LoopKind kind);
     qds::core::LoopKind loopCreationKind() const { return m_loopCreationKind; }
     void setCreationPolarity(qds::core::ConnectorPolarity polarity) { m_creationPolarity = polarity; }
-    void setChartCreationNameKey(const QString &nameKey);
     qds::core::ConnectorPolarity creationPolarity() const { return m_creationPolarity; }
     void setEditingLocked(bool locked);
     bool editingLocked() const { return m_editingLocked; }
@@ -151,7 +150,6 @@ private:
     Tool m_tool = Tool::Select;
     qds::core::LoopKind m_loopCreationKind = qds::core::LoopKind::Generic;
     qds::core::ConnectorPolarity m_creationPolarity = qds::core::ConnectorPolarity::None;
-    QString m_chartCreationNameKey;
     qds::core::EntityId m_connectionSource = 0;
     QPointF m_connectionStart;
     QGraphicsLineItem *m_rubberLine = nullptr;

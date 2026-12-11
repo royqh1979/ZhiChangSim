@@ -54,7 +54,7 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [参数扫描、分布计算与优化设计](parameter-experiments.md)：参数扫描（机理理解、确定性鲁棒性、有界优选）、分布计算（MC/LHS，聚合统计与 UI 后续）与优化（非目标）三族定位、种子协议与矩阵；执行器已实现。
 - [参数实验执行器](parameter-experiment-executor.md)：参数校验、实验矩阵、共享 Plan 的 Run 编排、不可变结果、摘要和 Controller variant 请求边界；先于 UI 验收。
 - [参数扫描 UI 设计](parameter-experiment-ui.md)：Independent/Cartesian 设置对话框、矩阵预览、逐 Case 摘要表与 Case 曲线视图；待评审。
-- [交互式模拟设计](interactive-simulation.md)：slider 实时重算、latest-wins 会话、快照提升命名 Run、临时曲线叠加、输入变量画布外观区分与数值显示；待评审。
+- [实时仿真设计](live-simulation.md)：slider 实时重算、latest-wins 会话、快照提升命名 Run、临时曲线叠加、输入变量画布外观区分与数值显示；待评审。
 - [系统行为阈值与长期行为分析议题](behavior-analysis.md)：行为分类、暂态/观察窗口、步长复核、阈值搜索、局部运行边界和不可判定语义的想法记录；未评审。
 - [Run 持久化、RunCatalog 与模态管理器设计](run-persistence.md)：单文件 `.qdsrun`、唯一目录、文件失败原子性、External/Unknown、独立 Load Runs、多选卸载/重载/删除、可配置目录与模态管理；已实现并合并。
 - [画布 Chart 与 Flow Run 图例设计](canvas-charts.md)：View 私有 ChartDefinition、逐图 visibleRunIds、Flow Layout 图例、竖向滚动、Run 颜色、输入 tooltip 和 Scene 会话生命周期；Graph 分析结果与独立 Canvas Chart 入口并存，已实现并完成双构建验收。

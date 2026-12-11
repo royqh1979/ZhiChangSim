@@ -222,10 +222,22 @@ int main(int argc, char **argv)
     }
     window.findChild<QAction *>(QStringLiteral("selectAction"))->trigger();
     QList<CanvasChartWidget *> items = charts(scene);
-    if (items.size() != chartCount || legendCount(items) != chartCount * runCount)
+    if (items.size() != chartCount || legendCount(items) != 0)
         return 7;
     const quint64 checksum = chartCount * 1000000ULL + runCount * 1000ULL + samples;
     report("create_charts", chartCount, timer, measurement, items, scene, checksum);
+    for (QGraphicsItem *graphics : scene->items()) {
+        auto *chart = qobject_cast<ChartItem *>(graphics->toGraphicsObject());
+        if (!chart)
+            continue;
+        const auto *definition = static_cast<const ChartDefinition *>(document->document().find(chart->id()));
+        ChartDefinition::Data data = definition->data();
+        data.variableNameKey = QStringLiteral("stock1");
+        if (!document->setChart(chart->id(), data))
+            return 7;
+    }
+    if (legendCount(items) != chartCount * runCount)
+        return 7;
     QApplication::processEvents();
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
 

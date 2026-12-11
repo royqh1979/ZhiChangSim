@@ -28,7 +28,7 @@ public:
     void setControllers(SimulationController *simulation, DocumentController *document);
     void setDefinition(const qds::core::ChartDefinition::Data &data);
     void setRunSelection(const QSet<qds::core::RunId> &visibleRunIds, const QHash<qds::core::RunId, QColor> &colors);
-    void refreshRuns();
+    void setLiveRun(const std::shared_ptr<const qds::core::SimulationRun> &run, bool visible);
     TimeSeriesChartWidget *chart() const { return m_chart; }
     CausesStripWidget *causesStrip() const { return m_causesStrip; }
     qds::core::ChartDefinition::Type chartType() const { return m_definition.type; }
@@ -37,6 +37,7 @@ public:
 
 signals:
     void runVisibilityChanged(qds::core::RunId id, bool visible);
+    void liveVisibilityChanged(bool visible);
     void contextMenuRequested(const QPoint &globalPosition);
 
 protected:
@@ -44,9 +45,11 @@ protected:
     void resizeEvent(QResizeEvent *event) override;
 
 private:
+    void refreshRuns(bool preserveView = false);
     void clearLegend();
     void updateLegendHeight();
     QString runToolTip(const qds::core::SimulationRun &run) const;
+    QCheckBox *createLegendItem(const qds::core::SimulationRun &run, bool live);
     bool supportsRun(const qds::core::SimulationRun &run) const;
     void applyRunColors();
     void installContextMenuFilter(QWidget *widget);
@@ -64,5 +67,7 @@ private:
     RunFlowLayout *m_legendLayout;
     QLabel *m_legendStatus;
     QHash<qds::core::RunId, QCheckBox *> m_items;
+    std::shared_ptr<const qds::core::SimulationRun> m_liveRun;
+    bool m_liveVisible = true;
     int m_seriesRebuildCount = 0;
 };

@@ -8,6 +8,7 @@
 #include <io/RunFile.h>
 
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QSignalBlocker>
@@ -24,7 +25,7 @@ public:
     SimulationRunRequest(std::shared_ptr<const SimulationPlan> plan, SimulationLiteralValues literalValues,
         QString runName, quint64 modelRevision, QVector<RunVariableInfo> variables,
         QHash<QString, QVector<QString>> causes, QStringList sensitivityTargets = {},
-        SensitivityRanges sensitivityRanges = {})
+        SensitivityRanges sensitivityRanges = {}, std::optional<quint32> randomSeedOverride = std::nullopt)
         : plan(std::move(plan))
         , literalValues(std::move(literalValues))
         , runName(std::move(runName))
@@ -33,6 +34,7 @@ public:
         , causes(std::move(causes))
         , sensitivityTargets(std::move(sensitivityTargets))
         , sensitivityRanges(std::move(sensitivityRanges))
+        , randomSeedOverride(randomSeedOverride)
     {
     }
 
@@ -44,6 +46,7 @@ public:
     QHash<QString, QVector<QString>> causes;
     QStringList sensitivityTargets;
     SensitivityRanges sensitivityRanges;
+    std::optional<quint32> randomSeedOverride;
 };
 
 class ExperimentRunRequest
@@ -136,7 +139,8 @@ public:
             emit sensitivityFinished(std::make_shared<const SensitivityResult>(result), m_generation);
             return;
         }
-        const SimulationRun result = SimulationRunner(*m_request->plan, m_request->literalValues).run([this]() {
+        const SimulationRun result = SimulationRunner(*m_request->plan, m_request->literalValues,
+            m_request->randomSeedOverride).run([this]() {
             return m_cancelRequested->load();
         });
         emit finished(std::make_shared<const SimulationRun>(result), m_generation);
@@ -223,6 +227,9 @@ SimulationController::SimulationController(DocumentController *documentControlle
             }
             if (revisionChanged)
                 emit namedRunsChanged();
+            if (m_liveSimulationEnabled
+                && m_documentController->simulationRevision() != m_liveInputRevision)
+                requestLiveRun();
             if (m_workbenchVariable == 0)
                 return;
             const auto *element = dynamic_cast<const ModelElement *>(m_documentController->document().find(m_workbenchVariable));
@@ -333,8 +340,11 @@ bool SimulationController::startInternal(const QString &runName, bool overwrite,
         emit errorOccurred(tr("A run with this name already exists."));
         return false;
     }
+    if (m_taskKind == TaskKind::Live && isBusy())
+        stopActiveTask();
     if (!prepareSimulationPlan(externalDataBaseDirectory))
         return false;
+    m_taskKind = sensitivityTargets.isEmpty() ? TaskKind::Named : TaskKind::Sensitivity;
     if (sensitivityTargets.isEmpty())
         m_lastRunName = name;
 
@@ -366,8 +376,11 @@ bool SimulationController::startInternal(const QString &runName, bool overwrite,
 
 bool SimulationController::startExperiment(const ExperimentSpec &spec, const QString &externalDataBaseDirectory)
 {
+    if (m_taskKind == TaskKind::Live && isBusy())
+        stopActiveTask();
     if (!prepareSimulationPlan(externalDataBaseDirectory))
         return false;
+    m_taskKind = TaskKind::Experiment;
     auto request = std::make_shared<ExperimentRunRequest>(m_cachedPlan, spec,
         currentScalarLiteralValues(m_documentController->document()));
     m_cancelRequested = std::make_shared<std::atomic_bool>(false);
@@ -397,15 +410,69 @@ void SimulationController::launchWorker(QObject *worker, QThread *thread, quint6
     thread->start();
 }
 
-void SimulationController::cancel()
+bool SimulationController::setLiveSimulationEnabled(bool enabled)
 {
-    if (!isBusy() || !m_cancelRequested)
-        return;
-    m_cancelRequested->store(true);
-    setStatus(SimulationSessionStatus::Cancelling);
+    if (m_liveSimulationEnabled == enabled)
+        return true;
+    if (!enabled) {
+        if (m_taskKind == TaskKind::Live && isBusy())
+            stopActiveTask();
+        m_liveSimulationEnabled = false;
+        m_liveSessionSeed = 0;
+        m_liveInputRevision = 0;
+        m_liveRun.reset();
+        emit liveRunReady({});
+        emit liveSimulationChanged(false);
+        return true;
+    }
+    if (!m_documentController)
+        return false;
+    m_liveSimulationEnabled = true;
+    m_liveRun.reset();
+    m_nextSnapshotNumber = 1;
+    const quint64 clock = static_cast<quint64>(QDateTime::currentMSecsSinceEpoch());
+    m_liveSessionSeed = static_cast<quint32>(clock ^ (clock >> 32))
+        ^ (++m_liveSessionSerial * quint32(0x9e3779b9));
+    emit liveSimulationChanged(true);
+    return requestLiveRun();
 }
 
-void SimulationController::reset()
+bool SimulationController::requestLiveRun()
+{
+    if (!m_liveSimulationEnabled || !m_documentController)
+        return false;
+    if (isBusy()) {
+        if (m_taskKind != TaskKind::Live)
+            return false;
+        stopActiveTask();
+    }
+    if (!prepareSimulationPlan(m_modelFileName.isEmpty() ? QString() : QFileInfo(m_modelFileName).absolutePath())) {
+        m_taskKind = TaskKind::None;
+        m_liveRun.reset();
+        emit liveRunReady({});
+        return false;
+    }
+    m_taskKind = TaskKind::Live;
+    m_liveInputRevision = m_documentController->simulationRevision();
+    m_activeRequest = std::make_shared<SimulationRunRequest>(m_cachedPlan,
+        currentScalarLiteralValues(m_documentController->document()), QStringLiteral("Live"),
+        m_liveInputRevision, m_cachedVariables, m_cachedCauses, QStringList(), SensitivityRanges {}, m_liveSessionSeed);
+    m_cancelRequested = std::make_shared<std::atomic_bool>(false);
+    const quint64 generation = ++m_generation;
+    auto *thread = new QThread(this);
+    auto *worker = new SimulationWorker(m_activeRequest, m_cancelRequested, generation);
+    worker->moveToThread(thread);
+    connect(thread, &QThread::started, worker, &SimulationWorker::execute);
+    connect(worker, &SimulationWorker::finished, this,
+        [this, generation](std::shared_ptr<const SimulationRun> run) {
+            workerFinished(std::move(run), generation);
+        });
+    connect(worker, &SimulationWorker::finished, thread, &QThread::quit, Qt::DirectConnection);
+    launchWorker(worker, thread, generation);
+    return true;
+}
+
+void SimulationController::stopActiveTask()
 {
     ++m_generation;
     if (m_cancelRequested)
@@ -417,6 +484,35 @@ void SimulationController::reset()
             thread->wait();
     }
     m_activeRequest.reset();
+    m_cancelRequested.reset();
+    m_taskKind = TaskKind::None;
+    setStatus(SimulationSessionStatus::Idle);
+    emit busyChanged(isBusy());
+}
+
+void SimulationController::cancel()
+{
+    if (!isBusy() || !m_cancelRequested)
+        return;
+    m_cancelRequested->store(true);
+    setStatus(SimulationSessionStatus::Cancelling);
+}
+
+void SimulationController::reset()
+{
+    const bool hadLiveSession = m_liveSimulationEnabled || m_liveRun != nullptr;
+    m_liveSimulationEnabled = false;
+    ++m_generation;
+    if (m_cancelRequested)
+        m_cancelRequested->store(true);
+    if (m_thread) {
+        QThread *thread = m_thread;
+        m_thread.clear();
+        if (thread->isRunning())
+            thread->wait();
+    }
+    m_activeRequest.reset();
+    m_taskKind = TaskKind::None;
     m_cachedPlan.reset();
     m_cachedVariables.clear();
     m_cachedCauses.clear();
@@ -433,8 +529,16 @@ void SimulationController::reset()
     m_resultsDirectory.clear();
     m_configuredResultsDirectory.clear();
     m_customResultsDirectory = false;
+    m_liveSessionSeed = 0;
+    m_liveInputRevision = 0;
+    m_nextSnapshotNumber = 1;
+    m_liveRun.reset();
     emit workbenchVariableChanged();
     m_nextRunId = 1;
+    if (hadLiveSession) {
+        emit liveRunReady({});
+        emit liveSimulationChanged(false);
+    }
     setStatus(SimulationSessionStatus::Idle);
     emit namedRunsChanged();
 }
@@ -477,6 +581,51 @@ QVector<SimulationRun> SimulationController::runs() const
 bool SimulationController::hasRunName(const QString &name) const
 {
     return nameIndex(name) >= 0;
+}
+
+RunId SimulationController::takeSnapshot()
+{
+    if (!m_liveSimulationEnabled || !m_liveRun || m_liveRun->status() != SimulationRunStatus::Completed)
+        return 0;
+    QString name;
+    QString path;
+    do {
+        name = QStringLiteral("Snapshot%1").arg(m_nextSnapshotNumber++);
+        path = m_resultsDirectory.isEmpty() ? QString()
+            : QDir(m_resultsDirectory).filePath(qds::io::RunFile::encodedFileName(name));
+    } while (hasRunName(name) || (!path.isEmpty() && QFileInfo::exists(path)));
+
+    const RunId id = m_nextRunId;
+    QHash<QString, QVector<QString>> causes;
+    for (const RunVariableInfo &variable : m_liveRun->variables())
+        causes.insert(variable.nameKey(), m_liveRun->causes(variable.nameKey()));
+    const SimulationRun snapshot = m_liveRun->withMetadata({id, name, m_liveRun->modelRevision(),
+        m_liveRun->variables(), causes});
+    if (!path.isEmpty()) {
+        if (!QDir().mkpath(m_resultsDirectory)) {
+            emit errorOccurred(tr("Could not create the Run directory."));
+            return 0;
+        }
+        QString error;
+        if (!qds::io::RunFile::write(path, snapshot, &error)) {
+            emit errorOccurred(error);
+            return 0;
+        }
+    }
+    ++m_nextRunId;
+    RunCatalogEntry entry;
+    entry.id = id;
+    entry.displayName = name;
+    entry.filePath = path;
+    entry.loaded = true;
+    entry.run = std::make_shared<const SimulationRun>(snapshot);
+    entry.revisionStatus = m_documentController
+            && snapshot.modelRevision() == m_documentController->simulationRevision()
+        ? RunRevisionStatus::Current : RunRevisionStatus::Outdated;
+    entry.contentHash = path.isEmpty() ? QByteArray() : fileHash(path);
+    m_entries.prepend(std::move(entry));
+    emit namedRunsChanged();
+    return id;
 }
 
 bool SimulationController::isOutdated(const SimulationRun &run) const
@@ -829,6 +978,10 @@ void SimulationController::workerFinished(std::shared_ptr<const SimulationRun> r
 {
     if (generation != m_generation || !m_activeRequest)
         return;
+    if (m_taskKind == TaskKind::Live) {
+        liveWorkerFinished(std::move(run), generation);
+        return;
+    }
     m_lastRun = std::move(run);
     m_lastRunName = m_activeRequest->runName;
     switch (m_lastRun->status()) {
@@ -892,6 +1045,28 @@ void SimulationController::workerFinished(std::shared_ptr<const SimulationRun> r
     emit runTerminated(m_lastRun);
 }
 
+void SimulationController::liveWorkerFinished(std::shared_ptr<const SimulationRun> run, quint64 generation)
+{
+    if (generation != m_generation || m_taskKind != TaskKind::Live || !m_activeRequest)
+        return;
+    switch (run->status()) {
+    case SimulationRunStatus::Completed: {
+        const SimulationRun live = run->withMetadata({0, QStringLiteral("Live"), m_activeRequest->modelRevision,
+            m_activeRequest->variables, m_activeRequest->causes});
+        m_liveRun = std::make_shared<const SimulationRun>(live);
+        setStatus(SimulationSessionStatus::Completed);
+        emit liveRunReady(m_liveRun);
+        break;
+    }
+    case SimulationRunStatus::Cancelled:
+        setStatus(SimulationSessionStatus::Cancelled);
+        break;
+    case SimulationRunStatus::Failed:
+        setStatus(SimulationSessionStatus::Failed);
+        break;
+    }
+}
+
 void SimulationController::sensitivityWorkerFinished(std::shared_ptr<const SensitivityResult> result,
     quint64 generation)
 {
@@ -937,6 +1112,7 @@ void SimulationController::workerThreadFinished(quint64 generation)
     m_thread.clear();
     m_activeRequest.reset();
     m_cancelRequested.reset();
+    m_taskKind = TaskKind::None;
     emit busyChanged(isBusy());
 }
 

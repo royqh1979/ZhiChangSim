@@ -17,7 +17,7 @@
 
 本功能不包括：
 
-- Slider Group、Interactive Run、快照或实时曲线；
+- Slider Group、Live Run、快照或实时曲线；
 - 参数实验 Case 隐式提升为命名 Run；
 - Graph、Table、Causes Strip、Runs Compare 的对话框迁移或局部 Run 选择改造；它们暂时保留现有控件，不获得画布 Chart 式图例；
 - 普通 CSV 导出、非时间序列图、单 Run 多变量自定义 Graph、多 Y 轴、X 变量、数组元素挑选器、实验统计图；
@@ -45,7 +45,7 @@ ViewDefinition
 
 - `ElementKind::Chart` 只追加，不重排现有枚举值。Chart 与 Comment/LoopIdentifier 一样是 View 私有对象，恰有一个所属 View，不能成为 Connector 端点。
 - 位置、Layer 归属和字体继续复用 ViewProjection；Chart 特有尺寸与显示配置属于 ElementSnapshot，不把 width/height 塞进所有元素共用的投影。
-- 本期只有 Graph 和 Causes Strip 两种类型，不为未来图表建立空泛类型插件体系。两者都只绑定一个可空变量并支持多 Run；Graph 叠加曲线，Causes Strip 分图显示目标和直接原因。创建时有 Workbench Variable 则预填，没有则保持空绑定。
+- 本期只有 Graph 和 Causes Strip 两种类型，不为未来图表建立空泛类型插件体系。两者都只绑定一个可空变量并支持多 Run；Graph 叠加曲线，Causes Strip 分图显示目标和直接原因。创建时始终保持空绑定，不继承 Workbench 或画布当前选择。
 - nameKey 是 Run 查询权威。模型改名通过同一 Document 命令更新 Chart 绑定；历史 Run 的 nameKey 不被改写，因此旧名称序列不会被猜测性改绑。模型删除后保留绑定并显示缺失状态，不因后来出现同名新变量而自动接管。
 - 后续自定义 Graph 是另一个功能：单 Run、多变量，在同一坐标系或共享 X 轴的主/副 Y 轴中显示，最多两种单位，X 轴默认时间也可选择变量。本期不预留多变量、多单位或 X 变量配置。
 - 尺寸使用 Scene 单位并设置合理最小值，保证绘图区和图例区都可操作。持久配置不保存 QChart、QWidget、QGraphicsItem、Run 指针或结果矩阵。
@@ -80,7 +80,7 @@ Run 颜色是文档会话级展示资源，按 RunId 分配，同一 Run 在所�
 
 ### 3.1 创建与配置
 
-- Canvas Chart 仅作为绘图工具栏动作，位于 Loop 后、Delete 前，不进入 Simulation 菜单。分析结果 Graph 使用另一图标。激活只设置创建状态和当前 Workbench nameKey，不立即修改 Document；鼠标移动显示半透明 Chart 预览，点击画布才通过 DocumentController 创建，保持工具可连续添加，Esc/Select 退出。有 Workbench Variable 时预填其 nameKey，没有时创建空绑定并显示“请选择要绘制的变量”。
+- Canvas Chart 仅作为绘图工具栏动作，位于 Loop 后、Delete 前，不进入 Simulation 菜单。分析结果 Graph 使用另一图标。激活只设置创建状态，不读取 Workbench 或当前选择，也不立即修改 Document；鼠标移动显示半透明白绑定 Chart 预览，点击画布才通过 DocumentController 创建空绑定，保持工具可连续添加，Esc/Select 退出。用户随后在 Chart Settings 中显式选择变量。
 - 默认位置取当前视口内确定性空位，默认尺寸保证绘图与图例可用；创建是一次 DocumentController 原子命令，可 undo/redo。
 - Chart 创建后保持选中，但不自动运行模型、不加载外部 Run、不改变 Workbench Variable。
 - Graph 动作继续打开现有分析结果界面，不创建 Chart；普通 Run 完成继续自动显示当前 Graph 结果，同时更新已有 Chart，但不自动创建 Chart。Graph、Table、Causes Strip 和 Runs Compare 在本阶段保持现有结构，后续统一迁移为对话框。
@@ -96,7 +96,7 @@ Run 颜色是文档会话级展示资源，按 RunId 分配，同一 Run 在所�
 - 八个 `ChartResizeHandle` 是 ChartItem 拥有的独立子 Item，位于 Proxy 之上，不属于 Document/undo/QDS。每个手柄拥有固定的 14×14 命中矩形、居中 8×8 白色空心绘制矩形和对应 Size 光标；不可见手柄不参与命中。手柄接受 press 后自身成为 mouse grabber，后续 move/release 不依赖父 Item shape 或 hover 缓存。
 - DiagramScene 在 selectionChanged 时统一设置手柄显隐：唯一选中 Chart 或其一个手柄时，该 Chart 手柄活动；多选时全部隐藏，继续整组移动/复制。手柄释放后恢复 Chart 本体选择。手柄 z-order 高于 Proxy，因此不会被内部 Widget 截走。
 - 角手柄同时调整宽高，边手柄只调整对应方向；ChartItem 从开始几何计算新矩形，保持对侧边/角固定，最小尺寸为 240×180。拖动预览不连续污染 Document/undo；释放时 DocumentController::resizeChart 用一个原子 ChangeSet 提交 Chart 定义与 ViewProjection，可一次 undo/redo 恢复。
-- View/Layer Visible 控制整个 Chart 及代理 Widget 的显隐；Locked 禁止移动、尺寸调整、删除和持久配置编辑。
+- View/Layer Visible 控制整个 Chart 及代理 Widget 的显隐；Layer Locked 禁止移动、尺寸调整、删除和 Chart Settings。全局 Lock model 同样禁止几何、Layer 和删除编辑，但允许 Chart Settings 修改变量、类型和绘制样式，使用户在 Live 会话中无需解锁模型即可切换分析对象；该修改仍进入 Document undo，Layer Locked 例外不放开。
 - **Locked 不禁止分析会话操作**：Run 勾选、图例滚动、tooltip、Manage Runs 以及曲线缩放/平移仍可用。全局 Lock model 与 Layer Locked 在这一点上相同，因为 visibleRunIds 不是模型编辑。
 - Chart 作为 View 私有对象，局部删除即删除定义；不出现“从 View 删除但保留无归属 ChartDefinition”的状态。
 
@@ -155,7 +155,7 @@ ChartItem
 ### 5.3 勾选与刷新粒度
 
 - 勾选只修改当前 `(ViewId, ChartId)` 的 visibleRunIds，然后重建该 Chart 的序列；不改变 Loaded、其它 Chart、Table 或分析面板。
-- 单图勾选不得触发其它 Chart 的序列重建、Scene 全量重建或 Run 文件 I/O。
+- 单图勾选不得触发其它 Chart 的序列重建、Scene 全量重建或 Run 文件 I/O；相同 Live Run 指针和 Live 可见状态的重复设置是 no-op，不得在命名 Run 改名、目录刷新或 View 恢复时追加空 Live 重建。
 - 图例宽度变化只重新排列条目，不重新读取 Run，也不重建曲线；只有绑定、Run 内容或可见集合变化才更新序列。
 - Manage Runs 返回后根据 RunCatalog 对账：保留仍有效的 RunId 选择，刷新改名，移除 Delete，处理新 Loaded；不无条件把所有条目重新勾选。
 

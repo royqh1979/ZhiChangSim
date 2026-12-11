@@ -16,6 +16,8 @@ public:
 
     void setRuns(const QVector<SimulationRun> &runs, const QString &nameKey);
     void setRuns(const QVector<SimulationRun> &runs, const QVector<QString> &nameKeys);
+    void updateRuns(const QVector<SimulationRun> &runs, const QString &nameKey);
+    void updateRuns(const QVector<SimulationRun> &runs, const QVector<QString> &nameKeys);
     void setSeriesStyle(qds::core::ChartDefinition::SeriesStyle style) { m_seriesStyle = style; }
     qds::core::ChartDefinition::SeriesStyle seriesStyle() const { return m_seriesStyle; }
     void setVariableTitleVisible(bool visible) { m_variableTitleVisible = visible; }
@@ -38,6 +40,8 @@ protected:
     void mouseDoubleClickEvent(QMouseEvent *event) override;
 
 private:
+    void rebuildRuns(const QVector<SimulationRun> &runs, const QVector<QString> &nameKeys, bool preserveView);
+    void applyFullRange();
     void emitCurrentTimeRange();
 
     QtCharts::QChart *m_chart;
@@ -52,6 +56,7 @@ private:
     qds::core::ChartDefinition::SeriesStyle m_seriesStyle = qds::core::ChartDefinition::SeriesStyle::Line;
     bool m_variableTitleVisible = true;
     bool m_emptyAxesVisible = false;
+    bool m_viewAdjusted = false;
     std::optional<QPair<double, double>> m_defaultTimeRange;
     QPoint m_lastPanPosition;
 };

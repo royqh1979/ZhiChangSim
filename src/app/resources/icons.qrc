@@ -53,6 +53,8 @@
         <file>icons/validation.svg</file>
         <file>icons/navigation.svg</file>
         <file>icons/run.svg</file>
+        <file>icons/live-simulation.svg</file>
+        <file>icons/snapshot.svg</file>
         <file>icons/cancel.svg</file>
         <file>icons/simulation-settings.svg</file>
         <file>icons/graph.svg</file>

@@ -195,6 +195,12 @@ add_executable(profile-canvas-charts
 target_link_libraries(profile-canvas-charts PRIVATE QDS::Editor Qt5::Widgets)
 add_dependencies(all-profile-targets profile-canvas-charts)
 
+add_executable(profile-live-simulation
+    LiveSimulationProfile.cpp
+)
+target_link_libraries(profile-live-simulation PRIVATE QDS::Editor Qt5::Widgets)
+add_dependencies(all-profile-targets profile-live-simulation)
+
 add_executable(profile-unit-analysis
     UnitAnalysisProfile.cpp
 )

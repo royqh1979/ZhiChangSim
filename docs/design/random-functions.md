@@ -4,7 +4,7 @@
 
 实现当前函数表已登记的 `RANDOM`、`NORMAL`、`LOGNORMAL`、`POISSON`、`EXPRND`，支持标量/数组、宏、Euler/RK4、固定种子和独立 Stream ID。其它 RANDOM 分布、NOISE RNG、Data、延迟/状态函数和蒙特卡洛实验界面另行实现。
 
-随机函数是建模手段：随机需求、过程噪声等直接进入模型属正常使用。含随机函数模型的输出分布分析经蒙特卡洛重复（固定参数、变化 Run 种子）进行，见 [参数扫描、分布计算与优化设计](parameter-experiments.md) §1.2；交互式模拟用固定会话种子冻结噪声以隔离参数效应，见 [交互式模拟设计](interactive-simulation.md) §3.3。
+随机函数是建模手段：随机需求、过程噪声等直接进入模型属正常使用。含随机函数模型的输出分布分析经蒙特卡洛重复（固定参数、变化 Run 种子）进行，见 [参数扫描、分布计算与优化设计](parameter-experiments.md) §1.2；交互式模拟用固定会话种子冻结噪声以隔离参数效应，见 [交互式模拟设计](live-simulation.md) §3.3。
 
 参考：[RANDOM Functions](https://www.vensim.com/documentation/fn_random.html)、[NOISE SEED](https://www.vensim.com/documentation/noise_seed.html)、[NOISE RNG](https://www.vensim.com/documentation/noise_rng.html)、[Stream ID](https://www.vensim.com/documentation/stream_id.html)。
 

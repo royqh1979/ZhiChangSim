@@ -69,7 +69,7 @@ Document
       └─ 有序用户 Layer 集合
 
 SimulationController（文档会话，不进入 Document undo）
-└─ RunCatalog / Interactive Run / Worker / Plan 缓存
+└─ RunCatalog / Live Run / Worker / Plan 缓存
 ```
 
 `ViewId`、`LayerId` 与 `EntityId` 是不同身份空间。ViewId 和 LayerId 在 Document 内稳定且唯一；名称、标签顺序和 Layer 叠放顺序都不是身份。复制 View 分配新的 ViewId、LayerId 和 View 私有对象 EntityId，不复制共享模型实体。
@@ -211,20 +211,22 @@ Simulation → **Manage Runs...** 和 Chart 图例区的 Manage Runs 按钮打�
 - Run 颜色按 RunId 在同一会话内跨 Chart 一致；改名只刷新文字。tooltip 列出全部 Scalar Literal 输入并突出与当前 Document 不同的值。
 - 图例区只显示 Run 条目，不含 Runs/Manage Runs header；模态管理器继续从 Simulation 菜单打开。所有 Run 隐藏时保留 Chart 和条目并显示明确空状态，不自动重新勾选。
 - 独立 Canvas Chart 主入口在活动 View 创建 Chart；Graph 主入口继续打开分析结果界面。普通 Run 成功继续自动显示当前 Graph 结果，但不自动创建 Chart。Graph、Table、Causes Strip 和 Runs Compare 暂按现有结构保留，后续迁移为非模态对话框，不新增画布 Chart 式图例。
-- TimeSeriesChartWidget 继续隔离官方 Qt Charts；Scene 通过受控 Item/代理承载 Graph 或 Causes Strip。标题属于 ChartItem 外框并可拖动，右键统一管理变量、类型和 Layer。Locked 禁止持久对象编辑，但不禁止 Run 勾选、图例滚动和曲线交互。
-- Interactive 后续作为图例独立临时项；参数实验 Case 仍由其结果对话框管理，只有显式提升后才成为普通命名 Run。
+- TimeSeriesChartWidget 继续隔离官方 Qt Charts；Scene 通过受控 Item/代理承载 Graph 或 Causes Strip。标题属于 ChartItem 外框并可拖动，右键统一管理变量、类型和 Layer。Layer Locked 禁止持久对象编辑；全局 Lock model 禁止几何和模型编辑，但允许 Chart Settings 与 Run 勾选、图例滚动、曲线交互等分析操作。
+- Live 后续作为图例独立临时项；参数实验 Case 仍由其结果对话框管理，只有显式提升后才成为普通命名 Run。
 
 ## 8. Slider Group 与交互模拟
 
 Slider Group 是持久化 ViewElement，不是 Constants Dock 的替代品副本，而是 Literal 输入的另一种编辑投影：
 
-- 保存有序 Literal EntityId 绑定、布局、位置和尺寸；组成员可来自用户选择或“全部 Scalar Literal”。
+- 保存有序 Literal EntityId 绑定、布局、位置和尺寸；组成员可来自用户选择或“全部 Scalar Literal”。每个 View 至多一个 Slider Group，不提供同 View 多面板。
 - 同一 Literal 可在多个 View 的 Slider Group 中出现；所有控件通过 DocumentController 修改同一个模型值。
 - 删除 Literal 时移除各组绑定并保留组对象；跨 View/文档复制只保留能合法重映射的绑定，不留悬空 EntityId。
 - 全局 Lock model 时仍允许合法 Literal Slider 为下一次/实时 Run 改值；所属 Layer Locked 时该组不可编辑。
 - 单变量 Slider、输入变量颜色和未选中数值显示继续遵循交互式模拟设计。
 
-交互会话、latest-wins、会话种子和快照仍由 SimulationController 统一拥有。全部 View 的 Chart 观察同一个 Interactive Run；非活动 View 不在后台重复执行 Worker或重绘，激活时再刷新。Table 等分析对话框可以显示同一 Interactive Run，但不另建实时会话。
+交互会话、latest-wins、会话种子和快照仍由 SimulationController 统一拥有。全部 View 的 Chart 观察同一个 Live Run；非活动 View 不在后台重复执行 Worker或重绘，激活时再刷新。Table 等分析对话框可以显示同一 Live Run，但不另建实时会话。
+
+实施拆分为 6A/6B：6A 先以现有单变量 Slider 完成实时会话、临时曲线、输入显示和快照，保留 Constants；6B 再实现持久 Slider Group 并移除 Constants。详细边界以 [交互式模拟设计](live-simulation.md) §1.1 为准。
 
 ## 9. 分析对话框与 View 联动
 
@@ -243,7 +245,7 @@ QDS 完整保存有序 View、ViewId/名称、逐 View ViewDefinition、用户 L
 
 旧单视图 QDS 在 I/O 边界一次性升级为一个 Default View；当前 hideLevel/exactLevel 的升级仍遵循 Layer 设计。运行时不得同时保留单 Diagram 与多 View 两套可写路径。
 
-Run 文件仍位于伴生目录，不嵌入 QDS。RunCatalog、Loaded 状态、Run 颜色、首版逐 Chart RunId 可见集合和 Interactive Run 不进入 QDS。View/Chart 的持久配置与会话数据不得混合序列化。
+Run 文件仍位于伴生目录，不嵌入 QDS。RunCatalog、Loaded 状态、Run 颜色、首版逐 Chart RunId 可见集合和 Live Run 不进入 QDS。View/Chart 的持久配置与会话数据不得混合序列化。
 
 ### 10.2 MDL / XMILE
 
@@ -253,7 +255,7 @@ MDL/XMILE 的语义模型继续全局导入，当前单 Sketch/View 映射到一
 
 进入 Document undo/redo：View CRUD/排序、投影添加/移除、Layer 操作、View 私有对象和 Chart/Slider Group 持久配置、Literal 值编辑。
 
-不进入 Document undo/redo：活动 View 切换、视口、选择/悬停、Run 发现/加载/卸载/改名/删除、逐 Chart Run 显隐、Interactive Run、建立快照及分析对话框状态。
+不进入 Document undo/redo：活动 View 切换、视口、选择/悬停、Run 发现/加载/卸载/改名/删除、逐 Chart Run 显隐、Live Run、建立快照及分析对话框状态。
 
 ## 11. 生命周期与性能边界
 

@@ -114,6 +114,7 @@ private:
     void createCanvasChart();
     void reconcileChartSessions();
     void refreshCanvasChartWidgets(qds::core::EntityId target = 0);
+    void refreshLiveCanvasCharts();
     void refreshCanvasCharts(qds::core::EntityId target = 0);
     void showSimulationResults(SimulationResultView view);
     void openSimulationSettings();
@@ -161,6 +162,7 @@ private:
     struct ChartRunSession {
         QSet<quint64> visibleRunIds;
         QSet<quint64> initializedRunIds;
+        bool liveVisible = true;
     };
     QHash<qds::core::EntityId, ChartRunSession> m_chartSessions;
     QHash<quint64, QColor> m_runColors;
@@ -177,6 +179,8 @@ private:
     QAction *m_runAction = nullptr;
     QAction *m_manageRunsAction = nullptr;
     QAction *m_cancelAction = nullptr;
+    QAction *m_liveSimulationAction = nullptr;
+    QAction *m_snapshotAction = nullptr;
     QAction *m_simulationSettingsAction = nullptr;
     QAction *m_sensitivityAction = nullptr;
     QAction *m_causesTreeAction = nullptr;

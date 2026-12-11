@@ -32,9 +32,14 @@ public:
     void showRunsCompare();
     void showRun(RunId id);
 
+protected:
+    void showEvent(QShowEvent *event) override;
+
 private:
     void refreshRuns();
     void refreshWorkbench();
+    void refreshLiveResults();
+    void updateLiveDatasetItem(const std::shared_ptr<const SimulationRun> &liveRun);
     void refreshRunColors();
     void refreshTable();
     void refreshCauses(const QVector<SimulationRun> &loadedRuns, const QString &rootNameKey);
@@ -54,5 +59,6 @@ private:
     QTableView *m_runsCompareTable;
     QTabWidget *m_tabs;
     QSet<RunId> m_knownRuns;
+    bool m_liveRefreshPending = false;
     bool m_refreshing = false;
 };
