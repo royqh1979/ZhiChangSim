@@ -12,6 +12,7 @@
 #include <QSet>
 
 class QAction;
+class QDialog;
 class QActionGroup;
 class QCloseEvent;
 class QComboBox;
@@ -67,8 +68,8 @@ private:
     void switchActiveView(qds::core::ViewId id);
     void showViewTabMenu(const QPoint &position);
     void renameView(qds::core::ViewId id);
-    void closeView(qds::core::ViewId id);
-    void moveViewBy(qds::core::ViewId id, int delta);
+    void deleteView(qds::core::ViewId id);
+    void moveViewTab(int from, int to);
     void updateViewActions(qds::core::ViewId target = 0);
     void toggleCanvasMaximized();
     void duplicateViewWorkspace(qds::core::ViewId source, qds::core::ViewId copy);
@@ -144,16 +145,14 @@ private:
     QPointer<CausalAnalysisDialog> m_causalAnalysisDialog;
     QPointer<CausalChainDialog> m_causalChainDialog;
     QPointer<LoopAnalysisDialog> m_loopAnalysisDialog;
-    QDockWidget *m_resultsDock = nullptr;
+    QDialog *m_resultsDialog = nullptr;
     DiagramScene *m_scene;
     DiagramView *m_view;
     QTabBar *m_viewTabs = nullptr;
     QAction *m_newViewAction = nullptr;
     QAction *m_duplicateViewAction = nullptr;
     QAction *m_renameViewAction = nullptr;
-    QAction *m_closeViewAction = nullptr;
-    QAction *m_moveViewLeftAction = nullptr;
-    QAction *m_moveViewRightAction = nullptr;
+    QAction *m_deleteViewAction = nullptr;
     QVector<QPair<QPointer<QWidget>, bool>> m_canvasWidgetVisibility;
     bool m_canvasMaximized = false;
     qds::core::ViewId m_sceneViewId = qds::core::kDefaultViewId;

@@ -21,6 +21,7 @@
         <file>icons/loop-reinforcing.svg</file>
         <file>icons/loop-balancing.svg</file>
         <file>icons/delete.svg</file>
+        <file>icons/remove-from-view.svg</file>
         <file>icons/select-all.svg</file>
         <file>icons/copy.svg</file>
         <file>icons/cut.svg</file>
@@ -55,6 +56,7 @@
         <file>icons/cancel.svg</file>
         <file>icons/simulation-settings.svg</file>
         <file>icons/graph.svg</file>
+        <file>icons/canvas-chart.svg</file>
         <file>icons/causes-strip.svg</file>
         <file>icons/sensitivity.svg</file>
         <file>icons/runs-compare.svg</file>

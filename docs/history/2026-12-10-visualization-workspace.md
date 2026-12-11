@@ -136,6 +136,9 @@
 - 用户进一步纠正：Graph 分析结果对话框与持久画布 Chart 必须并存。Graph 入口及普通 Run 完成后的当前结果展示继续保留；只有独立 Canvas Chart 动作显式创建画布对象。此前把 Graph 改为创建 Chart、取消 Run 自动展示结果属于越权修改，本阶段恢复，不提前实施分析对话框迁移。
 - 画布对象审核修订：标题归入 ChartItem 外框并可直接拖动，图例不再显示 Runs/Manage Runs header；允许空变量创建，右键提供单变量选择、Graph/Causes Strip 类型、Move to Layer、Copy to Layer 和 Delete。两种类型均为单变量多 Run，Causes Strip 显示目标及直接原因并共享时间轴。后续自定义 Graph 才是单 Run 多变量、最多两种单位的主/副 Y 轴及可选 X 变量，本期不实现。
 - 同轮补充：Chart 右键必须嵌入并复用现有 Display properties/Layer/View/Delete/Lock 菜单，不建平行菜单；新增 Line/Line with Points/Points 绘制方式和数据点悬停数值。结果 Data 页复用只读 SeriesTable，保留多选与 TAB 复制。无保存布局时 Model/Layer 默认右上/右下。全部完成后统一执行 profile 与双构建验收，不中途重复全量。
+- 界面复审：Canvas Chart 使用独立图标并移至绘图工具栏，分析 Graph 保留原图标；View 标签支持真实标签拖拽排序并固定 `+` 末尾，移除 Move Left/Right 菜单；Close View 全部更名 Delete View，确认和 undo 语义不变。
+- 同轮追加：仅在单独选中 Chart 时于四角和四边中点显示八个 Visio 风格空心句柄，多选不显示或启用缩放；拖动时对侧边/角固定，尺寸与位置一次原子提交。所有可移动画布元素统一 OpenHand/ClosedHand/DragCopy 光标，八向缩放使用对应 Size 光标。
+- 界面复审跟进：Chart 右键不显示 Formula editor，Chart Settings 在 Display properties 上方；标题下无分隔横线；空 Graph 保留默认 X/Y 轴；Chart Settings 变量输入无占位项，空白可提交，未知变量在 OK 时提示且不关闭对话框。Canvas/Graph 图标及工具栏归属通过。`profile-views 3` 校验和、3000 投影、500 Connector、修订和零 Run 不变，输出更名为 delete_view/delete_undo/delete_redo。最终 Release 与 Debug CTest 各 47/47，601 条翻译零 unfinished；本批修订未提交。
 - 同轮 profile 证明单图设置发生 11 次重建且隐藏类型也刷新后，用户批准本轮限定修正：定义编辑只刷新目标 Chart，绘图只重建当前 Graph/Causes Strip 页面；不展开其它性能优化。
 - 图例不使用 Qt Charts 默认 QLegend，而由独立 QScrollArea + Flow Layout 组成。每项含勾选框、Run 颜色块和显示名，随宽度自动换行；最多约三行，超出后只出现竖向滚动条，Manage Runs 固定在图例 header。
 - ChartRunSession 以 `(ViewId, ChartId)` 保存 visibleRunIds 和 initializedRunIds，寿命超过单活动 Scene；首次 Loaded 默认勾选，Unload/Reload 保留用户选择，Delete/覆盖新 RunId 正确失效。上述状态不进 Document、undo 或 QDS。
@@ -155,5 +158,22 @@
 - 入口修正专项覆盖普通 Run 和 Graph 不创建 Chart、Graph 打开结果界面、独立 Canvas Chart 动作显式创建对象；同场景 profile 复测保持 10 次创建重建、单图 1 次勾选重建和 Flow 0 次曲线重建。Debug 全量还暴露既有多选菜单测试在临时菜单销毁后读取裸指针的问题，测试改为在 Show 事件中记录存在性和 enabled 值，不保存失效指针；最终双构建回归覆盖该修正。
 - 审核修订已并入：Chart 持久定义改为单个可空 nameKey、Graph/Causes Strip 和三种 seriesStyle；Chart Settings 统一设置类型、可筛选变量和绘制方式，数据点支持悬停数值。外框标题可拖动，Graph 不重复绘制内部变量标题；内部代理右键进入同一个 Scene 菜单并复用 Display properties/Layer/View/Delete/Lock，Copy to Layer 使用新 ChartId 和原子 undo。
 - 分析结果 Data 页使用只读 SeriesTable，时间并集和缺失值仍由 SimulationTableModel 统一计算；表格接管焦点下的 Ctrl+C，多选区域以 TAB/LF 复制。VariableComboBox 同时服务结果和 Chart Settings；无保存布局时 Model/Layer 默认右上/右下。
-- 单图设置的 11 次重建经用户批准限定修正为 1 次，另一张图零重建；隐藏 Graph/Causes Strip 页面不随当前页重建。最终 Release 与 Debug `all-test-targets` 和 CTest 各 47/47 通过，Release `zhichangsim` 主程序构建成功，603 条翻译零 unfinished。
+- 单图设置的 11 次重建经用户批准限定修正为 1 次，另一张图零重建；隐藏 Graph/Causes Strip 页面不随当前页重建。八向缩放复测中，resize_one 为 23.286 ms / 128942 次分配 / 1 次序列重建，undo 恢复原尺寸和位置；同一轮 Points/Causes Strip 设置仍各 1 次重建。最终 Release 与 Debug `all-test-targets` 和 CTest 各 47/47 通过，Release `zhichangsim` 主程序构建成功，603 条翻译零 unfinished。
 - NEWS、设计和 profile 已同步；实现代码尚未提交、合并或推送，停止等待用户审核。
+
+- 最终界面复审完成：Chart 不显示公式编辑器且设置位于显示属性上方，标题无分隔线，空 Graph 有默认 X/Y 轴，变量空白/合法/未知输入路径完整。仅单选显示八向空心句柄，多选禁用；对边/对角固定，尺寸与位置原子 undo，所有可移动图元的移动/复制/缩放光标通过专项断言。Chart 专项 12/12，最终 Release/Debug CTest 各 47/47，602 条翻译零 unfinished；本批修订未提交。
+
+- 图表复审：Graph X 轴时间范围取 Run 设置并集或当前 Simulation Settings，不依赖变量样本；Proxy 右/下边距与左侧一致，图例下方多余空白收紧。任何被接受的正常关闭（包括 Discard）都删除异常恢复副本，Cancel/保存失败仍保留。
+- 手柄命中自审修复：旧 `shape()` 仅含图本体，导致手柄朝外半边不响应；后续最终方案已由独立子手柄重构取代，不再采用选择相关 shape。
+
+- 手柄命中问题经整体 Qt Scene 复审后，决定放弃选择相关 shape 和 pending/hover 回退，改为八个独立子 Item；目标、所有权和验收见 `docs/history/2026-12-11-chart-resize-handles-done.md`，参考 Qt Creator QML Designer 与 resizer-item 的 Controller/Handle 分工，但不引入第三方依赖。
+
+- 时间/边距/会话复审验收：空 Graph X 轴使用当前 INITIAL/FINAL TIME，缺失变量时使用 Run 设置；Proxy 右/下边距与左侧一致。Cancel 关闭保留 recovery.qds，Discard 和无修改正常关闭均删除。专项通过，最终 Release/Debug CTest 各 47/47，602 条翻译零 unfinished；本批修订未提交。
+
+- Chart 创建工具复审：按钮固定于 Loop 后，激活只显示半透明预览，点击画布才提交并可持续添加；Graph/QChart 背景使用不透明 Base。Remove from View 使用独立框内减号图标，Delete from Model 保留红色垃圾桶。
+
+- 创建工具/背景/菜单验收：AddChart 预览、点击放置、连续添加、Select 退出及 Loop 后顺序通过；ChartItem/CanvasChartWidget/QChart plot area 均使用不透明 Base。Canvas 不进入 Simulation 菜单，菜单顺序和“敏感性分析”术语固定；Remove/Delete 图标不同。Chart 专项 13/13，Release/Debug CTest 各 47/47，603 条翻译零 unfinished；本批修订未提交。
+
+- 用户明确继续分析对话框迁移：Run results Dock 直接改为一个非模态 RunResultsDialog，保留原 Graph/Data/Causes/Compare 标签和 Run 控件，不新增 Chart 图例；Panels 移除 Run results，关闭仅隐藏并保留状态。无“模型分析”面板。
+
+- Run results 非模态迁移验收：同一 QDialog 复用 Graph/Data/Causes/Compare 和 Run 控件，关闭重开保留状态，运行自动显示，Panels 不含 Run results。原 Dock 布局场景改用 Constants；profile-recovery-layout 100 次中心误差 1.859、结果对话框始终可见。最终 Release/Debug CTest 各 47/47，603 条翻译零 unfinished；本批修订未提交。

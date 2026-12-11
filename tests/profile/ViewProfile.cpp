@@ -301,11 +301,11 @@ int main(int argc, char **argv)
     }
     reportTotal("duplicate_view", iterations, duplicate, *scene,
         controller->document().view(controller->activeViewId()), checksum(controller->document()));
-    reportTotal("close_view", iterations, close, *scene,
+    reportTotal("delete_view", iterations, close, *scene,
         controller->document().view(controller->activeViewId()), checksum(controller->document()));
-    reportTotal("close_undo", iterations, undo, *scene,
+    reportTotal("delete_undo", iterations, undo, *scene,
         controller->document().view(controller->activeViewId()), checksum(controller->document()));
-    reportTotal("close_redo", iterations, redo, *scene,
+    reportTotal("delete_redo", iterations, redo, *scene,
         controller->document().view(controller->activeViewId()), checksum(controller->document()));
 
     window.hide();

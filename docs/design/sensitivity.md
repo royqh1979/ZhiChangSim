@@ -1,8 +1,8 @@
-# 敏感度分析与龙卷风图设计
+# 敏感性分析与龙卷风图设计
 
 ## 1. 范围与参考
 
-实现 Sensitive2All 风格的、多目标可选的全 Scalar Literal 敏感度分析。以当前 Document 和当前字面量为基准，逐个独立扰动普通标量 Literal，比较用户选中的模型元素受到的影响。
+实现 Sensitive2All 风格的、多目标可选的全 Scalar Literal 敏感性分析。以当前 Document 和当前字面量为基准，逐个独立扰动普通标量 Literal，比较用户选中的模型元素受到的影响。
 
 参考官方 [Sensitivity Testing](https://vensim.com/documentation/sensitivity2all.html) 与 [Results tornado graph](https://vensim.com/documentation/sensitivity2all_tornado.html)。显示选项包括 Mean absolute differences、Sum of squares error、Difference in variance、Average Value（Payoff percentage integrated）和 Final value（Payoff percentage at FINAL TIME）。不实现多变量联合扰动。
 
@@ -177,7 +177,7 @@ Teacup 另有 Vensim PLE 实测参考：目标 Teacup Temperature，Room Tempera
 - Core 提供同步多目标 `evaluateSensitivity()`，输入为 Plan、目标 nameKey 列表、以 nameKey 为键的基准字面量值表和 Range 表，以及协作式取消回调；不依赖 Widget、QObject 或 Document 写通道。
 - SimulationController 复用既有 Plan 缓存、当前字面量快照、QThread、原子取消和 generation。Worker 只读取同一个不可变请求。
 - 画布选中项属于源 Document，而编译 Plan 属于 QDS 运行副本，两者 EntityId 不能混用。Controller 只将选中元素转换为 nameKey；Core 通过 Plan 的公开名称元数据和 Run 的 nameKey 查询查找目标、读取序列和区分结果，不再将目标映射回 Plan EntityId。缺失映射明确报错，不静默分析其它元素；重复选中同一目标仍由 Core 按 nameKey 去重。EntityId 仅保留在 Literal 扰动值、Range 和 Runner 已有的内部执行结构中。
-- 敏感度与普通 Run 共享 busy/lock 边界，运行中不能再次启动普通 Run 或敏感度；Cancel/reset/关闭使用同一停止协议。过期回调不得修改新会话，扰动 Run 不进入 namedRuns，也不自动弹出普通结果 Dock。
+- 敏感性与普通 Run 共享 busy/lock 边界，运行中不能再次启动普通 Run 或敏感性；Cancel/reset/关闭使用同一停止协议。过期回调不得修改新会话，扰动 Run 不进入 namedRuns，也不自动弹出普通结果 Dock。
 - 编译失败沿用源 Document 诊断映射；运行失败保留可读原因和目标/字面量身份。取消不是成功。
 
 ## 7. 验证与 profile

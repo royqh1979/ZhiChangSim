@@ -32,7 +32,14 @@ CanvasChartWidget::CanvasChartWidget(QWidget *parent)
     , m_legendStatus(new QLabel(m_legendContents))
 {
     setObjectName(QStringLiteral("canvasChartWidget"));
+    setBackgroundRole(QPalette::Base);
+    setAutoFillBackground(true);
+    m_legendScroll->setBackgroundRole(QPalette::Base);
+    m_legendScroll->viewport()->setAutoFillBackground(true);
+    m_legendContents->setBackgroundRole(QPalette::Base);
+    m_legendContents->setAutoFillBackground(true);
     m_chart->setVariableTitleVisible(false);
+    m_chart->setEmptyAxesVisible(true);
     m_chartStack->setObjectName(QStringLiteral("canvasChartStack"));
     m_chartStack->addWidget(m_chart);
     m_chartStack->addWidget(m_causesStrip);
@@ -156,6 +163,10 @@ void CanvasChartWidget::refreshRuns()
 {
     if (!m_simulation)
         return;
+    if (m_document) {
+        const qds::core::SimulationSettings &settings = m_document->document().simulationSettings();
+        m_chart->setDefaultTimeRange(settings.initialTime(), settings.finalTime());
+    }
     clearLegend();
     const QVector<SimulationRun> loadedRuns = m_simulation->runs();
     QVector<SimulationRun> selectedRuns;

@@ -13,7 +13,7 @@
 - 每个 Dock/Toolbar 有稳定 objectName 和可翻译标题；关闭即隐藏、可恢复，不提供"关闭即销毁"。
 - 面板显隐是纯窗口状态，不进入 Document 和撤销栈；锁定编辑不改变面板显隐。
 - 没有已保存布局时，Model Dock 默认位于右上，Layer Dock 默认位于右下，使用同一 RightDockWidgetArea 的垂直 split；已保存的用户布局继续优先恢复，不被默认值覆盖。
-- 可视化工作区迁移完成后，Panels 子菜单只列 Model、Layer、Model Check。Constants 的能力迁入 Slider Group，Run results 拆入模态 Run 管理器、Chart 画布对象和非模态分析对话框；View 由中央标签栏管理，不新增 View Dock。当前 Run results 的显隐/恢复规则只适用于迁移前现状，不作为目标兼容要求。
+- 可视化工作区迁移完成后，Panels 子菜单只列 Model、Layer、Model Check。Constants 的能力迁入 Slider Group；Run results 已迁移为非模态分析对话框，不再是 Panels 项。View 由中央标签栏管理，不新增 View Dock。
 
 ## 3. 菜单目标结构（已实现）
 
@@ -49,14 +49,14 @@ Tools       Settings...
 
 - 每 10 秒仅在 `m_dirty=true` 时将 Document 和当前 Workspace 写入应用数据目录的 `recovery.qds`；没有未保存修改时不创建、不改写。Run 数据和 Dock 布局不进入该副本。
 - 全局 Settings 的独立 **Session** 页提供 `Enable session auto-save`，默认开启并持久化为 `session/autoSaveEnabled`。关闭立即停止 Timer，已有副本保留；开启恢复 10 秒周期。`autoSave()` 自身同时检查开关，避免排队的 timeout 在关闭后写入。Appearance 页的 Apply 不改变此设置。
-- 正常 Save 删除副本；正常关闭且没有未保存修改时删除副本。崩溃、异常退出或用户在关闭提示中选择 Discard 时保留副本，下次启动询问是否恢复；选择不恢复不删除文件。
+- 正常 Save 删除副本；任何被接受的正常关闭都删除副本，包括无修改关闭、Save 后关闭和 Discard 关闭。Discard 不再保留异常恢复副本；Cancel 或保存失败导致窗口未关闭时保留。崩溃、异常退出仍保留副本供下次启动询问；启动时选择不恢复本身不删除文件，但随后正常关闭会按统一规则清理。
 - Workspace 同时保存 zoom、中心点和滚动条值。恢复时以中心点为准，滚动条只作兼容信息：先恢复 zoom，再 `centerOn(center)`，不得用文档重置后的绝对滚动条位置覆盖中心点。没有视口记录时以全部元素中心显示。
-- Dock 显隐独立保存在 QSettings 窗口状态中。Run 列表变化只更新下拉框，不改变结果面板显隐；打开文档或重置 Run 列表不得覆盖用户设置。初始无结果时默认隐藏，完成 Run 后按既有规则自动显示。
-- 恢复测试必须覆盖中心点优先、空视口回退和结果面板在文档替换前后保持用户显隐。
+- Dock 显隐独立保存在 QSettings 窗口状态中。非模态 Run results 对话框不进入 saveState；Run 列表变化和文档替换只更新数据，不擅自改变用户已设置的对话框显隐。初始无结果时默认隐藏，完成 Run 后按既有规则自动显示。
+- 恢复测试必须覆盖中心点优先、空视口回退和非模态结果对话框在文档替换前后保持用户显隐。
 
 ## 6. 测试
 
-- 每个 Dock 关闭后能从 Panels 子菜单恢复，勾选状态与实际可见性双向同步；Run results 初始隐藏对应未勾选。
+- 每个 Dock 关闭后能从 Panels 子菜单恢复，勾选状态与实际可见性双向同步；Panels 不含 Run results。
 - Toolbars 子菜单同理。
 - 菜单结构：目标菜单顺序与归属、Routing 子菜单内容、Units Check 禁用、Check Model 显示校验面板。
 - 锁定编辑切换不改变面板显隐；文档替换不影响菜单结构。

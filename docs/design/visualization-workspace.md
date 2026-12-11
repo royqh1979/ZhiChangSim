@@ -1,6 +1,6 @@
 # 可视化工作区、Run 管理与多 View 设计
 
-状态：已定稿，分阶段实施中。Layer、完整多 View 核心、View 标签管理、单活动 Scene、QDS version 2、逐 View Workspace 和 RunCatalog/模态 Run 管理器已实现并合并；画布 Chart 与 Flow Run 图例已实现并完成双构建验收；Slider Group、交互模拟和分析对话框迁移等后续阶段未获实施授权。现有 Run results 和 Constants Dock 仍未迁移，实施边界与顺序见 [可视化工作区重构计划](../history/2026-12-10-visualization-workspace.md)。
+状态：已定稿，分阶段实施中。Layer、完整多 View 核心、View 标签管理、单活动 Scene、QDS version 2、逐 View Workspace、RunCatalog/模态 Run 管理器、画布 Chart 与 Flow Run 图例均已实现；Run results 已直接迁移为非模态对话框。Slider Group、交互模拟等后续阶段未获实施授权，现有 Constants Dock 仍未迁移。
 
 ## 1. 目标与基本原则
 
@@ -49,7 +49,7 @@
 
 - RunManagerDialog 是模态管理器：加载/卸载、重命名、删除和刷新期间不操作画布；关闭后各 Chart 按新的 RunCatalog 更新。
 - Simulation Settings、模型定义编辑器和 View 名称编辑继续使用模态对话框。
-- Loop、因果分析、Graph、Table、Causes Strip、Runs Compare、参数扫描和分布计算结果使用非模态对话框，以便与画布联动。Graph 分析对话框和持久画布 Chart 是并存的两类结果承载，不得用创建 Chart 取代打开 Graph。
+- Loop、因果分析、参数扫描和分布计算结果使用非模态对话框，以便与画布联动。现有 Graph、Table、Causes Strip、Runs Compare 已直接迁移为同一个非模态 RunResultsDialog 的标签页，保留各自 Run 控件；Graph 分析对话框和持久画布 Chart 是并存的两类结果承载，不得用创建 Chart 取代打开 Graph。
 - 对话框不拥有 Document、Run、Scene 或 QGraphicsItem；只持有控制器弱引用和不可变结果共享指针。
 
 ## 3. Document、View 与投影
@@ -106,9 +106,9 @@ Comment、LoopIdentifier、Chart 和 Slider Group 属于唯一 View。复制或 
 
 主窗口中央使用 View 标签栏加当前 DiagramView，不使用 View Dock，也不以多个 QGraphicsView 共用同一 QGraphicsScene 冒充多 View。
 
-- 每个标签显示 View 名称，点击切换活动 View；标签栏末尾 `+` 创建 View。标签不显示内联关闭按钮，双击标签最大化/恢复画布区，双击空白处和 `+` 不执行操作；Rename 只通过菜单/右键。
+- 每个标签显示 View 名称，点击切换活动 View；标签栏末尾 `+` 创建 View。真实 View 标签可通过拖拽调整持久顺序，`+` 始终恢复在末尾且不能成为排序对象；`tabMoved` 只调用 DocumentController::moveView，undo/redo 后标签顺序同步。标签不显示内联关闭按钮，双击标签最大化/恢复画布区，双击空白处和 `+` 不执行操作；Rename 只通过菜单/右键。
 - 最大化画布只隐藏进入该状态前记录的 Dock 和工具栏，并保留标签栏、菜单栏与状态栏；恢复时还原各控件原先显隐，包括原本隐藏的 Dock。该状态不修改 Document、逐 View 视口或 Undo，也不是操作系统全屏。状态栏已有 Tab Bar 后不重复显示当前 View 名称或切换控件。
-- 不设置独立 View 工具栏；标签栏、标签右键和 View 菜单共享管理动作，Chart/Slider Group 创建继续使用 Simulation 工具栏。
+- 不设置独立 View 工具栏；标签栏、标签右键和 View 菜单共享管理动作，Chart 创建使用绘图工具栏，Slider Group 创建继续使用 Simulation 工具栏。
 - `Ctrl+Tab` / `Ctrl+Shift+Tab` 按持久顺序切换下一个/上一个 View。
 - 每个 View 保存自己的 zoom、中心点和滚动信息；切换时恢复自己的视口。
 - 选择、悬停、工具预览和 AssistLayer 内容按 View/Scene 分离；切回时不把另一 View 的选择或高亮投射过来。
@@ -121,8 +121,8 @@ View 菜单和标签栏右键菜单共享同一组 QAction：
 - **New View**：创建空 View 和一个 Default Layer；使用不冲突的 ViewN 名称。
 - **Duplicate View**：复制投影、布局、用户 Layer 和 View 私有对象；共享模型实体与 Run，不创建新模型变量。同时在 MainWindow Workspace 中复制源 View 的 zoom、中心点和滚动位置，并在首次激活副本时恢复；New View 不复制视口，选择集合不复制。
 - **Rename View**：只改显示名，ViewId 不变。
-- **Close View**：只从 View 菜单或标签右键发起；无论 View 是否为空都必须先经用户确认，最后一个 View 的所有关闭入口均禁用。删除不影响模型语义和 Run，撤销仍恢复完整 View。
-- **Move Left / Move Right**：调整持久标签顺序；首版不要求标签拖拽排序。
+- **Delete View**：只从 View 菜单或标签右键发起；无论 View 是否为空都必须先经用户确认，最后一个 View 的所有删除入口均禁用。删除不影响模型语义和 Run，撤销仍恢复完整 View。名称明确为 Delete，不再使用容易误解为隐藏/关闭会话的 Close。
+- **Move Left / Move Right**：不再提供菜单项；持久排序统一通过真实 View 标签拖拽完成。
 
 New、Duplicate、Rename、Close 和排序都是 DocumentController 命令，支持 undo/redo。活动 View 切换、视口和选择不是模型编辑，不产生撤销项。活动 ViewId 与各 View 视口保存于 QDS Workspace。
 
@@ -232,7 +232,7 @@ Slider Group 是持久化 ViewElement，不是 Constants Dock 的替代品副本
 - AssistLayer 内容由对应 Scene 持有；切换 View、Source/Scope、模型编辑、文档替换或关闭对话框时按现有规则清理，不销毁容器。
 - 分析对话框不得保存长期 QGraphicsItem 裸指针；定位通过 ViewId + EntityId 重新查询。
 - 被定位实体不在活动 View 时，优先切换到包含它的 View；不擅自复制投影或修改 Layer 显隐。
-- Graph、Table、Causes Strip 和 Runs Compare 后续直接迁移现有面板及其当前 Run 控件到非模态对话框，不为它们新增画布 Chart 式 Flow 图例或 visibleRunIds，也不反写 RunCatalog。Graph 对话框与持久画布 Chart 并存，运行完成仍打开 Graph 当前结果，不自动创建 Chart。
+- Graph、Table、Causes Strip 和 Runs Compare 已直接迁移现有面板及其当前 Run 控件到同一个非模态 RunResultsDialog，不为它们新增画布 Chart 式 Flow 图例或 visibleRunIds，也不反写 RunCatalog。Graph 对话框与持久画布 Chart 并存，运行完成仍打开 Graph 当前结果，不自动创建 Chart。对话框关闭只隐藏，不销毁 SimulationResultsWidget；再次显示保留标签和控件状态。
 - 删除某 View 时，绑定该 View 的分析投影和对话框状态必须失效或关闭，不能保留旧 Scene 指针。
 
 ## 10. 持久化、撤销和互操作

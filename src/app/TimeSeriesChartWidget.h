@@ -5,6 +5,8 @@
 #include <QChartView>
 #include <QPair>
 
+#include <optional>
+
 class TimeSeriesChartWidget : public QtCharts::QChartView
 {
     Q_OBJECT
@@ -17,6 +19,8 @@ public:
     void setSeriesStyle(qds::core::ChartDefinition::SeriesStyle style) { m_seriesStyle = style; }
     qds::core::ChartDefinition::SeriesStyle seriesStyle() const { return m_seriesStyle; }
     void setVariableTitleVisible(bool visible) { m_variableTitleVisible = visible; }
+    void setEmptyAxesVisible(bool visible) { m_emptyAxesVisible = visible; }
+    void setDefaultTimeRange(double minimum, double maximum);
     void setEmptyMessage(const QString &message) { m_emptyMessage = message; }
     void refreshAppearance();
     void resetZoom();
@@ -47,5 +51,7 @@ private:
     QString m_emptyMessage;
     qds::core::ChartDefinition::SeriesStyle m_seriesStyle = qds::core::ChartDefinition::SeriesStyle::Line;
     bool m_variableTitleVisible = true;
+    bool m_emptyAxesVisible = false;
+    std::optional<QPair<double, double>> m_defaultTimeRange;
     QPoint m_lastPanPosition;
 };

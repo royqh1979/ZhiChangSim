@@ -52,7 +52,7 @@ python tests/profile/check_random_samples.py random-samples.csv
 - [核心与编辑器架构基线](sfd-item-architecture.md)。
 - [公式分析性能基线](formula-analysis.md)。
 - [仿真设置与引擎性能](simulation.md)。
-- [多目标敏感度分析共享 Run](sensitivity.md)。
+- [多目标敏感性分析共享 Run](sensitivity.md)。
 - [参数实验执行器](parameter-experiments.md)：Independent/Cartesian、Monte Carlo/LHS 的矩阵、Run、摘要和分阶段耗时。
 - [标量 Literal 输入、Plan 复用与 Lock/Slider](literal-plan-reuse.md)。
 - [应用设置对话框](app-settings.md)。
@@ -64,7 +64,7 @@ python tests/profile/check_random_samples.py random-samples.csv
 - [布线右键菜单性能](route-context-menu.md)：100 次真实菜单打开/关闭及顶层、子菜单项数校验。
 - [图-方程一致性检查性能](diagram-equation-consistency.md)：500 变量、750 依赖边和 500 Connector 的完整分析与诊断计数。
 - [因果树、使用树与因果链性能](causal-analysis.md)：500 个分层变量、25 节点树和 BFS 最短链。
-- [多 View 核心与 Scene 生命周期](views.md)：5 View、3000 投影、500 Connector 的切换、Duplicate、Close/undo、QDS Workspace 和重复 Reset 审查。
+- [多 View 核心与 Scene 生命周期](views.md)：5 View、3000 投影、500 Connector 的切换、Duplicate、Delete/undo、QDS Workspace 和重复 Reset 审查。
 - [RunCatalog 与 qdsrun](run-catalog.md)：200 Run 的写盘、SHA-256 扫描、目录对账、200 行列表、单 Run 加载和外部变化 Refresh。
 - [画布 Chart 与 Flow Run 图例](canvas-charts.md)：10 Chart、200 Run、2000 勾选项的创建、独立切换、Flow 重排、改名和 View 恢复；消除新增图重复重建。
 - [会话恢复与布局性能](recovery-layout.md)：100 次真实打开、中心恢复和结果面板显隐检查。

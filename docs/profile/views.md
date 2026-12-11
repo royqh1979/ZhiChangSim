@@ -68,7 +68,7 @@ QT_FORCE_STDERR_LOGGING=1 QT_QPA_FONTDIR=C:/Windows/Fonts \
 
 两轮完整打开平均 23.259 ms，相对基线减少约 21.5%；分配从 22069 固定降至 15854，减少 28.2%。修复后“完整打开－纯解析”的差额约一次 Scene 重建及 UI 恢复，不再有第二次重建的分配证据。其它操作只有正常时间波动，分配数与通知数不变。
 
-结论：保留单次 Reset 重建修复；本阶段没有证据支持进一步加缓存、索引或后台 Scene。纯 View 切换、Duplicate、Close/undo 均无额外编译或 Run；QDS 打开作为文档重置仅推进一次仿真/编译修订。
+结论：保留单次 Reset 重建修复；本阶段没有证据支持进一步加缓存、索引或后台 Scene。纯 View 切换、Duplicate、Delete/undo 均无额外编译或 Run；QDS 打开作为文档重置仅推进一次仿真/编译修订。
 
 ## View 交互复审跟进
 
@@ -85,3 +85,19 @@ QT_FORCE_STDERR_LOGGING=1 QT_QPA_FONTDIR=C:/Windows/Fonts \
 后两轮 QDS 与复制耗时同步上升，作为系统负载异常保留，不选择性删除或平均。三轮 Copy to View 均约 5670 次分配、每轮 1 个 Document 通知、0 个 Active 通知，没有额外活动 Scene 重建或编译。
 
 最大化 Hide 每轮仅 61 次分配、0 Document/Active 通知；Restore 每轮固定约 1450883 次分配、约 88 ms，同样为 0 Document/Active 通知。热点位于 Qt Dock/工具栏恢复及其布局/绘制路径，不是 Document 重算；目前没有进一步 self-time 证据，不贸然增加缓存或改变核心。功能语义由真实窗口测试覆盖，性能成本在此明确记录。
+
+## Delete 命名与 Tab 拖拽复审
+
+真实 View 标签拖拽、排序 undo/redo、`+` 末尾守卫和 Delete View 专项测试通过后，以同一 `profile-views 3` 负载复测。输出操作名同步改为 delete_view/delete_undo/delete_redo；旧表保留原始 close 名称作为历史记录。
+
+| 操作 | 总 ms / 每次 us | 分配次数 | Doc/Active/Reset |
+| --- | --- | ---: | --- |
+| scene_switch（15 次） | 71.944 / 4796.253 | 123550 | 0/14/0 |
+| duplicate_view | 18.745 / 6248.333 | 32584 | 3/3/0 |
+| delete_view | 18.435 / 6145.067 | 30712 | 3/3/0 |
+| delete_undo | 17.303 / 5767.800 | 32551 | 3/3/0 |
+| delete_redo | 17.447 / 5815.733 | 30681 | 3/3/0 |
+| copy_to_view | 3.055 / 1018.400 | 5676 | 3/0/0 |
+| QDS save/parse/open | 17.332 / 13.878 / 22.086 | 670 / 5591 / 15458 | 0/0/0、0/0/0、1/1/1 |
+
+校验和、3000 投影、500 Connector、2 次仿真/编译修订和零 Run 均不变。Tab 拖拽只复用现有 moveView 命令，没有新增 Scene 重建、编译或 Run 路径，未据此增加缓存或新优化。

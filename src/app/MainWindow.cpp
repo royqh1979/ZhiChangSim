@@ -248,7 +248,7 @@ MainWindow::MainWindow(QWidget *parent)
         const DiagramScene::Tool tool = m_scene->tool();
         if (tool == DiagramScene::Tool::AddFlow || tool == DiagramScene::Tool::Connect
             || tool == DiagramScene::Tool::AddVariable || tool == DiagramScene::Tool::AddStock
-            || tool == DiagramScene::Tool::AddLoop)
+            || tool == DiagramScene::Tool::AddLoop || tool == DiagramScene::Tool::AddChart)
             return;
         setTool(DiagramScene::Tool::Select);
         m_selectAction->setChecked(true);
@@ -325,6 +325,7 @@ void MainWindow::createViewTabs()
     m_viewTabs->setExpanding(false);
     m_viewTabs->setUsesScrollButtons(true);
     m_viewTabs->setTabsClosable(false);
+    m_viewTabs->setMovable(true);
     m_viewTabs->setContextMenuPolicy(Qt::CustomContextMenu);
     layout->addWidget(m_viewTabs);
     layout->addWidget(m_view);
@@ -349,6 +350,7 @@ void MainWindow::createViewTabs()
         }
         m_controller->createView();
     });
+    connect(m_viewTabs, &QTabBar::tabMoved, this, &MainWindow::moveViewTab);
     connect(m_viewTabs, &QTabBar::tabBarDoubleClicked, this, [this](int index) {
         if (index >= 0 && m_viewTabs->tabData(index).toULongLong() != 0)
             toggleCanvasMaximized();
@@ -379,20 +381,10 @@ void MainWindow::createViewTabs()
     connect(m_renameViewAction, &QAction::triggered, this, [this]() {
         renameView(m_renameViewAction->data().toULongLong());
     });
-    m_closeViewAction = new QAction(tr("Close View"), this);
-    m_closeViewAction->setObjectName(QStringLiteral("closeViewAction"));
-    connect(m_closeViewAction, &QAction::triggered, this, [this]() {
-        closeView(m_closeViewAction->data().toULongLong());
-    });
-    m_moveViewLeftAction = new QAction(tr("Move Left"), this);
-    m_moveViewLeftAction->setObjectName(QStringLiteral("moveViewLeftAction"));
-    connect(m_moveViewLeftAction, &QAction::triggered, this, [this]() {
-        moveViewBy(m_moveViewLeftAction->data().toULongLong(), -1);
-    });
-    m_moveViewRightAction = new QAction(tr("Move Right"), this);
-    m_moveViewRightAction->setObjectName(QStringLiteral("moveViewRightAction"));
-    connect(m_moveViewRightAction, &QAction::triggered, this, [this]() {
-        moveViewBy(m_moveViewRightAction->data().toULongLong(), 1);
+    m_deleteViewAction = new QAction(tr("Delete View"), this);
+    m_deleteViewAction->setObjectName(QStringLiteral("deleteViewAction"));
+    connect(m_deleteViewAction, &QAction::triggered, this, [this]() {
+        deleteView(m_deleteViewAction->data().toULongLong());
     });
     refreshViewTabs();
 }
@@ -454,10 +446,7 @@ void MainWindow::showViewTabMenu(const QPoint &position)
         updateViewActions(id);
         menu.addAction(m_duplicateViewAction);
         menu.addAction(m_renameViewAction);
-        menu.addAction(m_closeViewAction);
-        menu.addSeparator();
-        menu.addAction(m_moveViewLeftAction);
-        menu.addAction(m_moveViewRightAction);
+        menu.addAction(m_deleteViewAction);
     }
     menu.exec(m_viewTabs->mapToGlobal(position));
     updateViewActions();
@@ -480,7 +469,7 @@ void MainWindow::renameView(qds::core::ViewId id)
         m_controller->renameView(id, name);
 }
 
-void MainWindow::closeView(qds::core::ViewId id)
+void MainWindow::deleteView(qds::core::ViewId id)
 {
     const qds::core::Document &document = m_controller->document();
     if (document.views().size() <= 1)
@@ -491,8 +480,8 @@ void MainWindow::closeView(qds::core::ViewId id)
     if (!found)
         return;
     const qds::core::ViewDefinition &view = document.view(id);
-    const auto answer = QMessageBox::question(this, tr("Close View"),
-        tr("Close view '%1'? Its projections, layers, and view-private objects will be removed. You can undo this operation.")
+    const auto answer = QMessageBox::question(this, tr("Delete View"),
+        tr("Delete view '%1'? Its projections, layers, and view-private objects will be removed. You can undo this operation.")
             .arg(view.name()),
         QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
     if (answer != QMessageBox::Yes)
@@ -500,15 +489,19 @@ void MainWindow::closeView(qds::core::ViewId id)
     m_controller->deleteView(id);
 }
 
-void MainWindow::moveViewBy(qds::core::ViewId id, int delta)
+void MainWindow::moveViewTab(int from, int to)
 {
-    const QVector<const qds::core::ViewDefinition *> views = m_controller->document().views();
-    for (int index = 0; index < views.size(); ++index) {
-        if (views[index]->id() == id && index + delta >= 0 && index + delta < views.size()) {
-            m_controller->moveView(id, index + delta);
-            return;
-        }
+    if (from < 0 || to < 0 || from >= m_viewTabs->count() || to >= m_viewTabs->count()) {
+        refreshViewTabs();
+        return;
     }
+    const qds::core::ViewId id = m_viewTabs->tabData(to).toULongLong();
+    if (id == 0) {
+        refreshViewTabs();
+        return;
+    }
+    const int target = qMin(to, m_controller->document().views().size() - 1);
+    m_controller->moveView(id, target);
 }
 
 void MainWindow::updateViewActions(qds::core::ViewId target)
@@ -523,14 +516,11 @@ void MainWindow::updateViewActions(qds::core::ViewId target)
         if (views[current]->id() == target)
             index = current;
     }
-    for (QAction *action : {m_duplicateViewAction, m_renameViewAction, m_closeViewAction,
-             m_moveViewLeftAction, m_moveViewRightAction})
+    for (QAction *action : {m_duplicateViewAction, m_renameViewAction, m_deleteViewAction})
         action->setData(static_cast<qulonglong>(target));
     m_duplicateViewAction->setEnabled(index >= 0);
     m_renameViewAction->setEnabled(index >= 0);
-    m_closeViewAction->setEnabled(index >= 0 && views.size() > 1);
-    m_moveViewLeftAction->setEnabled(index > 0);
-    m_moveViewRightAction->setEnabled(index >= 0 && index + 1 < views.size());
+    m_deleteViewAction->setEnabled(index >= 0 && views.size() > 1);
 }
 
 void MainWindow::toggleCanvasMaximized()
@@ -662,8 +652,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
             toggleCanvasMaximized();
         saveWindowLayout();
         m_simulation->reset();
-        if (!m_dirty)
-            QFile::remove(recoveryFileName());
+        QFile::remove(recoveryFileName());
         event->accept();
     } else {
         event->ignore();
@@ -813,6 +802,7 @@ void MainWindow::createActions()
     editToolBar->addAction(m_lockAction);
 
     m_selectAction = addToolAction(toolGroup, nullptr, editToolBar, tr("Select"), DiagramScene::Tool::Select, "select");
+    m_selectAction->setObjectName(QStringLiteral("selectAction"));
     m_selectAction->setChecked(true);
     m_selectAction->setShortcut(QKeySequence(Qt::Key_Escape));
     QAction *variableAction = addToolAction(toolGroup, nullptr, editToolBar, tr("Variable"), DiagramScene::Tool::AddVariable, "variable");
@@ -885,6 +875,10 @@ void MainWindow::createActions()
     }
     loopToolButton->setMenu(loopMenu);
     editToolBar->addWidget(loopToolButton);
+    QAction *canvasChartAction = addToolAction(toolGroup, nullptr, editToolBar, tr("Canvas Chart"),
+        DiagramScene::Tool::AddChart, "canvas-chart");
+    canvasChartAction->setObjectName(QStringLiteral("canvasChartAction"));
+    connect(canvasChartAction, &QAction::triggered, this, &MainWindow::createCanvasChart);
 
     QAction *formulaAction = new QAction(tr("Formula editor..."), this);
     formulaAction->setObjectName(QStringLiteral("formulaEditorAction"));
@@ -965,7 +959,8 @@ void MainWindow::createActions()
         pasteSelection();
     });
     m_editingActions.push_back(duplicateAction);
-    QAction *deleteAction = new QAction(actionIcon("delete"), tr("Remove from View"), this);
+    QAction *deleteAction = new QAction(actionIcon("remove-from-view"), tr("Remove from View"), this);
+    deleteAction->setObjectName(QStringLiteral("removeFromViewAction"));
     deleteAction->setShortcut(QKeySequence(Qt::Key_Delete));
     connect(deleteAction, &QAction::triggered, m_scene, &DiagramScene::removeSelected);
     editToolBar->addAction(deleteAction);
@@ -1042,9 +1037,6 @@ void MainWindow::createActions()
     m_cancelAction->setShortcut(QKeySequence(Qt::Key_Escape));
     QAction *graphAction = new QAction(actionIcon("graph"), tr("Graph"), this);
     graphAction->setObjectName(QStringLiteral("graphAction"));
-    QAction *canvasChartAction = new QAction(actionIcon("graph"), tr("Canvas Chart"), this);
-    canvasChartAction->setObjectName(QStringLiteral("canvasChartAction"));
-    m_editingActions.push_back(canvasChartAction);
     QAction *causesStripAction = new QAction(actionIcon("causes-strip"), tr("Causes Strip"), this);
     causesStripAction->setObjectName(QStringLiteral("causesStripAction"));
     QAction *runsCompareAction = new QAction(actionIcon("runs-compare"), tr("Runs Compare"), this);
@@ -1057,7 +1049,6 @@ void MainWindow::createActions()
     connect(graphAction, &QAction::triggered, this, [this]() {
         showSimulationResults(SimulationResultView::Graph);
     });
-    connect(canvasChartAction, &QAction::triggered, this, &MainWindow::createCanvasChart);
     connect(causesStripAction, &QAction::triggered, this, [this]() {
         showSimulationResults(SimulationResultView::CausesStrip);
     });
@@ -1069,19 +1060,18 @@ void MainWindow::createActions()
     m_sensitivityAction->setEnabled(false);
     m_simulationSettingsAction = new QAction(actionIcon("simulation-settings"), tr("Simulation settings"), this);
     m_simulationSettingsAction->setObjectName(QStringLiteral("simulationSettingsAction"));
-    for (QAction *action : {m_runAction, m_cancelAction, graphAction, canvasChartAction, causesStripAction, runsCompareAction,
-             tableAction, m_sensitivityAction, m_simulationSettingsAction}) {
-        simulationMenu->addAction(action);
-        simulationToolBar->addAction(action);
-    }
-    simulationMenu->addAction(m_lockAction);
     m_manageRunsAction = new QAction(actionIcon("open"), tr("Manage Runs..."), this);
     m_manageRunsAction->setObjectName(QStringLiteral("manageRunsAction"));
-    simulationMenu->addAction(m_manageRunsAction);
     connect(m_manageRunsAction, &QAction::triggered, this, [this]() {
         RunManagerDialog dialog(m_simulation, this);
         dialog.exec();
     });
+    for (QAction *action : {m_runAction, m_cancelAction, m_sensitivityAction, graphAction, tableAction,
+             causesStripAction, runsCompareAction, m_manageRunsAction, m_simulationSettingsAction, m_lockAction})
+        simulationMenu->addAction(action);
+    for (QAction *action : {m_runAction, m_cancelAction, m_sensitivityAction, graphAction, tableAction,
+             causesStripAction, runsCompareAction, m_simulationSettingsAction})
+        simulationToolBar->addAction(action);
     connect(m_runAction, &QAction::triggered, this, &MainWindow::runSimulation);
     connect(m_runName->lineEdit(), &QLineEdit::returnPressed, this, &MainWindow::runSimulation);
     connect(m_cancelAction, &QAction::triggered, m_simulation, &SimulationController::cancel);
@@ -1095,11 +1085,8 @@ void MainWindow::createActions()
     m_toolbarsMenu = viewMenu->addMenu(tr("Toolbars"));
     m_toolbarsMenu->setObjectName(QStringLiteral("toolbarsMenu"));
     viewMenu->addSeparator();
-    for (QAction *action : {m_newViewAction, m_duplicateViewAction, m_renameViewAction, m_closeViewAction})
+    for (QAction *action : {m_newViewAction, m_duplicateViewAction, m_renameViewAction, m_deleteViewAction})
         viewMenu->addAction(action);
-    viewMenu->addSeparator();
-    viewMenu->addAction(m_moveViewLeftAction);
-    viewMenu->addAction(m_moveViewRightAction);
     connect(viewMenu, &QMenu::aboutToShow, this, [this]() { updateViewActions(); });
     viewMenu->addSeparator();
     addViewAction(viewMenu, tr("Zoom in"), QKeySequence::ZoomIn, &DiagramView::zoomIn, "zoom-in");
@@ -1244,12 +1231,18 @@ void MainWindow::createDockWidgets()
         activateElement(id);
     });
 
-    m_resultsDock = new QDockWidget(tr("Run results"), this);
-    m_resultsDock->setObjectName(QStringLiteral("resultsDock"));
-    m_results = new SimulationResultsWidget(m_simulation, m_resultsDock);
-    m_resultsDock->setWidget(m_results);
-    addDockWidget(Qt::BottomDockWidgetArea, m_resultsDock);
-    m_resultsDock->hide();
+    m_resultsDialog = new QDialog(this);
+    m_resultsDialog->setObjectName(QStringLiteral("runResultsDialog"));
+    m_resultsDialog->setWindowTitle(tr("Run results"));
+    m_resultsDialog->setModal(false);
+    m_resultsDialog->setAttribute(Qt::WA_DeleteOnClose, false);
+    m_resultsDialog->setSizeGripEnabled(true);
+    m_resultsDialog->resize(1000, 560);
+    m_results = new SimulationResultsWidget(m_simulation, m_resultsDialog);
+    auto *resultsLayout = new QVBoxLayout(m_resultsDialog);
+    resultsLayout->setContentsMargins(0, 0, 0, 0);
+    resultsLayout->addWidget(m_results);
+    m_resultsDialog->hide();
     connect(m_simulation, &SimulationController::runTerminated, this,
         [this](const std::shared_ptr<const qds::core::SimulationRun> &run) {
             if (run->status() != qds::core::SimulationRunStatus::Completed)
@@ -1407,15 +1400,8 @@ void MainWindow::createCanvasChart()
 {
     if (m_editingLocked)
         return;
-    qds::core::ChartDefinition::Data data;
-    data.variableNameKey = m_simulation->workbenchNameKey();
-    const QPointF position = m_view->mapToScene(m_view->viewport()->rect().center());
-    const qds::core::EntityId id = m_controller->createChart(data, position);
-    if (!id)
-        return;
-    m_scene->clearSelection();
-    if (DiagramItem *item = m_scene->item(id))
-        item->setSelected(true);
+    m_scene->setChartCreationNameKey(m_simulation->workbenchNameKey());
+    setTool(DiagramScene::Tool::AddChart);
 }
 
 void MainWindow::reconcileChartSessions()
@@ -1528,7 +1514,7 @@ void MainWindow::runSimulation()
 
 void MainWindow::showSimulationResults(SimulationResultView view)
 {
-    if (!m_resultsDock || !m_results)
+    if (!m_resultsDialog || !m_results)
         return;
     const QList<QGraphicsItem *> selection = m_scene->selectedItems();
     if (selection.size() == 1) {
@@ -1536,7 +1522,7 @@ void MainWindow::showSimulationResults(SimulationResultView view)
         if (item && dynamic_cast<const qds::core::ModelElement *>(m_controller->document().find(item->id())))
             m_simulation->setWorkbenchVariable(item->id());
     }
-    m_resultsDock->show();
+    m_resultsDialog->show();
     if (view == SimulationResultView::Graph)
         m_results->showGraph();
     else if (view == SimulationResultView::Table)
@@ -1545,6 +1531,8 @@ void MainWindow::showSimulationResults(SimulationResultView view)
         m_results->showCausesStrip();
     else
         m_results->showRunsCompare();
+    m_resultsDialog->raise();
+    m_resultsDialog->activateWindow();
 }
 
 void MainWindow::openSimulationSettings()
@@ -2007,6 +1995,9 @@ void MainWindow::setTool(DiagramScene::Tool tool)
         break;
     case DiagramScene::Tool::AddLoop:
         statusBar()->showMessage(tr("Click on the canvas to create a loop identifier"));
+        break;
+    case DiagramScene::Tool::AddChart:
+        statusBar()->showMessage(tr("Click on the canvas to create a chart"));
         break;
     case DiagramScene::Tool::Connect:
         statusBar()->showMessage(tr("Drag from source to target to create an arrow; right-click to cancel"));

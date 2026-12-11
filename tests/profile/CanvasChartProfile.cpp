@@ -1,6 +1,7 @@
 #include "CanvasChartWidget.h"
 #include "ChartItem.h"
 #include "DiagramScene.h"
+#include "DiagramView.h"
 #include "DocumentController.h"
 #include "MainWindow.h"
 #include "SimulationController.h"
@@ -12,6 +13,7 @@
 #include <QCheckBox>
 #include <QElapsedTimer>
 #include <QGraphicsProxyWidget>
+#include <QMouseEvent>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTextStream>
@@ -56,8 +58,10 @@ QList<CanvasChartWidget *> charts(DiagramScene *scene)
 {
     QList<ChartItem *> items;
     for (QGraphicsItem *graphics : scene->items()) {
-        if (auto *chart = qobject_cast<ChartItem *>(graphics->toGraphicsObject()))
-            items.push_back(chart);
+        if (auto *chart = qobject_cast<ChartItem *>(graphics->toGraphicsObject())) {
+            if (chart->objectName() != QStringLiteral("creationPreview"))
+                items.push_back(chart);
+        }
     }
     std::sort(items.begin(), items.end(), [](const ChartItem *left, const ChartItem *right) {
         return left->id() < right->id();
@@ -88,8 +92,10 @@ EntityId firstChartId(DiagramScene *scene)
 {
     EntityId result = 0;
     for (QGraphicsItem *graphics : scene->items()) {
-        if (auto *chart = qobject_cast<ChartItem *>(graphics->toGraphicsObject()))
-            result = result == 0 ? chart->id() : qMin(result, chart->id());
+        if (auto *chart = qobject_cast<ChartItem *>(graphics->toGraphicsObject())) {
+            if (chart->objectName() != QStringLiteral("creationPreview"))
+                result = result == 0 ? chart->id() : qMin(result, chart->id());
+        }
     }
     return result;
 }
@@ -99,6 +105,16 @@ int proxyCount(DiagramScene *scene)
     int result = 0;
     for (QGraphicsItem *item : scene->items()) {
         if (qgraphicsitem_cast<QGraphicsProxyWidget *>(item))
+            ++result;
+    }
+    return result;
+}
+
+int resizeHandleCount(DiagramScene *scene)
+{
+    int result = 0;
+    for (QGraphicsItem *item : scene->items()) {
+        if (qobject_cast<ChartResizeHandle *>(item->toGraphicsObject()))
             ++result;
     }
     return result;
@@ -118,7 +134,7 @@ void report(const char *operation, int operations, const QElapsedTimer &timer, c
         << QString::number(operations > 0 ? elapsed / 1000.0 / operations : 0.0, 'f', 3) << ','
         << allocationCount.load() - measurement.allocations << ',' << allocationBytes.load() - measurement.bytes << ','
         << rebuildCount(charts) - measurement.rebuilds << ',' << legendCount(charts) << ',' << proxyCount(scene) << ','
-        << checksum << '\n';
+        << resizeHandleCount(scene) << ',' << checksum << '\n';
 }
 
 }
@@ -186,15 +202,25 @@ int main(int argc, char **argv)
             return 5;
     }
     auto *canvasChart = window.findChild<QAction *>(QStringLiteral("canvasChartAction"));
-    if (!canvasChart)
+    auto *view = window.findChild<DiagramView *>();
+    if (!canvasChart || !view)
         return 6;
+    canvasChart->trigger();
     QTextStream(stdout) << "operation,operations,total_ms,per_operation_us,allocations,allocation_bytes,"
-                           "series_rebuilds,legend_items,proxy_widgets,checksum\n";
+                           "series_rebuilds,legend_items,proxy_widgets,resize_handles,checksum\n";
     QElapsedTimer timer;
     timer.start();
     Measurement measurement = start({});
-    for (int index = 0; index < chartCount; ++index)
-        canvasChart->trigger();
+    for (int index = 0; index < chartCount; ++index) {
+        const QPoint position = view->viewport()->rect().center() + QPoint(index * 5, index * 5);
+        QMouseEvent press(QEvent::MouseButtonPress, position, view->viewport()->mapToGlobal(position),
+            Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(view->viewport(), &press);
+        QMouseEvent release(QEvent::MouseButtonRelease, position, view->viewport()->mapToGlobal(position),
+            Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(view->viewport(), &release);
+    }
+    window.findChild<QAction *>(QStringLiteral("selectAction"))->trigger();
     QList<CanvasChartWidget *> items = charts(scene);
     if (items.size() != chartCount || legendCount(items) != chartCount * runCount)
         return 7;
@@ -251,6 +277,18 @@ int main(int argc, char **argv)
     if (!definition)
         return 14;
     ChartDefinition::Data configured = definition->data();
+    ChartDefinition::Data resized = configured;
+    resized.width += 40.0;
+    resized.height += 20.0;
+    const Vec2 oldPosition = document->document().view(kDefaultViewId).position(configuredId);
+    timer.restart();
+    measurement = start(items);
+    if (!document->resizeChart(configuredId, resized,
+            QPointF(oldPosition.x + 20.0, oldPosition.y + 10.0)))
+        return 17;
+    report("resize_one", 1, timer, measurement, items, scene, checksum + toggled);
+    document->undoStack().undo();
+
     configured.seriesStyle = ChartDefinition::SeriesStyle::Points;
     timer.restart();
     measurement = start(items);

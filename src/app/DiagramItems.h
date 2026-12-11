@@ -25,6 +25,8 @@ public:
     virtual QPainterPath clipSceneShape() const;
     bool containsScenePoint(const QPointF &position) const;
     void setEndpointTargetHighlighted(bool highlighted);
+    virtual void updateDragCursor(Qt::KeyboardModifiers modifiers);
+    virtual void restoreHoverCursor();
     bool isEndpointTargetHighlighted() const { return m_endpointTargetHighlighted; }
     void setFontStyle(const qds::core::FontStyle &font);
     QFont labelFont() const { return m_labelFont; }

@@ -632,6 +632,44 @@ bool DocumentController::setChart(EntityId id, const ChartDefinition::Data &data
     return true;
 }
 
+bool DocumentController::resizeChart(EntityId id, const ChartDefinition::Data &data, const QPointF &position)
+{
+    const auto *chart = dynamic_cast<const ChartDefinition *>(m_document.find(id));
+    const ViewDefinition &view = m_document.view(m_activeViewId);
+    if (!chart || !view.isProjected(id) || !canEditFromCanvas(id))
+        return false;
+    const Vec2 currentPosition = view.position(id);
+    if (chart->data() == data && currentPosition == vec(position))
+        return true;
+    ChangeSet changes;
+    const ChartDefinition::Data original = chart->data();
+    if (!(original == data)) {
+        ElementChangeRecord record;
+        record.id = id;
+        record.kind = ElementKind::Chart;
+        record.before = m_document.capture(id);
+        if (!m_document.setChart(id, data))
+            return false;
+        record.after = m_document.capture(id);
+        changes.records.push_back(std::move(record));
+    }
+    if (currentPosition != vec(position)) {
+        ElementViewChangeRecord record;
+        record.viewId = m_activeViewId;
+        record.id = id;
+        record.before = m_document.captureProjection(m_activeViewId, id);
+        if (!m_document.setPosition(m_activeViewId, id, vec(position))) {
+            if (!(original == data))
+                m_document.setChart(id, original);
+            return false;
+        }
+        record.after = m_document.captureProjection(m_activeViewId, id);
+        changes.projectionRecords.push_back(std::move(record));
+    }
+    pushChanges(changes, true);
+    return true;
+}
+
 EntityId DocumentController::copyChartToLayer(EntityId id, LayerId layerId)
 {
     const auto *chart = dynamic_cast<const ChartDefinition *>(m_document.find(id));

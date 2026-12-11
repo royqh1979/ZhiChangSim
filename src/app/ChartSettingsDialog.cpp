@@ -6,6 +6,7 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QMessageBox>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -28,7 +29,6 @@ ChartSettingsDialog::ChartSettingsDialog(DocumentController *controller, const C
     m_type->setCurrentIndex(m_type->findData(static_cast<int>(data.type)));
 
     m_variable->setObjectName(QStringLiteral("chartVariableCombo"));
-    m_variable->addItem(tr("Select a variable..."), QString());
     QVector<const ModelElement *> variables;
     if (controller) {
         for (const ModelElement &element : controller->document().model().elements()) {
@@ -48,7 +48,9 @@ ChartSettingsDialog::ChartSettingsDialog(DocumentController *controller, const C
         m_variable->addItem(tr("%1 (unavailable)").arg(data.variableNameKey), data.variableNameKey);
         currentIndex = m_variable->count() - 1;
     }
-    m_variable->setCurrentIndex(qMax(0, currentIndex));
+    m_variable->setCurrentIndex(currentIndex);
+    if (currentIndex < 0)
+        m_variable->setEditText(QString());
 
     m_seriesStyle->setObjectName(QStringLiteral("chartSeriesStyleCombo"));
     m_seriesStyle->addItem(tr("Line"), static_cast<int>(ChartDefinition::SeriesStyle::Line));
@@ -72,8 +74,22 @@ ChartDefinition::Data ChartSettingsDialog::data() const
 {
     ChartDefinition::Data result = m_data;
     result.type = static_cast<ChartDefinition::Type>(m_type->currentData().toInt());
-    const std::optional<QString> selected = m_variable->selectedNameKey();
-    result.variableNameKey = selected ? *selected : m_data.variableNameKey;
+    if (m_variable->currentText().trimmed().isEmpty())
+        result.variableNameKey.clear();
+    else if (const std::optional<QString> selected = m_variable->selectedNameKey())
+        result.variableNameKey = *selected;
     result.seriesStyle = static_cast<ChartDefinition::SeriesStyle>(m_seriesStyle->currentData().toInt());
     return result;
+}
+
+void ChartSettingsDialog::accept()
+{
+    if (!m_variable->currentText().trimmed().isEmpty() && !m_variable->selectedNameKey()) {
+        QMessageBox::warning(this, tr("Unknown Variable"),
+            tr("Variable '%1' does not exist. Select an existing variable or leave the field blank.")
+                .arg(m_variable->currentText().trimmed()));
+        m_variable->setFocus();
+        return;
+    }
+    QDialog::accept();
 }

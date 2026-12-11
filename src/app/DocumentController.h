@@ -56,6 +56,7 @@ public:
         const QString &name, const QPointF &position);
     qds::core::EntityId createChart(const qds::core::ChartDefinition::Data &data, const QPointF &position);
     bool setChart(qds::core::EntityId id, const qds::core::ChartDefinition::Data &data);
+    bool resizeChart(qds::core::EntityId id, const qds::core::ChartDefinition::Data &data, const QPointF &position);
     qds::core::EntityId copyChartToLayer(qds::core::EntityId id, qds::core::LayerId layerId);
     void removeElements(const QVector<qds::core::EntityId> &ids);
     bool renameElement(qds::core::EntityId id, const QString &name);

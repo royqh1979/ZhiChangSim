@@ -13,6 +13,7 @@
 #include <QLineF>
 #include <QMenu>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QScrollBar>
 #include <QSignalSpy>
 #include <QTabBar>
@@ -121,7 +122,7 @@ private:
     DiagramScene *m_scene;
 };
 
-class ViewCloseConfirmationHandler : public QObject
+class ViewDeleteConfirmationHandler : public QObject
 {
 public:
     bool eventFilter(QObject *watched, QEvent *event) override
@@ -151,7 +152,7 @@ private slots:
     void mainWindowTabsAndSceneSwitch();
     void viewTabContextActions();
     void tabDoubleClickMaximizesCanvas();
-    void closeViewGuards();
+    void deleteViewGuards();
     void duplicateViewCopiesViewport();
     void multiSelectionContextMenu();
     void workspaceRestoresActiveView();
@@ -437,6 +438,8 @@ void TestViews::mainWindowTabsAndSceneSwitch()
 void TestViews::viewTabContextActions()
 {
     MainWindow window;
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
     auto *controller = window.findChild<DocumentController *>();
     auto *tabs = window.findChild<QTabBar *>(QStringLiteral("viewTabBar"));
     QVERIFY(controller && tabs);
@@ -455,12 +458,37 @@ void TestViews::viewTabContextActions()
     const ViewId copy = controller->activeViewId();
     QCOMPARE(tabs->tabText(1), QStringLiteral("Default Copy"));
 
-    contextAction(1, QStringLiteral("moveViewLeftAction"));
-    QCOMPARE(controller->document().views().front()->id(), copy);
+    QVERIFY(tabs->isMovable());
+    QVERIFY(!window.findChild<QAction *>(QStringLiteral("moveViewLeftAction")));
+    QVERIFY(!window.findChild<QAction *>(QStringLiteral("moveViewRightAction")));
+    const auto dragTab = [tabs](int from, int to) {
+        const auto send = [tabs](QEvent::Type type, const QPoint &position, Qt::MouseButton button,
+                              Qt::MouseButtons buttons) {
+            QMouseEvent event(type, position, tabs->mapToGlobal(position), button, buttons, Qt::NoModifier);
+            QApplication::sendEvent(tabs, &event);
+            QApplication::processEvents();
+        };
+        const QPoint source = tabs->tabRect(from).center();
+        const QPoint target = tabs->tabRect(to).center();
+        send(QEvent::MouseButtonPress, source, Qt::LeftButton, Qt::LeftButton);
+        send(QEvent::MouseMove, (source + target) / 2, Qt::NoButton, Qt::LeftButton);
+        send(QEvent::MouseMove, target, Qt::NoButton, Qt::LeftButton);
+        send(QEvent::MouseButtonRelease, target, Qt::LeftButton, Qt::NoButton);
+    };
+    dragTab(1, 0);
+    QTRY_COMPARE(controller->document().views().front()->id(), copy);
     QCOMPARE(tabs->currentIndex(), 0);
-    contextAction(0, QStringLiteral("moveViewRightAction"));
+    controller->undoStack().undo();
     QCOMPARE(controller->document().views().back()->id(), copy);
+    controller->undoStack().redo();
+    QCOMPARE(controller->document().views().front()->id(), copy);
+    dragTab(0, 1);
+    QTRY_COMPARE(controller->document().views().back()->id(), copy);
     QCOMPARE(tabs->currentIndex(), 1);
+    tabs->moveTab(tabs->count() - 1, 0);
+    QTRY_COMPARE(tabs->tabData(tabs->count() - 1).toULongLong(), qulonglong(0));
+    QCOMPARE(controller->document().views().front()->id(), kDefaultViewId);
+    QCOMPARE(controller->document().views().back()->id(), copy);
 
     ViewRenameDialogHandler renameHandler;
     QApplication::instance()->installEventFilter(&renameHandler);
@@ -470,9 +498,9 @@ void TestViews::viewTabContextActions()
     QCOMPARE(controller->document().view(copy).name(), QStringLiteral("Renamed"));
     QCOMPARE(tabs->tabText(1), QStringLiteral("Renamed"));
 
-    ViewCloseConfirmationHandler closeHandler;
+    ViewDeleteConfirmationHandler closeHandler;
     QApplication::instance()->installEventFilter(&closeHandler);
-    contextAction(1, QStringLiteral("closeViewAction"));
+    contextAction(1, QStringLiteral("deleteViewAction"));
     QApplication::instance()->removeEventFilter(&closeHandler);
     QVERIFY(closeHandler.handled);
     QCOMPARE(controller->document().views().size(), 1);
@@ -530,12 +558,12 @@ void TestViews::tabDoubleClickMaximizesCanvas()
     QCOMPARE(controller->compilationRevision(), compilationRevision);
 }
 
-void TestViews::closeViewGuards()
+void TestViews::deleteViewGuards()
 {
     MainWindow window;
     auto *controller = window.findChild<DocumentController *>();
     auto *tabs = window.findChild<QTabBar *>(QStringLiteral("viewTabBar"));
-    auto *close = window.findChild<QAction *>(QStringLiteral("closeViewAction"));
+    auto *close = window.findChild<QAction *>(QStringLiteral("deleteViewAction"));
     QVERIFY(controller && tabs && close);
     QVERIFY(window.findChild<QMenu *>(QStringLiteral("copyToViewMenu")));
     QVERIFY(window.findChild<QAction *>(QStringLiteral("deleteFromModelAction")));

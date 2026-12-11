@@ -26,6 +26,14 @@ TimeSeriesChartWidget::TimeSeriesChartWidget(QWidget *parent)
     , m_chart(new QChart)
 {
     setChart(m_chart);
+    setBackgroundRole(QPalette::Base);
+    setAutoFillBackground(true);
+    const QBrush background(palette().color(QPalette::Base));
+    setBackgroundBrush(background);
+    m_chart->setBackgroundBrush(background);
+    m_chart->setBackgroundVisible(true);
+    m_chart->setPlotAreaBackgroundBrush(background);
+    m_chart->setPlotAreaBackgroundVisible(true);
     setRenderHint(QPainter::Antialiasing);
     setRubberBand(QChartView::NoRubberBand);
     m_chart->setMargins(QMargins(2, 2, 2, 2));
@@ -34,9 +42,21 @@ TimeSeriesChartWidget::TimeSeriesChartWidget(QWidget *parent)
     setRuns({}, QString());
 }
 
+void TimeSeriesChartWidget::setDefaultTimeRange(double minimum, double maximum)
+{
+    if (std::isfinite(minimum) && std::isfinite(maximum) && minimum < maximum)
+        m_defaultTimeRange = qMakePair(minimum, maximum);
+    else
+        m_defaultTimeRange.reset();
+}
+
 void TimeSeriesChartWidget::refreshAppearance()
 {
     const QFont font = QApplication::font();
+    const QBrush background(palette().color(QPalette::Base));
+    setBackgroundBrush(background);
+    m_chart->setBackgroundBrush(background);
+    m_chart->setPlotAreaBackgroundBrush(background);
     m_chart->setTitleFont(font);
     m_chart->legend()->setFont(font);
     const auto axes = m_chart->axes();
@@ -69,6 +89,21 @@ void TimeSeriesChartWidget::setRuns(const QVector<SimulationRun> &runs, const QV
     double minimumValue = 0.0;
     double maximumValue = 0.0;
     bool hasSamples = false;
+    bool hasTimeBounds = false;
+    for (const SimulationRun &run : runs) {
+        const qds::core::SimulationSettings &settings = run.settings();
+        if (!std::isfinite(settings.initialTime()) || !std::isfinite(settings.finalTime())
+            || settings.initialTime() >= settings.finalTime())
+            continue;
+        if (!hasTimeBounds) {
+            minimumTime = settings.initialTime();
+            maximumTime = settings.finalTime();
+            hasTimeBounds = true;
+        } else {
+            minimumTime = std::min(minimumTime, settings.initialTime());
+            maximumTime = std::max(maximumTime, settings.finalTime());
+        }
+    }
     QString displayName;
     for (const SimulationRun &run : runs) {
         for (const QString &nameKey : nameKeys) {
@@ -92,12 +127,16 @@ void TimeSeriesChartWidget::setRuns(const QVector<SimulationRun> &runs, const QV
                     continue;
                 points.append(QPointF(time, value));
                 if (!hasSamples) {
-                    minimumTime = maximumTime = time;
+                    if (!hasTimeBounds) {
+                        minimumTime = maximumTime = time;
+                    }
                     minimumValue = maximumValue = value;
                     hasSamples = true;
                 } else {
-                    minimumTime = std::min(minimumTime, time);
-                    maximumTime = std::max(maximumTime, time);
+                    if (!hasTimeBounds) {
+                        minimumTime = std::min(minimumTime, time);
+                        maximumTime = std::max(maximumTime, time);
+                    }
                     minimumValue = std::min(minimumValue, value);
                     maximumValue = std::max(maximumValue, value);
                 }
@@ -137,6 +176,23 @@ void TimeSeriesChartWidget::setRuns(const QVector<SimulationRun> &runs, const QV
 
     if (!hasSamples) {
         m_chart->setTitle(m_emptyMessage.isEmpty() ? tr("No loaded data for this variable") : m_emptyMessage);
+        if (!hasTimeBounds && m_defaultTimeRange) {
+            minimumTime = m_defaultTimeRange->first;
+            maximumTime = m_defaultTimeRange->second;
+            hasTimeBounds = true;
+        }
+        if (!hasTimeBounds) {
+            minimumTime = 0.0;
+            maximumTime = 1.0;
+        }
+        if (m_emptyAxesVisible) {
+            auto *timeAxis = new QValueAxis(m_chart);
+            auto *valueAxis = new QValueAxis(m_chart);
+            m_chart->addAxis(timeAxis, Qt::AlignBottom);
+            m_chart->addAxis(valueAxis, Qt::AlignLeft);
+            timeAxis->setRange(minimumTime, maximumTime);
+            valueAxis->setRange(0.0, 1.0);
+        }
         return;
     }
     m_chart->setTitle(m_variableTitleVisible ? displayName : QString());

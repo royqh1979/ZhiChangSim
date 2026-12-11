@@ -15,13 +15,14 @@ QT_FORCE_STDERR_LOGGING=1 QT_QPA_FONTDIR=C:/Windows/Fonts \
 
 程序在系统 QTemporaryDir 中生成并载入 200 个真实 `.qdsrun`，每个 Run 有 101 个样本，随后通过 MainWindow 的独立 Canvas Chart 动作创建 10 张真实画布 Chart。总计 2000 个 Run 勾选框、10 个 QGraphicsProxyWidget；每张图初始显示全部 200 条序列。退出时自动清理临时目录。
 
-输出为 CSV：操作、次数、总毫秒、每次微秒、全局 new/new[] 次数与字节、序列重建数、图例条目数、代理数和校验和。分配计数包含 Qt Charts/Widgets，不能当作 self-time。
+输出为 CSV：操作、次数、总毫秒、每次微秒、全局 new/new[] 次数与字节、序列重建数、图例条目数、代理数、独立缩放手柄数和校验和。分配计数包含 Qt Charts/Widgets，不能当作 self-time。
 
 各阶段：
 
 - `create_charts`：连续创建 10 张图，记录全部已有图是否被重复重建。
 - `toggle_one`：取消第一张图的一个 Run，断言第一张图重建一次、第二张图零重建。
 - `reflow_one`：改变第一张图宽度，断言两张图都零曲线重建。
+- `resize_one`：通过八向缩放最终命令同时改变第一张图尺寸和中心，记录单图重建与撤销恢复。
 - `rename_run`：重命名一个 Run，10 张活动图各重建一次。
 - `view_restore`：切到空 View 后返回，恢复 10 张图及其会话。
 - `style_points_one`：只把第一张图切换为 Points，记录全场景序列重建范围。
@@ -83,3 +84,19 @@ Graph 恢复为分析结果入口、Canvas Chart 拆为独立动作后，按同�
 - 单图勾选只重建当前图，另一张图计数不变；宽度重排只执行布局，零序列重建。两条关键隔离语义由 profile 断言和 Qt Test 同时保证。
 - Flow 重排约 9 ms、约 4.4 万次分配，仍有 Qt 布局/字体成本，但没有证据支持增加第二套虚拟图例或缓存。2000 个真实条目在当前负载可用。
 - Run 改名和 View 恢复会重建活动图，符合当前实现；非活动 View 不在后台重绘。后续优化必须先取得更细 self-time 证据，不在本阶段顺带实施。
+
+## 八向缩放与统一光标复审
+
+同一 10 Chart × 200 Run 负载新增 resize_one：23.286 ms、128942 次分配、1 次序列重建，图例 2000 项和代理 10 个不变；undo 同时恢复尺寸和中心位置。该轮 Points 与 Causes Strip 设置仍各 1 次重建，创建/勾选/Flow 保持 10/1/0 次。八向命中、对边或对角固定、多选禁用及移动/复制/缩放光标由真实控件测试覆盖，未引入新的后台刷新路径。
+
+## 独立子手柄重构复测
+
+ChartItem 本体 shape 与手柄命中完全分离后，同一负载固定为 80 个 ChartResizeHandle 和 10 个 Proxy。创建 250.641 ms / 10 次重建，单图勾选 53.628 ms / 1 次，Flow 19.381 ms / 0 次，Run 改名 494.336 ms / 10 次，View 恢复 171.017 ms / 10 次。resize_one 为 23.778 ms / 128944 次分配 / 1 次重建，Points/Causes Strip 设置仍各 1 次重建；全部校验和不变。相比上一版主要结构收益是删除选择相关 shape 和 pending/hover 回退，不以本轮墙钟波动宣称额外性能优化。
+
+## 时间范围与边距复审
+
+Graph 空图改用当前 Simulation Settings，Run 图使用 Run 保存时间范围并集后，同一负载复测：创建 10 次、勾选 1 次、Flow 0 次、resize 1 次、样式/类型设置各 1 次重建，80 手柄与 10 Proxy 不变。resize_one 24.211 ms，校验和保持 10200100/10200101。Proxy 左/右/底部几何断言均为 4，空图 X 轴和缺失变量的 Run X 轴有专门回归。
+
+## 创建工具与不透明背景复审
+
+一次激活 AddChart、连续十次真实点击放置的 create_charts 为 213.463 ms，固定 10 个实际 Chart、10 Proxy、80 手柄、2000 图例项和 10 次序列重建；后续勾选/Flow/resize 仍为 1/0/1 次，校验和不变。预览仅属于 Scene，不计入 Document 或 profile 实际 Chart。正式测试覆盖连续创建、Select 退出、Loop 后工具顺序、不透明 Base 背景和菜单顺序。

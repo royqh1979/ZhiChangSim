@@ -2,7 +2,7 @@
 
 ## 1. 范围与当前基础
 
-状态：运行会话、通用 SettingsDialog 的 Time Bounds 页、Run Name/Enter、Run/Cancel、设置撤销和诊断定位已实现；Run results Dock 已覆盖 Workbench Variable、最新优先 Datasets、加载状态、单变量表格、历史名称和过期提示。Qt Charts 折线图支持多 Run 叠加、Datasets Run 色块、缩放、平移和完整范围复位；Causes Strip 已实现根变量与一级原因的分组曲线、历史原因并集和共享时间轴；Runs Compare 已实现前两个已加载 Run 的数值 Constant 对比。多变量可见性、最近样本提示与结果导出尚未开始。
+状态：运行会话、通用 SettingsDialog 的 Time Bounds 页、Run Name/Enter、Run/Cancel、设置撤销和诊断定位已实现；非模态 Run results 对话框已覆盖 Workbench Variable、最新优先 Datasets、加载状态、单变量表格、历史名称和过期提示。Qt Charts 折线图支持多 Run 叠加、Datasets Run 色块、缩放、平移和完整范围复位；Causes Strip 已实现根变量与一级原因的分组曲线、历史原因并集和共享时间轴；Runs Compare 已实现前两个已加载 Run 的数值 Constant 对比。多变量可见性、最近样本提示与结果导出尚未开始。
 
 当前 Core 已提供 SimulationSettings、SimulationPlan、同步 SimulationRunner 和不可变 SimulationRun。本设计覆盖建模到运行的完整工作流、命名结果、Workbench Variable、折线图和数据表。命名多 Run 与叠加比较属于基本结果管理；数组、参数扫描、批量实验和蒙特卡洛仍不提前混入首批实现。
 
@@ -28,12 +28,16 @@
 | --- | --- | --- |
 | Run | Ctrl+R | 编译当前 Document 并开始一次新 Run |
 | Cancel | Esc，仅运行时捕获 | 请求当前 Worker 取消，不影响编辑器其他 Esc 操作 |
+| Sensitivity to all... | — | 全参数敏感性分析；中文统一使用“敏感性”，不使用“敏感度” |
 | Graph | — | 在结果区显示 Workbench Variable 的全部已加载 Run 折线 |
 | Table | — | 在结果区显示同一变量的逐时刻数据表 |
 | Causes Strip | — | 以共享时间轴的分组曲线显示 Workbench Variable 及其直接原因 |
 | Runs Compare | — | 比较前两个已加载 Run 的数值 Constant，显示单位、旧值、新值和差值 |
+| Manage Runs... | — | 打开模态 Run 管理器 |
 | Simulation settings | — | 打开设置对话框 |
-| Export results | — | 导出当前选中变量的 CSV；实现时单独审核文件错误语义 |
+| Lock model | — | 锁定/解锁普通模型编辑 |
+
+菜单严格按表内顺序排列；Canvas Chart 是绘图工具，不进入 Simulation 菜单。
 
 - 菜单与工具栏不得分别创建行为对象；图标使用统一彩色 SVG 资源，几何和配色规则见应用设置设计。
 - Run 在已有运行进行中禁用，Cancel 只在没有运行时禁用。
@@ -79,11 +83,11 @@ Random 是独立设置页，位于 Time Bounds、Integration Method 之后。页
 
 IO 验收必须逐字段覆盖读写两端，而不是仅依赖 dt：QDS 原文属性为 start、stop、dt、save-interval、save-per-time-step、method、time-unit 和可选 noise-seed；XMILE 原文为 start、stop、dt、method/time_units，SAVEPER 由 XMILE 当前限制明确处理。MDL 分别验证 INITIAL TIME、FINAL TIME、TIME STEP、SAVEPER、time unit 和 NOISE SEED。每种格式均比较完整 SimulationSettings；未设置 noiseSeed 时 QDS 不得出现 noise-seed 属性。
 
-### 2.3 结果 Dock
+### 2.3 非模态结果对话框
 
 主窗口通过 `setCorner()` 将 BottomLeftCorner 分配给 LeftDockWidgetArea、BottomRightCorner 分配给 RightDockWidgetArea；左右 Dock 占据各自侧边的全部高度，底部 Dock 只占据中间剩余宽度。
 
-新增可隐藏、可停靠的 `Run results` Dock，默认位于底部并参与现有 saveState()/restoreState()。当前最小实现提供 Workbench Variable 与 Run 两个独立选择器、Datasets 勾选列表和单变量时间表；变量搜索、多变量可见性以及 Charts/Data/Diagnostics 三标签整合在后续阶段扩展：
+`Run results` 使用一个非模态 QDialog，不属于 Dock 或 saveState()/restoreState()，也不出现在 View → Panels。当前实现提供 Workbench Variable 与 Run 两个独立选择器、Datasets 勾选列表和 Graph/Data/Causes/Compare 标签；关闭只隐藏并保留控件状态，再次打开复用同一个 SimulationResultsWidget：
 
 ```text
 Run results
@@ -94,7 +98,7 @@ Run results
 
 - Datasets 同时是 Control Panel 的数据集页面；每个命名 Run 具有独立加载状态。最新运行排在前面，Graph/Table/Causes Strip 默认作用于全部已加载 Run。
 - 已加载 Run、Workbench Variable 和图中其他可见变量是三组不同状态，不得共用一个布尔选择字段。
-- 默认没有 Run 时 Dock 保持隐藏；恢复窗口布局时以用户保存的可见状态和停靠位置为准，不得在 restoreState 后再次无条件隐藏。关闭窗口时先保存布局，再 reset 仿真会话，避免 reset 的空结果通知改写即将保存的 Dock 可见状态。运行成功且完成时 Document 的 simulationRevision 与该 Run 一致，则自动显示 Graph、选择 lastRunId 对应的此次 Run，并显示 Completed、样本数和 Run Name。运行期间或完成后模型已修改时只保留过期结果，不自动弹出 Dock。即使小模型瞬间完成也遵循同一规则，不让用户靠“是否弹出覆盖提示”判断是否运行。失败/取消运行继续通过状态栏和 Diagnostics 显示，不产生虚假成功图表。
+- 默认没有 Run 时对话框保持隐藏；运行成功且完成时 Document 的 simulationRevision 与该 Run 一致，则自动显示 Graph、选择 lastRunId 对应的此次 Run，并显示 Completed、样本数和 Run Name。运行期间或完成后模型已修改时只保留过期结果，不自动弹出对话框。文档替换和 Run 列表变化不擅自改变用户显隐；失败/取消运行继续通过状态栏和 Diagnostics 显示，不产生虚假成功图表。
 - Diagnostics 复用现有模型检查面板或共享诊断视图，不复制诊断存储。
 - 变量列表显示名称、单位、可见勾选状态和 Run 状态，不把名称作为身份。
 - 默认显示 Workbench Variable；仅在它为空时选择首个 Stock。Variable/Flow 可搜索并追加，数值常量不进入下拉框；若 Workbench 是被过滤的数值常量，则保留空当前项且不回退到其他变量。文档 reset 先清空 Runs，再发送 Workbench 通知，禁止用旧 Run 回填名称。变量过多时使用列表虚拟化和延迟搜索，不一次生成图表点对象。
@@ -198,7 +202,7 @@ QDS 只保存当前 Document，不包含 SimulationRun。当前 Run 只存在于
 - 空选择显示提示，不生成空图片覆盖剪贴板；
 - PNG 导出使用离屏渲染，不截取屏幕。
 
-已确定使用官方 Qt Charts，不再引入 QCustomPlot 或维护通用自绘图表框架。Qt Charts 只进入应用层，Core 不依赖它；TimeSeriesChartWidget 继续隔离图表实现。Graph/Table 共用 Simulation 菜单和工具栏 QAction，并切换结果 Dock 的 Chart/Data 标签。当前图表默认叠加全部已加载 Run，不显示图例；滚轮缩放、左键拖动平移，双击同时恢复缩放和平移前的完整坐标范围。Chart 外边距为 2px、内部布局边距为 0，Causes Strip 外边距和图间间距均为 2px，避免标题、图例区域和绘图区之间出现多余空白。10 万样本、10 条序列、连续缩放和 PNG 输出仍作为回归 profile 场景，用于发现异常，不设置当前不需要的极限性能门槛。置信区间带、Causes Strip 等领域图形可在 Qt Charts 基础上组合或少量自绘。
+已确定使用官方 Qt Charts，不再引入 QCustomPlot 或维护通用自绘图表框架。Qt Charts 只进入应用层，Core 不依赖它；TimeSeriesChartWidget 继续隔离图表实现。Graph/Table 共用 Simulation 菜单和工具栏 QAction，并切换非模态结果对话框 的 Chart/Data 标签。当前图表默认叠加全部已加载 Run，不显示图例；滚轮缩放、左键拖动平移，双击同时恢复缩放和平移前的完整坐标范围。Chart 外边距为 2px、内部布局边距为 0，Causes Strip 外边距和图间间距均为 2px，避免标题、图例区域和绘图区之间出现多余空白。10 万样本、10 条序列、连续缩放和 PNG 输出仍作为回归 profile 场景，用于发现异常，不设置当前不需要的极限性能门槛。置信区间带、Causes Strip 等领域图形可在 Qt Charts 基础上组合或少量自绘。
 
 ### 4.2 数据表
 
@@ -216,7 +220,7 @@ QDS 只保存当前 Document，不包含 SimulationRun。当前 Run 只存在于
 
 - Causes Strip 使用 Workbench Variable 在对应运行副本中的直接原因，显示该变量及 births/deaths 等原因；不能仅凭画面上的 Connector 猜测公式依赖。Variable/Flow 使用 SimulationPlan 在绑定时保存的公式引用（含宏传递依赖），Stock 使用与其端点相连的全部 Flow，不把 Stock 初值公式误当作运行期净流量；运行前不再重复调用 analyzeDocument。
 - 运行副本发布 SimulationRun 时同时保存 `EntityId → 直接原因 EntityId`，与 RunVariableInfo 一样不可变。不同历史 Run 的原因集合取并集，根变量固定为第一条，其余按当时 displayName 排序；某 Run 缺少对应原因序列时跳过该 Run，不用当前 Document 补齐或改写历史原因。数值常量原因也显示为水平线，即使它不在普通变量下拉框中。
-- `CausesStripWidget` 在结果 Dock 的 Causes 标签中按变量纵向组织独立 `TimeSeriesChartWidget`。每条使用自己的 Y 轴并叠加该变量的全部已加载 Run；X 轴范围、滚轮缩放和拖动平移在各条之间同步，双击任一条恢复全部条带的完整时间范围。Chart/Data/Causes 标签行为相互独立，不修改模型、命名结果、画布选择或加载状态。
+- `CausesStripWidget` 在非模态结果对话框 的 Causes 标签中按变量纵向组织独立 `TimeSeriesChartWidget`。每条使用自己的 Y 轴并叠加该变量的全部已加载 Run；X 轴范围、滚轮缩放和拖动平移在各条之间同步，双击任一条恢复全部条带的完整时间范围。Chart/Data/Causes 标签行为相互独立，不修改模型、命名结果、画布选择或加载状态。
 - Runs Compare 默认比较加载列表的前两个 Run。较新的 Run 作为新值列，次新的作为旧值列；按 nameKey 对齐数值 Constant，显示变量、单位、旧值、新值和 `new-old` 差值。仅比较 `RunVariableInfo.isLiteral()` 的 Variable，Stock 初值和非数值公式不混入 Constant 表。
 - 两侧常量名称取并集并按 displayName 排序，任一侧缺失时对应单元格留空，只有两侧都有序列值时才计算差值。数值格式与现有数据表一致。少于两个已加载 Run 时模型为空，不伪造比较结果；Datasets 的加载变化只重建视图，不修改 Run。
 - Lookup 比较在 Lookup 模型实现后加入。这些工具只是分析视图，不修改模型、命名结果或加载状态。
@@ -268,7 +272,7 @@ QDS 只保存当前 Document，不包含 SimulationRun。当前 Run 只存在于
 
 1. **运行会话基础**：不可变 Document 副本、SimulationController、Worker 生命周期、取消和文档替换保护。
 2. **设置与运行入口**：通用 SettingsDialog 的 Time Bounds/Integration Method 页、文档级撤销、Run Name/Enter、Run/Cancel、状态栏和诊断定位。
-3. **结果 Dock**：Workbench Variable、命名 Datasets、加载状态、数据表及历史结果过期提示。
+3. **非模态结果对话框**：Workbench Variable、命名 Datasets、加载状态、数据表及历史结果过期提示。
 4. **Qt Charts 折线图**：统一 TimeSeriesChartWidget 接口，完成 Workbench/多 Run 叠加交互，并用固定场景 profile 检查回归。
 5. **结果导出与完善**：CSV/PNG、Close All Output、键盘可访问性、翻译、大结果 profile。
 6. **分析工具**：Causes Strip 与数值 Constant 的 Runs Compare 已实现；Lookup 比较、数组结果、参数实验与敏感性分析界面仍分别独立设计。

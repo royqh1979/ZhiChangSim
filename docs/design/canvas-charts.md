@@ -65,7 +65,7 @@ ChartRunSession
 - RunCatalog 仍是 Run 数据和 Loaded 的唯一权威。ChartRunSession 不复制 SimulationRun，不保存文件路径，也不反写 Loaded。
 - visibleRunIds、initializedRunIds、Run 颜色和交互 viewRange 不进入 Document、undo 或 QDS。
 - 新 ChartId 使用默认会话；Copy/Paste、Copy to View 和 Duplicate View 复制持久定义，但不把源 Chart 的 Run 勾选状态当成持久配置复制。
-- Close View 或删除 Chart 清理对应会话；undo 恢复持久定义后按新会话处理，不伪造 Run 显隐的撤销历史。
+- Delete View 或删除 Chart 清理对应会话；undo 恢复持久定义后按新会话处理，不伪造 Run 显隐的撤销历史。
 
 ### 2.3 Run 颜色
 
@@ -80,20 +80,22 @@ Run 颜色是文档会话级展示资源，按 RunId 分配，同一 Run 在所�
 
 ### 3.1 创建与配置
 
-- Simulation 的独立 Canvas Chart 动作在活动 View 当前活动 Layer 创建 Chart；有 Workbench Variable 时预填其 nameKey，没有时创建空绑定并显示“请选择要绘制的变量”，不得要求先选中变量。
+- Canvas Chart 仅作为绘图工具栏动作，位于 Loop 后、Delete 前，不进入 Simulation 菜单。分析结果 Graph 使用另一图标。激活只设置创建状态和当前 Workbench nameKey，不立即修改 Document；鼠标移动显示半透明 Chart 预览，点击画布才通过 DocumentController 创建，保持工具可连续添加，Esc/Select 退出。有 Workbench Variable 时预填其 nameKey，没有时创建空绑定并显示“请选择要绘制的变量”。
 - 默认位置取当前视口内确定性空位，默认尺寸保证绘图与图例可用；创建是一次 DocumentController 原子命令，可 undo/redo。
 - Chart 创建后保持选中，但不自动运行模型、不加载外部 Run、不改变 Workbench Variable。
 - Graph 动作继续打开现有分析结果界面，不创建 Chart；普通 Run 完成继续自动显示当前 Graph 结果，同时更新已有 Chart，但不自动创建 Chart。Graph、Table、Causes Strip 和 Runs Compare 在本阶段保持现有结构，后续统一迁移为对话框。
-- Chart 直接复用 DiagramScene 现有右键菜单及其 Display properties、Move to Layer、Copy to View、Remove/Delete、Lock 等公共菜单项和处理路径，不建立 Chart 专用菜单或平行操作实现。Chart 只补充 Chart Settings...，在同一个模态对话框中设置 Graph/Causes Strip、单变量和 Line/Line with Points/Points；Copy to Layer 插入现有 Layer 操作区。变量选择只列当前模型中无维度（标量）的 Stock/Variable/Flow，允许清空；变量 ComboBox 与分析结果界面共用可编辑、包含匹配筛选实现，非法未完成输入不清空已有绑定。对话框 OK 一次性修改当前 Chart 的持久定义，不改 Workbench Variable，Cancel 无副作用。
+- Chart 直接复用 DiagramScene 现有右键菜单及其 Display properties、Move to Layer、Copy to View、Remove/Delete、Lock 等公共菜单项和处理路径，不建立 Chart 专用菜单或平行操作实现。Chart 不提供 Formula editor；Chart Settings... 位于 Display properties... 上方，其后才是公共 Layer/View/Delete 操作。Copy to Layer 插入现有 Layer 操作区。变量选择只列当前模型中无维度（标量）的 Stock/Variable/Flow；变量 ComboBox 与分析结果界面共用可编辑、包含匹配筛选实现。无绑定时编辑区真正为空，不插入“请选择变量”占位项；空白允许清空，输入不存在的变量时 OK 弹出明确提示并保持对话框打开。对话框 OK 一次性修改当前 Chart 的持久定义，不改 Workbench Variable，Cancel 无副作用。
 - Copy to Layer 仅对已明确的 Chart View 私有对象克隆持久定义并分配新 ChartId，位置相对源对象偏移，目标 Layer 必须 Visible 且未 Locked；复制和后续 undo/redo 是一个原子命令，不复制源 Chart 的 Run 勾选会话。不扩展模型实体的同 View 投影规则，不隐式创建新模型变量。
 - Chart 配置和类型编辑修改持久定义并进入 undo；Run 勾选、图例滚动、曲线缩放/平移和 Manage Runs 不进入 undo。Manage Runs 继续从 Simulation 菜单打开，不占图例行。
 
 ### 3.2 移动、尺寸与锁定
 
-- ChartItem 负责 Scene 几何、标题、选择、移动和尺寸句柄；内部 CanvasChartWidget 只包含绘图和图例，不包含标题或对象管理 header。
-- 标题始终绘制在 ChartItem 顶部外框区域，空标题按绑定变量显示名称生成，空绑定显示 Chart。标题不属于 Qt Charts 绘图区；按住标题或边框可移动对象，绘图区内拖动平移曲线，滚轮缩放曲线，图例区内滚轮滚动图例。
+- ChartItem 负责 Scene 本体几何、标题、选择、移动和八个子手柄的统一布局；内部 CanvasChartWidget 只包含绘图和图例，不包含标题或对象管理 header。ChartItem 的 `boundingRect()/shape()` 只描述本体，不读取 Scene 选择，也不包含子手柄。
+- 标题始终绘制在 ChartItem 顶部外框区域，空标题按绑定变量显示名称生成，空绑定显示 Chart。标题不属于 Qt Charts 绘图区，标题下方不绘制额外分隔横线；按住标题或边框可移动对象。
 - Chart 外框和内部代理的右键都进入同一个 DiagramScene Chart 菜单，不在 Widget 内另建一套菜单。
-- 选中时显示尺寸句柄，调整尺寸通过 DocumentController 提交一次可撤销命令；拖动过程中的预览不连续污染 undo 栈。
+- 八个 `ChartResizeHandle` 是 ChartItem 拥有的独立子 Item，位于 Proxy 之上，不属于 Document/undo/QDS。每个手柄拥有固定的 14×14 命中矩形、居中 8×8 白色空心绘制矩形和对应 Size 光标；不可见手柄不参与命中。手柄接受 press 后自身成为 mouse grabber，后续 move/release 不依赖父 Item shape 或 hover 缓存。
+- DiagramScene 在 selectionChanged 时统一设置手柄显隐：唯一选中 Chart 或其一个手柄时，该 Chart 手柄活动；多选时全部隐藏，继续整组移动/复制。手柄释放后恢复 Chart 本体选择。手柄 z-order 高于 Proxy，因此不会被内部 Widget 截走。
+- 角手柄同时调整宽高，边手柄只调整对应方向；ChartItem 从开始几何计算新矩形，保持对侧边/角固定，最小尺寸为 240×180。拖动预览不连续污染 Document/undo；释放时 DocumentController::resizeChart 用一个原子 ChangeSet 提交 Chart 定义与 ViewProjection，可一次 undo/redo 恢复。
 - View/Layer Visible 控制整个 Chart 及代理 Widget 的显隐；Locked 禁止移动、尺寸调整、删除和持久配置编辑。
 - **Locked 不禁止分析会话操作**：Run 勾选、图例滚动、tooltip、Manage Runs 以及曲线缩放/平移仍可用。全局 Lock model 与 Layer Locked 在这一点上相同，因为 visibleRunIds 不是模型编辑。
 - Chart 作为 View 私有对象，局部删除即删除定义；不出现“从 View 删除但保留无归属 ChartDefinition”的状态。
@@ -102,7 +104,9 @@ Run 颜色是文档会话级展示资源，按 RunId 分配，同一 Run 在所�
 
 - 绘图继续使用 TimeSeriesChartWidget 隔离 Qt Charts；Core 不依赖 Qt Charts 或 Widgets。
 - 每个可绘制序列由 `(RunId, variableNameKey)` 定位。Run 必须 Loaded、在当前 Chart visibleRunIds 中，且含对应标量序列；空绑定不产生任何序列。
-- Graph 使用当前绑定显示单变量多 Run 叠加曲线。Causes Strip 使用同一绑定作为根，并集来自当前勾选 Run 的 `causes(root)`，按显示名排序后直接原因分图排列，共享时间轴；两种类型共用底部 Run 图例和 RunId 颜色。
+- Graph 使用当前绑定显示单变量多 Run 叠加曲线。X 轴时间范围不依赖变量样本：所选 Run 存在时取各 Run 保存的 INITIAL/FINAL TIME 并集，没有 Run 时取当前 Simulation Settings；仅缺少有效设置时回退到样本或默认范围。
+- ChartItem 的 Proxy 左右及底部外边距均为 4，标题区与图区间距也为 4；CanvasChartWidget 与 RunFlowLayout 继续使用紧凑 2px 边距，避免右侧和图例下方额外空白。
+- Causes Strip 使用同一绑定作为根，并集来自当前勾选 Run 的 `causes(root)`，按显示名排序后直接原因分图排列，共享时间轴；两种类型共用底部 Run 图例和 RunId 颜色。
 - 每次只重建当前显示类型；隐藏类型保留旧 Widget 但不消费 Run 更新，在类型切换时由 `setDefinition()` 用最新 Run 和选择一次性刷新。
 - 两种类型共用持久 seriesStyle：Line 只画折线，Line with Points 同时显示数据点标记，Points 使用散点而不连线。切换样式进入同一 Chart undo 命令并保存到 QDS，不改变 Run 或变量绑定。
 - 折线和散点序列的数据点 hover 显示 Run、变量、时间和值的完整有效数字；离开数据点或重建序列时隐藏 tooltip，不把 hover 状态写入 Document。
@@ -115,7 +119,7 @@ Run 颜色是文档会话级展示资源，按 RunId 分配，同一 Run 在所�
 
 ### 5.1 结构
 
-Chart 卡片由 ChartItem 标题外框、绘图区和底部 Run 图例区组成。图例区不是 Qt Charts 默认 QLegend：
+Chart 卡片由 ChartItem 标题外框、不透明绘图区和底部 Run 图例区组成。CanvasChartWidget 与 TimeSeriesChartWidget 使用应用调色板 Base 作为背景，QChart 背景及 plot area 均不透明，不能透出画布网格。图例区不是 Qt Charts 默认 QLegend：
 
 ```text
 ChartItem
@@ -170,8 +174,8 @@ ChartItem
 
 必须区分以下状态：
 
-- **空变量绑定**：绘图区显示请选择要绘制的变量，图例只显示同一提示，不列出 Run。
-- **有绑定但没有 Loaded 且适用于此 Chart 的 Run**：图例显示无适用 Run 的说明，绘图区显示无已载入数据。
+- **空变量绑定**：Graph 显示请选择要绘制的变量，并保留 X/Y 数值轴；X 轴取当前 Simulation Settings 的 INITIAL/FINAL TIME，Y 轴空值默认 0–1。图例只显示同一提示，不列出 Run。
+- **有绑定但没有 Loaded 且适用于此 Chart 的 Run**：Graph 显示无适用 Run 的说明，同时保留空白 X/Y 数值轴；X 轴同样使用当前仿真时间设置，不要求先载入 Run 才建立坐标系。
 - **有适用 Run 但全部未勾选**：图例条目仍保留，绘图区明确显示所有 Run 已隐藏，不自动重新勾选。
 - **绑定不存在或当前模型已删除变量**：保留 Chart 和持久绑定，显示缺失绑定；历史 Run 不静默改绑。
 - **有勾选 Run 但序列为空或全 NA**：显示无可绘制样本，不改变勾选状态。
@@ -211,7 +215,7 @@ Run 条目 tooltip 使用与交互设计一致的规则：
 ### 10.1 Core 与 I/O
 
 - Chart 创建、绑定配置、移动、尺寸、删除、复制、Layer 归属和 undo/redo；
-- View 私有归属、Copy to View、Duplicate View、Close View/undo 和文档 reset；
+- View 私有归属、Copy to View、Duplicate View、Delete View/undo 和文档 reset；
 - QDS 全字段往返、Graph/Causes Strip 类型、非法尺寸/范围/多个或空绑定拒绝、缺失历史绑定；
 - Chart 不进入 Connector 端点、Model 定义分类或仿真编译，不推进无关 simulationRevision；
 - MDL/XMILE 的明确丢弃诊断。

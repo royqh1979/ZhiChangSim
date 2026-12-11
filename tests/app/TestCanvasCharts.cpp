@@ -14,14 +14,20 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QContextMenuEvent>
+#include <QGraphicsProxyWidget>
 #include <QLineSeries>
 #include <QMenu>
+#include <QMessageBox>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QScatterSeries>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QWidgetAction>
+#include <QToolBar>
+#include <QToolButton>
 #include <QToolTip>
+#include <QValueAxis>
 #include <QXYSeries>
 #include <QtTest>
 
@@ -49,6 +55,7 @@ public:
         seen = true;
         for (QAction *action : menu->actions()) {
             actionTexts.insert(action->text());
+            orderedTexts.push_back(action->text());
             actionEnabled.insert(action->text(), action->isEnabled());
         }
         if (!triggerObjectName.isEmpty()) {
@@ -73,6 +80,7 @@ public:
     bool seen = false;
     QString triggerObjectName;
     QSet<QString> actionTexts;
+    QStringList orderedTexts;
     QHash<QString, bool> actionEnabled;
 };
 
@@ -110,6 +118,24 @@ public:
     bool handled = false;
 };
 
+class ChartWarningHandler : public QObject
+{
+public:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        auto *warning = qobject_cast<QMessageBox *>(watched);
+        if (!warning || event->type() != QEvent::Show)
+            return false;
+        seen = true;
+        text = warning->text();
+        QTimer::singleShot(0, warning, &QMessageBox::accept);
+        return false;
+    }
+
+    bool seen = false;
+    QString text;
+};
+
 void openChartContextMenu(DiagramView *view, ChartItem *item)
 {
     const QPoint local = view->mapFromScene(item->scenePos());
@@ -140,18 +166,41 @@ QtCharts::QLineSeries *seriesForRun(CanvasChartWidget *chart, RunId id)
 ChartItem *firstChartItem(DiagramScene *scene)
 {
     for (QGraphicsItem *graphics : scene->items()) {
-        if (auto *chart = qobject_cast<ChartItem *>(graphics->toGraphicsObject()))
-            return chart;
+        if (auto *chart = qobject_cast<ChartItem *>(graphics->toGraphicsObject())) {
+            if (chart->objectName() != QStringLiteral("creationPreview"))
+                return chart;
+        }
     }
     return nullptr;
+}
+
+ChartItem *placeCanvasChart(MainWindow &window)
+{
+    window.findChild<QAction *>(QStringLiteral("canvasChartAction"))->trigger();
+    auto *view = window.findChild<DiagramView *>();
+    const QPoint position = view->viewport()->rect().center();
+    QMouseEvent move(QEvent::MouseMove, position, view->viewport()->mapToGlobal(position),
+        Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(view->viewport(), &move);
+    QMouseEvent press(QEvent::MouseButtonPress, position, view->viewport()->mapToGlobal(position),
+        Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(view->viewport(), &press);
+    QMouseEvent release(QEvent::MouseButtonRelease, position, view->viewport()->mapToGlobal(position),
+        Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(view->viewport(), &release);
+    window.findChild<QAction *>(QStringLiteral("selectAction"))->trigger();
+    auto *scene = window.findChild<DiagramScene *>();
+    return firstChartItem(scene);
 }
 
 QList<CanvasChartWidget *> canvasCharts(DiagramScene *scene)
 {
     QList<ChartItem *> items;
     for (QGraphicsItem *graphics : scene->items()) {
-        if (auto *chart = qobject_cast<ChartItem *>(graphics->toGraphicsObject()))
-            items.push_back(chart);
+        if (auto *chart = qobject_cast<ChartItem *>(graphics->toGraphicsObject())) {
+            if (chart->objectName() != QStringLiteral("creationPreview"))
+                items.push_back(chart);
+        }
     }
     std::sort(items.begin(), items.end(), [](const ChartItem *left, const ChartItem *right) {
         return left->id() < right->id();
@@ -170,9 +219,12 @@ class TestCanvasCharts : public QObject
 
 private slots:
     void independentLegendsAndSessionRestore();
+    void chartCreationToolPreviewAndContinuous();
     void qdsRestoresDefinitionButNotRunSelection();
     void emptyStatesAndLockedAnalysis();
     void chartResizeUndo();
+    void resizeHandleCursors();
+    void chartSettingsInputValidation();
     void contextMenuVariableAndType();
     void seriesStylesAndTooltips();
     void titleDrag();
@@ -198,7 +250,7 @@ void TestCanvasCharts::independentLegendsAndSessionRestore()
     runAndWait(*simulation, QStringLiteral("Base"));
     runAndWait(*simulation, QStringLiteral("Second"));
     QCOMPARE(canvasCharts(scene).size(), 0);
-    auto *results = window.findChild<QWidget *>(QStringLiteral("resultsDock"));
+    auto *results = window.findChild<QWidget *>(QStringLiteral("runResultsDialog"));
     auto *resultGraph = window.findChild<QAction *>(QStringLiteral("graphAction"));
     QVERIFY(results && resultGraph);
     resultGraph->trigger();
@@ -212,11 +264,17 @@ void TestCanvasCharts::independentLegendsAndSessionRestore()
 
     auto *canvasChart = window.findChild<QAction *>(QStringLiteral("canvasChartAction"));
     QVERIFY(canvasChart);
-    canvasChart->trigger();
+    auto *drawingToolBar = window.findChild<QToolBar *>(QStringLiteral("editToolBar"));
+    auto *simulationToolBar = window.findChild<QToolBar *>(QStringLiteral("simulationToolBar"));
+    QVERIFY(drawingToolBar && simulationToolBar);
+    QVERIFY(drawingToolBar->actions().contains(canvasChart));
+    QVERIFY(!simulationToolBar->actions().contains(canvasChart));
+    QVERIFY(resultGraph->icon().cacheKey() != canvasChart->icon().cacheKey());
+    placeCanvasChart(window);
     QList<CanvasChartWidget *> charts = canvasCharts(scene);
     QCOMPARE(charts.size(), 1);
     const int initialRebuilds = charts.front()->seriesRebuildCount();
-    canvasChart->trigger();
+    placeCanvasChart(window);
     charts = canvasCharts(scene);
     QCOMPARE(charts.size(), 2);
     QCOMPARE(charts.front()->seriesRebuildCount(), initialRebuilds);
@@ -304,6 +362,78 @@ void TestCanvasCharts::independentLegendsAndSessionRestore()
     QCOMPARE(first->seriesRebuildCount(), rebuilds);
 }
 
+void TestCanvasCharts::chartCreationToolPreviewAndContinuous()
+{
+    MainWindow window;
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto *document = window.findChild<DocumentController *>();
+    auto *simulation = window.findChild<SimulationController *>();
+    auto *scene = window.findChild<DiagramScene *>();
+    auto *view = window.findChild<DiagramView *>();
+    const EntityId stock = document->createVariable(ElementKind::Stock, QPointF());
+    simulation->setWorkbenchVariable(stock);
+    auto *action = window.findChild<QAction *>(QStringLiteral("canvasChartAction"));
+    action->trigger();
+    QCOMPARE(scene->tool(), DiagramScene::Tool::AddChart);
+    QCOMPARE(canvasCharts(scene).size(), 0);
+
+    auto *toolBar = window.findChild<QToolBar *>(QStringLiteral("editToolBar"));
+    auto *loopButton = window.findChild<QToolButton *>(QStringLiteral("loopToolButton"));
+    int loopIndex = -1;
+    for (int index = 0; index < toolBar->actions().size(); ++index) {
+        if (auto *widget = qobject_cast<QWidgetAction *>(toolBar->actions().at(index));
+            widget && widget->defaultWidget() == loopButton)
+            loopIndex = index;
+    }
+    QVERIFY(loopIndex >= 0);
+    QCOMPARE(toolBar->actions().at(loopIndex + 1), action);
+    auto *removeAction = window.findChild<QAction *>(QStringLiteral("removeFromViewAction"));
+    auto *deleteModelAction = window.findChild<QAction *>(QStringLiteral("deleteFromModelAction"));
+    QVERIFY(removeAction && deleteModelAction);
+    QVERIFY(removeAction->icon().cacheKey() != deleteModelAction->icon().cacheKey());
+
+    const auto send = [view](QEvent::Type type, const QPoint &position, Qt::MouseButton button,
+                          Qt::MouseButtons buttons) {
+        QMouseEvent event(type, position, view->viewport()->mapToGlobal(position), button, buttons, Qt::NoModifier);
+        QApplication::sendEvent(view->viewport(), &event);
+    };
+    const QPoint first = view->viewport()->rect().center() - QPoint(140, 60);
+    send(QEvent::MouseMove, first, Qt::NoButton, Qt::NoButton);
+    ChartItem *preview = nullptr;
+    for (QGraphicsItem *graphics : scene->items()) {
+        auto *candidate = qobject_cast<ChartItem *>(graphics->toGraphicsObject());
+        if (candidate && candidate->objectName() == QStringLiteral("creationPreview")) {
+            preview = candidate;
+            break;
+        }
+    }
+    QVERIFY(preview && preview->isVisible());
+    QCOMPARE(preview->opacity(), 0.45);
+    QCOMPARE(canvasCharts(scene).size(), 0);
+    send(QEvent::MouseButtonPress, first, Qt::LeftButton, Qt::LeftButton);
+    send(QEvent::MouseButtonRelease, first, Qt::LeftButton, Qt::NoButton);
+    QCOMPARE(canvasCharts(scene).size(), 1);
+    QCOMPARE(scene->tool(), DiagramScene::Tool::AddChart);
+
+    const QPoint second = view->viewport()->rect().center() + QPoint(140, 60);
+    send(QEvent::MouseMove, second, Qt::NoButton, Qt::NoButton);
+    send(QEvent::MouseButtonPress, second, Qt::LeftButton, Qt::LeftButton);
+    send(QEvent::MouseButtonRelease, second, Qt::LeftButton, Qt::NoButton);
+    QCOMPARE(canvasCharts(scene).size(), 2);
+    QCOMPARE(scene->tool(), DiagramScene::Tool::AddChart);
+    for (const DocumentElement &element : document->document().elements()) {
+        if (element.kind() == ElementKind::Chart)
+            QCOMPARE(static_cast<const ChartDefinition &>(element).data().variableNameKey, QStringLiteral("stock1"));
+    }
+    window.findChild<QAction *>(QStringLiteral("selectAction"))->trigger();
+    QCOMPARE(scene->tool(), DiagramScene::Tool::Select);
+    for (QGraphicsItem *graphics : scene->items()) {
+        const QGraphicsObject *object = graphics->toGraphicsObject();
+        QVERIFY(!object || object->objectName() != QStringLiteral("creationPreview"));
+    }
+}
+
 void TestCanvasCharts::qdsRestoresDefinitionButNotRunSelection()
 {
     QTemporaryDir directory;
@@ -322,7 +452,7 @@ void TestCanvasCharts::qdsRestoresDefinitionButNotRunSelection()
     auto *lock = window.findChild<QAction *>(QStringLiteral("lockAction"));
     if (lock->isChecked())
         lock->trigger();
-    window.findChild<QAction *>(QStringLiteral("canvasChartAction"))->trigger();
+    placeCanvasChart(window);
     QList<CanvasChartWidget *> charts = canvasCharts(scene);
     QCOMPARE(charts.size(), 1);
     const RunId base = simulation->runEntries().front().id;
@@ -359,12 +489,17 @@ void TestCanvasCharts::emptyStatesAndLockedAnalysis()
     auto *scene = window.findChild<DiagramScene *>();
     const EntityId stock = document->createVariable(ElementKind::Stock, QPointF());
     document->setInitialEquation(stock, QStringLiteral("100"));
-    document->setSimulationSettings({0.0, 1.0, 1.0, 1.0});
+    document->setSimulationSettings({5.0, 9.0, 1.0, 1.0});
     simulation->setWorkbenchVariable(0);
-    window.findChild<QAction *>(QStringLiteral("canvasChartAction"))->trigger();
+    placeCanvasChart(window);
     QList<CanvasChartWidget *> charts = canvasCharts(scene);
     QCOMPARE(charts.size(), 1);
     CanvasChartWidget *chart = charts.front();
+    QVERIFY(chart->autoFillBackground());
+    QVERIFY(chart->chart()->chart()->isBackgroundVisible());
+    QVERIFY(chart->chart()->chart()->isPlotAreaBackgroundVisible());
+    QCOMPARE(chart->chart()->chart()->backgroundBrush().color(), chart->palette().color(QPalette::Base));
+    QCOMPARE(chart->chart()->chart()->plotAreaBackgroundBrush().color(), chart->palette().color(QPalette::Base));
     QCOMPARE(chart->legendItemCount(), 0);
     QCOMPARE(chart->chart()->chart()->title(), QStringLiteral("Select a variable to plot"));
     ChartItem *chartItem = firstChartItem(scene);
@@ -377,6 +512,28 @@ void TestCanvasCharts::emptyStatesAndLockedAnalysis()
     configured.variableNameKey = static_cast<const ModelElement *>(document->document().find(stock))->nameKey();
     QVERIFY(document->setChart(chartItem->id(), configured));
     QCOMPARE(chartItem->title(), QStringLiteral("Stock1"));
+    QCOMPARE(chart->chart()->chart()->axes(Qt::Horizontal).size(), 1);
+    QCOMPARE(chart->chart()->chart()->axes(Qt::Vertical).size(), 1);
+    auto *emptyTimeAxis = qobject_cast<QtCharts::QValueAxis *>(chart->chart()->chart()->axes(Qt::Horizontal).front());
+    auto *emptyValueAxis = qobject_cast<QtCharts::QValueAxis *>(chart->chart()->chart()->axes(Qt::Vertical).front());
+    QVERIFY(emptyTimeAxis && emptyValueAxis);
+    QCOMPARE(emptyTimeAxis->min(), 5.0);
+    QCOMPARE(emptyTimeAxis->max(), 9.0);
+    QCOMPARE(emptyValueAxis->min(), 0.0);
+    QCOMPARE(emptyValueAxis->max(), 1.0);
+    QGraphicsProxyWidget *proxy = nullptr;
+    for (QGraphicsItem *child : chartItem->childItems()) {
+        if (auto *candidate = qgraphicsitem_cast<QGraphicsProxyWidget *>(child)) {
+            proxy = candidate;
+            break;
+        }
+    }
+    QVERIFY(proxy);
+    const QRectF proxyGeometry = proxy->geometry();
+    QCOMPARE(proxyGeometry.left(), -configured.width / 2.0 + 4.0);
+    QCOMPARE(proxyGeometry.right(), configured.width / 2.0 - 4.0);
+    QCOMPARE(proxyGeometry.top(), -configured.height / 2.0 + 32.0);
+    QCOMPARE(proxyGeometry.bottom(), configured.height / 2.0 - 4.0);
 
     runAndWait(*simulation, QStringLiteral("Base"));
     const RunId base = simulation->runEntries().front().id;
@@ -409,7 +566,7 @@ void TestCanvasCharts::chartResizeUndo()
     auto *view = window.findChild<DiagramView *>();
     const EntityId stock = document->createVariable(ElementKind::Stock, QPointF());
     simulation->setWorkbenchVariable(stock);
-    window.findChild<QAction *>(QStringLiteral("canvasChartAction"))->trigger();
+    placeCanvasChart(window);
     ChartItem *item = nullptr;
     for (QGraphicsItem *graphics : scene->items()) {
         item = qobject_cast<ChartItem *>(graphics->toGraphicsObject());
@@ -419,23 +576,151 @@ void TestCanvasCharts::chartResizeUndo()
     QVERIFY(item && item->isSelected());
     const EntityId chart = item->id();
     const ChartDefinition::Data original = static_cast<const ChartDefinition *>(document->document().find(chart))->data();
-    const QPointF handle = item->mapToScene(QPointF(original.width / 2.0 - 7.0, original.height / 2.0 - 7.0));
+    const Vec2 originalPosition = document->document().view(kDefaultViewId).position(chart);
+    const QPointF originalTopLeft(originalPosition.x - original.width / 2.0,
+        originalPosition.y - original.height / 2.0);
+    const QPointF handle = item->mapToScene(QPointF(original.width / 2.0, original.height / 2.0));
     const QPoint start = view->mapFromScene(handle);
     const QPoint finish = view->mapFromScene(handle + QPointF(50.0, 30.0));
     QMouseEvent press(QEvent::MouseButtonPress, start, view->viewport()->mapToGlobal(start),
         Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(view->viewport(), &press);
+    QCOMPARE(scene->mouseGrabberItem(), item->resizeHandle(ChartResizeHandle::Position::BottomRight));
     QMouseEvent move(QEvent::MouseMove, finish, view->viewport()->mapToGlobal(finish),
         Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(view->viewport(), &move);
+    QCOMPARE(view->viewport()->cursor().shape(), Qt::SizeFDiagCursor);
     QMouseEvent release(QEvent::MouseButtonRelease, finish, view->viewport()->mapToGlobal(finish),
         Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
     QApplication::sendEvent(view->viewport(), &release);
     const auto *resized = static_cast<const ChartDefinition *>(document->document().find(chart));
-    QTRY_VERIFY(resized->data().width > original.width);
-    QCOMPARE(resized->data().height, original.height + 60.0);
+    QTRY_COMPARE(resized->data().width, original.width + 50.0);
+    QCOMPARE(resized->data().height, original.height + 30.0);
+    const Vec2 resizedPosition = document->document().view(kDefaultViewId).position(chart);
+    const QPointF resizedTopLeft(resizedPosition.x - resized->data().width / 2.0,
+        resizedPosition.y - resized->data().height / 2.0);
+    QCOMPARE(resizedTopLeft, originalTopLeft);
     document->undoStack().undo();
     QCOMPARE(static_cast<const ChartDefinition *>(document->document().find(chart))->data(), original);
+    QCOMPARE(document->document().view(kDefaultViewId).position(chart), originalPosition);
+    scene->clearSelection();
+    item->setSelected(true);
+
+    const QPointF leftHandle = item->mapToScene(QPointF(-original.width / 2.0, 0.0));
+    const QPoint leftStart = view->mapFromScene(leftHandle);
+    QMouseEvent leftHover(QEvent::MouseMove, leftStart, view->viewport()->mapToGlobal(leftStart),
+        Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(view->viewport(), &leftHover);
+    QTRY_COMPARE(view->viewport()->cursor().shape(), Qt::SizeHorCursor);
+    const QPoint leftFinish = view->mapFromScene(leftHandle - QPointF(30.0, 0.0));
+    QMouseEvent leftPress(QEvent::MouseButtonPress, leftStart, view->viewport()->mapToGlobal(leftStart),
+        Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(view->viewport(), &leftPress);
+    QCOMPARE(scene->mouseGrabberItem(), item->resizeHandle(ChartResizeHandle::Position::Left));
+    QVERIFY(item->isResizing());
+    QMouseEvent leftMove(QEvent::MouseMove, leftFinish, view->viewport()->mapToGlobal(leftFinish),
+        Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(view->viewport(), &leftMove);
+    QCOMPARE(view->viewport()->cursor().shape(), Qt::SizeHorCursor);
+    QMouseEvent leftRelease(QEvent::MouseButtonRelease, leftFinish, view->viewport()->mapToGlobal(leftFinish),
+        Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(view->viewport(), &leftRelease);
+    const auto *leftResized = static_cast<const ChartDefinition *>(document->document().find(chart));
+    QCOMPARE(leftResized->data().width, original.width + 30.0);
+    QCOMPARE(leftResized->data().height, original.height);
+    const Vec2 leftPosition = document->document().view(kDefaultViewId).position(chart);
+    QCOMPARE(leftPosition.x + leftResized->data().width / 2.0, originalPosition.x + original.width / 2.0);
+}
+
+void TestCanvasCharts::resizeHandleCursors()
+{
+    MainWindow window;
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto *scene = window.findChild<DiagramScene *>();
+    auto *view = window.findChild<DiagramView *>();
+    auto *document = window.findChild<DocumentController *>();
+    placeCanvasChart(window);
+    ChartItem *item = firstChartItem(scene);
+    QVERIFY(item);
+    QVERIFY(item->isSelected());
+    const double halfWidth = 240.0;
+    const double halfHeight = 180.0;
+    const QVector<QPair<QPointF, Qt::CursorShape>> handles {
+        {QPointF(-halfWidth, -halfHeight), Qt::SizeFDiagCursor},
+        {QPointF(0.0, -halfHeight), Qt::SizeVerCursor},
+        {QPointF(halfWidth, -halfHeight), Qt::SizeBDiagCursor},
+        {QPointF(halfWidth, 0.0), Qt::SizeHorCursor},
+        {QPointF(halfWidth, halfHeight), Qt::SizeFDiagCursor},
+        {QPointF(0.0, halfHeight), Qt::SizeVerCursor},
+        {QPointF(-halfWidth, halfHeight), Qt::SizeBDiagCursor},
+        {QPointF(-halfWidth, 0.0), Qt::SizeHorCursor}};
+    for (const auto &handle : handles) {
+        const QPoint local = view->mapFromScene(item->mapToScene(handle.first));
+        QMouseEvent hover(QEvent::MouseMove, local, view->viewport()->mapToGlobal(local),
+            Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(view->viewport(), &hover);
+        QTRY_COMPARE(view->viewport()->cursor().shape(), handle.second);
+    }
+    for (const auto &handle : handles) {
+        const QPointF outside = handle.first + QPointF(handle.first.x() == 0.0 ? 0.0 : handle.first.x() > 0.0 ? 4.0 : -4.0,
+            handle.first.y() == 0.0 ? 0.0 : handle.first.y() > 0.0 ? 4.0 : -4.0);
+        const QPoint local = view->mapFromScene(item->mapToScene(outside));
+        QMouseEvent hover(QEvent::MouseMove, local, view->viewport()->mapToGlobal(local),
+            Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(view->viewport(), &hover);
+        QTRY_COMPARE(view->viewport()->cursor().shape(), handle.second);
+    }
+    const EntityId other = document->createVariable(ElementKind::Variable, QPointF(700.0, 0.0));
+    scene->item(other)->setSelected(true);
+    QCOMPARE(scene->selectedItems().size(), 2);
+    for (const ChartResizeHandle::Position position : {ChartResizeHandle::Position::TopLeft,
+             ChartResizeHandle::Position::Top, ChartResizeHandle::Position::TopRight,
+             ChartResizeHandle::Position::Right, ChartResizeHandle::Position::BottomRight,
+             ChartResizeHandle::Position::Bottom, ChartResizeHandle::Position::BottomLeft,
+             ChartResizeHandle::Position::Left})
+        QVERIFY(!item->resizeHandle(position)->isVisible());
+    const QPoint local = view->mapFromScene(item->mapToScene(QPointF(-halfWidth, -halfHeight)));
+    QMouseEvent hover(QEvent::MouseMove, local, view->viewport()->mapToGlobal(local),
+        Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(view->viewport(), &hover);
+    QTRY_COMPARE(view->viewport()->cursor().shape(), Qt::OpenHandCursor);
+}
+
+void TestCanvasCharts::chartSettingsInputValidation()
+{
+    MainWindow window;
+    auto *document = window.findChild<DocumentController *>();
+    const EntityId output = document->createVariable(ElementKind::Variable, QPointF());
+    document->renameElement(output, QStringLiteral("output"));
+
+    ChartSettingsDialog blank(document, {});
+    auto *variables = blank.findChild<QComboBox *>(QStringLiteral("chartVariableCombo"));
+    QVERIFY(variables && variables->isEditable());
+    QCOMPARE(variables->count(), 1);
+    QCOMPARE(variables->currentText(), QString());
+    blank.accept();
+    QCOMPARE(blank.result(), static_cast<int>(QDialog::Accepted));
+    QVERIFY(blank.data().variableNameKey.isEmpty());
+
+    ChartSettingsDialog valid(document, {});
+    variables = valid.findChild<QComboBox *>(QStringLiteral("chartVariableCombo"));
+    variables->setEditText(QStringLiteral("output"));
+    valid.accept();
+    QCOMPARE(valid.result(), static_cast<int>(QDialog::Accepted));
+    QCOMPARE(valid.data().variableNameKey, QStringLiteral("output"));
+
+    ChartSettingsDialog invalid(document, {});
+    variables = invalid.findChild<QComboBox *>(QStringLiteral("chartVariableCombo"));
+    variables->setEditText(QStringLiteral("missing"));
+    ChartWarningHandler warning;
+    QApplication::instance()->installEventFilter(&warning);
+    invalid.accept();
+    QApplication::instance()->removeEventFilter(&warning);
+    QVERIFY(warning.seen);
+    QVERIFY(warning.text.contains(QStringLiteral("missing")));
+    QVERIFY(invalid.result() != QDialog::Accepted);
+    invalid.reject();
 }
 
 void TestCanvasCharts::contextMenuVariableAndType()
@@ -455,7 +740,7 @@ void TestCanvasCharts::contextMenuVariableAndType()
     document->setEquation(output, QStringLiteral("rate"));
     document->setSimulationSettings({0.0, 1.0, 1.0, 1.0});
     simulation->setWorkbenchVariable(0);
-    window.findChild<QAction *>(QStringLiteral("canvasChartAction"))->trigger();
+    placeCanvasChart(window);
     ChartItem *item = firstChartItem(scene);
     QVERIFY(item);
     QCOMPARE(static_cast<const ChartDefinition *>(document->document().find(item->id()))->data().variableNameKey,
@@ -479,6 +764,9 @@ void TestCanvasCharts::contextMenuVariableAndType()
     QApplication::instance()->removeEventFilter(&dialogHandler);
     QVERIFY(selectHandler.seen);
     QVERIFY(dialogHandler.handled);
+    QVERIFY(!selectHandler.actionTexts.contains(QStringLiteral("Formula editor...")));
+    QVERIFY(selectHandler.orderedTexts.indexOf(QStringLiteral("Chart Settings..."))
+        < selectHandler.orderedTexts.indexOf(QStringLiteral("Display properties...")));
     QVERIFY(selectHandler.actionTexts.contains(QStringLiteral("Display properties...")));
     QVERIFY(selectHandler.actionEnabled.value(QStringLiteral("Display properties...")));
     QVERIFY(selectHandler.actionTexts.contains(QStringLiteral("Move to Layer")));
@@ -533,6 +821,13 @@ void TestCanvasCharts::seriesStylesAndTooltips()
     chart.setRuns({run}, QStringLiteral("output"));
     auto *line = qobject_cast<QtCharts::QLineSeries *>(chart.chart()->series().front());
     QVERIFY(line && !line->pointsVisible());
+    chart.setEmptyAxesVisible(true);
+    chart.setRuns({run}, QStringLiteral("missing"));
+    QVERIFY(chart.chart()->series().isEmpty());
+    auto *emptyTimeAxis = qobject_cast<QtCharts::QValueAxis *>(chart.chart()->axes(Qt::Horizontal).front());
+    QVERIFY(emptyTimeAxis);
+    QCOMPARE(emptyTimeAxis->min(), run.settings().initialTime());
+    QCOMPARE(emptyTimeAxis->max(), run.settings().finalTime());
 
     chart.setSeriesStyle(ChartDefinition::SeriesStyle::LinePoints);
     chart.setRuns({run}, QStringLiteral("output"));
@@ -565,7 +860,7 @@ void TestCanvasCharts::titleDrag()
     auto *view = window.findChild<DiagramView *>();
     auto *simulation = window.findChild<SimulationController *>();
     simulation->setWorkbenchVariable(0);
-    window.findChild<QAction *>(QStringLiteral("canvasChartAction"))->trigger();
+    placeCanvasChart(window);
     ChartItem *item = firstChartItem(scene);
     QVERIFY(item);
     const Vec2 original = document->document().view(kDefaultViewId).position(item->id());
@@ -577,9 +872,11 @@ void TestCanvasCharts::titleDrag()
     QMouseEvent move(QEvent::MouseMove, finish, view->viewport()->mapToGlobal(finish),
         Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(view->viewport(), &move);
+    QCOMPARE(view->viewport()->cursor().shape(), Qt::ClosedHandCursor);
     QMouseEvent release(QEvent::MouseButtonRelease, finish, view->viewport()->mapToGlobal(finish),
         Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
     QApplication::sendEvent(view->viewport(), &release);
+    QCOMPARE(view->viewport()->cursor().shape(), Qt::OpenHandCursor);
     const Vec2 moved = document->document().view(kDefaultViewId).position(item->id());
     QVERIFY(moved.x > original.x + 40.0);
     QVERIFY(moved.y > original.y + 20.0);
@@ -607,7 +904,7 @@ void TestCanvasCharts::literalInputTooltips()
     auto *lock = window.findChild<QAction *>(QStringLiteral("lockAction"));
     if (lock->isChecked())
         lock->trigger();
-    window.findChild<QAction *>(QStringLiteral("canvasChartAction"))->trigger();
+    placeCanvasChart(window);
     QList<CanvasChartWidget *> charts = canvasCharts(scene);
     QCOMPARE(charts.size(), 1);
     const RunId base = simulation->runEntries()[1].id;

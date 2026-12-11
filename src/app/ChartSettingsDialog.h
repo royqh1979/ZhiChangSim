@@ -17,6 +17,7 @@ public:
         QWidget *parent = nullptr);
 
     qds::core::ChartDefinition::Data data() const;
+    void accept() override;
 
 private:
     qds::core::ChartDefinition::Data m_data;

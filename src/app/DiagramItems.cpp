@@ -287,6 +287,18 @@ QPen DiagramItem::outlinePen(const QColor &normalColor, qreal normalWidth, qreal
         isSelected() ? selectedWidth : normalWidth, normalStyle);
 }
 
+void DiagramItem::updateDragCursor(Qt::KeyboardModifiers modifiers)
+{
+    if (flags() & ItemIsMovable)
+        setCursor(modifiers & Qt::ControlModifier ? Qt::DragCopyCursor : Qt::ClosedHandCursor);
+}
+
+void DiagramItem::restoreHoverCursor()
+{
+    if (flags() & ItemIsMovable)
+        setCursor(Qt::OpenHandCursor);
+}
+
 QVariant DiagramItem::itemChange(GraphicsItemChange change, const QVariant &value)
 {
     if (change == ItemPositionHasChanged && scene() && (flags() & ItemIsMovable))
