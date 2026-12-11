@@ -10,6 +10,7 @@
 #include <QStyleOptionGraphicsItem>
 #include <QTransform>
 #include <QtMath>
+#include <core/formula/Formula.h>
 
 #include <algorithm>
 #include <cmath>
@@ -313,12 +314,30 @@ void DiagramItem::mouseReleaseEvent(QGraphicsSceneMouseEvent *event)
         emit moveFinished(id(), pos(), event->modifiers());
 }
 
+namespace {
+
+std::optional<double> variableLiteralValue(const qds::core::ModelElement &variable)
+{
+    if (variable.kind() != qds::core::ElementKind::Variable || !variable.dimensions().isEmpty()
+        || variable.nameKey() == QStringLiteral("noise_seed"))
+        return std::nullopt;
+    return qds::core::numericLiteralValue(variable.formula());
+}
+
+QString literalValueText(const std::optional<double> &value)
+{
+    return value ? QString::number(*value, 'g', 15) : QString();
+}
+
+}
+
 VariableItem::VariableItem(const qds::core::ModelElement &variable, const QPointF &position,
     const QString &previewName, QGraphicsItem *parent)
     : DiagramItem(parent)
     , m_id(variable.id())
     , m_name(previewName.isEmpty() ? variable.displayName() : previewName)
     , m_kind(variable.kind())
+    , m_literalValue(variableLiteralValue(variable))
 {
     setFlags(ItemIsMovable | ItemIsSelectable | ItemSendsGeometryChanges);
     setCursor(Qt::OpenHandCursor);
@@ -332,19 +351,25 @@ int VariableItem::type() const
 
 namespace {
 
-QSizeF variableBodySize(qds::core::ElementKind kind, const QString &name, const QFont &font)
+QSizeF variableBodySize(qds::core::ElementKind kind, const QString &name,
+    const std::optional<double> &literalValue, const QFont &font)
 {
     if (kind == qds::core::ElementKind::Stock)
         return QSizeF(120.0, 50.0);
     const QFontMetricsF metrics(font);
-    return QSizeF(std::ceil(metrics.horizontalAdvance(name)) + 8.0, metrics.height() + 8.0);
+    QSizeF size(std::ceil(metrics.horizontalAdvance(name)) + 8.0, metrics.height() + 8.0);
+    if (literalValue) {
+        size.setWidth(qMax(size.width(), std::ceil(metrics.horizontalAdvance(literalValueText(literalValue))) + 8.0));
+        size.setHeight(size.height() + metrics.height() + 2.0);
+    }
+    return size;
 }
 
 } // namespace
 
 QRectF VariableItem::bodyRect() const
 {
-    const QSizeF size = variableBodySize(m_kind, m_name, labelFont());
+    const QSizeF size = variableBodySize(m_kind, m_name, m_literalValue, labelFont());
     return QRectF(-size.width() / 2.0, -size.height() / 2.0, size.width(), size.height());
 }
 
@@ -362,8 +387,20 @@ QPainterPath VariableItem::shape() const
 
 QRectF VariableItem::labelRect() const
 {
-    return bodyRect().adjusted(m_kind == qds::core::ElementKind::Stock ? 5.0 : 4.0, 0.0,
+    QRectF rect = bodyRect().adjusted(m_kind == qds::core::ElementKind::Stock ? 5.0 : 4.0, 0.0,
         m_kind == qds::core::ElementKind::Stock ? -5.0 : -4.0, 0.0);
+    if (m_literalValue)
+        rect.setHeight(QFontMetricsF(labelFont()).height() + 8.0);
+    return rect;
+}
+
+QRectF VariableItem::valueRect() const
+{
+    if (!m_literalValue)
+        return {};
+    QRectF rect = bodyRect().adjusted(4.0, 0.0, -4.0, 0.0);
+    rect.setTop(labelRect().bottom());
+    return rect;
 }
 
 void VariableItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *, QWidget *)
@@ -388,9 +425,18 @@ void VariableItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *, QW
         painter->drawRect(bodyRect());
     }
 
-    painter->setPen(diagram_palette::EntityTextColor);
+    painter->setPen(m_literalValue ? diagram_palette::InputLiteralColor : diagram_palette::EntityTextColor);
     const QString label = painter->fontMetrics().elidedText(m_name, Qt::ElideRight, static_cast<int>(textRect.width()));
     painter->drawText(textRect, Qt::AlignCenter, label);
+    if (m_literalValue) {
+        QFont valueFont = labelFont();
+        valueFont.setPointSizeF(qMax(6.0, valueFont.pointSizeF() * 0.85));
+        painter->setFont(valueFont);
+        const QRectF value = valueRect();
+        const QString text = painter->fontMetrics().elidedText(literalValueText(m_literalValue),
+            Qt::ElideRight, static_cast<int>(value.width()));
+        painter->drawText(value, Qt::AlignCenter, text);
+    }
 }
 
 QPointF VariableItem::boundaryPointToward(const QPointF &target) const
@@ -407,11 +453,13 @@ QPointF VariableItem::boundaryPointToward(const QPointF &target) const
 
 void VariableItem::refresh(const qds::core::ModelElement &variable, const QPointF &position)
 {
-    const QSizeF nextSize = variableBodySize(variable.kind(), variable.displayName(), labelFont());
+    const std::optional<double> literalValue = variableLiteralValue(variable);
+    const QSizeF nextSize = variableBodySize(variable.kind(), variable.displayName(), literalValue, labelFont());
     if (nextSize != bodyRect().size())
         prepareGeometryChange();
     m_name = (variable.displayName());
     m_kind = variable.kind();
+    m_literalValue = literalValue;
     if (pos() != position)
         setPos(position);
     update();

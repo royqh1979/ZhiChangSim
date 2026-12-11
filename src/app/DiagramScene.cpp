@@ -186,9 +186,7 @@ void DiagramScene::createCreationPreview()
         const LoopIdentifier object(0, m_loopCreationKind);
         preview = new ViewObjectItem(object, QPointF());
     } else if (m_tool == Tool::AddChart && m_controller) {
-        ChartDefinition::Data data;
-        data.variableNameKey = m_chartCreationNameKey;
-        const ChartDefinition object(0, data);
+        const ChartDefinition object(0, ChartDefinition::Data {});
         preview = new ChartItem(object, m_controller->document(), QPointF());
     }
     if (!preview)
@@ -241,9 +239,7 @@ qds::core::EntityId DiagramScene::createElementAt(ElementKind kind, const QPoint
     clearCreationPreview();
     EntityId id = 0;
     if (kind == ElementKind::Chart) {
-        ChartDefinition::Data data;
-        data.variableNameKey = m_chartCreationNameKey;
-        id = m_controller->createChart(data, snapped);
+        id = m_controller->createChart(ChartDefinition::Data {}, snapped);
     } else if (kind == ElementKind::Cloud)
         id = m_controller->createCloud(snapped);
     else if (kind == ElementKind::Comment)
@@ -275,17 +271,6 @@ void DiagramScene::setLoopCreationKind(LoopKind kind)
     }
 }
 
-void DiagramScene::setChartCreationNameKey(const QString &nameKey)
-{
-    if (m_chartCreationNameKey == nameKey)
-        return;
-    m_chartCreationNameKey = nameKey;
-    if (m_tool == Tool::AddChart) {
-        clearCreationPreview();
-        createCreationPreview();
-    }
-}
-
 void DiagramScene::setEditingLocked(bool locked)
 {
     if (m_editingLocked == locked)
@@ -310,7 +295,7 @@ void DiagramScene::syncLiteralEditor()
     auto *item = dynamic_cast<VariableItem *>(selectedItems().value(0));
     const ModelElement *element = item && m_controller
         ? dynamic_cast<const ModelElement *>(m_controller->document().find(item->id())) : nullptr;
-    const bool show = m_editingLocked && element && element->simulationRange()
+    const bool show = m_editingLocked && element
         && m_controller->document().isScalarLiteralVariable(item->id())
         && m_controller->canEditFromCanvas(item->id());
     if (!show) {
@@ -1156,7 +1141,7 @@ void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
         QAction *settings = new QAction(tr("Chart Settings..."), &menu);
         menu.insertAction(display, settings);
         settings->setObjectName(QStringLiteral("chartSettingsAction"));
-        settings->setEnabled(!m_editingLocked && m_controller->canEditFromCanvas(id));
+        settings->setEnabled(m_controller->canEditFromCanvas(id));
         connect(settings, &QAction::triggered, this, [this, id]() {
             const auto *current = dynamic_cast<const ChartDefinition *>(m_controller->document().find(id));
             if (!current)
@@ -1447,6 +1432,10 @@ void DiagramScene::applyChangeNotification(const ChangeNotification &notificatio
         rebuildActiveView();
         return;
     }
+    const auto *selectedVariable = dynamic_cast<VariableItem *>(selectedItems().value(0));
+    if (selectedVariable && (notification.updated.contains(selectedVariable->id())
+            || notification.removed.contains(selectedVariable->id())))
+        syncLiteralEditor();
     if (notification.added.isEmpty() && notification.removed.isEmpty() && notification.diagramUpdated.isEmpty()
         && !notification.layersChanged)
         return;

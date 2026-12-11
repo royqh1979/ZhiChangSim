@@ -28,6 +28,17 @@ CausesStripWidget::CausesStripWidget(QWidget *parent)
 
 void CausesStripWidget::setRuns(const QVector<SimulationRun> &runs, const QString &rootNameKey)
 {
+    rebuildRuns(runs, rootNameKey, false);
+}
+
+void CausesStripWidget::updateRuns(const QVector<SimulationRun> &runs, const QString &rootNameKey)
+{
+    rebuildRuns(runs, rootNameKey, true);
+}
+
+void CausesStripWidget::rebuildRuns(const QVector<SimulationRun> &runs,
+    const QString &rootNameKey, bool preserveView)
+{
     struct CauseEntry {
         QString nameKey;
         QString displayName;
@@ -75,6 +86,12 @@ void CausesStripWidget::setRuns(const QVector<SimulationRun> &runs, const QStrin
             seen.insert(nameKey);
         }
     }
+    if (preserveView && nameKeys == m_nameKeys && m_charts.size() == nameKeys.size()) {
+        for (int index = 0; index < m_charts.size(); ++index)
+            m_charts[index]->updateRuns(runs, nameKeys[index]);
+        return;
+    }
+    m_nameKeys = nameKeys;
     for (const QString &nameKey : nameKeys) {
         auto *chart = new TimeSeriesChartWidget(m_container);
         chart->setObjectName(QStringLiteral("causesStripChart"));

@@ -7,6 +7,8 @@
 #include <QPen>
 #include <QPointer>
 
+#include <optional>
+
 class DiagramItem : public QGraphicsObject
 {
     Q_OBJECT
@@ -62,7 +64,10 @@ public:
     qds::core::EntityId id() const override { return m_id; }
     QString name() const { return m_name; }
     qds::core::ElementKind elementKind() const { return m_kind; }
+    bool isInputLiteral() const { return m_literalValue.has_value(); }
+    std::optional<double> literalValue() const { return m_literalValue; }
     QRectF labelRect() const override;
+    QRectF valueRect() const;
     QPointF boundaryPointToward(const QPointF &target) const override;
     void refresh(const qds::core::ModelElement &variable, const QPointF &position);
 
@@ -72,6 +77,7 @@ private:
     qds::core::EntityId m_id;
     QString m_name;
     qds::core::ElementKind m_kind;
+    std::optional<double> m_literalValue;
 };
 
 class ViewObjectItem : public DiagramItem

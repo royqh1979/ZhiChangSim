@@ -68,11 +68,39 @@ void TimeSeriesChartWidget::refreshAppearance()
 
 void TimeSeriesChartWidget::setRuns(const QVector<SimulationRun> &runs, const QString &nameKey)
 {
-    setRuns(runs, nameKey.isEmpty() ? QVector<QString>() : QVector<QString> {nameKey});
+    rebuildRuns(runs, nameKey.isEmpty() ? QVector<QString>() : QVector<QString> {nameKey}, false);
 }
 
 void TimeSeriesChartWidget::setRuns(const QVector<SimulationRun> &runs, const QVector<QString> &nameKeys)
 {
+    rebuildRuns(runs, nameKeys, false);
+}
+
+void TimeSeriesChartWidget::updateRuns(const QVector<SimulationRun> &runs, const QString &nameKey)
+{
+    rebuildRuns(runs, nameKey.isEmpty() ? QVector<QString>() : QVector<QString> {nameKey}, true);
+}
+
+void TimeSeriesChartWidget::updateRuns(const QVector<SimulationRun> &runs, const QVector<QString> &nameKeys)
+{
+    rebuildRuns(runs, nameKeys, true);
+}
+
+void TimeSeriesChartWidget::rebuildRuns(const QVector<SimulationRun> &runs,
+    const QVector<QString> &nameKeys, bool preserveView)
+{
+    const bool restoreView = preserveView && m_viewAdjusted;
+    QPair<double, double> previousTimeRange;
+    QPair<double, double> previousValueRange;
+    if (restoreView) {
+        const auto *oldTimeAxis = qobject_cast<QValueAxis *>(m_chart->axes(Qt::Horizontal).value(0));
+        const auto *oldValueAxis = qobject_cast<QValueAxis *>(m_chart->axes(Qt::Vertical).value(0));
+        if (oldTimeAxis)
+            previousTimeRange = qMakePair(oldTimeAxis->min(), oldTimeAxis->max());
+        if (oldValueAxis)
+            previousValueRange = qMakePair(oldValueAxis->min(), oldValueAxis->max());
+    }
+    m_viewAdjusted = false;
     QToolTip::hideText();
     m_chart->removeAllSeries();
     const auto axes = m_chart->axes();
@@ -192,6 +220,12 @@ void TimeSeriesChartWidget::setRuns(const QVector<SimulationRun> &runs, const QV
             m_chart->addAxis(valueAxis, Qt::AlignLeft);
             timeAxis->setRange(minimumTime, maximumTime);
             valueAxis->setRange(0.0, 1.0);
+            if (restoreView && previousTimeRange.second > previousTimeRange.first
+                && previousValueRange.second > previousValueRange.first) {
+                timeAxis->setRange(previousTimeRange.first, previousTimeRange.second);
+                valueAxis->setRange(previousValueRange.first, previousValueRange.second);
+                m_viewAdjusted = true;
+            }
         }
         return;
     }
@@ -216,9 +250,21 @@ void TimeSeriesChartWidget::setRuns(const QVector<SimulationRun> &runs, const QV
     m_maximumValue = maximumValue;
     m_hasRange = true;
     resetZoom();
+    if (restoreView && previousTimeRange.second > previousTimeRange.first
+        && previousValueRange.second > previousValueRange.first) {
+        timeAxis->setRange(previousTimeRange.first, previousTimeRange.second);
+        valueAxis->setRange(previousValueRange.first, previousValueRange.second);
+        m_viewAdjusted = true;
+    }
 }
 
 void TimeSeriesChartWidget::resetZoom()
+{
+    m_viewAdjusted = false;
+    applyFullRange();
+}
+
+void TimeSeriesChartWidget::applyFullRange()
 {
     m_chart->zoomReset();
     if (!m_hasRange)
@@ -245,6 +291,7 @@ void TimeSeriesChartWidget::setTimeRange(double minimum, double maximum)
     auto *timeAxis = qobject_cast<QValueAxis *>(m_chart->axes(Qt::Horizontal).value(0));
     if (!timeAxis)
         return;
+    m_viewAdjusted = true;
     m_timeRangeGuard = true;
     timeAxis->setRange(minimum, maximum);
     m_timeRangeGuard = false;
@@ -262,6 +309,7 @@ void TimeSeriesChartWidget::emitCurrentTimeRange()
 void TimeSeriesChartWidget::wheelEvent(QWheelEvent *event)
 {
     m_chart->zoom(std::pow(1.15, event->angleDelta().y() / 120.0));
+    m_viewAdjusted = true;
     emitCurrentTimeRange();
     event->accept();
 }
@@ -283,6 +331,7 @@ void TimeSeriesChartWidget::mouseMoveEvent(QMouseEvent *event)
     if (m_panning) {
         const QPoint delta = event->pos() - m_lastPanPosition;
         m_chart->scroll(-delta.x(), delta.y());
+        m_viewAdjusted = true;
         m_lastPanPosition = event->pos();
         emitCurrentTimeRange();
         event->accept();

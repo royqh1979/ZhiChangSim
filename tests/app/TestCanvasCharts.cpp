@@ -193,6 +193,14 @@ ChartItem *placeCanvasChart(MainWindow &window)
     return firstChartItem(scene);
 }
 
+void bindChart(DocumentController *document, ChartItem *item, const QString &nameKey)
+{
+    QVERIFY(item != nullptr);
+    ChartDefinition::Data data = static_cast<const ChartDefinition *>(document->document().find(item->id()))->data();
+    data.variableNameKey = nameKey;
+    QVERIFY(document->setChart(item->id(), data));
+}
+
 QList<CanvasChartWidget *> canvasCharts(DiagramScene *scene)
 {
     QList<ChartItem *> items;
@@ -226,6 +234,7 @@ private slots:
     void resizeHandleCursors();
     void chartSettingsInputValidation();
     void contextMenuVariableAndType();
+    void lockedChartSettingsDuringLive();
     void seriesStylesAndTooltips();
     void titleDrag();
     void literalInputTooltips();
@@ -270,11 +279,11 @@ void TestCanvasCharts::independentLegendsAndSessionRestore()
     QVERIFY(drawingToolBar->actions().contains(canvasChart));
     QVERIFY(!simulationToolBar->actions().contains(canvasChart));
     QVERIFY(resultGraph->icon().cacheKey() != canvasChart->icon().cacheKey());
-    placeCanvasChart(window);
+    bindChart(document, placeCanvasChart(window), QStringLiteral("stock1"));
     QList<CanvasChartWidget *> charts = canvasCharts(scene);
     QCOMPARE(charts.size(), 1);
     const int initialRebuilds = charts.front()->seriesRebuildCount();
-    placeCanvasChart(window);
+    bindChart(document, placeCanvasChart(window), QStringLiteral("stock1"));
     charts = canvasCharts(scene);
     QCOMPARE(charts.size(), 2);
     QCOMPARE(charts.front()->seriesRebuildCount(), initialRebuilds);
@@ -325,9 +334,13 @@ void TestCanvasCharts::independentLegendsAndSessionRestore()
     QCOMPARE(other->chart()->chart()->series().size(), 2);
 
     const QColor baseColor = seriesForRun(other, base)->pen().color();
+    const int firstRebuildsBeforeRename = first->seriesRebuildCount();
+    const int otherRebuildsBeforeRename = other->seriesRebuildCount();
     QVERIFY(simulation->renameRun(base, QStringLiteral("Renamed")));
     QApplication::processEvents();
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QCOMPARE(first->seriesRebuildCount(), firstRebuildsBeforeRename + 1);
+    QCOMPARE(other->seriesRebuildCount(), otherRebuildsBeforeRename + 1);
     QCOMPARE(legendItem(first, base)->text(), QStringLiteral("Renamed"));
     QCOMPARE(seriesForRun(other, base)->pen().color(), baseColor);
     const ViewId empty = document->createView(QStringLiteral("Empty"));
@@ -424,7 +437,7 @@ void TestCanvasCharts::chartCreationToolPreviewAndContinuous()
     QCOMPARE(scene->tool(), DiagramScene::Tool::AddChart);
     for (const DocumentElement &element : document->document().elements()) {
         if (element.kind() == ElementKind::Chart)
-            QCOMPARE(static_cast<const ChartDefinition &>(element).data().variableNameKey, QStringLiteral("stock1"));
+            QCOMPARE(static_cast<const ChartDefinition &>(element).data().variableNameKey, QString());
     }
     window.findChild<QAction *>(QStringLiteral("selectAction"))->trigger();
     QCOMPARE(scene->tool(), DiagramScene::Tool::Select);
@@ -452,7 +465,7 @@ void TestCanvasCharts::qdsRestoresDefinitionButNotRunSelection()
     auto *lock = window.findChild<QAction *>(QStringLiteral("lockAction"));
     if (lock->isChecked())
         lock->trigger();
-    placeCanvasChart(window);
+    bindChart(document, placeCanvasChart(window), QStringLiteral("stock1"));
     QList<CanvasChartWidget *> charts = canvasCharts(scene);
     QCOMPARE(charts.size(), 1);
     const RunId base = simulation->runEntries().front().id;
@@ -801,6 +814,61 @@ void TestCanvasCharts::contextMenuVariableAndType()
     QCOMPARE(chart->chartType(), ChartDefinition::Type::CausesStrip);
 }
 
+void TestCanvasCharts::lockedChartSettingsDuringLive()
+{
+    MainWindow window;
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto *document = window.findChild<DocumentController *>();
+    auto *simulation = window.findChild<SimulationController *>();
+    auto *scene = window.findChild<DiagramScene *>();
+    auto *view = window.findChild<DiagramView *>();
+    const EntityId rate = document->createVariable(ElementKind::Variable, QPointF());
+    document->renameElement(rate, QStringLiteral("rate"));
+    document->setEquation(rate, QStringLiteral("2"));
+    const EntityId output = document->createVariable(ElementKind::Variable, QPointF(200.0, 0.0));
+    document->renameElement(output, QStringLiteral("output"));
+    document->setEquation(output, QStringLiteral("rate * 2"));
+    document->setSimulationSettings({0.0, 1.0, 1.0, 1.0});
+    ChartItem *item = placeCanvasChart(window);
+    bindChart(document, item, QStringLiteral("output"));
+    CanvasChartWidget *chart = item->widget();
+    window.findChild<QAction *>(QStringLiteral("liveSimulationAction"))->trigger();
+    QTRY_VERIFY(simulation->liveRun() && !simulation->isBusy());
+    QTRY_VERIFY(seriesForRun(chart, 0) != nullptr);
+    QCOMPARE(seriesForRun(chart, 0)->points().last().y(), 4.0);
+    QVERIFY(scene->editingLocked());
+    auto *lockAction = window.findChild<QAction *>(QStringLiteral("lockAction"));
+    QVERIFY(lockAction->isChecked() && !lockAction->isEnabled());
+    QSignalSpy liveReady(simulation, &SimulationController::liveRunReady);
+
+    ChartSettingsDialogHandler dialogHandler;
+    dialogHandler.nameKey = QStringLiteral("rate");
+    ChartMenuHandler selectHandler;
+    selectHandler.triggerObjectName = QStringLiteral("chartSettingsAction");
+    QApplication::instance()->installEventFilter(&dialogHandler);
+    QApplication::instance()->installEventFilter(&selectHandler);
+    openChartContextMenu(view, item);
+    QApplication::instance()->removeEventFilter(&selectHandler);
+    QApplication::instance()->removeEventFilter(&dialogHandler);
+    QVERIFY(selectHandler.seen);
+    QVERIFY(selectHandler.actionEnabled.value(QStringLiteral("Chart Settings...")));
+    QVERIFY(dialogHandler.handled);
+    const ChartDefinition::Data configured = static_cast<const ChartDefinition *>(
+        document->document().find(item->id()))->data();
+    QCOMPARE(configured.variableNameKey, QStringLiteral("rate"));
+    QApplication::processEvents();
+    QCOMPARE(liveReady.count(), 0);
+    QVERIFY(seriesForRun(chart, 0));
+    QCOMPARE(seriesForRun(chart, 0)->points().last().y(), 2.0);
+    QVERIFY(scene->editingLocked());
+
+    document->setScalarLiteralValue(rate, 3.0);
+    QTRY_VERIFY(seriesForRun(chart, 0) && seriesForRun(chart, 0)->points().last().y() == 3.0);
+    QTRY_VERIFY(!simulation->isBusy());
+    QCOMPARE(simulation->compilationCount(), quint64(1));
+}
+
 void TestCanvasCharts::seriesStylesAndTooltips()
 {
     MainWindow window;
@@ -904,7 +972,7 @@ void TestCanvasCharts::literalInputTooltips()
     auto *lock = window.findChild<QAction *>(QStringLiteral("lockAction"));
     if (lock->isChecked())
         lock->trigger();
-    placeCanvasChart(window);
+    bindChart(document, placeCanvasChart(window), QStringLiteral("output"));
     QList<CanvasChartWidget *> charts = canvasCharts(scene);
     QCOMPARE(charts.size(), 1);
     const RunId base = simulation->runEntries()[1].id;

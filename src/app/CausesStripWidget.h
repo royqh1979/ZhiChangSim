@@ -16,6 +16,7 @@ public:
     explicit CausesStripWidget(QWidget *parent = nullptr);
 
     void setRuns(const QVector<SimulationRun> &runs, const QString &rootNameKey);
+    void updateRuns(const QVector<SimulationRun> &runs, const QString &rootNameKey);
     void setSeriesStyle(qds::core::ChartDefinition::SeriesStyle style);
     void setEmptyMessage(const QString &message);
     const QVector<TimeSeriesChartWidget *> &charts() const { return m_charts; }
@@ -25,10 +26,13 @@ signals:
     void chartAdded(TimeSeriesChartWidget *chart);
 
 private:
+    void rebuildRuns(const QVector<SimulationRun> &runs, const QString &rootNameKey, bool preserveView);
+
     QScrollArea *m_scrollArea;
     QWidget *m_container;
     QVBoxLayout *m_layout;
     QVector<TimeSeriesChartWidget *> m_charts;
+    QVector<QString> m_nameKeys;
     QString m_emptyMessage;
     qds::core::ChartDefinition::SeriesStyle m_seriesStyle = qds::core::ChartDefinition::SeriesStyle::Line;
     bool m_updatingRange = false;

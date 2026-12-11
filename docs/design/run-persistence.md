@@ -1,6 +1,6 @@
 # Run 持久化、RunCatalog 与模态管理器设计
 
-状态：已定稿；本阶段已实现并完成 Release/Debug 全量回归，待用户审核。用户已确认单文件 `.qdsrun`、顶部 QToolButton 和独立 Load Runs 对话框。关联：[交互式模拟设计](interactive-simulation.md)、[可视化工作区、Run 管理与多 View 设计](visualization-workspace.md)、[参数扫描、分布计算与优化设计](parameter-experiments.md) §1.4。本文把本阶段限定为 Run 文件、RunCatalog、Manage Runs 和现有结果界面的数据源迁移。
+状态：已定稿；本阶段已实现并完成 Release/Debug 全量回归，待用户审核。用户已确认单文件 `.qdsrun`、顶部 QToolButton 和独立 Load Runs 对话框。关联：[交互式模拟设计](live-simulation.md)、[可视化工作区、Run 管理与多 View 设计](visualization-workspace.md)、[参数扫描、分布计算与优化设计](parameter-experiments.md) §1.4。本文把本阶段限定为 Run 文件、RunCatalog、Manage Runs 和现有结果界面的数据源迁移。
 
 ## 1. 定位与本阶段范围
 
@@ -14,7 +14,7 @@ Vensim 语义：每个命名 Run 一个文件，Run 完成即写盘，跨会话�
 - Simulation Settings 的 Results 页与 Workspace 目录配置；
 - 现有 Graph/Table/Causes Strip/Runs Compare 改用 Loaded 条目作为输入。
 
-本阶段不做：逐 Chart visibleRunIds、画布 Chart、Slider Group、Interactive Run、参数实验 Case 落盘、Run 版本历史、回收站、加密/压缩，以及 Results/Constants Dock 删除。现有 Datasets 勾选在本阶段只表示 Loaded；现有 Graph 继续显示其 Loaded 输入，不新增“全局 Chart Visible”第三状态。后续逐 Chart 图例阶段再拆分每个 Chart 的可见性。
+本阶段不做：逐 Chart visibleRunIds、画布 Chart、Slider Group、Live Run、参数实验 Case 落盘、Run 版本历史、回收站、加密/压缩，以及 Results/Constants Dock 删除。现有 Datasets 勾选在本阶段只表示 Loaded；现有 Graph 继续显示其 Loaded 输入，不新增“全局 Chart Visible”第三状态。后续逐 Chart 图例阶段再拆分每个 Chart 的可见性。
 
 ## 2. 文件格式与目录
 

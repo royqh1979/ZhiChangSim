@@ -165,10 +165,13 @@ void appendLoopUpdates(const Document &document, const QHash<EntityId, ElementSn
     }
 }
 
+bool isScalarLiteralData(const ElementSnapshot &data);
+
 bool diagramChanged(const ElementSnapshot &before, const ElementSnapshot &after)
 {
     return before.kind != after.kind || before.displayName != after.displayName
         || before.content != after.content || before.flowEndpoints != after.flowEndpoints
+        || (before.equation != after.equation && (isScalarLiteralData(before) || isScalarLiteralData(after)))
         || before.loopKind != after.loopKind || before.loopDirection != after.loopDirection
         || before.loopName != after.loopName || before.loopSerial != after.loopSerial
         || !(before.chartData == after.chartData)

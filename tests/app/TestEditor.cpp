@@ -773,18 +773,19 @@ void TestEditor::diagramChangeNotifications()
     connect(&controller, &DocumentController::documentChanged, this, [&last](const ChangeNotification &notification) {
         last = notification;
     });
-    QSignalSpy sceneChanged(&scene, &QGraphicsScene::changed);
 
     controller.setEquation(variable, "3");
     QCOMPARE(last.updated, QVector<EntityId> {variable});
-    QVERIFY(last.diagramUpdated.isEmpty());
-    QCOMPARE(sceneChanged.count(), 0);
+    QCOMPARE(last.diagramUpdated, QVector<EntityId> {variable});
+    QCOMPARE(dynamic_cast<VariableItem *>(scene.item(variable))->literalValue().value_or(0.0), 3.0);
     controller.undoStack().undo();
     QCOMPARE(last.updated, QVector<EntityId> {variable});
-    QVERIFY(last.diagramUpdated.isEmpty());
+    QCOMPARE(last.diagramUpdated, QVector<EntityId> {variable});
+    QCOMPARE(dynamic_cast<VariableItem *>(scene.item(variable))->literalValue().value_or(0.0), 2.0);
     controller.undoStack().redo();
     QCOMPARE(last.updated, QVector<EntityId> {variable});
-    QVERIFY(last.diagramUpdated.isEmpty());
+    QCOMPARE(last.diagramUpdated, QVector<EntityId> {variable});
+    QCOMPARE(dynamic_cast<VariableItem *>(scene.item(variable))->literalValue().value_or(0.0), 3.0);
 
     QVERIFY(controller.setSimulationRange(variable, SimulationRange {0.0, 10.0, 1.0}));
     QCOMPARE(last.updated, QVector<EntityId> {variable});
@@ -2234,8 +2235,9 @@ void TestEditor::variableRectangleAndFlowLabelHit()
     const QFontMetricsF metrics(variableItem->labelFont());
     const double expectedHalfWidth = std::ceil(metrics.horizontalAdvance(QStringLiteral("Variable1"))) / 2.0 + 4.0;
     const double expectedHalfHeight = metrics.height() / 2.0 + 4.0;
+    const double expectedHeight = expectedHalfHeight * 2.0 + metrics.height() + 2.0;
     QPainterPath rectangle;
-    rectangle.addRect(QRectF(-expectedHalfWidth, -expectedHalfHeight, expectedHalfWidth * 2.0, expectedHalfHeight * 2.0));
+    rectangle.addRect(QRectF(-expectedHalfWidth, -expectedHeight / 2.0, expectedHalfWidth * 2.0, expectedHeight));
     QVERIFY2(variableItem->shape().boundingRect() == rectangle.boundingRect(),
         qPrintable(QString::number(variableItem->shape().boundingRect().width())));
     QCOMPARE(metrics.elidedText(QStringLiteral("Variable1"), Qt::ElideRight, variableItem->labelRect().width()),
@@ -5440,12 +5442,24 @@ void TestEditor::wfinvLiteralSliderDrag()
     QVERIFY(lockAction);
     lockAction->trigger();
     QVERIFY(scene->editingLocked());
-    QVERIFY(!literalEditorWidget(*scene));
-    lockAction->trigger();
-    ModelElementEditorDialog rangeDialog(controller, productivity->id());
-    rangeDialog.accept();
-    QVERIFY(productivity->simulationRange());
-    QCOMPARE(*productivity->simulationRange(), (SimulationRange {0.0, 2.0, 0.01}));
+    QWidget *defaultSliderWidget = literalEditorWidget(*scene);
+    QVERIFY(defaultSliderWidget && defaultSliderWidget->isVisible());
+    auto *defaultMinimum = defaultSliderWidget->findChild<QLabel *>(QStringLiteral("scalarLiteralMinimum"));
+    auto *defaultMaximum = defaultSliderWidget->findChild<QLabel *>(QStringLiteral("scalarLiteralMaximum"));
+    QVERIFY(defaultMinimum && defaultMaximum);
+    QCOMPARE(defaultMinimum->text(), QStringLiteral("0"));
+    QCOMPARE(defaultMaximum->text(), QStringLiteral("2"));
+    QVERIFY(!productivity->simulationRange());
+    const ModelElement *coverage = controller->document().findByName("inventory coverage");
+    QVERIFY(coverage);
+    scene->clearSelection();
+    scene->item(coverage->id())->setSelected(true);
+    QCOMPARE(defaultMinimum->text(), QStringLiteral("0"));
+    QCOMPARE(defaultMaximum->text(), QStringLiteral("6"));
+    QVERIFY(!coverage->simulationRange());
+    scene->clearSelection();
+    scene->item(productivity->id())->setSelected(true);
+    QCOMPARE(defaultMaximum->text(), QStringLiteral("2"));
     QVERIFY(simulation->start(QStringLiteral("base")));
     QTRY_COMPARE(simulation->status(), SimulationSessionStatus::Completed);
     QTRY_VERIFY(!simulation->isBusy());
@@ -5457,6 +5471,8 @@ void TestEditor::wfinvLiteralSliderDrag()
     QLabel *maximum = sliderWidget ? sliderWidget->findChild<QLabel *>(QStringLiteral("scalarLiteralMaximum")) : nullptr;
     QLabel *value = sliderWidget ? sliderWidget->findChild<QLabel *>(QStringLiteral("scalarLiteralValue")) : nullptr;
     QVERIFY(slider && minimum && maximum && value);
+    QVERIFY(sliderWidget->isVisible());
+    QVERIFY(slider->isVisible());
     QCOMPARE(minimum->text(), QStringLiteral("0"));
     QCOMPARE(maximum->text(), QStringLiteral("2"));
     const quint64 compilationRevision = controller->compilationRevision();
@@ -5479,6 +5495,7 @@ void TestEditor::wfinvLiteralSliderDrag()
         Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
     QApplication::sendEvent(slider, &release);
     QCOMPARE(controller->document().findByName("productivity")->equation(), QStringLiteral("2"));
+    QVERIFY(!controller->document().findByName("productivity")->simulationRange());
     QCOMPARE(value->text(), QStringLiteral("2"));
     QCOMPARE(controller->undoStack().count(), commandCount + 1);
     QCOMPARE(controller->compilationRevision(), compilationRevision);
@@ -6891,9 +6908,9 @@ void TestEditor::menuOrganization()
     for (QAction *action : simulationMenu->actions())
         simulationTitles.push_back(action->text());
     QCOMPARE(simulationTitles, QStringList({QStringLiteral("Run"), QStringLiteral("Cancel"),
-        QStringLiteral("Sensitivity to all..."), QStringLiteral("Graph"), QStringLiteral("Table"),
-        QStringLiteral("Causes Strip"), QStringLiteral("Runs Compare"), QStringLiteral("Manage Runs..."),
-        QStringLiteral("Simulation settings"), QStringLiteral("Lock model")}));
+        QStringLiteral("Live simulation"), QStringLiteral("Take snapshot"), QStringLiteral("Sensitivity to all..."),
+        QStringLiteral("Graph"), QStringLiteral("Table"), QStringLiteral("Causes Strip"), QStringLiteral("Runs Compare"),
+        QStringLiteral("Manage Runs..."), QStringLiteral("Simulation settings"), QStringLiteral("Lock model")}));
     QVERIFY(!simulationTitles.contains(QStringLiteral("Canvas Chart")));
 
     auto *panels = window.findChild<QMenu *>(QStringLiteral("panelsMenu"));

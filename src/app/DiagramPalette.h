@@ -9,6 +9,7 @@ inline const QColor EndpointTargetColor(220, 130, 25);
 inline const QColor LoopAnalysisHighlightColor(145, 70, 200);
 inline const QColor EntityOutlineColor(45, 55, 65);
 inline const QColor EntityTextColor(25, 30, 35);
+inline const QColor InputLiteralColor(0, 125, 135);
 inline const QColor EntityFillColor(Qt::white);
 inline const QColor CommentFillColor(255, 250, 205);
 inline const QColor ArrowOutlineColor(75, 85, 95);

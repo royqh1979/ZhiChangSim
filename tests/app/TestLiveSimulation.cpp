@@ -1,0 +1,557 @@
+#include "DocumentController.h"
+#include "CanvasChartWidget.h"
+#include "ChartItem.h"
+#include "DiagramItems.h"
+#include "DiagramPalette.h"
+#include "DiagramScene.h"
+#include "MainWindow.h"
+#include "RunsCompareModel.h"
+#include "SeriesTable.h"
+#include "SimulationController.h"
+#include "TimeSeriesChartWidget.h"
+
+#include <QAction>
+#include <QApplication>
+#include <QChart>
+#include <QCheckBox>
+#include <QDialog>
+#include <QFileInfo>
+#include <QGraphicsProxyWidget>
+#include <QImage>
+#include <QLabel>
+#include <QLineSeries>
+#include <QListWidget>
+#include <QPainter>
+#include <QSignalSpy>
+#include <QSlider>
+#include <QStyleOptionGraphicsItem>
+#include <QTemporaryDir>
+#include <QTableView>
+#include <QValueAxis>
+#include <QtTest>
+
+#include <algorithm>
+
+using namespace qds::core;
+
+namespace {
+
+struct ModelIds {
+    EntityId rate = 0;
+    EntityId output = 0;
+};
+
+ModelIds createModel(DocumentController &document, const QString &outputEquation = QStringLiteral("rate"))
+{
+    ModelIds ids;
+    ids.rate = document.createVariable(ElementKind::Variable, QPointF());
+    document.renameElement(ids.rate, QStringLiteral("rate"));
+    document.setEquation(ids.rate, QStringLiteral("2"));
+    ids.output = document.createVariable(ElementKind::Variable, QPointF(200.0, 0.0));
+    document.renameElement(ids.output, QStringLiteral("output"));
+    document.setEquation(ids.output, outputEquation);
+    document.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
+    return ids;
+}
+
+void waitLive(SimulationController &controller)
+{
+    QTRY_VERIFY(!controller.isBusy());
+    QTRY_VERIFY(controller.liveRun() != nullptr);
+    QCOMPARE(controller.liveRun()->status(), SimulationRunStatus::Completed);
+}
+
+QList<CanvasChartWidget *> canvasCharts(DiagramScene *scene)
+{
+    QList<ChartItem *> items;
+    for (QGraphicsItem *graphics : scene->items()) {
+        if (auto *chart = qobject_cast<ChartItem *>(graphics->toGraphicsObject()))
+            items.push_back(chart);
+    }
+    std::sort(items.begin(), items.end(), [](const ChartItem *left, const ChartItem *right) {
+        return left->id() < right->id();
+    });
+    QList<CanvasChartWidget *> result;
+    for (ChartItem *item : items)
+        result.push_back(item->widget());
+    return result;
+}
+
+QCheckBox *liveLegendItem(CanvasChartWidget *chart)
+{
+    const auto items = chart->findChildren<QCheckBox *>(QStringLiteral("chartLiveLegendItem"));
+    return items.isEmpty() ? nullptr : items.back();
+}
+
+QtCharts::QLineSeries *liveSeries(CanvasChartWidget *chart)
+{
+    for (QtCharts::QAbstractSeries *series : chart->chart()->chart()->series()) {
+        if (series->property("runId").toULongLong() == 0)
+            return qobject_cast<QtCharts::QLineSeries *>(series);
+    }
+    return nullptr;
+}
+
+int colorPixelCount(const VariableItem &item, const QColor &color)
+{
+    const QRectF bounds = item.boundingRect();
+    QImage image(qMax(1, qCeil(bounds.width() * 3.0)), qMax(1, qCeil(bounds.height() * 3.0)),
+        QImage::Format_ARGB32);
+    image.fill(Qt::white);
+    QPainter painter(&image);
+    painter.scale(3.0, 3.0);
+    painter.translate(-bounds.topLeft());
+    QStyleOptionGraphicsItem option;
+    const_cast<VariableItem &>(item).paint(&painter, &option, nullptr);
+    painter.end();
+    int count = 0;
+    for (int y = 0; y < image.height(); ++y) {
+        for (int x = 0; x < image.width(); ++x)
+            count += image.pixelColor(x, y) == color ? 1 : 0;
+    }
+    return count;
+}
+
+void discardDeferredDeletes()
+{
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+}
+
+QSlider *literalSlider(DiagramScene *scene)
+{
+    for (QGraphicsItem *item : scene->items()) {
+        auto *proxy = qgraphicsitem_cast<QGraphicsProxyWidget *>(item);
+        if (!proxy || !proxy->widget())
+            continue;
+        if (QSlider *slider = proxy->widget()->findChild<QSlider *>(QStringLiteral("scalarLiteralSlider")))
+            return slider;
+    }
+    return nullptr;
+}
+
+class TestLiveSimulation : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void liveSessionAndSnapshot();
+    void latestValueWinsWithoutRecompilation();
+    void sessionSeedReproducesRandomRuns();
+    void explicitRunAndResetIsolation();
+    void compilationFailureAndRecovery();
+    void cancelAndContinueLiveSession();
+    void resetAndDestructionDuringLiveRun();
+    void mainWindowActionsAndTable();
+    void canvasLiveVisibilityAndViewport();
+    void literalAppearanceAndSlider();
+};
+
+void TestLiveSimulation::liveSessionAndSnapshot()
+{
+    DocumentController document;
+    const ModelIds ids = createModel(document);
+    SimulationController controller(&document);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    controller.configureDocument(directory.filePath(QStringLiteral("model.qds")), false, {});
+    QSignalSpy ready(&controller, &SimulationController::liveRunReady);
+    QVERIFY(controller.setLiveSimulationEnabled(true));
+    waitLive(controller);
+    QVERIFY(controller.liveSimulationEnabled());
+    QVERIFY(controller.liveSessionSeed() != 0);
+    QCOMPARE(controller.liveRun()->name(), QStringLiteral("Live"));
+    QCOMPARE(controller.liveRun()->id(), RunId(0));
+    QCOMPARE(controller.liveRun()->series(QStringLiteral("output")), (QVector<double> {2.0, 2.0, 2.0}));
+    QVERIFY(controller.runs().isEmpty());
+    QVERIFY(!controller.lastRun());
+    QCOMPARE(controller.compilationCount(), quint64(1));
+
+    document.setScalarLiteralValue(ids.rate, 3.0);
+    QTRY_VERIFY(controller.liveRun()->scalarLiteralValue(QStringLiteral("rate")).value_or(0.0) == 3.0);
+    QTRY_VERIFY(!controller.isBusy());
+    QCOMPARE(controller.compilationCount(), quint64(1));
+    QCOMPARE(controller.liveRun()->series(QStringLiteral("output")), (QVector<double> {3.0, 3.0, 3.0}));
+    const int undoCount = document.undoStack().count();
+    const RunId snapshot = controller.takeSnapshot();
+    QVERIFY(snapshot != 0);
+    QCOMPARE(controller.runEntries().front().displayName, QStringLiteral("Snapshot1"));
+    QCOMPARE(controller.runEntries().front().run->scalarLiteralValue(QStringLiteral("rate")).value_or(0.0), 3.0);
+    QCOMPARE(document.undoStack().count(), undoCount);
+    QVERIFY(!controller.lastRun());
+    QVERIFY(ready.count() >= 2);
+    const QString snapshotPath = controller.runEntries().front().filePath;
+    QVERIFY(!snapshotPath.isEmpty());
+    QVERIFY(QFileInfo::exists(snapshotPath));
+    QVERIFY(controller.setRunLoaded(snapshot, false));
+    QVERIFY(!controller.runEntries().front().run);
+    QVERIFY(controller.liveRun());
+    QVERIFY(controller.setRunLoaded(snapshot, true));
+    QCOMPARE(controller.runEntries().front().run->scalarLiteralValue(QStringLiteral("rate")).value_or(0.0), 3.0);
+
+    const quint32 oldSeed = controller.liveSessionSeed();
+    QVERIFY(controller.setLiveSimulationEnabled(false));
+    QVERIFY(!controller.liveRun());
+    QCOMPARE(controller.runEntries().size(), 1);
+    QCOMPARE(controller.liveSessionSeed(), quint32(0));
+    QVERIFY(oldSeed != 0);
+}
+
+void TestLiveSimulation::latestValueWinsWithoutRecompilation()
+{
+    DocumentController document;
+    const ModelIds ids = createModel(document);
+    document.setSimulationSettings({0.0, 2000.0, 1.0, 1.0});
+    SimulationController controller(&document);
+    QVERIFY(controller.setLiveSimulationEnabled(true));
+    waitLive(controller);
+    QSignalSpy ready(&controller, &SimulationController::liveRunReady);
+    for (int index = 0; index < 30; ++index)
+        document.setScalarLiteralValue(ids.rate, index + 3.0);
+    QTRY_VERIFY(!controller.isBusy());
+    QTRY_VERIFY(controller.liveRun()->scalarLiteralValue(QStringLiteral("rate")).value_or(0.0) == 32.0);
+    QCOMPARE(controller.liveRun()->series(QStringLiteral("output")).last(), 32.0);
+    QCOMPARE(controller.compilationCount(), quint64(1));
+    QVERIFY(ready.count() < 30);
+}
+
+void TestLiveSimulation::sessionSeedReproducesRandomRuns()
+{
+    DocumentController document;
+    const ModelIds ids = createModel(document, QStringLiteral("RANDOM UNIFORM(0, 10, 0) * rate"));
+    SimulationController controller(&document);
+    QVERIFY(controller.setLiveSimulationEnabled(true));
+    waitLive(controller);
+    const QVector<double> first = controller.liveRun()->series(QStringLiteral("output"));
+    const quint32 firstSeed = controller.liveSessionSeed();
+    QVERIFY(controller.requestLiveRun());
+    waitLive(controller);
+    QCOMPARE(controller.liveRun()->series(QStringLiteral("output")), first);
+    QCOMPARE(controller.liveSessionSeed(), firstSeed);
+    QVERIFY(controller.setLiveSimulationEnabled(false));
+    QVERIFY(controller.setLiveSimulationEnabled(true));
+    waitLive(controller);
+    QVERIFY(controller.liveSessionSeed() != firstSeed);
+    QVERIFY(controller.liveRun()->series(QStringLiteral("output")) != first);
+    document.setScalarLiteralValue(ids.rate, 4.0);
+}
+
+void TestLiveSimulation::explicitRunAndResetIsolation()
+{
+    DocumentController document;
+    const ModelIds ids = createModel(document);
+    SimulationController controller(&document);
+    QVERIFY(controller.setLiveSimulationEnabled(true));
+    waitLive(controller);
+    QVERIFY(controller.start(QStringLiteral("Named")));
+    QTRY_VERIFY(!controller.isBusy());
+    QCOMPARE(controller.status(), SimulationSessionStatus::Completed);
+    QCOMPARE(controller.runEntries().size(), 1);
+    QCOMPARE(controller.runEntries().front().displayName, QStringLiteral("Named"));
+    QVERIFY(controller.lastRun());
+    QCOMPARE(controller.lastRunName(), QStringLiteral("Named"));
+    QVERIFY(controller.liveRun());
+    controller.reset();
+    QVERIFY(!controller.liveSimulationEnabled());
+    QVERIFY(!controller.liveRun());
+    QVERIFY(controller.runs().isEmpty());
+    document.setScalarLiteralValue(ids.rate, 5.0);
+}
+
+void TestLiveSimulation::compilationFailureAndRecovery()
+{
+    DocumentController document;
+    const ModelIds ids = createModel(document, QStringLiteral("missing +"));
+    SimulationController controller(&document);
+    QSignalSpy failures(&controller, &SimulationController::compilationFailed);
+    QVERIFY(!controller.setLiveSimulationEnabled(true));
+    QVERIFY(controller.liveSimulationEnabled());
+    QCOMPARE(failures.count(), 1);
+    QVERIFY(!controller.liveRun());
+    QVERIFY(!controller.liveRun() || controller.liveRun()->status() != SimulationRunStatus::Completed);
+    document.setEquation(ids.output, QStringLiteral("rate"));
+    waitLive(controller);
+    QCOMPARE(controller.liveRun()->series(QStringLiteral("output")), (QVector<double> {2.0, 2.0, 2.0}));
+    QVERIFY(controller.setLiveSimulationEnabled(false));
+}
+
+void TestLiveSimulation::cancelAndContinueLiveSession()
+{
+    DocumentController document;
+    const ModelIds ids = createModel(document);
+    document.setSimulationSettings({0.0, 1000000.0, 1.0, 1.0});
+    SimulationController controller(&document);
+    QVERIFY(controller.setLiveSimulationEnabled(true));
+    controller.cancel();
+    QTRY_VERIFY(!controller.isBusy());
+    QCOMPARE(controller.status(), SimulationSessionStatus::Cancelled);
+    QVERIFY(controller.liveSimulationEnabled());
+    QVERIFY(!controller.liveRun());
+    document.setScalarLiteralValue(ids.rate, 3.0);
+    waitLive(controller);
+    QCOMPARE(controller.liveRun()->series(QStringLiteral("output")).last(), 3.0);
+    QCOMPARE(controller.compilationCount(), quint64(1));
+    QVERIFY(controller.setLiveSimulationEnabled(false));
+}
+
+void TestLiveSimulation::resetAndDestructionDuringLiveRun()
+{
+    for (int iteration = 0; iteration < 3; ++iteration) {
+        DocumentController document;
+        createModel(document);
+        document.setSimulationSettings({0.0, 10000.0, 1.0, 1.0});
+        auto *controller = new SimulationController(&document);
+        controller->setLiveSimulationEnabled(true);
+        controller->reset();
+        QCoreApplication::processEvents();
+        QVERIFY(!controller->liveSimulationEnabled());
+        QVERIFY(!controller->liveRun());
+        delete controller;
+    }
+    DocumentController document;
+    createModel(document);
+    document.setSimulationSettings({0.0, 10000.0, 1.0, 1.0});
+    auto *controller = new SimulationController(&document);
+    controller->setLiveSimulationEnabled(true);
+    delete controller;
+    QCoreApplication::processEvents();
+    discardDeferredDeletes();
+}
+
+void TestLiveSimulation::mainWindowActionsAndTable()
+{
+    MainWindow window;
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto *document = window.findChild<DocumentController *>();
+    auto *simulation = window.findChild<SimulationController *>();
+    const ModelIds ids = createModel(*document);
+    simulation->setWorkbenchVariable(ids.output);
+    auto *liveAction = window.findChild<QAction *>(QStringLiteral("liveSimulationAction"));
+    auto *snapshotAction = window.findChild<QAction *>(QStringLiteral("snapshotAction"));
+    QVERIFY(liveAction && liveAction->isCheckable());
+    QVERIFY(snapshotAction && !snapshotAction->isEnabled());
+    liveAction->trigger();
+    waitLive(*simulation);
+    QTRY_VERIFY(snapshotAction->isEnabled());
+    QVERIFY(simulation->runEntries().isEmpty());
+
+    auto *resultsDialog = window.findChild<QDialog *>(QStringLiteral("runResultsDialog"));
+    auto *resultsChart = resultsDialog->findChild<TimeSeriesChartWidget *>(QStringLiteral("resultsChart"));
+    QVERIFY(resultsDialog && !resultsDialog->isVisible());
+    QVERIFY(resultsChart && resultsChart->chart()->series().isEmpty());
+    window.findChild<QAction *>(QStringLiteral("graphAction"))->trigger();
+    QVERIFY(resultsDialog->isVisible());
+    QTRY_COMPARE(resultsChart->chart()->series().size(), 1);
+    QCOMPARE(resultsChart->chart()->series().front()->property("runId").toULongLong(), qulonglong(0));
+    auto *resultLine = qobject_cast<QtCharts::QLineSeries *>(resultsChart->chart()->series().front());
+    QVERIFY(resultLine);
+    QCOMPARE(resultLine->points().last().y(), 2.0);
+    auto *runStatus = resultsDialog->findChild<QLabel *>(QStringLiteral("runStatusLabel"));
+    QVERIFY(runStatus && runStatus->text().contains(QStringLiteral("Live")));
+    auto *datasets = resultsDialog->findChild<QListWidget *>(QStringLiteral("datasetsList"));
+    QVERIFY(datasets);
+    QCOMPARE(datasets->count(), 1);
+    QCOMPARE(datasets->item(0)->text(), QStringLiteral("Live"));
+    QCOMPARE(datasets->item(0)->checkState(), Qt::Checked);
+    QVERIFY(!(datasets->item(0)->flags() & Qt::ItemIsUserCheckable));
+
+    window.findChild<QAction *>(QStringLiteral("tableAction"))->trigger();
+    auto *table = window.findChild<SeriesTable *>(QStringLiteral("resultsTable"));
+    QVERIFY(table);
+    QTRY_VERIFY(table->horizontalHeaderItem(1) != nullptr);
+    QCOMPARE(table->horizontalHeaderItem(1)->text(), QStringLiteral("Live"));
+    QCOMPARE(table->item(0, 1)->text(), QStringLiteral("2"));
+    snapshotAction->trigger();
+    QCOMPARE(simulation->runEntries().size(), 1);
+    QCOMPARE(simulation->runEntries().front().displayName, QStringLiteral("Snapshot1"));
+    QCOMPARE(table->horizontalHeaderItem(1)->text(), QStringLiteral("Live"));
+    QVERIFY(runStatus->text().contains(QStringLiteral("Live")));
+    QCOMPARE(resultsChart->chart()->series().front()->property("runId").toULongLong(), qulonglong(0));
+    QCOMPARE(datasets->count(), 2);
+    QCOMPARE(datasets->item(0)->text(), QStringLiteral("Live"));
+    QCOMPARE(datasets->item(0)->checkState(), Qt::Checked);
+    QVERIFY(!(datasets->item(0)->flags() & Qt::ItemIsUserCheckable));
+    QCOMPARE(datasets->item(1)->text(), QStringLiteral("Snapshot1"));
+
+    document->setScalarLiteralValue(ids.rate, 4.0);
+    QTRY_VERIFY(simulation->liveRun()->scalarLiteralValue(QStringLiteral("rate")).value_or(0.0) == 4.0);
+    QTRY_VERIFY(table->item(0, 1) && table->item(0, 1)->text() == QStringLiteral("4"));
+    QTRY_VERIFY(qobject_cast<QtCharts::QLineSeries *>(resultsChart->chart()->series().front())->points().last().y() == 4.0);
+    QCOMPARE(simulation->runEntries().front().run->series(QStringLiteral("output")).first(), 2.0);
+    window.findChild<QAction *>(QStringLiteral("runsCompareAction"))->trigger();
+    auto *compareView = resultsDialog->findChild<QTableView *>(QStringLiteral("runsCompareTable"));
+    QVERIFY(compareView);
+    auto *compareModel = qobject_cast<RunsCompareModel *>(compareView->model());
+    QVERIFY(compareModel);
+    QCOMPARE(compareModel->headerData(2, Qt::Horizontal).toString(), QStringLiteral("Snapshot1"));
+    QCOMPARE(compareModel->headerData(3, Qt::Horizontal).toString(), QStringLiteral("Live"));
+    int rateRow = -1;
+    for (int row = 0; row < compareModel->rowCount(); ++row) {
+        if (compareModel->data(compareModel->index(row, 0)).toString() == QStringLiteral("rate"))
+            rateRow = row;
+    }
+    QVERIFY(rateRow >= 0);
+    QCOMPARE(compareModel->data(compareModel->index(rateRow, 2)).toDouble(), 2.0);
+    QCOMPARE(compareModel->data(compareModel->index(rateRow, 3)).toDouble(), 4.0);
+    QCOMPARE(compareModel->data(compareModel->index(rateRow, 4)).toDouble(), 2.0);
+    liveAction->trigger();
+    QTRY_VERIFY(!simulation->liveRun());
+    QVERIFY(!snapshotAction->isEnabled());
+    QTRY_VERIFY(table->horizontalHeaderItem(1) != nullptr);
+    QCOMPARE(table->horizontalHeaderItem(1)->text(), QStringLiteral("Snapshot1"));
+    QCOMPARE(table->item(0, 1)->text(), QStringLiteral("2"));
+    QCOMPARE(resultsChart->chart()->series().front()->property("runId").toULongLong(),
+        static_cast<qulonglong>(simulation->runEntries().front().id));
+    QVERIFY(!runStatus->text().contains(QStringLiteral("Live")));
+    QCOMPARE(datasets->count(), 1);
+    QVERIFY(datasets->item(0)->text().startsWith(QStringLiteral("Snapshot1")));
+    QCOMPARE(compareModel->rowCount(), 0);
+    document->setScalarLiteralValue(ids.rate, 5.0);
+    QVERIFY(!simulation->liveRun());
+
+    document->replaceDocument(Document());
+    QVERIFY(!liveAction->isChecked());
+    QVERIFY(!simulation->liveSimulationEnabled());
+    QVERIFY(simulation->runEntries().isEmpty());
+}
+
+void TestLiveSimulation::canvasLiveVisibilityAndViewport()
+{
+    MainWindow window;
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto *document = window.findChild<DocumentController *>();
+    auto *simulation = window.findChild<SimulationController *>();
+    auto *scene = window.findChild<DiagramScene *>();
+    const ModelIds ids = createModel(*document);
+    ChartDefinition::Data data;
+    data.variableNameKey = QStringLiteral("output");
+    const EntityId firstId = document->createChart(data, QPointF(-300.0, 200.0));
+    const EntityId secondId = document->createChart(data, QPointF(300.0, 200.0));
+    QVERIFY(firstId != 0 && secondId != 0);
+    QList<CanvasChartWidget *> charts = canvasCharts(scene);
+    QCOMPARE(charts.size(), 2);
+    auto *liveAction = window.findChild<QAction *>(QStringLiteral("liveSimulationAction"));
+    liveAction->trigger();
+    waitLive(*simulation);
+    QTRY_VERIFY(liveSeries(charts[0]) && liveSeries(charts[1]));
+    discardDeferredDeletes();
+    QCheckBox *firstLive = liveLegendItem(charts[0]);
+    QCheckBox *secondLive = liveLegendItem(charts[1]);
+    QVERIFY(firstLive && secondLive);
+    QVERIFY(firstLive->isChecked() && secondLive->isChecked());
+    QCOMPARE(firstLive->toolTip(), liveLegendItem(charts[1])->toolTip());
+    QVERIFY(firstLive->toolTip().contains(QStringLiteral("rate = 2")));
+    QCOMPARE(liveSeries(charts[0])->pen().style(), Qt::DashLine);
+    QCOMPARE(liveSeries(charts[0])->pen().color(), liveSeries(charts[1])->pen().color());
+
+    firstLive->setChecked(false);
+    QApplication::processEvents();
+    discardDeferredDeletes();
+    QVERIFY(!liveSeries(charts[0]));
+    QVERIFY(liveSeries(charts[1]));
+    charts[1]->chart()->setTimeRange(0.25, 0.75);
+    const auto *valueAxis = qobject_cast<QtCharts::QValueAxis *>(
+        charts[1]->chart()->chart()->axes(Qt::Vertical).front());
+    const QPair<double, double> valueRange(valueAxis->min(), valueAxis->max());
+    document->setScalarLiteralValue(ids.rate, 3.0);
+    QTRY_VERIFY(liveSeries(charts[1]) && liveSeries(charts[1])->points().last().y() == 3.0);
+    QTRY_VERIFY(!simulation->isBusy());
+    QVERIFY(!liveSeries(charts[0]));
+    QCOMPARE(charts[1]->chart()->timeRange(), qMakePair(0.25, 0.75));
+    valueAxis = qobject_cast<QtCharts::QValueAxis *>(charts[1]->chart()->chart()->axes(Qt::Vertical).front());
+    QCOMPARE(qMakePair(valueAxis->min(), valueAxis->max()), valueRange);
+
+    window.findChild<QAction *>(QStringLiteral("snapshotAction"))->trigger();
+    QApplication::processEvents();
+    discardDeferredDeletes();
+    QCOMPARE(simulation->runEntries().size(), 1);
+    QVERIFY(liveLegendItem(charts[0]) && !liveLegendItem(charts[0])->isChecked());
+    QVERIFY(liveLegendItem(charts[1]) && liveLegendItem(charts[1])->isChecked());
+    QCOMPARE(charts[0]->chart()->chart()->series().size(), 1);
+    QCOMPARE(charts[1]->chart()->chart()->series().size(), 2);
+
+    const ViewId emptyView = document->createView(QStringLiteral("Empty"));
+    QVERIFY(emptyView != 0);
+    QVERIFY(document->setActiveViewId(kDefaultViewId));
+    charts = canvasCharts(scene);
+    QCOMPARE(charts.size(), 2);
+    discardDeferredDeletes();
+    QVERIFY(liveLegendItem(charts[0]) && !liveLegendItem(charts[0])->isChecked());
+    QVERIFY(liveLegendItem(charts[1]) && liveLegendItem(charts[1])->isChecked());
+    QCOMPARE(charts[0]->chart()->chart()->series().size(), 1);
+    QCOMPARE(charts[1]->chart()->chart()->series().size(), 2);
+    liveAction->trigger();
+    QTRY_VERIFY(!simulation->liveRun());
+    QVERIFY(!liveSeries(charts[0]));
+    QVERIFY(!liveSeries(charts[1]));
+    QCOMPARE(charts[0]->chart()->chart()->series().size(), 1);
+    QCOMPARE(charts[1]->chart()->chart()->series().size(), 1);
+}
+
+void TestLiveSimulation::literalAppearanceAndSlider()
+{
+    MainWindow window;
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto *document = window.findChild<DocumentController *>();
+    auto *simulation = window.findChild<SimulationController *>();
+    auto *scene = window.findChild<DiagramScene *>();
+    const ModelIds ids = createModel(*document);
+    auto *rateItem = dynamic_cast<VariableItem *>(scene->item(ids.rate));
+    auto *outputItem = dynamic_cast<VariableItem *>(scene->item(ids.output));
+    QVERIFY(rateItem && outputItem);
+    QVERIFY(rateItem->isInputLiteral());
+    QCOMPARE(rateItem->literalValue().value_or(0.0), 2.0);
+    QVERIFY(!rateItem->valueRect().isEmpty());
+    QVERIFY(!outputItem->isInputLiteral());
+    QVERIFY(outputItem->valueRect().isEmpty());
+    QVERIFY(colorPixelCount(*rateItem, diagram_palette::InputLiteralColor) > 0);
+    QCOMPARE(colorPixelCount(*outputItem, diagram_palette::InputLiteralColor), 0);
+
+    document->setScalarLiteralValue(ids.rate, 3.5);
+    QCOMPARE(rateItem->literalValue().value_or(0.0), 3.5);
+    QVERIFY(!rateItem->isSelected());
+    window.findChild<QAction *>(QStringLiteral("liveSimulationAction"))->trigger();
+    waitLive(*simulation);
+    scene->clearSelection();
+    rateItem->setSelected(true);
+    auto *lockAction = window.findChild<QAction *>(QStringLiteral("lockAction"));
+    QVERIFY(scene->editingLocked());
+    QVERIFY(lockAction->isChecked());
+    QVERIFY(!lockAction->isEnabled());
+    lockAction->setChecked(false);
+    QVERIFY(lockAction->isChecked());
+    QVERIFY(scene->editingLocked());
+    auto *slider = literalSlider(scene);
+    QVERIFY(slider && slider->isVisible());
+    auto *defaultMinimum = slider->parentWidget()->findChild<QLabel *>(QStringLiteral("scalarLiteralMinimum"));
+    auto *defaultMaximum = slider->parentWidget()->findChild<QLabel *>(QStringLiteral("scalarLiteralMaximum"));
+    QVERIFY(defaultMinimum && defaultMaximum);
+    QCOMPARE(defaultMinimum->text(), QStringLiteral("0"));
+    QCOMPARE(defaultMaximum->text(), QStringLiteral("7"));
+    QVERIFY(!document->document().findByName("rate")->simulationRange());
+    QVERIFY(document->setSimulationRange(ids.rate, SimulationRange {0.0, 10.0, 0.5}));
+    QCOMPARE(literalSlider(scene), slider);
+    slider->setValue(7500);
+    scene->clearSelection();
+    QVERIFY(!rateItem->isSelected());
+    QCOMPARE(rateItem->literalValue().value_or(0.0), 7.5);
+    QTRY_VERIFY(simulation->liveRun()->series(QStringLiteral("output")).last() == 7.5);
+    QTRY_VERIFY(!simulation->isBusy());
+    QCOMPARE(simulation->compilationCount(), quint64(1));
+    window.findChild<QAction *>(QStringLiteral("liveSimulationAction"))->trigger();
+    QTRY_VERIFY(!simulation->liveRun());
+    QVERIFY(lockAction->isEnabled());
+    QVERIFY(lockAction->isChecked());
+    QVERIFY(scene->editingLocked());
+}
+
+}
+
+QObject *createTestLiveSimulation()
+{
+    return new TestLiveSimulation;
+}
+
+#include "TestLiveSimulation.moc"

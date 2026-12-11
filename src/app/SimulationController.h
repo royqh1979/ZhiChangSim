@@ -71,6 +71,13 @@ public:
     void cancel();
     void reset();
 
+    bool setLiveSimulationEnabled(bool enabled);
+    bool liveSimulationEnabled() const { return m_liveSimulationEnabled; }
+    bool requestLiveRun();
+    quint32 liveSessionSeed() const { return m_liveSessionSeed; }
+    std::shared_ptr<const SimulationRun> liveRun() const { return m_liveRun; }
+    RunId takeSnapshot();
+
     SimulationSessionStatus status() const { return m_status; }
     bool isBusy() const;
     quint64 compilationCount() const { return m_compilationCount; }
@@ -104,6 +111,8 @@ signals:
     void runTerminated(std::shared_ptr<const qds::core::SimulationRun> run);
     void sensitivityTerminated(std::shared_ptr<const qds::core::SensitivityResult> result);
     void experimentTerminated(std::shared_ptr<const qds::core::ExperimentResult> result);
+    void liveSimulationChanged(bool enabled);
+    void liveRunReady(std::shared_ptr<const qds::core::SimulationRun> run);
     void namedRunsChanged();
     void workbenchVariableChanged();
     void compilationFailed(const QVector<qds::core::ModelIssue> &issues);
@@ -116,6 +125,8 @@ private:
     bool prepareSimulationPlan(const QString &externalDataBaseDirectory);
     void launchWorker(QObject *worker, QThread *thread, quint64 generation);
     void workerFinished(std::shared_ptr<const qds::core::SimulationRun> run, quint64 generation);
+    void liveWorkerFinished(std::shared_ptr<const qds::core::SimulationRun> run, quint64 generation);
+    void stopActiveTask();
     void sensitivityWorkerFinished(std::shared_ptr<const qds::core::SensitivityResult> result, quint64 generation);
     void experimentWorkerFinished(std::shared_ptr<const qds::core::ExperimentResult> result, quint64 generation);
     void workerThreadFinished(quint64 generation);
@@ -124,6 +135,14 @@ private:
     QString updateResultsDirectory(const QString &modelFileName, bool customDirectory, const QString &directory) const;
     bool loadEntry(RunCatalogEntry &entry, QString *errorMessage);
     bool persistMemoryRuns();
+
+    enum class TaskKind {
+        None,
+        Named,
+        Sensitivity,
+        Experiment,
+        Live
+    };
 
     QPointer<DocumentController> m_documentController;
     QVector<RunCatalogEntry> m_entries;
@@ -147,6 +166,13 @@ private:
     QString m_configuredResultsDirectory;
     bool m_customResultsDirectory = false;
     quint64 m_compilationCount = 0;
+    TaskKind m_taskKind = TaskKind::None;
+    bool m_liveSimulationEnabled = false;
+    quint32 m_liveSessionSeed = 0;
+    quint32 m_liveSessionSerial = 0;
+    quint64 m_liveInputRevision = 0;
+    int m_nextSnapshotNumber = 1;
+    std::shared_ptr<const SimulationRun> m_liveRun;
 };
 
 Q_DECLARE_METATYPE(SimulationSessionStatus)

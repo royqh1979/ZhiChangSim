@@ -90,11 +90,15 @@ void ScalarLiteralSlider::loadVariable()
         ? dynamic_cast<const ModelElement *>(m_controller->document().find(m_id)) : nullptr;
     const std::optional<double> literal = element && m_controller->document().isScalarLiteralVariable(m_id)
         ? numericLiteralValue(element->formula()) : std::nullopt;
-    if (!literal || !element->simulationRange()) {
+    if (!literal) {
         hide();
         return;
     }
-    m_range = *element->simulationRange();
+    if (!m_slider->isSliderDown()) {
+        const double span = std::max(1.0, std::abs(*literal));
+        m_range = element->simulationRange().value_or(
+            SimulationRange {*literal - span, *literal + span, span / 100.0});
+    }
     m_minimum->setText(displayNumber(m_range.minimum));
     m_maximum->setText(displayNumber(m_range.maximum));
     m_value->setText(displayNumber(*literal));

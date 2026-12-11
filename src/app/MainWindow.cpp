@@ -1035,6 +1035,12 @@ void MainWindow::createActions()
     m_cancelAction = new QAction(actionIcon("cancel"), tr("Cancel"), this);
     m_cancelAction->setObjectName(QStringLiteral("cancelAction"));
     m_cancelAction->setShortcut(QKeySequence(Qt::Key_Escape));
+    m_liveSimulationAction = new QAction(actionIcon("live-simulation"), tr("Live simulation"), this);
+    m_liveSimulationAction->setObjectName(QStringLiteral("liveSimulationAction"));
+    m_liveSimulationAction->setCheckable(true);
+    m_snapshotAction = new QAction(actionIcon("snapshot"), tr("Take snapshot"), this);
+    m_snapshotAction->setObjectName(QStringLiteral("snapshotAction"));
+    m_snapshotAction->setEnabled(false);
     QAction *graphAction = new QAction(actionIcon("graph"), tr("Graph"), this);
     graphAction->setObjectName(QStringLiteral("graphAction"));
     QAction *causesStripAction = new QAction(actionIcon("causes-strip"), tr("Causes Strip"), this);
@@ -1066,15 +1072,37 @@ void MainWindow::createActions()
         RunManagerDialog dialog(m_simulation, this);
         dialog.exec();
     });
-    for (QAction *action : {m_runAction, m_cancelAction, m_sensitivityAction, graphAction, tableAction,
-             causesStripAction, runsCompareAction, m_manageRunsAction, m_simulationSettingsAction, m_lockAction})
+    for (QAction *action : {m_runAction, m_cancelAction, m_liveSimulationAction, m_snapshotAction,
+             m_sensitivityAction, graphAction, tableAction, causesStripAction, runsCompareAction,
+             m_manageRunsAction, m_simulationSettingsAction, m_lockAction})
         simulationMenu->addAction(action);
-    for (QAction *action : {m_runAction, m_cancelAction, m_sensitivityAction, graphAction, tableAction,
-             causesStripAction, runsCompareAction, m_simulationSettingsAction})
+    for (QAction *action : {m_runAction, m_cancelAction, m_liveSimulationAction, m_snapshotAction,
+             m_sensitivityAction, graphAction, tableAction, causesStripAction, runsCompareAction,
+             m_simulationSettingsAction})
         simulationToolBar->addAction(action);
     connect(m_runAction, &QAction::triggered, this, &MainWindow::runSimulation);
     connect(m_runName->lineEdit(), &QLineEdit::returnPressed, this, &MainWindow::runSimulation);
     connect(m_cancelAction, &QAction::triggered, m_simulation, &SimulationController::cancel);
+    connect(m_liveSimulationAction, &QAction::toggled, this, [this](bool enabled) {
+        m_simulation->setLiveSimulationEnabled(enabled);
+    });
+    connect(m_simulation, &SimulationController::liveSimulationChanged, this, [this](bool enabled) {
+        if (enabled)
+            setEditingLocked(true);
+        m_liveSimulationAction->setChecked(enabled);
+        updateSimulationControls();
+    });
+    connect(m_simulation, &SimulationController::liveRunReady, this,
+        [this](const std::shared_ptr<const qds::core::SimulationRun> &) {
+            refreshLiveCanvasCharts();
+            updateSimulationControls();
+        });
+    connect(m_snapshotAction, &QAction::triggered, this, [this]() {
+        const qds::core::RunId id = m_simulation->takeSnapshot();
+        if (id == 0)
+            return;
+        statusBar()->showMessage(tr("Saved %1").arg(m_simulation->runEntries().front().displayName), 5000);
+    });
     connect(m_simulationSettingsAction, &QAction::triggered, this, &MainWindow::openSimulationSettings);
     connect(m_sensitivityAction, &QAction::triggered, this, &MainWindow::showSensitivity);
     updateSimulationControls();
@@ -1400,7 +1428,6 @@ void MainWindow::createCanvasChart()
 {
     if (m_editingLocked)
         return;
-    m_scene->setChartCreationNameKey(m_simulation->workbenchNameKey());
     setTool(DiagramScene::Tool::AddChart);
 }
 
@@ -1486,9 +1513,29 @@ void MainWindow::refreshCanvasChartWidgets(qds::core::EntityId target)
                         session.visibleRunIds.remove(id);
                     widget->setRunSelection(session.visibleRunIds, m_runColors);
                 });
+            connect(widget, &CanvasChartWidget::liveVisibilityChanged, widget,
+                [this, chartId, widget](bool visible) {
+                    m_chartSessions[chartId].liveVisible = visible;
+                    widget->setLiveRun(m_simulation->liveRun(), visible);
+                });
 
         }
         widget->setRunSelection(m_chartSessions[chartId].visibleRunIds, m_runColors);
+        widget->setLiveRun(m_simulation->liveRun(), m_chartSessions[chartId].liveVisible);
+    }
+}
+
+void MainWindow::refreshLiveCanvasCharts()
+{
+    if (!m_simulation || !m_scene)
+        return;
+    for (QGraphicsItem *graphicsItem : m_scene->items()) {
+        auto *chartItem = qobject_cast<ChartItem *>(graphicsItem->toGraphicsObject());
+        if (!chartItem)
+            continue;
+        CanvasChartWidget *widget = chartItem->widget();
+        const ChartRunSession session = m_chartSessions.value(chartItem->id());
+        widget->setLiveRun(m_simulation->liveRun(), session.liveVisible);
     }
 }
 
@@ -1698,6 +1745,9 @@ void MainWindow::updateSimulationControls()
         m_runAction->setEnabled(!busy);
     if (m_cancelAction)
         m_cancelAction->setEnabled(busy);
+    if (m_snapshotAction)
+        m_snapshotAction->setEnabled(m_simulation->liveSimulationEnabled() && m_simulation->liveRun()
+            && m_simulation->liveRun()->status() == qds::core::SimulationRunStatus::Completed);
     if (m_sensitivityAction)
         m_sensitivityAction->setEnabled(!busy && hasSensitivitySelection(*m_scene, m_controller->document()));
     updateEditingControls();
@@ -1705,7 +1755,7 @@ void MainWindow::updateSimulationControls()
 
 void MainWindow::setEditingLocked(bool locked)
 {
-    if (!locked && m_simulation->isBusy()) {
+    if (!locked && (m_simulation->isBusy() || m_simulation->liveSimulationEnabled())) {
         updateEditingControls();
         return;
     }
@@ -1751,7 +1801,7 @@ void MainWindow::updateEditingControls()
         const QSignalBlocker blocker(m_lockAction);
         m_lockAction->setChecked(m_editingLocked);
         m_lockAction->setText(m_editingLocked ? tr("Unlock model") : tr("Lock model"));
-        m_lockAction->setEnabled(!m_simulation->isBusy());
+        m_lockAction->setEnabled(!m_simulation->isBusy() && !m_simulation->liveSimulationEnabled());
     }
 }
 

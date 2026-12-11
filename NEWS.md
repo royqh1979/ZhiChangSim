@@ -2,12 +2,13 @@
 
 ## Unreleased
 
-- 新增持久画布 Chart：独立 Canvas Chart 动作可创建空图或在活动 View 预填当前变量，支持单变量多 Run 的 Graph 与 Causes Strip、折线/带标记折线/散点及数据点悬停数值。Chart Settings 集中设置类型、可筛选变量和绘制方式；标题位于可拖动外框，右键复用 Display properties、Layer/View 复制、Delete 等公共操作，并支持 Copy to Layer。每张 Chart 使用无 header 的 Flow Layout Run 图例，勾选仅影响当前图，Run 颜色跨图一致，View 切换保留会话选择，Locked 不禁止分析交互。QDS 保存类型、样式、绑定、标题、尺寸和坐标范围；Graph 继续打开分析结果界面，普通 Run 继续自动显示当前结果。
+- 新增实时仿真 / Live simulation：Simulation 菜单和工具栏可开关 Live 会话，会话全程强制 Lock model 且禁止解锁；复用单变量 Slider 与 Constants，已选 Literal 首次设置 Range 时立即显示 Slider；无显式 Range 的标量 Literal 也使用临时默认范围显示 Slider。输入变化经同一 Worker/Plan 通道 latest-wins 重算且纯 Literal 修改不重编译；同会话固定随机种子。临时 Live Run 不进入 RunCatalog 或改写 lastRun，各 Canvas Chart 独立勾选固定颜色虚线 Live 曲线并保留用户缩放/平移，Live 中仍可通过 Chart Settings 修改变量/类型/样式；Graph/Data/Causes Strip 在会话中显示 Live，左侧 Run 列表置顶显示不可取消勾选的 Live 项，Runs Compare 支持 Live 与最新命名 Run 比较；关闭后全部恢复命名 Run。Take snapshot 将当前结果及全部 Literal 输入保存为 SnapshotN 命名 Run。标量 Literal 名称使用专用颜色并在未选中时持续显示当前数值，撤销/重做和 Slider 修改同步刷新。
+- 新增持久画布 Chart：独立 Canvas Chart 动作始终创建空变量图，支持单变量多 Run 的 Graph 与 Causes Strip、折线/带标记折线/散点及数据点悬停数值。Chart Settings 集中设置类型、可筛选变量和绘制方式；标题位于可拖动外框，右键复用 Display properties、Layer/View 复制、Delete 等公共操作，并支持 Copy to Layer。每张 Chart 使用无 header 的 Flow Layout Run 图例，勾选仅影响当前图，Run 颜色跨图一致，View 切换保留会话选择，Locked 不禁止分析交互。QDS 保存类型、样式、绑定、标题、尺寸和坐标范围；Graph 继续打开分析结果界面，普通 Run 继续自动显示当前结果。
 - Chart 支持仅单选时显示八向 Visio 风格空心缩放句柄，拖拽保持对边/对角固定并一次撤销尺寸与位置；可移动画布元素统一移动、复制和缩放手型光标；八个手柄的外侧命中区与显示位置一致。空 Graph 显示默认 X/Y 轴，Chart Settings 允许空白变量并校验未知输入。
 - Canvas Chart 使用与分析 Graph 不同的独立图标，创建按钮位于绘图工具栏 Loop 后，不进入 Simulation 菜单。
 - Canvas Chart 改为 Loop 后的持续创建工具：激活后移动显示半透明预览，点击画布才放置；图背景使用不透明 Base 色。Remove from View 与 Delete from Model 使用不同图标。
 - Run results 已改为非模态 RunResultsDialog，保留 Graph/Data/Causes/Compare 标签及 Run 控件，不再出现在 Panels；运行成功仍自动显示当前 Graph，关闭对话框只隐藏并保留状态。
-- Simulation 菜单固定为 Run/Cancel/全参数敏感性分析/Graph/Table/Causes Strip/Runs Compare/Manage Runs/Simulation Settings/Lock model；Canvas Chart 仅保留在绘图工具栏，中文统一使用“敏感性分析”。
+- Simulation 菜单固定为 Run/Cancel/Live simulation/Take snapshot/全参数敏感性分析/Graph/Table/Causes Strip/Runs Compare/Manage Runs/Simulation Settings/Lock model；Canvas Chart 仅保留在绘图工具栏，中文统一使用“敏感性分析”。
 - Graph X 轴按 Run 或当前仿真设置确定时间范围，空图也显示正确起止时间；收紧图区右侧及图例下方边距。任何被接受的正常关闭（包括 Discard）都会删除异常恢复自动副本，Cancel 或保存失败仍保留。
 - 分析结果 Variable 与 Chart Settings 共用可编辑、包含匹配筛选的变量 ComboBox；Data 页改为只读 SeriesTable，禁止编辑结果但支持多选和 TAB 复制到 Excel。无保存布局时 Model/Layer 面板默认位于右上/右下。
 - 新增命名 Run 持久化与模态管理器：每个 Run 自动保存为独立 `.qdsrun`（metadata.xml + series.csv），完整保留设置、Literal 输入、变量元数据、Causes、诊断以及标量/数组历史；Simulation → Manage Runs... 支持独立勾选载入、多选卸载/重载/删除、重命名、刷新和逐条错误摘要。打开文档只发现伴生目录中的 Run，显式载入后供现有 Graph/Table/Causes Strip/Runs Compare 使用；外部修改不会静默替换已载入结果。Simulation Settings 新增 Results 页，可配置模型伴生目录或自定义目录，未保存文档的内存 Run 会在保存后补写。
@@ -47,7 +48,7 @@
 - 新增 Tools → Settings 通用图标目录对话框，Appearance 支持界面字体/像素大小、Icon Zoom Ratio 和语言持久化；字体与图标立即应用，语言重启后生效，中文 Windows 新装默认使用 Microsoft YaHei。Variable/Stock 图标文字改为统一线宽的矢量路径。
 - 运行结果数据表隐藏行号并增加当前变量标题；图表与 Causes Strip 收紧边距，移除逐图图例，改在 Datasets 的 Run 前显示对应折线色块。
 - 空白画布右键菜单支持 Lock/Unlock，移除 Dock 的重复 Lock 菜单；普通 Variable 图形收紧为文本尺寸加少量内边距，Slider 间距缩小，并修复 Slider 拖动时手柄及默认 Range 不同步的问题；无 Range 的 Literal 由公式编辑器确认生成 Range 后才显示 Slider。
-- ChangeNotification 新增 diagramUpdated 子集，纯公式、单位和范围等模型修改不再触发无关的画布 Item、路径和 Slider 代理刷新。
+- ChangeNotification 新增 diagramUpdated 子集，非 Literal 纯公式、单位和范围等模型修改不触发无关的画布 Item、路径和 Slider 代理刷新；标量 Literal 进入、离开或数值变化会刷新名称颜色和当前数值行。
 - Variable 随完整名称自动加宽，选中时使用细虚线边框；画布 Slider 手柄加宽并与对应元素水平居中，Constants 表格名称列按内容、数值列自动伸展。
 - Constants Dock 改为名称/当前值表格；Lock 时画布选中 Scalar Literal 下方显示 Slider，公式编辑器新增 Simulation range 页维护 min/max/step，范围支持撤销、QDS 和 MDL 往返。
 - Variable 图标改为 `[V]`、Stock 图标改为矩形内 `S`；普通 Variable 使用默认无边框矩形，Flow 名称区域支持直接点选。常量与范围数值不再显示无意义尾随零。

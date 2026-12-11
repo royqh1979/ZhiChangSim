@@ -21,7 +21,7 @@
 
 - Document：唯一模型语义、全局 EntityId、多个 ViewDefinition；每个 View 拥有投影、布局、View 私有对象和用户 Layer。
 - DocumentController：View、投影、Layer、画布对象及 Literal 编辑的唯一命令入口。
-- SimulationController：唯一 RunCatalog、Interactive Run、Plan 缓存和 Worker；Loaded 与逐 Chart Visible 分离。
+- SimulationController：唯一 RunCatalog、Live Run、Plan 缓存和 Worker；Loaded 与逐 Chart Visible 分离。
 - RunManagerDialog：模态管理入口，不拥有 Run 或 Chart。
 - Chart：拥有本会话的 visibleRunIds，不拥有 Run，不反写全局 Loaded。
 - DiagramScene：所属 View 的 Item、代理 Widget 和 AssistLayer 所有者。
@@ -68,7 +68,7 @@
 3. **View 管理与 Scene 生命周期**：实现标签栏、管理动作、逐 View Workspace、Model 面板 Add/Remove projection、分析定位和非活动 Scene 更新策略。
 4. **RunCatalog 与管理器**：统一 Discovered/Loaded 会话目录，实现模态 RunManagerDialog、文件操作及加载错误；解除 loaded 的全局图显隐含义。当前在 `feature/run-catalog` 实施已定稿的 RunFile/RunCatalog/管理器/Results 目录和现有结果界面的 Loaded 数据源迁移，格式为单文件 `.qdsrun`（未压缩 ZIP 内 metadata.xml + series.csv），不提前实现逐 Chart 图例或删除 Results Dock。
 5. **画布 Chart 与逐图图例**：建立 Core ChartDefinition、Controller 命令、Scene 代理、QDS 往返和 Flow Run 图例；独立 Canvas Chart 动作在活动 View 创建 Chart，Graph 继续打开分析结果界面，普通 Run 继续自动打开当前结果。图例与画布对象作为同一功能实施，不先给现有结果面板增加 visibleRunIds。详细设计见 `docs/design/canvas-charts.md`。
-6. **Slider Group 与交互工作区**：持久化分组 Literal 控件，接入统一 Interactive Run；移除 Constants Dock，保留单变量 Slider 与全局 Lock 规则。
+6. **实时仿真（6A/6B）**：6A 复用现有单变量 Slider，完成 Live Run、latest-wins、会话种子、临时曲线、输入显示和快照，保留 Constants；6B 实现持久 Slider Group、布局/Layer/QDS/undo 并移除 Constants Dock。每阶段独立设计评审、实施和审核，不自动连续执行。
 7. **分析对话框迁移**：现有 Graph、Table、Causes Strip、Runs Compare 面板及其当前 Run 控件直接迁移为非模态对话框，不新增画布 Chart 式图例或局部 visibleRunIds；Graph 不被画布 Chart 取代，最终 Panels 只保留 Model、Layer、Model Check。
 8. **互操作与收尾**：旧 QDS 升级、MDL/XMILE 明确丢弃警告、全量翻译/NEWS/设计/profile 更新；只有明确授权才提交、合并或推送。
 
@@ -177,3 +177,22 @@
 - 用户明确继续分析对话框迁移：Run results Dock 直接改为一个非模态 RunResultsDialog，保留原 Graph/Data/Causes/Compare 标签和 Run 控件，不新增 Chart 图例；Panels 移除 Run results，关闭仅隐藏并保留状态。无“模型分析”面板。
 
 - Run results 非模态迁移验收：同一 QDialog 复用 Graph/Data/Causes/Compare 和 Run 控件，关闭重开保留状态，运行自动显示，Panels 不含 Run results。原 Dock 布局场景改用 Constants；profile-recovery-layout 100 次中心误差 1.859、结果对话框始终可见。最终 Release/Debug CTest 各 47/47，603 条翻译零 unfinished；本批修订未提交。
+
+- 画布 Chart、后续界面修订和非模态 Run results 已由用户批准提交、合并并推送；合并提交 `f528ce1`，master 工作区干净，`feature/canvas-charts` 已删除。下一项在 `feature/live-simulation` 启动，先评审 6A 设计，未写生产代码或测试。
+
+- 用户确认功能命名为“实时仿真 / Live simulation”，不是交互工作区；6A 设计定稿并授权实施。内部统一 Live Run、liveSimulationAction、liveRunReady、setLiveSimulationEnabled，实时指 latest-wins 软实时，不承诺硬实时帧率。6B Slider Group 不在本批范围。
+
+## 14. 实时仿真实施记录
+
+- SimulationController 复用不可变 Plan、Literal 快照、QThread Worker、协作取消和 generation；新增 Live 任务类型、固定会话种子、临时 Live Run 与 SnapshotN 提升。显式任务可抢占 Live，Live 不进入 RunCatalog、不改 lastRun；快照通过既有 RunCatalog/qdsrun 路径保存，不改 Document 或撤销栈。
+- MainWindow 新增 Live simulation/Take snapshot；Canvas Chart 每图独立 Live 勾选、固定区分色和虚线，非活动 View 没有持续重绘。TimeSeriesChartWidget 新增保留用户视图的更新入口，Causes Strip 结构不变时复用子图。Table 只在 Live 会话内临时使用 Live Run，关闭恢复命名 Run。
+- VariableItem 将输入颜色和数值行纳入同一几何/命中/刷新路径；DocumentController 对进入、离开 Scalar Literal 及 Literal 值变化发送 diagramUpdated。专项发现初始空公式转 Literal 未刷新后，修正为双向转换覆盖，保留撤销/重做断言。
+- `TestLiveSimulation` 12 项通过：会话/快照及 qdsrun 卸载重载、latest-wins、随机种子、显式任务隔离、编译失败恢复、显式取消后继续会话、运行中 reset/析构、真实 MainWindow/Table、双 Chart 独立显隐与视口、View 恢复、Literal 颜色和未选中 Slider 更新。既有 Canvas Chart 13 项通过，Literal 通知旧断言改为直接验证 Item 值。
+- `profile-live-simulation 30 2000` 四轮完成，原始数据见 `docs/profile/live-simulation.md`。单图串行约 21.5–22.0 ms/次、P95 约 23.1–24.9 ms，无图 Controller 约 0.75–0.81 ms/次；每次只编译一次，串行每次只重建活动图一次，突发 30 次只发布/绘制最终一次。没有计数证据支持本阶段继续优化。
+- 初版 profile 的计数回调引用已销毁局部状态，Release 突发阶段出现悬空写；栈定位后改为局部 QObject context，修正后四轮通过，未修改生产代码规避测量工具问题。
+- 606 条中文翻译全部完成，无 unfinished。首次实现最终 Release 与 Debug 的 `all-test-targets` 均构建成功，CTest 各 48/48 通过；Release 首轮两处旧断言（Literal 矩形尺寸、Simulation 菜单顺序）已按定稿语义更新并复跑全量。
+- 用户评审修正：Live 会话全程禁止解锁；已选 Literal 收到 updated 时必须重同步 Slider，覆盖选中期间首次设置 Range 的路径；全局 Lock 仍允许 Chart Settings 改变量/类型/样式，Layer Locked 不放开；Canvas Chart 创建始终空绑定，不再继承 Workbench 或当前选择。先更新 `live-simulation.md`、`canvas-charts.md`、`simulation-ui.md` 和工作区设计，再修改实现与测试。
+- 评审修正复测：Live 专项 12 项和 Canvas Chart 14 项通过，新增选中期间首次 Range、Live 解锁拒绝、真实右键改绑和空图创建断言。Canvas profile 发现空 Live 状态导致改名/View 恢复每图 2 次重建，增加相同指针与可见状态短路后均降为 1 次，分配约减半；Live profile 仍保持串行每次 1 次、编译 1 次和突发只发布最终值。数据已写入对应 profile 文档。
+- 评审修正最终 Release 与 Debug 的 `all-test-targets` 均构建成功，CTest 各 48/48 通过；606 条翻译零 unfinished，`git diff --check` 通过。仍未提交、合并或推送，不进入 6B，停止等待用户审核。
+- 用户用 `R:/WFINV.mdl` 复测发现无显式 Range 的 Literal 均无 Slider。追溯确认 `13ff1a5` 将旧版临时默认范围改成 Range 显示门禁；本次恢复展示层默认范围，Document 仍不持久化默认值，并在一次拖动手势中固定范围。正式 WFINV 场景验证 productivity 为 0…2、inventory coverage 为 0…6，真实拖到最大值后仍无持久 Range。默认范围与 Live 专项通过，随后 Release/Debug 全量再次各 48/48；高负载 profile 的计数和 checksum 不变，原始耗时已保留。
+- 用户复测 Run results 空白后，Graph/Data/Causes 统一改接当前 Live，关闭恢复命名 Run；左侧列表新增置顶、勾选且不可取消的临时 Live，不进入 Combo/RunCatalog，Compare 以 Live 为 newer、最新命名为 older。专项验证 Snapshot1=2、Live=4、Difference=2。Profile 发现隐藏结果对话框重复重建，增加精确 deferred 标记后单图串行由 30.204 降至 16.736 ms/次；普通命名 Run 不增加 show 刷新，tooltip 回归恢复。最终 Release/Debug 全量各 48/48，未提交。

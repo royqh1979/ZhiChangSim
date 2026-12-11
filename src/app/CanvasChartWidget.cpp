@@ -21,6 +21,15 @@ using qds::core::ModelElement;
 using qds::core::RunId;
 using qds::core::SimulationRun;
 
+namespace {
+
+QColor liveRunColor()
+{
+    return QColor(205, 55, 115);
+}
+
+}
+
 CanvasChartWidget::CanvasChartWidget(QWidget *parent)
     : QWidget(parent)
     , m_chartStack(new QStackedWidget(this))
@@ -104,6 +113,15 @@ void CanvasChartWidget::setRunSelection(const QSet<RunId> &visibleRunIds, const 
     refreshRuns();
 }
 
+void CanvasChartWidget::setLiveRun(const std::shared_ptr<const SimulationRun> &run, bool visible)
+{
+    if (m_liveRun == run && m_liveVisible == visible)
+        return;
+    m_liveRun = run;
+    m_liveVisible = visible;
+    refreshRuns(true);
+}
+
 void CanvasChartWidget::clearLegend()
 {
     while (QLayoutItem *item = m_legendLayout->takeAt(0)) {
@@ -159,7 +177,40 @@ QString CanvasChartWidget::runToolTip(const SimulationRun &run) const
     return result;
 }
 
-void CanvasChartWidget::refreshRuns()
+QCheckBox *CanvasChartWidget::createLegendItem(const SimulationRun &run, bool live)
+{
+    auto *item = new QCheckBox(m_legendContents);
+    installContextMenuFilter(item);
+    item->setObjectName(live ? QStringLiteral("chartLiveLegendItem") : QStringLiteral("chartRunLegendItem"));
+    item->setProperty("runId", QVariant::fromValue<qulonglong>(run.id()));
+    item->setText(item->fontMetrics().elidedText(run.name(), Qt::ElideRight, 140));
+    item->setToolTip(runToolTip(run));
+    item->setChecked(live ? m_liveVisible : m_visibleRunIds.contains(run.id()));
+    const QColor color = live ? liveRunColor() : m_colors.value(run.id());
+    if (color.isValid()) {
+        QPixmap swatch(12, 12);
+        swatch.fill(color);
+        item->setIcon(QIcon(swatch));
+    }
+    item->setMinimumHeight(item->fontMetrics().height() + 8);
+    item->setMaximumWidth(190);
+    m_legendLayout->addWidget(item);
+    m_items.insert(run.id(), item);
+    connect(item, &QCheckBox::toggled, this, [this, id = run.id(), live](bool checked) {
+        if (live) {
+            emit liveVisibilityChanged(checked);
+            return;
+        }
+        if (checked)
+            m_visibleRunIds.insert(id);
+        else
+            m_visibleRunIds.remove(id);
+        emit runVisibilityChanged(id, checked);
+    });
+    return item;
+}
+
+void CanvasChartWidget::refreshRuns(bool preserveView)
 {
     if (!m_simulation)
         return;
@@ -175,33 +226,15 @@ void CanvasChartWidget::refreshRuns()
         if (!supportsRun(run))
             continue;
         ++eligibleCount;
-        auto *item = new QCheckBox(m_legendContents);
-        installContextMenuFilter(item);
-        item->setObjectName(QStringLiteral("chartRunLegendItem"));
-        item->setProperty("runId", QVariant::fromValue<qulonglong>(run.id()));
-        const QString elided = item->fontMetrics().elidedText(run.name(), Qt::ElideRight, 140);
-        item->setText(elided);
-        item->setToolTip(runToolTip(run));
-        item->setChecked(m_visibleRunIds.contains(run.id()));
-        const QColor color = m_colors.value(run.id());
-        if (color.isValid()) {
-            QPixmap swatch(12, 12);
-            swatch.fill(color);
-            item->setIcon(QIcon(swatch));
-        }
-        item->setMinimumHeight(item->fontMetrics().height() + 8);
-        item->setMaximumWidth(190);
-        m_legendLayout->addWidget(item);
-        m_items.insert(run.id(), item);
-        connect(item, &QCheckBox::toggled, this, [this, id = run.id()](bool checked) {
-            if (checked)
-                m_visibleRunIds.insert(id);
-            else
-                m_visibleRunIds.remove(id);
-            emit runVisibilityChanged(id, checked);
-        });
+        QCheckBox *item = createLegendItem(run, false);
         if (item->isChecked())
             selectedRuns.push_back(run);
+    }
+    if (m_liveRun && supportsRun(*m_liveRun)) {
+        ++eligibleCount;
+        QCheckBox *item = createLegendItem(*m_liveRun, true);
+        if (item->isChecked())
+            selectedRuns.push_back(*m_liveRun);
     }
     if (eligibleCount == 0) {
         m_legendStatus->setText(m_definition.variableNameKey.isEmpty() ? tr("Select a variable to plot")
@@ -214,10 +247,16 @@ void CanvasChartWidget::refreshRuns()
         : selectedRuns.isEmpty() ? tr("All runs are hidden") : tr("No drawable samples for the selected runs");
     if (m_definition.type == qds::core::ChartDefinition::Type::CausesStrip) {
         m_causesStrip->setEmptyMessage(emptyMessage);
-        m_causesStrip->setRuns(selectedRuns, m_definition.variableNameKey);
+        if (preserveView)
+            m_causesStrip->updateRuns(selectedRuns, m_definition.variableNameKey);
+        else
+            m_causesStrip->setRuns(selectedRuns, m_definition.variableNameKey);
     } else {
         m_chart->setEmptyMessage(emptyMessage);
-        m_chart->setRuns(selectedRuns, m_definition.variableNameKey);
+        if (preserveView)
+            m_chart->updateRuns(selectedRuns, m_definition.variableNameKey);
+        else
+            m_chart->setRuns(selectedRuns, m_definition.variableNameKey);
     }
     applyRunColors();
     ++m_seriesRebuildCount;
@@ -233,12 +272,14 @@ void CanvasChartWidget::applyRunColors()
         charts.push_back(m_chart);
     for (TimeSeriesChartWidget *chart : charts) {
         for (QtCharts::QAbstractSeries *abstract : chart->chart()->series()) {
-            const QColor color = m_colors.value(abstract->property("runId").toULongLong());
+            const bool live = abstract->property("runId").toULongLong() == 0;
+            const QColor color = live ? liveRunColor() : m_colors.value(abstract->property("runId").toULongLong());
             if (auto *line = qobject_cast<QtCharts::QLineSeries *>(abstract)) {
                 QPen pen = line->pen();
                 if (color.isValid())
                     pen.setColor(color);
                 pen.setWidth(2);
+                pen.setStyle(live ? Qt::DashLine : Qt::SolidLine);
                 line->setPen(pen);
             } else if (auto *scatter = qobject_cast<QtCharts::QScatterSeries *>(abstract)) {
                 if (color.isValid())
