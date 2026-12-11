@@ -16,7 +16,8 @@ enum class ElementKind {
     Connector,
     Cloud,
     Comment,
-    LoopIdentifier
+    LoopIdentifier,
+    Chart
 };
 
 class DocumentElement

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 新增持久画布 Chart：独立 Canvas Chart 动作可创建空图或在活动 View 预填当前变量，支持单变量多 Run 的 Graph 与 Causes Strip、折线/带标记折线/散点及数据点悬停数值。Chart Settings 集中设置类型、可筛选变量和绘制方式；标题位于可拖动外框，右键复用 Display properties、Layer/View 复制、Delete 等公共操作，并支持 Copy to Layer。每张 Chart 使用无 header 的 Flow Layout Run 图例，勾选仅影响当前图，Run 颜色跨图一致，View 切换保留会话选择，Locked 不禁止分析交互。QDS 保存类型、样式、绑定、标题、尺寸和坐标范围；Graph 继续打开分析结果界面，普通 Run 继续自动显示当前结果。
+- 分析结果 Variable 与 Chart Settings 共用可编辑、包含匹配筛选的变量 ComboBox；Data 页改为只读 SeriesTable，禁止编辑结果但支持多选和 TAB 复制到 Excel。无保存布局时 Model/Layer 面板默认位于右上/右下。
 - 新增命名 Run 持久化与模态管理器：每个 Run 自动保存为独立 `.qdsrun`（metadata.xml + series.csv），完整保留设置、Literal 输入、变量元数据、Causes、诊断以及标量/数组历史；Simulation → Manage Runs... 支持独立勾选载入、多选卸载/重载/删除、重命名、刷新和逐条错误摘要。打开文档只发现伴生目录中的 Run，显式载入后供现有 Graph/Table/Causes Strip/Runs Compare 使用；外部修改不会静默替换已载入结果。Simulation Settings 新增 Results 页，可配置模型伴生目录或自定义目录，未保存文档的内存 Run 会在保存后补写。
 - 新增完整多 View：Document 显式管理有序 ViewDefinition、共享模型/Connector 定义、逐 View 投影和私有 Comment/LoopIdentifier；主窗口提供 View 标签、新建、复制、改名、关闭、左右移动与 Ctrl+Tab 切换，单一活动 Scene 保存并恢复各 View 的选择、缩放、中心和滚动。QDS version 2 完整保存全部 View、独立 Layer/Route/字体及逐 View Workspace，旧单视图 QDS 仅在读取边界升级；分析定位会切换到已有投影，不隐式新增。
 - Connector 端点统一限定为 ModelElement/Flow，移除 Comment Junction、注释虚线连接及 LoopIdentifier 连线；MDL/XMILE 和旧 QDS 中的展示连线在导入时忽略，Comment 本体继续保留。

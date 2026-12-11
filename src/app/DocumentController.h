@@ -54,6 +54,9 @@ public:
     qds::core::EntityId createComment(const QString &text, const QPointF &position);
     qds::core::EntityId createLoopIdentifier(qds::core::LoopKind kind, qds::core::LoopDirection direction,
         const QString &name, const QPointF &position);
+    qds::core::EntityId createChart(const qds::core::ChartDefinition::Data &data, const QPointF &position);
+    bool setChart(qds::core::EntityId id, const qds::core::ChartDefinition::Data &data);
+    qds::core::EntityId copyChartToLayer(qds::core::EntityId id, qds::core::LayerId layerId);
     void removeElements(const QVector<qds::core::EntityId> &ids);
     bool renameElement(qds::core::EntityId id, const QString &name);
     void setEquation(qds::core::EntityId id, const QString &equation);
@@ -115,7 +118,8 @@ private:
         qds::core::LayerId targetLayerId, qds::core::EntityId id, qds::core::ChangeSet &changes,
         QVector<qds::core::EntityId> &added);
     qds::core::EntityId appendCopiedPrivateElement(qds::core::ViewId sourceViewId, qds::core::ViewId targetViewId,
-        qds::core::LayerId targetLayerId, qds::core::EntityId id, qds::core::ChangeSet &changes);
+        qds::core::LayerId targetLayerId, qds::core::EntityId id, qds::core::ChangeSet &changes,
+        const QPointF &offset = QPointF());
     bool appendAddedProjection(qds::core::EntityId id, const QPointF &position,
         qds::core::ChangeSet &changes, QVector<qds::core::EntityId> &added);
     void appendLayerRecord(qds::core::LayerId id, const qds::core::LayerData &before, int beforeIndex,

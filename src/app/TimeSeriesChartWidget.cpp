@@ -3,11 +3,15 @@
 #include <core/MissingValue.h>
 #include <QApplication>
 #include <QChart>
+#include <QCursor>
 #include <QGraphicsLayout>
 #include <QLegend>
 #include <QLineSeries>
 #include <QMouseEvent>
+#include <QScatterSeries>
+#include <QToolTip>
 #include <QValueAxis>
+#include <QXYSeries>
 #include <QWheelEvent>
 
 #include <algorithm>
@@ -27,7 +31,7 @@ TimeSeriesChartWidget::TimeSeriesChartWidget(QWidget *parent)
     m_chart->setMargins(QMargins(2, 2, 2, 2));
     m_chart->layout()->setContentsMargins(0, 0, 0, 0);
     m_chart->legend()->setVisible(false);
-    setRuns({}, {});
+    setRuns({}, QString());
 }
 
 void TimeSeriesChartWidget::refreshAppearance()
@@ -44,6 +48,12 @@ void TimeSeriesChartWidget::refreshAppearance()
 
 void TimeSeriesChartWidget::setRuns(const QVector<SimulationRun> &runs, const QString &nameKey)
 {
+    setRuns(runs, nameKey.isEmpty() ? QVector<QString>() : QVector<QString> {nameKey});
+}
+
+void TimeSeriesChartWidget::setRuns(const QVector<SimulationRun> &runs, const QVector<QString> &nameKeys)
+{
+    QToolTip::hideText();
     m_chart->removeAllSeries();
     const auto axes = m_chart->axes();
     for (QAbstractAxis *axis : axes) {
@@ -52,7 +62,7 @@ void TimeSeriesChartWidget::setRuns(const QVector<SimulationRun> &runs, const QS
     }
     m_chart->legend()->setVisible(false);
     m_hasRange = false;
-    m_chart->setTitle(nameKey.isEmpty() ? tr("No variable selected") : nameKey);
+    m_chart->setTitle(nameKeys.isEmpty() ? tr("No variable selected") : nameKeys.front());
 
     double minimumTime = 0.0;
     double maximumTime = 0.0;
@@ -61,50 +71,75 @@ void TimeSeriesChartWidget::setRuns(const QVector<SimulationRun> &runs, const QS
     bool hasSamples = false;
     QString displayName;
     for (const SimulationRun &run : runs) {
-        const auto variable = std::find_if(run.variables().begin(), run.variables().end(), [&nameKey](const RunVariableInfo &candidate) {
-            return candidate.nameKey() == nameKey;
-        });
-        if (variable == run.variables().end())
-            continue;
-        const QVector<double> values = run.series(nameKey);
-        if (values.isEmpty())
-            continue;
-        displayName = variable->displayName();
-        const QVector<double> &times = run.times();
-        const int count = std::min(times.size(), values.size());
-        QList<QPointF> points;
-        points.reserve(count);
-        for (int index = 0; index < count; ++index) {
-            const double time = times[index];
-            const double value = values[index];
-            if (qds::core::isMissingValue(value))
+        for (const QString &nameKey : nameKeys) {
+            const auto variable = std::find_if(run.variables().begin(), run.variables().end(), [&nameKey](const RunVariableInfo &candidate) {
+                return candidate.nameKey() == nameKey;
+            });
+            if (variable == run.variables().end())
                 continue;
-            points.append(QPointF(time, value));
-            if (!hasSamples) {
-                minimumTime = maximumTime = time;
-                minimumValue = maximumValue = value;
-                hasSamples = true;
-            } else {
-                minimumTime = std::min(minimumTime, time);
-                maximumTime = std::max(maximumTime, time);
-                minimumValue = std::min(minimumValue, value);
-                maximumValue = std::max(maximumValue, value);
+            const QVector<double> values = run.series(nameKey);
+            if (values.isEmpty())
+                continue;
+            displayName = variable->displayName();
+            const QVector<double> &times = run.times();
+            const int count = std::min(times.size(), values.size());
+            QList<QPointF> points;
+            points.reserve(count);
+            for (int index = 0; index < count; ++index) {
+                const double time = times[index];
+                const double value = values[index];
+                if (qds::core::isMissingValue(value))
+                    continue;
+                points.append(QPointF(time, value));
+                if (!hasSamples) {
+                    minimumTime = maximumTime = time;
+                    minimumValue = maximumValue = value;
+                    hasSamples = true;
+                } else {
+                    minimumTime = std::min(minimumTime, time);
+                    maximumTime = std::max(maximumTime, time);
+                    minimumValue = std::min(minimumValue, value);
+                    maximumValue = std::max(maximumValue, value);
+                }
             }
+            if (points.isEmpty())
+                continue;
+            QXYSeries *series = nullptr;
+            if (m_seriesStyle == qds::core::ChartDefinition::SeriesStyle::Points) {
+                auto *scatter = new QScatterSeries(m_chart);
+                scatter->setMarkerShape(QScatterSeries::MarkerShapeCircle);
+                scatter->setMarkerSize(8.0);
+                series = scatter;
+            } else {
+                auto *line = new QLineSeries(m_chart);
+                line->setPointsVisible(m_seriesStyle == qds::core::ChartDefinition::SeriesStyle::LinePoints);
+                series = line;
+            }
+            series->setName(nameKeys.size() == 1 ? run.name() : run.name() + QStringLiteral(" — ") + variable->displayName());
+            series->setProperty("runId", QVariant::fromValue<qulonglong>(run.id()));
+            series->setProperty("variableNameKey", nameKey);
+            series->append(points);
+            connect(series, &QXYSeries::hovered, this,
+                [this, runName = run.name(), variableName = variable->displayName()](const QPointF &point, bool state) {
+                    if (!state) {
+                        QToolTip::hideText();
+                        return;
+                    }
+                    QToolTip::showText(QCursor::pos(),
+                        tr("%1 — %2\nTime: %3\nValue: %4")
+                            .arg(runName, variableName, QString::number(point.x(), 'g', 15),
+                                QString::number(point.y(), 'g', 15)),
+                        this);
+                });
+            m_chart->addSeries(series);
         }
-        if (points.isEmpty())
-            continue;
-        auto *series = new QLineSeries(m_chart);
-        series->setName(run.name());
-        series->setProperty("runId", QVariant::fromValue<qulonglong>(run.id()));
-        series->append(points);
-        m_chart->addSeries(series);
     }
 
     if (!hasSamples) {
-        m_chart->setTitle(tr("No loaded data for this variable"));
+        m_chart->setTitle(m_emptyMessage.isEmpty() ? tr("No loaded data for this variable") : m_emptyMessage);
         return;
     }
-    m_chart->setTitle(displayName);
+    m_chart->setTitle(m_variableTitleVisible ? displayName : QString());
     m_chart->createDefaultAxes();
     auto *timeAxis = qobject_cast<QValueAxis *>(m_chart->axes(Qt::Horizontal).value(0));
     auto *valueAxis = qobject_cast<QValueAxis *>(m_chart->axes(Qt::Vertical).value(0));

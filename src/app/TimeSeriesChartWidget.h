@@ -13,6 +13,11 @@ public:
     explicit TimeSeriesChartWidget(QWidget *parent = nullptr);
 
     void setRuns(const QVector<SimulationRun> &runs, const QString &nameKey);
+    void setRuns(const QVector<SimulationRun> &runs, const QVector<QString> &nameKeys);
+    void setSeriesStyle(qds::core::ChartDefinition::SeriesStyle style) { m_seriesStyle = style; }
+    qds::core::ChartDefinition::SeriesStyle seriesStyle() const { return m_seriesStyle; }
+    void setVariableTitleVisible(bool visible) { m_variableTitleVisible = visible; }
+    void setEmptyMessage(const QString &message) { m_emptyMessage = message; }
     void refreshAppearance();
     void resetZoom();
     QPair<double, double> timeRange() const;
@@ -39,5 +44,8 @@ private:
     bool m_hasRange = false;
     bool m_panning = false;
     bool m_timeRangeGuard = false;
+    QString m_emptyMessage;
+    qds::core::ChartDefinition::SeriesStyle m_seriesStyle = qds::core::ChartDefinition::SeriesStyle::Line;
+    bool m_variableTitleVisible = true;
     QPoint m_lastPanPosition;
 };

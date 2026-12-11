@@ -8,6 +8,7 @@ add_executable(test-app
     TestExperimentController.cpp
     TestLayers.cpp
     TestViews.cpp
+    TestCanvasCharts.cpp
     TestIcons.cpp
     ../../src/app/resources/icons.qrc
 )
@@ -28,4 +29,5 @@ qds_add_suite_test(editor-sensitivity-dialog test-app TestSensitivityDialog)
 qds_add_suite_test(editor-experiment-controller test-app TestExperimentController)
 qds_add_suite_test(editor-layers test-app TestLayers)
 qds_add_suite_test(editor-views test-app TestViews)
+qds_add_suite_test(editor-canvas-charts test-app TestCanvasCharts)
 qds_add_suite_test(icons-resources test-app TestIcons)

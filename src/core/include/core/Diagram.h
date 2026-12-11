@@ -4,6 +4,7 @@
 
 #include <QString>
 #include <QVector>
+#include <optional>
 #include <unordered_map>
 #include <utility>
 
@@ -199,6 +200,62 @@ private:
     LoopDirection m_direction = LoopDirection::Clockwise;
     QString m_name;
     int m_serial = 0;
+};
+
+class ChartDefinition final : public ViewElement
+{
+public:
+    struct AxisRange {
+        double minimum = 0.0;
+        double maximum = 1.0;
+
+        bool operator==(const AxisRange &other) const
+        {
+            return minimum == other.minimum && maximum == other.maximum;
+        }
+    };
+
+    enum class Type {
+        Graph,
+        CausesStrip
+    };
+
+    enum class SeriesStyle {
+        Line,
+        LinePoints,
+        Points
+    };
+
+    struct Data {
+        Type type = Type::Graph;
+        SeriesStyle seriesStyle = SeriesStyle::Line;
+        QString variableNameKey;
+        QString title;
+        double width = 480.0;
+        double height = 360.0;
+        std::optional<AxisRange> timeRange;
+        std::optional<AxisRange> valueRange;
+
+        bool operator==(const Data &other) const
+        {
+            return type == other.type && seriesStyle == other.seriesStyle && variableNameKey == other.variableNameKey
+                && title == other.title && width == other.width && height == other.height && timeRange == other.timeRange
+                && valueRange == other.valueRange;
+        }
+    };
+
+    explicit ChartDefinition(EntityId id, Data data)
+        : ViewElement(id, ElementKind::Chart)
+        , m_data(std::move(data))
+    {
+    }
+
+    const Data &data() const { return m_data; }
+
+private:
+    friend class Document;
+    void setData(Data data) { m_data = std::move(data); }
+    Data m_data;
 };
 
 class Document;

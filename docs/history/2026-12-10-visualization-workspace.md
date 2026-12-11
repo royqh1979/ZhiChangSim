@@ -2,7 +2,7 @@
 
 创建时间：2026-12-10 10:03:50 +0800
 
-状态：已定稿，分阶段实施中。第一阶段 Layer/投影/删除/模型剪贴板已随 `2026-12-08-scene-layers-done` 完成；多 View 和 RunCatalog 已完成、合并并推送；画布 Chart 与 Flow Run 图例正在完善详细设计。后续阶段未获实施授权。目标语义以 `docs/design/visualization-workspace.md` 为准。
+状态：已定稿，分阶段实施中。第一阶段 Layer/投影/删除/模型剪贴板已随 `2026-12-08-scene-layers-done` 完成；多 View 和 RunCatalog 已完成、合并并推送；画布 Chart 与 Flow Run 图例已实现并完成双构建验收。后续阶段未获实施授权。目标语义以 `docs/design/visualization-workspace.md` 为准。
 
 ## 1. 目标与问题证据
 
@@ -67,9 +67,9 @@
 2. **多 View 核心垂直迁移**：把现有 DiagramDefinition 泛化为 Document 有序 ViewDefinition，建立投影键、View 私有对象归属、逐 View Layer/Route/字体和全局级联；不在中间状态保留单/多 View 双写。
 3. **View 管理与 Scene 生命周期**：实现标签栏、管理动作、逐 View Workspace、Model 面板 Add/Remove projection、分析定位和非活动 Scene 更新策略。
 4. **RunCatalog 与管理器**：统一 Discovered/Loaded 会话目录，实现模态 RunManagerDialog、文件操作及加载错误；解除 loaded 的全局图显隐含义。当前在 `feature/run-catalog` 实施已定稿的 RunFile/RunCatalog/管理器/Results 目录和现有结果界面的 Loaded 数据源迁移，格式为单文件 `.qdsrun`（未压缩 ZIP 内 metadata.xml + series.csv），不提前实现逐 Chart 图例或删除 Results Dock。
-5. **画布 Chart 与逐图图例**：建立 Core ChartDefinition、Controller 命令、Scene 代理、QDS 往返和 Flow Run 图例；Graph 改为活动 View 创建 Chart。图例与画布对象作为同一功能实施，不先给现有结果面板增加 visibleRunIds。详细设计见 `docs/design/canvas-charts.md`。
+5. **画布 Chart 与逐图图例**：建立 Core ChartDefinition、Controller 命令、Scene 代理、QDS 往返和 Flow Run 图例；独立 Canvas Chart 动作在活动 View 创建 Chart，Graph 继续打开分析结果界面，普通 Run 继续自动打开当前结果。图例与画布对象作为同一功能实施，不先给现有结果面板增加 visibleRunIds。详细设计见 `docs/design/canvas-charts.md`。
 6. **Slider Group 与交互工作区**：持久化分组 Literal 控件，接入统一 Interactive Run；移除 Constants Dock，保留单变量 Slider 与全局 Lock 规则。
-7. **分析对话框迁移**：现有 Table、Causes Strip、Runs Compare 面板及其当前 Run 控件直接迁移为非模态对话框，不新增画布 Chart 式图例或局部 visibleRunIds；最终 Panels 只保留 Model、Layer、Model Check。
+7. **分析对话框迁移**：现有 Graph、Table、Causes Strip、Runs Compare 面板及其当前 Run 控件直接迁移为非模态对话框，不新增画布 Chart 式图例或局部 visibleRunIds；Graph 不被画布 Chart 取代，最终 Panels 只保留 Model、Layer、Model Check。
 8. **互操作与收尾**：旧 QDS 升级、MDL/XMILE 明确丢弃警告、全量翻译/NEWS/设计/profile 更新；只有明确授权才提交、合并或推送。
 
 多 View 必须先于 Run/Chart：后续画布对象直接落入正确 View 归属，不先实现单视图临时持久化再迁移。若依赖关系要求再次调整顺序，先更新本计划及目标设计并重新评审。
@@ -133,8 +133,27 @@
 ## 12. 画布 Chart 与图例设计细化
 
 - 用户澄清：只有持久画布 Chart 需要逐图 Run 图例；现有分析结果面板后续直接迁移为对话框，本阶段不给它们新增局部 visibleRunIds 或 Flow 图例。原计划中的“先给现有 TimeSeriesChartWidget 增加逐图选择”取消，合并到画布 Chart 垂直功能。
+- 用户进一步纠正：Graph 分析结果对话框与持久画布 Chart 必须并存。Graph 入口及普通 Run 完成后的当前结果展示继续保留；只有独立 Canvas Chart 动作显式创建画布对象。此前把 Graph 改为创建 Chart、取消 Run 自动展示结果属于越权修改，本阶段恢复，不提前实施分析对话框迁移。
+- 画布对象审核修订：标题归入 ChartItem 外框并可直接拖动，图例不再显示 Runs/Manage Runs header；允许空变量创建，右键提供单变量选择、Graph/Causes Strip 类型、Move to Layer、Copy to Layer 和 Delete。两种类型均为单变量多 Run，Causes Strip 显示目标及直接原因并共享时间轴。后续自定义 Graph 才是单 Run 多变量、最多两种单位的主/副 Y 轴及可选 X 变量，本期不实现。
+- 同轮补充：Chart 右键必须嵌入并复用现有 Display properties/Layer/View/Delete/Lock 菜单，不建平行菜单；新增 Line/Line with Points/Points 绘制方式和数据点悬停数值。结果 Data 页复用只读 SeriesTable，保留多选与 TAB 复制。无保存布局时 Model/Layer 默认右上/右下。全部完成后统一执行 profile 与双构建验收，不中途重复全量。
+- 同轮 profile 证明单图设置发生 11 次重建且隐藏类型也刷新后，用户批准本轮限定修正：定义编辑只刷新目标 Chart，绘图只重建当前 Graph/Causes Strip 页面；不展开其它性能优化。
 - 图例不使用 Qt Charts 默认 QLegend，而由独立 QScrollArea + Flow Layout 组成。每项含勾选框、Run 颜色块和显示名，随宽度自动换行；最多约三行，超出后只出现竖向滚动条，Manage Runs 固定在图例 header。
 - ChartRunSession 以 `(ViewId, ChartId)` 保存 visibleRunIds 和 initializedRunIds，寿命超过单活动 Scene；首次 Loaded 默认勾选，Unload/Reload 保留用户选择，Delete/覆盖新 RunId 正确失效。上述状态不进 Document、undo 或 QDS。
 - Chart 持久定义复用 View 私有对象、ElementSnapshot/ViewProjection、DocumentController 和 QDS version 2，不建立 Scene 私有旁路。Run 颜色按 RunId 在文档会话内统一分配，跨 Chart 一致且不受目录 prepend 影响。
 - Locked 只限制移动、尺寸、删除和持久配置；Run 勾选、图例滚动、tooltip、Manage Runs 和曲线缩放/平移属于分析会话，不被 Locked 禁止。
-- 当前仅修改 `docs/design/canvas-charts.md`、工作区设计、架构索引和本计划；`feature/canvas-charts` 上没有生产代码或测试改动，未获实施授权。
+- 设计阶段仅修改 `docs/design/canvas-charts.md`、工作区设计、架构索引和本计划，并提交 `60badb0 Design canvas charts and flow run legends`；用户随后明确授权在 `feature/canvas-charts` 实施，不自动进入 Slider Group 或分析对话框迁移。
+
+## 13. 画布 Chart 与 Flow Run 图例实施记录
+
+- Core 新增 `ElementKind::Chart`、`ChartDefinition::Data` 和受控 Document/Controller 命令；Chart 复用 View 私有对象、ElementSnapshot/ViewProjection、复制/删除/undo 和 QDS version 2。变量改名会在同一命令记录 Chart 绑定快照，撤销/重做不留下新 nameKey。
+- TimeSeriesChartWidget 支持有序 nameKey；CanvasChartWidget 持有绘图和自定义图例，RunFlowLayout 只负责换行，ChartItem/QGraphicsProxyWidget 负责 Scene 几何与所有权。图例最多约三行并竖向滚动，Manage Runs 固定可见。
+- MainWindow 按全局 Chart EntityId 保存 visibleRunIds/initializedRunIds 和统一 Run 颜色，Scene 重建后恢复；独立 Canvas Chart 动作创建活动 View Chart，Graph 继续打开分析结果界面，普通 Run 继续自动显示当前结果且不创建 Chart。Locked 下 Run 勾选和曲线交互仍可用。
+- 正式 Qt Test 覆盖两图独立勾选、首次/重新 Loaded、改名/覆盖、View 切换、QDS 重开不恢复 RunId 选择、空状态、Locked、真实 View 尺寸句柄、Literal tooltip 和非法 Chart XML。新增 Chart 不重建旧图也有固定断言。
+- 调试发现勾选框在 `setChecked()` 信号栈中被同步删除导致崩溃；改为布局移除后 `deleteLater()`，原场景保留。初始化重复创建一代无用图例的问题也已消除。
+- `docs/profile/canvas-charts.md` 固定 10 Chart、200 Run、101 样本和 2000 勾选项。基线新增 10 图发生 110 次曲线重建；按 Document added 只初始化目标 Chart 并删除 Graph 重复刷新后固定为 10 次。最终五轮创建中位数 322.389 ms，单图勾选约 53.654 ms，Flow 重排约 9.370 ms；异常轮次和冷却条件完整保留。
+- 初次 Release 验收时，既有 `editor-commands` 的两处剪贴板图像读取和 `editor-sensitivity-dialog` 的一处剪贴板文本读取因系统 `OpenClipboard` Access Denied 失败；未修改或跳过这些测试。系统剪贴板恢复后，最终 Release 与 Debug 的 `all-test-targets` 均构建成功，CTest 各 47/47 通过。
+- 入口修正专项覆盖普通 Run 和 Graph 不创建 Chart、Graph 打开结果界面、独立 Canvas Chart 动作显式创建对象；同场景 profile 复测保持 10 次创建重建、单图 1 次勾选重建和 Flow 0 次曲线重建。Debug 全量还暴露既有多选菜单测试在临时菜单销毁后读取裸指针的问题，测试改为在 Show 事件中记录存在性和 enabled 值，不保存失效指针；最终双构建回归覆盖该修正。
+- 审核修订已并入：Chart 持久定义改为单个可空 nameKey、Graph/Causes Strip 和三种 seriesStyle；Chart Settings 统一设置类型、可筛选变量和绘制方式，数据点支持悬停数值。外框标题可拖动，Graph 不重复绘制内部变量标题；内部代理右键进入同一个 Scene 菜单并复用 Display properties/Layer/View/Delete/Lock，Copy to Layer 使用新 ChartId 和原子 undo。
+- 分析结果 Data 页使用只读 SeriesTable，时间并集和缺失值仍由 SimulationTableModel 统一计算；表格接管焦点下的 Ctrl+C，多选区域以 TAB/LF 复制。VariableComboBox 同时服务结果和 Chart Settings；无保存布局时 Model/Layer 默认右上/右下。
+- 单图设置的 11 次重建经用户批准限定修正为 1 次，另一张图零重建；隐藏 Graph/Causes Strip 页面不随当前页重建。最终 Release 与 Debug `all-test-targets` 和 CTest 各 47/47 通过，Release `zhichangsim` 主程序构建成功，603 条翻译零 unfinished。
+- NEWS、设计和 profile 已同步；实现代码尚未提交、合并或推送，停止等待用户审核。

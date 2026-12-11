@@ -1,6 +1,6 @@
 # 可视化工作区、Run 管理与多 View 设计
 
-状态：已定稿，分阶段实施中。Layer、完整多 View 核心、View 标签管理、单活动 Scene、QDS version 2、逐 View Workspace 和 RunCatalog/模态 Run 管理器已实现并合并；画布 Chart 与 Flow Run 图例正在完善详细设计，Slider Group、交互模拟和分析对话框迁移等后续阶段未获实施授权。现有 Run results 和 Constants Dock 仍未迁移，实施边界与顺序见 [可视化工作区重构计划](../history/2026-12-10-visualization-workspace.md)。
+状态：已定稿，分阶段实施中。Layer、完整多 View 核心、View 标签管理、单活动 Scene、QDS version 2、逐 View Workspace 和 RunCatalog/模态 Run 管理器已实现并合并；画布 Chart 与 Flow Run 图例已实现并完成双构建验收；Slider Group、交互模拟和分析对话框迁移等后续阶段未获实施授权。现有 Run results 和 Constants Dock 仍未迁移，实施边界与顺序见 [可视化工作区重构计划](../history/2026-12-10-visualization-workspace.md)。
 
 ## 1. 目标与基本原则
 
@@ -36,9 +36,9 @@
 
 | 现有能力 | 目标承载 |
 | --- | --- |
-| Run results / Datasets | 模态 RunManagerDialog；Chart 自己的图例 |
-| Graph | 持久化 Chart 画布对象 |
-| Table、Causes Strip、Runs Compare | 非模态分析对话框，使用各自局部 Run 选择 |
+| Run results / Datasets | 模态 RunManagerDialog；各分析对话框自己的 Run 控件；Chart 自己的图例 |
+| Graph | 非模态分析结果对话框；持久化 Chart 是另一种独立画布对象 |
+| Table、Causes Strip、Runs Compare | 非模态分析对话框，沿用各自现有 Run 控件 |
 | Constants | 可持久化 Slider Group；单变量 Slider 和公式编辑器继续存在 |
 | 编译及模型诊断 | Model Check Dock |
 | Loop、因果树/链、参数扫描、分布计算 | 非模态分析对话框；需要时操作对应 View 的 AssistLayer |
@@ -49,7 +49,7 @@
 
 - RunManagerDialog 是模态管理器：加载/卸载、重命名、删除和刷新期间不操作画布；关闭后各 Chart 按新的 RunCatalog 更新。
 - Simulation Settings、模型定义编辑器和 View 名称编辑继续使用模态对话框。
-- Loop、因果分析、Table、Causes Strip、Runs Compare、参数扫描和分布计算结果使用非模态对话框，以便与画布联动。
+- Loop、因果分析、Graph、Table、Causes Strip、Runs Compare、参数扫描和分布计算结果使用非模态对话框，以便与画布联动。Graph 分析对话框和持久画布 Chart 是并存的两类结果承载，不得用创建 Chart 取代打开 Graph。
 - 对话框不拥有 Document、Run、Scene 或 QGraphicsItem；只持有控制器弱引用和不可变结果共享指针。
 
 ## 3. Document、View 与投影
@@ -204,14 +204,14 @@ Simulation → **Manage Runs...** 和 Chart 图例区的 Manage Runs 按钮打�
 详细对象模型、会话状态、创建/删除、锁定、空状态、生命周期、测试和 profile 见 [画布 Chart 与 Flow Run 图例设计](canvas-charts.md)。本节只保留工作区级不变量：
 
 - Chart 是 View 私有的持久 ViewElement，参与 EntityId、Layer、选择、移动、尺寸、复制、删除、undo/redo 和 QDS。Core 只保存不依赖 Qt Charts 的 ChartDefinition；不保存 QChart、QWidget、QGraphicsItem、Run 指针或结果矩阵。
-- Chart 绑定使用 Run 查询的 nameKey；模型改名通过同一 Document 命令更新绑定，模型删除后保留无法解析的历史绑定，不静默改绑同名新变量。
+- Chart 绑定使用 Run 查询的单个可空 nameKey；Graph 和 Causes Strip 共用该绑定。模型改名通过同一 Document 命令更新绑定，模型删除后保留无法解析的历史绑定，不静默改绑同名新变量。
 - 每张 Chart 的应用会话保存 visibleRunIds 和首次载入记录，寿命超过活动 Scene；这些选择、Run 颜色和临时缩放首版不写入 QDS。
 - 图例列出 Loaded 且含当前可绘制绑定的 Run。首次 Loaded 默认加入各 Chart 可见集合；Unload 保留选择，重新 Loaded 恢复；Delete 或同名覆盖的新 RunId 不继承旧选择。
 - 图例使用独立 Flow Layout，而非 Qt Charts 默认 QLegend。每项含勾选框、颜色块和名称，按可用宽度自动换行；图例区最多约三行，超出后只显示竖向滚动条。勾选只修改本 Chart，不反写 Loaded 或影响其它结果视图。
 - Run 颜色按 RunId 在同一会话内跨 Chart 一致；改名只刷新文字。tooltip 列出全部 Scalar Literal 输入并突出与当前 Document 不同的值。
-- Manage Runs 固定在图例区并打开同一个模态管理器。所有 Run 隐藏时保留 Chart 和条目并显示明确空状态，不自动重新勾选。
-- Graph 主入口在活动 View 创建 Chart；普通 Run 成功不自动弹出旧 Graph 或无条件创建新 Chart。Table、Causes Strip 和 Runs Compare 暂按现有结构保留，不新增画布 Chart 式图例。
-- TimeSeriesChartWidget 继续隔离官方 Qt Charts；Scene 通过受控 Item/代理承载图表。Locked 禁止持久对象编辑，但不禁止 Run 勾选、图例滚动和曲线交互。
+- 图例区只显示 Run 条目，不含 Runs/Manage Runs header；模态管理器继续从 Simulation 菜单打开。所有 Run 隐藏时保留 Chart 和条目并显示明确空状态，不自动重新勾选。
+- 独立 Canvas Chart 主入口在活动 View 创建 Chart；Graph 主入口继续打开分析结果界面。普通 Run 成功继续自动显示当前 Graph 结果，但不自动创建 Chart。Graph、Table、Causes Strip 和 Runs Compare 暂按现有结构保留，后续迁移为非模态对话框，不新增画布 Chart 式图例。
+- TimeSeriesChartWidget 继续隔离官方 Qt Charts；Scene 通过受控 Item/代理承载 Graph 或 Causes Strip。标题属于 ChartItem 外框并可拖动，右键统一管理变量、类型和 Layer。Locked 禁止持久对象编辑，但不禁止 Run 勾选、图例滚动和曲线交互。
 - Interactive 后续作为图例独立临时项；参数实验 Case 仍由其结果对话框管理，只有显式提升后才成为普通命名 Run。
 
 ## 8. Slider Group 与交互模拟
@@ -232,7 +232,7 @@ Slider Group 是持久化 ViewElement，不是 Constants Dock 的替代品副本
 - AssistLayer 内容由对应 Scene 持有；切换 View、Source/Scope、模型编辑、文档替换或关闭对话框时按现有规则清理，不销毁容器。
 - 分析对话框不得保存长期 QGraphicsItem 裸指针；定位通过 ViewId + EntityId 重新查询。
 - 被定位实体不在活动 View 时，优先切换到包含它的 View；不擅自复制投影或修改 Layer 显隐。
-- Table、Causes Strip 和 Runs Compare 后续直接迁移现有面板及其当前 Run 控件到非模态对话框，不为它们新增画布 Chart 式 Flow 图例或 visibleRunIds，也不反写 RunCatalog。
+- Graph、Table、Causes Strip 和 Runs Compare 后续直接迁移现有面板及其当前 Run 控件到非模态对话框，不为它们新增画布 Chart 式 Flow 图例或 visibleRunIds，也不反写 RunCatalog。Graph 对话框与持久画布 Chart 并存，运行完成仍打开 Graph 当前结果，不自动创建 Chart。
 - 删除某 View 时，绑定该 View 的分析投影和对话框状态必须失效或关闭，不能保留旧 Scene 指针。
 
 ## 10. 持久化、撤销和互操作

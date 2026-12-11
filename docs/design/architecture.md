@@ -49,7 +49,7 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [DELAY BATCH 设计](delay-batch.md)：单批次状态、初始在制/backlog、时变参数、实际步事件边界和守恒脉冲。
 - [SHIFT IF TRUE 协议与节点设计](shift-if-true.md)：可写 Stock/INTEG 目标、最右维下标、完整 DT 副作用和 COW 边界。
 - [统一名称管理与绑定 AST 设计](call-resolution.md)：Document 名称/invokable 索引、只读源 AST 及 Plan 拥有的完整执行 AST。
-- [模拟器界面设计](simulation-ui.md)：运行设置、Worker 生命周期、取消、结果 Dock、折线图和数据表。
+- [模拟器界面设计](simulation-ui.md)：运行设置、Worker 生命周期、取消、结果 Dock、折线图和只读 SeriesTable 数据表。
 - [敏感度分析与龙卷风图](sensitivity.md)：多目标共享全 Scalar Literal 独立扰动、五种时间序列指标、Plan/Worker 复用及表格龙卷风图与报告复制。
 - [参数扫描、分布计算与优化设计](parameter-experiments.md)：参数扫描（机理理解、确定性鲁棒性、有界优选）、分布计算（MC/LHS，聚合统计与 UI 后续）与优化（非目标）三族定位、种子协议与矩阵；执行器已实现。
 - [参数实验执行器](parameter-experiment-executor.md)：参数校验、实验矩阵、共享 Plan 的 Run 编排、不可变结果、摘要和 Controller variant 请求边界；先于 UI 验收。
@@ -57,7 +57,7 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [交互式模拟设计](interactive-simulation.md)：slider 实时重算、latest-wins 会话、快照提升命名 Run、临时曲线叠加、输入变量画布外观区分与数值显示；待评审。
 - [系统行为阈值与长期行为分析议题](behavior-analysis.md)：行为分类、暂态/观察窗口、步长复核、阈值搜索、局部运行边界和不可判定语义的想法记录；未评审。
 - [Run 持久化、RunCatalog 与模态管理器设计](run-persistence.md)：单文件 `.qdsrun`、唯一目录、文件失败原子性、External/Unknown、独立 Load Runs、多选卸载/重载/删除、可配置目录与模态管理；已实现并合并。
-- [画布 Chart 与 Flow Run 图例设计](canvas-charts.md)：View 私有 ChartDefinition、逐图 visibleRunIds、Flow Layout 图例、竖向滚动、Run 颜色、输入 tooltip 和 Scene 会话生命周期；设计完善中，未获实施授权。
+- [画布 Chart 与 Flow Run 图例设计](canvas-charts.md)：View 私有 ChartDefinition、逐图 visibleRunIds、Flow Layout 图例、竖向滚动、Run 颜色、输入 tooltip 和 Scene 会话生命周期；Graph 分析结果与独立 Canvas Chart 入口并存，已实现并完成双构建验收。
 - [模型分析与验证工具设计](model-analysis.md)：CLD 绘图标注、因果树/使用树/因果链、单位分析、Loop 分析、Reality Check 的定位、共享基础设施与实施顺序总纲；待评审。
 - [CLD Connector 标注详细设计](cld-connector-annotations.md)：Connector 极性、Delay 记号、编辑撤销及 QDS/XMILE/MDL 映射；已实现。
 - [CLD Loop Identifier 详细设计](cld-loop-identifiers.md)：L/R/B 环标记、持久化连续序号、编辑撤销、QDS 与 MDL 导入映射；已实现。

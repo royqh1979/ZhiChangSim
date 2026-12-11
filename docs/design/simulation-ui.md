@@ -52,7 +52,7 @@
 
 - 当前分析变量称为 Workbench Variable，与画布多选集合和图表可见变量集合分开保存。
 - 画布单选一个数值 ModelElement 时同步 Workbench 和 Constants 当前变量；无选择、多选、Connector、Cloud、Comment 不改变已有 Workbench，非 Scalar Literal 不改变 Constants 的当前合法项。Graph/Table 和运行成功后的自动打开也沿用当前单选元素。Workbench Variable 的选择不反向同步到画布。Model 面板选择先同步画布单选，再通过同一 `selectionChanged` 边界联动，避免维护两套规则。
-- 工具栏/结果区的 Variable Selection 控件提供同一变量列表和搜索；控件与画布选择双向同步。
+- 工具栏/结果区的 Variable Selection 与 Chart Settings 共用可编辑 VariableComboBox：可下拉选择，也可输入进行大小写不敏感的包含匹配筛选；只有确切列表项才提交，非法未完成输入不误清空 Workbench Variable。控件与画布选择双向同步。
 - 标题栏或紧邻标题的固定区域显示当前 Workbench Variable，修改画布选择、变量改名或文档替换后立即刷新。
 - Graph/Table 默认分析 Workbench Variable；若尚未设置则使用首个 Stock，再否则使用首个可输出变量。没有可用结果时提示先运行，不隐式启动新 Run。
 - Workbench Variable 只决定当前分析对象；Graph 默认叠加所有已加载 Run。变量下拉框汇总历史 Run 中可用的 Variable，使用公式 AST 排除数值常量，并按 displayName 的本地化顺序排序、以 nameKey 打破并列；后续变量列表仍可加入其他变量。
@@ -202,13 +202,12 @@ QDS 只保存当前 Document，不包含 SimulationRun。当前 Run 只存在于
 
 ### 4.2 数据表
 
-`SimulationTableModel : QAbstractTableModel` 按需为视图提供数据：
+`SimulationTableModel : QAbstractTableModel` 继续统一计算时间并集、采样缺失和有效数字文本，Data 页使用只读 `SeriesTable` 呈现模型内容，不再建立另一套表格数据语义：
 
 - Data 页在表格上方用独立标题行显示当前 Workbench Variable 的 displayName，与图表标题一致；表格隐藏无业务语义的垂直行号。Data 页显示全部已加载 Run，每个 Run 一列，列名只使用 Run Name；第一列是时间。Run 选择器仅用于当前状态摘要，不限制其他已加载 Run 的数据显示；
-- 行使用所有已加载 Run::times 的排序并集，每列通过 EntityId 查询不可变序列；没有该时刻采样的单元格为空，不插值、不强行对齐不同 Run 的时间网格；
-- 不复制完整结果矩阵；只构建时间并集，值按各 Run 原始时间下标查询；
-- 提供统一有效数字显示，底层 double 不因格式化而改变；
-- 支持复制选中区域和后续 CSV 导出；导出失败明确报告，不写部分文件冒充成功。
+- 行使用所有已加载 Run::times 的排序并集；没有该时刻采样的单元格为空，不插值、不强行对齐不同 Run 的时间网格；
+- `SeriesTable` 设置 `NoEditTriggers` 并关闭 automaticRowGrowth，不允许编辑、粘贴、插入或删除结果；保留单元格多选、Ctrl+C 和右键 Copy，按 TAB 分隔、LF 分行，可直接粘贴到 Excel。表格获得焦点时在 ShortcutOverride 阶段接管 Copy，优先于 MainWindow 的模型实体复制快捷键；
+- 提供统一有效数字显示，底层 double 不因格式化而改变；后续 CSV 导出失败明确报告，不写部分文件冒充成功。
 - 表格必须能滚动到末时刻以核对恒定值或长期趋势；不能只显示首屏就宣称验证完成。
 
 失败或取消的 Run 只展示已完成样本前缀，并在标题中明确状态，不把最后一个点伪装成 stopTime。

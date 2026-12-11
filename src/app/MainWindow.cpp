@@ -2,6 +2,8 @@
 
 #include "AppSettings.h"
 #include "AppearanceSettingsPage.h"
+#include "CanvasChartWidget.h"
+#include "ChartItem.h"
 #include "DiagramItems.h"
 #include "DefinitionEditorDialogs.h"
 #include "DiagramView.h"
@@ -170,6 +172,9 @@ MainWindow::MainWindow(QWidget *parent)
             m_sceneViewId = 0;
             m_viewWorkspaces.clear();
             m_viewSelections.clear();
+            m_chartSessions.clear();
+            m_runColors.clear();
+            m_nextRunColor = 0;
             if (m_causalAnalysisDialog)
                 m_causalAnalysisDialog->close();
             if (m_causalChainDialog)
@@ -183,6 +188,24 @@ MainWindow::MainWindow(QWidget *parent)
         m_loopAnalysisAction->setEnabled(elementCount > 0);
         if (notification.viewsChanged || notification.documentReset)
             refreshViewTabs();
+        qds::core::EntityId chartTarget = 0;
+        bool chartAdded = false;
+        for (qds::core::EntityId id : notification.added) {
+            const qds::core::DocumentElement *element = m_controller->document().find(id);
+            if (!element || element->kind() != qds::core::ElementKind::Chart)
+                continue;
+            chartAdded = true;
+            if (chartTarget != 0) {
+                chartTarget = 0;
+                break;
+            }
+            chartTarget = id;
+        }
+        reconcileChartSessions();
+        if (notification.documentReset)
+            refreshCanvasChartWidgets();
+        else if (chartAdded)
+            refreshCanvasChartWidgets(chartTarget);
     });
     connect(m_controller, &DocumentController::activeViewChanged, this, &MainWindow::switchActiveView);
     connect(m_controller, &DocumentController::viewDuplicated, this, &MainWindow::duplicateViewWorkspace);
@@ -409,6 +432,7 @@ void MainWindow::switchActiveView(qds::core::ViewId id)
     m_sceneViewId = id;
     if (rebuildScene)
         m_scene->rebuildActiveView();
+    refreshCanvasCharts();
     for (qds::core::EntityId selected : m_viewSelections.value(id)) {
         DiagramItem *item = m_scene->item(selected);
         if (item && item->isVisible() && (item->flags() & QGraphicsItem::ItemIsSelectable))
@@ -1018,6 +1042,9 @@ void MainWindow::createActions()
     m_cancelAction->setShortcut(QKeySequence(Qt::Key_Escape));
     QAction *graphAction = new QAction(actionIcon("graph"), tr("Graph"), this);
     graphAction->setObjectName(QStringLiteral("graphAction"));
+    QAction *canvasChartAction = new QAction(actionIcon("graph"), tr("Canvas Chart"), this);
+    canvasChartAction->setObjectName(QStringLiteral("canvasChartAction"));
+    m_editingActions.push_back(canvasChartAction);
     QAction *causesStripAction = new QAction(actionIcon("causes-strip"), tr("Causes Strip"), this);
     causesStripAction->setObjectName(QStringLiteral("causesStripAction"));
     QAction *runsCompareAction = new QAction(actionIcon("runs-compare"), tr("Runs Compare"), this);
@@ -1030,6 +1057,7 @@ void MainWindow::createActions()
     connect(graphAction, &QAction::triggered, this, [this]() {
         showSimulationResults(SimulationResultView::Graph);
     });
+    connect(canvasChartAction, &QAction::triggered, this, &MainWindow::createCanvasChart);
     connect(causesStripAction, &QAction::triggered, this, [this]() {
         showSimulationResults(SimulationResultView::CausesStrip);
     });
@@ -1041,16 +1069,16 @@ void MainWindow::createActions()
     m_sensitivityAction->setEnabled(false);
     m_simulationSettingsAction = new QAction(actionIcon("simulation-settings"), tr("Simulation settings"), this);
     m_simulationSettingsAction->setObjectName(QStringLiteral("simulationSettingsAction"));
-    for (QAction *action : {m_runAction, m_cancelAction, graphAction, causesStripAction, runsCompareAction, tableAction,
-             m_sensitivityAction, m_simulationSettingsAction}) {
+    for (QAction *action : {m_runAction, m_cancelAction, graphAction, canvasChartAction, causesStripAction, runsCompareAction,
+             tableAction, m_sensitivityAction, m_simulationSettingsAction}) {
         simulationMenu->addAction(action);
         simulationToolBar->addAction(action);
     }
     simulationMenu->addAction(m_lockAction);
-    QAction *manageRunsAction = new QAction(actionIcon("open"), tr("Manage Runs..."), this);
-    manageRunsAction->setObjectName(QStringLiteral("manageRunsAction"));
-    simulationMenu->addAction(manageRunsAction);
-    connect(manageRunsAction, &QAction::triggered, this, [this]() {
+    m_manageRunsAction = new QAction(actionIcon("open"), tr("Manage Runs..."), this);
+    m_manageRunsAction->setObjectName(QStringLiteral("manageRunsAction"));
+    simulationMenu->addAction(m_manageRunsAction);
+    connect(m_manageRunsAction, &QAction::triggered, this, [this]() {
         RunManagerDialog dialog(m_simulation, this);
         dialog.exec();
     });
@@ -1162,7 +1190,7 @@ void MainWindow::createDockWidgets()
     modelDock->setObjectName(QStringLiteral("modelDock"));
     ModelPanel *modelPanel = new ModelPanel(m_controller, modelDock, m_lockAction);
     modelDock->setWidget(modelPanel);
-    addDockWidget(Qt::LeftDockWidgetArea, modelDock);
+    addDockWidget(Qt::RightDockWidgetArea, modelDock);
     connect(modelPanel, &ModelPanel::elementActivated, this, [this](qds::core::EntityId id) {
         activateElement(id);
     });
@@ -1187,7 +1215,8 @@ void MainWindow::createDockWidgets()
     layerDock->setObjectName(QStringLiteral("layerDock"));
     LayerPanel *layerPanel = new LayerPanel(m_controller, layerDock, m_lockAction);
     layerDock->setWidget(layerPanel);
-    addDockWidget(Qt::LeftDockWidgetArea, layerDock);
+    addDockWidget(Qt::RightDockWidgetArea, layerDock);
+    splitDockWidget(modelDock, layerDock, Qt::Vertical);
     connect(m_lockAction, &QAction::toggled, layerPanel, &LayerPanel::refresh);
     connect(m_scene, &DiagramScene::operationRejected, this, [this](const QString &message) {
         statusBar()->showMessage(message, 5000);
@@ -1236,6 +1265,7 @@ void MainWindow::createDockWidgets()
         });
     connect(m_simulation, &SimulationController::namedRunsChanged, this, [this]() {
         updateRunNameChoices();
+        refreshCanvasCharts();
         if (m_simulation->runs().isEmpty())
             m_runName->setCurrentText(nextAvailableRunName());
     });
@@ -1371,6 +1401,115 @@ void MainWindow::applyWorkspace(const qds::io::Workspace &workspace)
     restoreViewWorkspace(m_sceneViewId);
     m_simulation->configureDocument(m_fileName, workspace.customRunDirectory, workspace.runDirectory);
     refreshViewTabs();
+}
+
+void MainWindow::createCanvasChart()
+{
+    if (m_editingLocked)
+        return;
+    qds::core::ChartDefinition::Data data;
+    data.variableNameKey = m_simulation->workbenchNameKey();
+    const QPointF position = m_view->mapToScene(m_view->viewport()->rect().center());
+    const qds::core::EntityId id = m_controller->createChart(data, position);
+    if (!id)
+        return;
+    m_scene->clearSelection();
+    if (DiagramItem *item = m_scene->item(id))
+        item->setSelected(true);
+}
+
+void MainWindow::reconcileChartSessions()
+{
+    if (!m_controller || !m_simulation || !m_scene)
+        return;
+    static const QVector<QColor> palette {QColor(35, 120, 210), QColor(220, 80, 60), QColor(40, 150, 90),
+        QColor(160, 90, 180), QColor(230, 150, 30), QColor(40, 160, 180), QColor(190, 80, 130), QColor(100, 110, 120)};
+    QSet<qds::core::EntityId> chartIds;
+    for (const qds::core::ViewDefinition *view : m_controller->document().views()) {
+        for (const qds::core::DocumentElement *element : view->projectedElements()) {
+            if (element->kind() == qds::core::ElementKind::Chart)
+                chartIds.insert(element->id());
+        }
+    }
+    for (auto it = m_chartSessions.begin(); it != m_chartSessions.end();) {
+        if (!chartIds.contains(it.key()))
+            it = m_chartSessions.erase(it);
+        else
+            ++it;
+    }
+    QSet<qds::core::RunId> catalogIds;
+    for (const RunCatalogEntry &entry : m_simulation->runEntries())
+        catalogIds.insert(entry.id);
+    for (auto it = m_runColors.begin(); it != m_runColors.end();) {
+        if (!catalogIds.contains(it.key()))
+            it = m_runColors.erase(it);
+        else
+            ++it;
+    }
+    for (qds::core::RunId id : catalogIds) {
+        if (!m_runColors.contains(id)) {
+            m_runColors.insert(id, palette[m_nextRunColor % palette.size()]);
+            ++m_nextRunColor;
+        }
+    }
+    const QVector<qds::core::SimulationRun> loadedRuns = m_simulation->runs();
+    for (qds::core::EntityId chartId : chartIds) {
+        ChartRunSession &session = m_chartSessions[chartId];
+        for (auto it = session.visibleRunIds.begin(); it != session.visibleRunIds.end();) {
+            if (!catalogIds.contains(*it))
+                it = session.visibleRunIds.erase(it);
+            else
+                ++it;
+        }
+        for (auto it = session.initializedRunIds.begin(); it != session.initializedRunIds.end();) {
+            if (!catalogIds.contains(*it))
+                it = session.initializedRunIds.erase(it);
+            else
+                ++it;
+        }
+        for (const qds::core::SimulationRun &run : loadedRuns) {
+            if (session.initializedRunIds.contains(run.id()))
+                continue;
+            session.initializedRunIds.insert(run.id());
+            session.visibleRunIds.insert(run.id());
+        }
+    }
+}
+
+void MainWindow::refreshCanvasChartWidgets(qds::core::EntityId target)
+{
+    if (!m_controller || !m_simulation || !m_scene)
+        return;
+    for (QGraphicsItem *graphicsItem : m_scene->items()) {
+        auto *chartItem = qobject_cast<ChartItem *>(graphicsItem->toGraphicsObject());
+        if (!chartItem)
+            continue;
+        CanvasChartWidget *widget = chartItem->widget();
+        const qds::core::EntityId chartId = chartItem->id();
+        if (target != 0 && chartId != target)
+            continue;
+        if (!widget->property("chartSessionInitialized").toBool()) {
+            widget->setProperty("chartSessionInitialized", true);
+            widget->setControllers(m_simulation, m_controller);
+            connect(widget, &CanvasChartWidget::runVisibilityChanged, widget,
+                [this, chartId, widget](qds::core::RunId id, bool visible) {
+                    ChartRunSession &session = m_chartSessions[chartId];
+                    if (visible)
+                        session.visibleRunIds.insert(id);
+                    else
+                        session.visibleRunIds.remove(id);
+                    widget->setRunSelection(session.visibleRunIds, m_runColors);
+                });
+
+        }
+        widget->setRunSelection(m_chartSessions[chartId].visibleRunIds, m_runColors);
+    }
+}
+
+void MainWindow::refreshCanvasCharts(qds::core::EntityId target)
+{
+    reconcileChartSessions();
+    refreshCanvasChartWidgets(target);
 }
 
 void MainWindow::runSimulation()
@@ -1744,6 +1883,13 @@ bool MainWindow::exportXmile()
         return false;
     }
     statusBar()->showMessage(tr("Exported %1").arg(QFileInfo(fileName).fileName()), 5000);
+    for (const qds::core::DocumentElement &element : m_controller->document().elements()) {
+        if (element.kind() == qds::core::ElementKind::Chart) {
+            QMessageBox::information(this, tr("Export XMILE"),
+                tr("Canvas charts are view-specific and are not included in the XMILE export."));
+            break;
+        }
+    }
     return true;
 }
 

@@ -5,9 +5,11 @@
 #include <core/Validation.h>
 #include <io/DocumentFile.h>
 
+#include <QColor>
 #include <QHash>
 #include <QMainWindow>
 #include <QPointer>
+#include <QSet>
 
 class QAction;
 class QActionGroup;
@@ -108,6 +110,10 @@ private:
     };
 
     void runSimulation();
+    void createCanvasChart();
+    void reconcileChartSessions();
+    void refreshCanvasChartWidgets(qds::core::EntityId target = 0);
+    void refreshCanvasCharts(qds::core::EntityId target = 0);
     void showSimulationResults(SimulationResultView view);
     void openSimulationSettings();
     void showSensitivity();
@@ -153,6 +159,13 @@ private:
     qds::core::ViewId m_sceneViewId = qds::core::kDefaultViewId;
     QHash<qds::core::ViewId, qds::io::ViewWorkspace> m_viewWorkspaces;
     QHash<qds::core::ViewId, QVector<qds::core::EntityId>> m_viewSelections;
+    struct ChartRunSession {
+        QSet<quint64> visibleRunIds;
+        QSet<quint64> initializedRunIds;
+    };
+    QHash<qds::core::EntityId, ChartRunSession> m_chartSessions;
+    QHash<quint64, QColor> m_runColors;
+    int m_nextRunColor = 0;
     QListWidget *m_issueList = nullptr;
     QMenu *m_recentMenu = nullptr;
     QMenu *m_panelsMenu = nullptr;
@@ -163,6 +176,7 @@ private:
     QTimer *m_autoSaveTimer = nullptr;
     QToolButton *m_zoomIndicator = nullptr;
     QAction *m_runAction = nullptr;
+    QAction *m_manageRunsAction = nullptr;
     QAction *m_cancelAction = nullptr;
     QAction *m_simulationSettingsAction = nullptr;
     QAction *m_sensitivityAction = nullptr;

@@ -171,6 +171,7 @@ bool diagramChanged(const ElementSnapshot &before, const ElementSnapshot &after)
         || before.content != after.content || before.flowEndpoints != after.flowEndpoints
         || before.loopKind != after.loopKind || before.loopDirection != after.loopDirection
         || before.loopName != after.loopName || before.loopSerial != after.loopSerial
+        || !(before.chartData == after.chartData)
         || before.polarity != after.polarity || before.delayMark != after.delayMark
         || before.from != after.from || before.to != after.to;
 }
@@ -602,6 +603,51 @@ EntityId DocumentController::createLoopIdentifier(
     return id;
 }
 
+EntityId DocumentController::createChart(const ChartDefinition::Data &data, const QPointF &position)
+{
+    if (!canCreateInActiveLayer())
+        return 0;
+    const EntityId id = m_document.createChart(m_activeViewId, data, vec(position));
+    if (id != 0 && assignActiveLayer(id)) {
+        ChangeSet changes;
+        appendAddedRecord(m_document, m_activeViewId, id, changes);
+        pushChanges(changes, true);
+    }
+    return id;
+}
+
+bool DocumentController::setChart(EntityId id, const ChartDefinition::Data &data)
+{
+    const auto *chart = dynamic_cast<const ChartDefinition *>(m_document.find(id));
+    if (!chart || chart->data() == data)
+        return chart != nullptr;
+    ElementChangeRecord record;
+    record.id = id;
+    record.kind = ElementKind::Chart;
+    record.before = m_document.capture(id);
+    if (!m_document.setChart(id, data))
+        return false;
+    record.after = m_document.capture(id);
+    pushChanges(ChangeSet {{std::move(record)}}, true);
+    return true;
+}
+
+EntityId DocumentController::copyChartToLayer(EntityId id, LayerId layerId)
+{
+    const auto *chart = dynamic_cast<const ChartDefinition *>(m_document.find(id));
+    const LayerData *targetLayer = m_document.view(m_activeViewId).findLayer(layerId);
+    if (!chart || !m_document.view(m_activeViewId).isProjected(id) || !targetLayer || !targetLayer->visible
+        || targetLayer->locked || !canEditFromCanvas(id))
+        return 0;
+    ChangeSet changes;
+    const EntityId created = appendCopiedPrivateElement(m_activeViewId, m_activeViewId, layerId, id, changes,
+        QPointF(24.0, 24.0));
+    if (created == 0)
+        return 0;
+    pushChanges(changes, true);
+    return created;
+}
+
 void DocumentController::removeElements(const QVector<EntityId> &ids)
 {
     const QHash<EntityId, ElementSnapshot> loopsBefore = loopSnapshots(m_document);
@@ -646,13 +692,31 @@ bool DocumentController::renameElement(EntityId id, const QString &name)
     record.id = id;
     record.kind = m_document.find(id)->kind();
     record.before = m_document.capture(id);
+    QHash<EntityId, ElementSnapshot> chartsBefore;
+    for (const DocumentElement &element : m_document.elements()) {
+        if (element.kind() == ElementKind::Chart)
+            chartsBefore.insert(element.id(), *m_document.capture(element.id()));
+    }
     if (!m_document.rename(id, name))
         return false;
     m_newPlaceholders.remove(id);
     record.after = m_document.capture(id);
     if (*record.before == *record.after)
         return true;
-    pushChanges(ChangeSet {{std::move(record)}}, true);
+    ChangeSet changes;
+    changes.records.push_back(std::move(record));
+    for (auto it = chartsBefore.constBegin(); it != chartsBefore.constEnd(); ++it) {
+        const auto after = m_document.capture(it.key());
+        if (!after || it.value() == *after)
+            continue;
+        ElementChangeRecord chartRecord;
+        chartRecord.id = it.key();
+        chartRecord.kind = ElementKind::Chart;
+        chartRecord.before = it.value();
+        chartRecord.after = *after;
+        changes.records.push_back(std::move(chartRecord));
+    }
+    pushChanges(changes, true);
     return true;
 }
 
@@ -1379,7 +1443,8 @@ bool DocumentController::appendCopiedProjection(ViewId sourceViewId, ViewId targ
     const DocumentElement *element = m_document.find(id);
     const ViewProjection *source = m_document.view(sourceViewId).projection(id);
     if (!element || !source || m_document.view(targetViewId).isProjected(id)
-        || element->kind() == ElementKind::Comment || element->kind() == ElementKind::LoopIdentifier)
+        || element->kind() == ElementKind::Comment || element->kind() == ElementKind::LoopIdentifier
+        || element->kind() == ElementKind::Chart)
         return false;
     ViewProjection projection = *source;
     projection.layerId = targetLayerId;
@@ -1392,7 +1457,7 @@ bool DocumentController::appendCopiedProjection(ViewId sourceViewId, ViewId targ
 }
 
 EntityId DocumentController::appendCopiedPrivateElement(ViewId sourceViewId, ViewId targetViewId,
-    LayerId targetLayerId, EntityId id, ChangeSet &changes)
+    LayerId targetLayerId, EntityId id, ChangeSet &changes, const QPointF &offset)
 {
     const DocumentElement *element = m_document.find(id);
     const ViewProjection *source = m_document.view(sourceViewId).projection(id);
@@ -1404,6 +1469,8 @@ EntityId DocumentController::appendCopiedPrivateElement(ViewId sourceViewId, Vie
     } else if (const auto *loop = dynamic_cast<const LoopIdentifier *>(element)) {
         created = m_document.createLoopIdentifier(targetViewId, loop->loopKind(), loop->direction(),
             loop->name(), source->position);
+    } else if (const auto *chart = dynamic_cast<const ChartDefinition *>(element)) {
+        created = m_document.createChart(targetViewId, chart->data(), source->position);
     } else {
         return 0;
     }
@@ -1411,6 +1478,7 @@ EntityId DocumentController::appendCopiedPrivateElement(ViewId sourceViewId, Vie
         return 0;
     ViewProjection projection = *source;
     projection.layerId = targetLayerId;
+    projection.position = vec(QPointF(source->position.x, source->position.y) + offset);
     if (!m_document.applyProjection({targetViewId, created, projection}))
         return 0;
     changes.records.push_back({created, element->kind(), std::nullopt, m_document.capture(created)});
@@ -1465,7 +1533,7 @@ bool DocumentController::copyElementsToView(ViewId targetViewId, const QVector<E
         for (EntityId id : pending) {
             const DocumentElement *element = m_document.find(id);
             const bool privateElement = element->kind() == ElementKind::Comment
-                || element->kind() == ElementKind::LoopIdentifier;
+                || element->kind() == ElementKind::LoopIdentifier || element->kind() == ElementKind::Chart;
             const bool flow = element->kind() == ElementKind::Flow;
             const bool connector = element->kind() == ElementKind::Connector;
             if ((pass == 0 && (flow || connector)) || (pass == 1 && !flow) || (pass == 2 && !connector))
@@ -1601,6 +1669,8 @@ QVector<EntityId> DocumentController::pasteClipboard(const ClipboardData &clipbo
             } else if (source.kind == ElementKind::LoopIdentifier) {
                 id = m_document.createLoopIdentifier(m_activeViewId, source.loopKind, source.loopDirection,
                     source.loopName, position);
+            } else if (source.kind == ElementKind::Chart) {
+                id = m_document.createChart(m_activeViewId, source.chartData, position);
             } else if (source.kind == ElementKind::Lookup) {
                 id = m_document.createLookup(m_activeViewId, position);
             } else {

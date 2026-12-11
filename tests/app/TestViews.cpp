@@ -96,10 +96,15 @@ public:
             return false;
         seen = true;
         selection = m_scene->selectedElementIds();
-        copyMenu = menu->findChild<QMenu *>(QStringLiteral("copyToViewMenu"));
+        if (QMenu *copy = menu->findChild<QMenu *>(QStringLiteral("copyToViewMenu"))) {
+            copyMenuFound = true;
+            copyMenuEnabled = copy->isEnabled();
+        }
         for (QAction *action : menu->actions()) {
-            if (action->objectName() == QStringLiteral("deleteFromModelAction"))
-                deleteAction = action;
+            if (action->objectName() == QStringLiteral("deleteFromModelAction")) {
+                deleteActionFound = true;
+                deleteActionEnabled = action->isEnabled();
+            }
         }
         QTimer::singleShot(0, menu, &QMenu::close);
         return false;
@@ -107,8 +112,10 @@ public:
 
     bool seen = false;
     QVector<EntityId> selection;
-    QMenu *copyMenu = nullptr;
-    QAction *deleteAction = nullptr;
+    bool copyMenuFound = false;
+    bool copyMenuEnabled = false;
+    bool deleteActionFound = false;
+    bool deleteActionEnabled = false;
 
 private:
     DiagramScene *m_scene;
@@ -149,6 +156,7 @@ private slots:
     void multiSelectionContextMenu();
     void workspaceRestoresActiveView();
     void analysisActivationFindsProjection();
+    void chartCommandsAndUndo();
 };
 
 void TestViews::viewCommandsAndUndo()
@@ -621,8 +629,10 @@ void TestViews::multiSelectionContextMenu()
     const QSet<EntityId> actualSelection(inspector.selection.begin(), inspector.selection.end());
     const QSet<EntityId> expectedSelection {first, second};
     QCOMPARE(actualSelection, expectedSelection);
-    QVERIFY(inspector.copyMenu && inspector.copyMenu->isEnabled());
-    QVERIFY(inspector.deleteAction && inspector.deleteAction->isEnabled());
+    QVERIFY(inspector.copyMenuFound);
+    QVERIFY(inspector.copyMenuEnabled);
+    QVERIFY(inspector.deleteActionFound);
+    QVERIFY(inspector.deleteActionEnabled);
     const QVector<EntityId> remainingIds = scene.selectedElementIds();
     const QSet<EntityId> remainingSelection(remainingIds.begin(), remainingIds.end());
     QCOMPARE(remainingSelection, expectedSelection);
@@ -686,6 +696,70 @@ void TestViews::analysisActivationFindsProjection()
     QCOMPARE(controller->activeViewId(), kDefaultViewId);
     QVERIFY(scene->item(stock));
     QVERIFY(scene->item(stock)->isSelected());
+}
+
+void TestViews::chartCommandsAndUndo()
+{
+    DocumentController controller;
+    const EntityId stock = controller.createVariable(ElementKind::Stock, {0.0, 0.0});
+    QVERIFY(controller.renameElement(stock, QStringLiteral("Population")));
+    ChartDefinition::Data data;
+    data.variableNameKey = QStringLiteral("population");
+    data.title = QStringLiteral("History");
+    const EntityId chart = controller.createChart(data, {300.0, 200.0});
+    QVERIFY(chart != 0);
+    controller.undoStack().undo();
+    QVERIFY(!controller.document().find(chart));
+    controller.undoStack().redo();
+    QVERIFY(controller.document().find(chart));
+
+    ChartDefinition::Data resized = data;
+    resized.width = 640.0;
+    QVERIFY(controller.setChart(chart, resized));
+    QCOMPARE(static_cast<const ChartDefinition *>(controller.document().find(chart))->data(), resized);
+    controller.undoStack().undo();
+    QCOMPARE(static_cast<const ChartDefinition *>(controller.document().find(chart))->data(), data);
+    controller.undoStack().redo();
+
+    QVERIFY(controller.renameElement(stock, QStringLiteral("Rabbit Population")));
+    QCOMPARE(static_cast<const ChartDefinition *>(controller.document().find(chart))->data().variableNameKey,
+        QStringLiteral("rabbit_population"));
+    controller.undoStack().undo();
+    QCOMPARE(static_cast<const ChartDefinition *>(controller.document().find(chart))->data().variableNameKey,
+        QStringLiteral("population"));
+    controller.undoStack().redo();
+
+    const LayerId overlay = controller.createLayer(QStringLiteral("Overlay"));
+    QVERIFY(overlay != 0);
+    const EntityId layeredCopy = controller.copyChartToLayer(chart, overlay);
+    QVERIFY(layeredCopy != 0 && layeredCopy != chart);
+    QCOMPARE(controller.document().view(kDefaultViewId).layerId(layeredCopy), overlay);
+    QCOMPARE(static_cast<const ChartDefinition *>(controller.document().find(layeredCopy))->data(),
+        static_cast<const ChartDefinition *>(controller.document().find(chart))->data());
+    const Vec2 copiedPosition = controller.document().view(kDefaultViewId).position(layeredCopy);
+    QCOMPARE(copiedPosition, Vec2({324.0, 224.0}));
+    controller.undoStack().undo();
+    QVERIFY(!controller.document().find(layeredCopy));
+    controller.undoStack().redo();
+    QVERIFY(controller.document().find(layeredCopy));
+    QVERIFY(controller.setLayerState(overlay, true, true, true));
+    QVERIFY(!controller.copyChartToLayer(chart, overlay));
+    QVERIFY(controller.setLayerState(overlay, false, true, false));
+    QVERIFY(!controller.copyChartToLayer(chart, overlay));
+    QVERIFY(controller.setLayerState(overlay, true, true, false));
+
+    const quint64 simulationRevision = controller.simulationRevision();
+    const ClipboardData clipboard = controller.copyElements({chart});
+    const QVector<EntityId> pasted = controller.pasteClipboard(clipboard, {50.0, 60.0});
+    QCOMPARE(pasted.size(), 1);
+    QVERIFY(pasted.front() != chart);
+    QCOMPARE(static_cast<const ChartDefinition *>(controller.document().find(pasted.front()))->data().title,
+        QStringLiteral("History"));
+    controller.removeElements({pasted.front()});
+    QVERIFY(!controller.document().find(pasted.front()));
+    controller.undoStack().undo();
+    QVERIFY(controller.document().find(pasted.front()));
+    QCOMPARE(controller.simulationRevision(), simulationRevision);
 }
 
 QObject *createTestViews()

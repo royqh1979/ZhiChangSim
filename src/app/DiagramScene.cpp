@@ -2,6 +2,8 @@
 #include "DiagramPalette.h"
 
 #include "AppSettings.h"
+#include "ChartItem.h"
+#include "ChartSettingsDialog.h"
 #include "DocumentController.h"
 #include "ScalarLiteralSlider.h"
 
@@ -12,6 +14,7 @@
 #include <QGraphicsProxyWidget>
 #include <QGraphicsSceneContextMenuEvent>
 #include <QGraphicsSceneMouseEvent>
+#include <QGraphicsView>
 #include <QIcon>
 #include <QImage>
 #include <QKeyEvent>
@@ -1009,6 +1012,8 @@ void DiagramScene::createCopyGhosts()
         const DocumentElement *element = m_controller->document().find(it.key());
         if (!source || !element)
             continue;
+        if (element->kind() == ElementKind::Chart)
+            continue;
         DiagramItem *ghost = nullptr;
         if (const auto *model = dynamic_cast<const ModelElement *>(element))
             ghost = new VariableItem(*model, it.value());
@@ -1075,7 +1080,11 @@ void DiagramScene::addEditingLockAction(QMenu &menu)
 
 void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
 {
-    auto *item = dynamic_cast<DiagramItem *>(itemAt(event->scenePos(), QTransform()));
+    QGraphicsItem *directItem = itemAt(event->scenePos(), QTransform());
+    auto *item = dynamic_cast<DiagramItem *>(directItem);
+    for (QGraphicsItem *parent = directItem ? directItem->parentItem() : nullptr; !item && parent;
+         parent = parent->parentItem())
+        item = dynamic_cast<DiagramItem *>(parent);
     if (!m_controller || (item && isRouteTool(m_tool))) {
         QGraphicsScene::contextMenuEvent(event);
         return;
@@ -1107,6 +1116,20 @@ void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
     connect(display, &QAction::triggered, this, [this, id]() {
         emit displayPropertiesRequested(id);
     });
+    const auto *chart = dynamic_cast<const ChartDefinition *>(element);
+    if (chart && selectedElementIds().size() == 1) {
+        QAction *settings = menu.addAction(tr("Chart Settings..."));
+        settings->setObjectName(QStringLiteral("chartSettingsAction"));
+        settings->setEnabled(!m_editingLocked && m_controller->canEditFromCanvas(id));
+        connect(settings, &QAction::triggered, this, [this, id]() {
+            const auto *current = dynamic_cast<const ChartDefinition *>(m_controller->document().find(id));
+            if (!current)
+                return;
+            ChartSettingsDialog dialog(m_controller, current->data(), views().isEmpty() ? nullptr : views().front());
+            if (dialog.exec() == QDialog::Accepted)
+                m_controller->setChart(id, dialog.data());
+        });
+    }
     menu.addSeparator();
 
     if (routed) {
@@ -1247,6 +1270,23 @@ void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
         connect(action, &QAction::triggered, this, [this, id, layerId = layer.id]() {
             m_controller->setElementsLayer(selectedElementIds(), layerId);
         });
+    }
+    if (chart && selectedElementIds().size() == 1) {
+        QMenu *copyLayerMenu = menu.addMenu(tr("Copy to Layer"));
+        copyLayerMenu->setObjectName(QStringLiteral("copyToLayerMenu"));
+        copyLayerMenu->setEnabled(!m_editingLocked && m_controller->canEditFromCanvas(id));
+        for (const LayerData &layer : m_controller->document().view(m_controller->activeViewId()).layers()) {
+            QAction *action = copyLayerMenu->addAction(layer.name);
+            action->setEnabled(layer.visible && !layer.locked);
+            connect(action, &QAction::triggered, this, [this, layerId = layer.id, id]() {
+                const EntityId created = m_controller->copyChartToLayer(id, layerId);
+                if (!created)
+                    return;
+                clearSelection();
+                if (DiagramItem *copy = this->item(created))
+                    copy->setSelected(true);
+            });
+        }
     }
     QMenu *copyViewMenu = menu.addMenu(tr("Copy to View"));
     copyViewMenu->setObjectName(QStringLiteral("copyToViewMenu"));
@@ -1395,6 +1435,9 @@ void DiagramScene::applyChangeNotification(const ChangeNotification &notificatio
         if (auto *variable = dynamic_cast<VariableItem *>(item)) {
             variable->refresh(*static_cast<const ModelElement *>(element), position);
             m_obstacles.upsert(id, variable->sceneBoundingRect().adjusted(-12.0, -12.0, 12.0, 12.0));
+        } else if (auto *chart = dynamic_cast<ChartItem *>(item)) {
+            chart->refresh(*static_cast<const ChartDefinition *>(element), m_controller->document(), position);
+            m_obstacles.upsert(id, chart->sceneBoundingRect().adjusted(-12.0, -12.0, 12.0, 12.0));
         } else if (auto *view = dynamic_cast<ViewObjectItem *>(item)) {
             view->refresh(*static_cast<const ViewElement *>(element), position);
             m_obstacles.upsert(id, view->sceneBoundingRect().adjusted(-12.0, -12.0, 12.0, 12.0));
@@ -1531,6 +1574,8 @@ DiagramItem *DiagramScene::createCanvasItem(EntityId id)
             m_controller->document().view(m_controller->activeViewId()).route(id));
         arrow->refresh(connector);
         item = arrow;
+    } else if (element->kind() == ElementKind::Chart) {
+        item = new ChartItem(*static_cast<const ChartDefinition *>(element), m_controller->document(), position);
     } else if (const auto *model = dynamic_cast<const ModelElement *>(element)) {
         item = new VariableItem(*model, position);
     } else {
@@ -1549,6 +1594,13 @@ DiagramItem *DiagramScene::createCanvasItem(EntityId id)
             syncLiteralEditor();
         });
         connect(item, &DiagramItem::moveFinished, this, &DiagramScene::finishMove);
+        if (auto *chart = qobject_cast<ChartItem *>(item)) {
+            connect(chart, &ChartItem::resizeFinished, this,
+                [this](EntityId id, const ChartDefinition::Data &data) {
+                    if (m_controller && m_controller->canEditFromCanvas(id))
+                        m_controller->setChart(id, data);
+                });
+        }
     } else {
         updateAutomaticRoute(static_cast<RoutedItem *>(item));
     }

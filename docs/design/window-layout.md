@@ -1,6 +1,6 @@
 # 窗口布局与菜单组织设计
 
-状态：已实现，待验收。独立功能，与二次贝塞尔重构、CLD 标注无依赖。后续目标只保留 Model、Layer、Model Check 三个常驻 Dock，见 [可视化工作区、Run 管理与多 View 设计](visualization-workspace.md)（待评审）；本文其余内容描述当前实现。
+状态：已实现。独立功能，与二次贝塞尔重构、CLD 标注无依赖。后续目标只保留 Model、Layer、Model Check 三个常驻 Dock，见 [可视化工作区、Run 管理与多 View 设计](visualization-workspace.md)（待评审）；本文其余内容描述当前实现。
 
 ## 1. 动机
 
@@ -12,6 +12,7 @@
 - View 菜单顶部为 **Panels** 和 **Toolbars** 子菜单（分隔线后是缩放等），分别列出全部 QDockWidget / QToolBar 的 `toggleViewAction()`（Qt 内建，勾选状态自动同步，不自行维护布尔）。
 - 每个 Dock/Toolbar 有稳定 objectName 和可翻译标题；关闭即隐藏、可恢复，不提供"关闭即销毁"。
 - 面板显隐是纯窗口状态，不进入 Document 和撤销栈；锁定编辑不改变面板显隐。
+- 没有已保存布局时，Model Dock 默认位于右上，Layer Dock 默认位于右下，使用同一 RightDockWidgetArea 的垂直 split；已保存的用户布局继续优先恢复，不被默认值覆盖。
 - 可视化工作区迁移完成后，Panels 子菜单只列 Model、Layer、Model Check。Constants 的能力迁入 Slider Group，Run results 拆入模态 Run 管理器、Chart 画布对象和非模态分析对话框；View 由中央标签栏管理，不新增 View Dock。当前 Run results 的显隐/恢复规则只适用于迁移前现状，不作为目标兼容要求。
 
 ## 3. 菜单目标结构（已实现）

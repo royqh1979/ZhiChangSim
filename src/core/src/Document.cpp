@@ -778,7 +778,8 @@ ViewId Document::duplicateView(ViewId id)
     for (ElementViewSnapshot projection : projections) {
         const DocumentElement *element = find(projection.elementId);
         EntityId targetId = projection.elementId;
-        if (element->kind() == ElementKind::Comment || element->kind() == ElementKind::LoopIdentifier) {
+        if (element->kind() == ElementKind::Comment || element->kind() == ElementKind::LoopIdentifier
+            || element->kind() == ElementKind::Chart) {
             ElementSnapshot semantic = *capture(targetId);
             semantic.id = m_nextId++;
             if (!restore(semantic))
@@ -943,7 +944,7 @@ bool Document::removeProjection(ViewId viewId, EntityId id)
         if (!find(removed) || !view->isProjected(removed))
             continue;
         const ElementKind kind = find(removed)->kind();
-        if (kind == ElementKind::Comment || kind == ElementKind::LoopIdentifier) {
+        if (kind == ElementKind::Comment || kind == ElementKind::LoopIdentifier || kind == ElementKind::Chart) {
             remove(removed);
             continue;
         }
@@ -1082,6 +1083,13 @@ EntityId Document::createLoopIdentifier(ViewId viewId, LoopKind kind, LoopDirect
     return insert(viewId, std::move(loop), position);
 }
 
+EntityId Document::createChart(ViewId viewId, ChartDefinition::Data data, Vec2 position)
+{
+    if (!validChartData(data))
+        return 0;
+    return insert(viewId, std::make_unique<ChartDefinition>(m_nextId++, std::move(data)), position);
+}
+
 void Document::renumberLoops(ViewId viewId, LoopKind kind)
 {
     QVector<LoopIdentifier *> loops;
@@ -1181,6 +1189,8 @@ std::optional<ElementSnapshot> Document::capture(EntityId id) const
         data.loopName = loop->name();
         data.loopSerial = loop->serial();
     }
+    if (const auto *chart = dynamic_cast<const ChartDefinition *>(element))
+        data.chartData = chart->data();
     if (auto *flow = dynamic_cast<const Flow *>(element))
         data.flowEndpoints = flow->endpoints();
     if (auto *connector = dynamic_cast<const Connector *>(element)) {
@@ -1201,7 +1211,8 @@ std::unique_ptr<DocumentElement> Document::makeElement(const ElementSnapshot &da
                 data.kind == ElementKind::Stock ? data.initialEquation : data.equation)))
         return nullptr;
     if ((data.kind == ElementKind::LoopIdentifier && data.loopSerial <= 0)
-        || (data.kind != ElementKind::LoopIdentifier && data.loopSerial != 0))
+        || (data.kind != ElementKind::LoopIdentifier && data.loopSerial != 0)
+        || (data.kind == ElementKind::Chart && !validChartData(data.chartData)))
         return nullptr;
     if (!validLookupData(data.kind, data.lookup)
         || !validSimulationRangeData(data)
@@ -1229,6 +1240,8 @@ std::unique_ptr<DocumentElement> Document::makeElement(const ElementSnapshot &da
         auto loop = std::make_unique<LoopIdentifier>(id);
         loop->setData(data.loopKind, data.loopDirection, data.loopName, data.loopSerial);
         element = std::move(loop);
+    } else if (data.kind == ElementKind::Chart) {
+        element = std::make_unique<ChartDefinition>(id, data.chartData);
     } else if (data.kind == ElementKind::Stock) {
         element = std::make_unique<Stock>(id);
     } else if (data.kind == ElementKind::Data) {
@@ -1321,7 +1334,8 @@ bool Document::apply(const ElementSnapshot &data)
     if (element->kind() != data.kind)
         return replaceDefinition(data);
     if ((data.kind == ElementKind::LoopIdentifier && data.loopSerial <= 0)
-        || (data.kind != ElementKind::LoopIdentifier && data.loopSerial != 0))
+        || (data.kind != ElementKind::LoopIdentifier && data.loopSerial != 0)
+        || (data.kind == ElementKind::Chart && !validChartData(data.chartData)))
         return false;
     if (!validLookupData(data.kind, data.lookup) || !validSimulationRangeData(data))
         return false;
@@ -1359,6 +1373,8 @@ bool Document::apply(const ElementSnapshot &data)
         comment->setContent(data.content);
     if (auto *loop = dynamic_cast<LoopIdentifier *>(element))
         loop->setData(data.loopKind, data.loopDirection, data.loopName, data.loopSerial);
+    if (auto *chart = dynamic_cast<ChartDefinition *>(element))
+        chart->setData(data.chartData);
     if (auto *flow = dynamic_cast<Flow *>(element)) {
         if (flow->endpoints() != data.flowEndpoints)
             reconnectFlow(data.id, data.flowEndpoints.from, data.flowEndpoints.to);
@@ -1567,6 +1583,15 @@ bool Document::setLoopIdentifier(EntityId id, LoopKind kind, LoopDirection direc
     return true;
 }
 
+bool Document::setChart(EntityId id, ChartDefinition::Data data)
+{
+    auto *chart = dynamic_cast<ChartDefinition *>(findMutable(id));
+    if (!chart || !validChartData(data))
+        return false;
+    chart->setData(std::move(data));
+    return true;
+}
+
 bool Document::setLookup(EntityId id, const std::optional<LookupDefinition> &lookup)
 {
     auto *model = dynamic_cast<ModelElement *>(findMutable(id));
@@ -1706,12 +1731,27 @@ void Document::rebuildFormulas()
     m_macros = std::move(rebuilt);
 }
 
+bool Document::validChartData(const ChartDefinition::Data &data)
+{
+    if (!std::isfinite(data.width) || !std::isfinite(data.height) || data.width < 240.0 || data.height < 180.0)
+        return false;
+    if (!data.variableNameKey.isEmpty() && data.variableNameKey.trimmed().isEmpty())
+        return false;
+    if (data.timeRange && (!std::isfinite(data.timeRange->minimum) || !std::isfinite(data.timeRange->maximum)
+            || data.timeRange->minimum >= data.timeRange->maximum))
+        return false;
+    if (data.valueRange && (!std::isfinite(data.valueRange->minimum) || !std::isfinite(data.valueRange->maximum)
+            || data.valueRange->minimum >= data.valueRange->maximum))
+        return false;
+    return true;
+}
+
 bool Document::validFontData(ElementKind kind, const FontStyle &font)
 {
     if (font.pointSize < 0)
         return false;
     return kind <= ElementKind::Lookup || kind == ElementKind::Comment || kind == ElementKind::LoopIdentifier
-        || font == FontStyle {};
+        || kind == ElementKind::Chart || font == FontStyle {};
 }
 
 bool Document::validRouteData(ElementKind kind, const Route &route)
@@ -1813,6 +1853,12 @@ void Document::updateReferences(EntityId, const QString &oldName, const QString 
     const QVector<FormulaSymbol> oldContext {{oldName, rename.oldNameKey}};
     const QVector<FormulaSymbol> symbols = formulaSymbols(oldContext);
     for (auto &entry : m_elements) {
+        if (auto *chart = dynamic_cast<ChartDefinition *>(entry.second.get())) {
+            ChartDefinition::Data data = chart->data();
+            if (data.variableNameKey == rename.oldNameKey)
+                data.variableNameKey = normalizeIdentifier(newName);
+            chart->setData(std::move(data));
+        }
         if (auto *model = dynamic_cast<ModelElement *>(entry.second.get())) {
             const QString equation = renameReferenceSource(model->equation(), oldName, symbols, rename);
             QVector<ArrayElementEquation> elementEquations = model->elementEquationData();
