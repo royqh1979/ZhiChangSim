@@ -6,6 +6,10 @@
 #include <QSet>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
+using qds::core::RunVariableInfo;
+
 CausesStripWidget::CausesStripWidget(QWidget *parent)
     : QWidget(parent)
     , m_scrollArea(new QScrollArea(this))
@@ -22,9 +26,36 @@ CausesStripWidget::CausesStripWidget(QWidget *parent)
     layout->addWidget(m_scrollArea);
 }
 
-void CausesStripWidget::setRuns(const QVector<SimulationRun> &runs, const QString &rootNameKey,
-    const QVector<QString> &causeNameKeys)
+void CausesStripWidget::setRuns(const QVector<SimulationRun> &runs, const QString &rootNameKey)
 {
+    struct CauseEntry {
+        QString nameKey;
+        QString displayName;
+    };
+    QVector<CauseEntry> entries;
+    QSet<QString> seenCauses;
+    for (const SimulationRun &run : runs) {
+        const auto root = std::find_if(run.variables().begin(), run.variables().end(),
+            [&rootNameKey](const RunVariableInfo &variable) { return variable.nameKey() == rootNameKey; });
+        if (root == run.variables().end())
+            continue;
+        for (const QString &causeNameKey : run.causes(rootNameKey)) {
+            const auto cause = std::find_if(run.variables().begin(), run.variables().end(),
+                [&causeNameKey](const RunVariableInfo &variable) { return variable.nameKey() == causeNameKey; });
+            if (cause != run.variables().end() && !seenCauses.contains(cause->nameKey())) {
+                seenCauses.insert(cause->nameKey());
+                entries.push_back({cause->nameKey(), cause->displayName()});
+            }
+        }
+    }
+    std::sort(entries.begin(), entries.end(), [](const CauseEntry &left, const CauseEntry &right) {
+        const int order = QString::localeAwareCompare(left.displayName, right.displayName);
+        return order != 0 ? order < 0 : left.nameKey < right.nameKey;
+    });
+    QVector<QString> causeNameKeys;
+    for (const CauseEntry &entry : entries)
+        causeNameKeys.push_back(entry.nameKey);
+
     for (TimeSeriesChartWidget *chart : m_charts) {
         m_layout->removeWidget(chart);
         chart->hide();
@@ -49,10 +80,13 @@ void CausesStripWidget::setRuns(const QVector<SimulationRun> &runs, const QStrin
         chart->setObjectName(QStringLiteral("causesStripChart"));
         chart->setMinimumHeight(180);
         chart->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        chart->setEmptyMessage(m_emptyMessage);
+        chart->setSeriesStyle(m_seriesStyle);
         chart->setRuns(runs, nameKey);
         m_layout->addWidget(chart);
         chart->show();
         m_charts.push_back(chart);
+        emit chartAdded(chart);
         connect(chart, &TimeSeriesChartWidget::timeRangeChanged, this,
             [this, chart](double minimum, double maximum) {
                 synchronizeTimeRange(chart, minimum, maximum);
@@ -63,6 +97,20 @@ void CausesStripWidget::setRuns(const QVector<SimulationRun> &runs, const QStrin
         if (range.second > range.first)
             synchronizeTimeRange(m_charts.front(), range.first, range.second);
     }
+}
+
+void CausesStripWidget::setSeriesStyle(qds::core::ChartDefinition::SeriesStyle style)
+{
+    m_seriesStyle = style;
+    for (TimeSeriesChartWidget *chart : m_charts)
+        chart->setSeriesStyle(style);
+}
+
+void CausesStripWidget::setEmptyMessage(const QString &message)
+{
+    m_emptyMessage = message;
+    for (TimeSeriesChartWidget *chart : m_charts)
+        chart->setEmptyMessage(message);
 }
 
 void CausesStripWidget::synchronizeTimeRange(TimeSeriesChartWidget *source, double minimum, double maximum)

@@ -2,10 +2,18 @@
 
 ## Unreleased
 
+- 新增持久画布 Chart：独立 Canvas Chart 动作可创建空图或在活动 View 预填当前变量，支持单变量多 Run 的 Graph 与 Causes Strip、折线/带标记折线/散点及数据点悬停数值。Chart Settings 集中设置类型、可筛选变量和绘制方式；标题位于可拖动外框，右键复用 Display properties、Layer/View 复制、Delete 等公共操作，并支持 Copy to Layer。每张 Chart 使用无 header 的 Flow Layout Run 图例，勾选仅影响当前图，Run 颜色跨图一致，View 切换保留会话选择，Locked 不禁止分析交互。QDS 保存类型、样式、绑定、标题、尺寸和坐标范围；Graph 继续打开分析结果界面，普通 Run 继续自动显示当前结果。
+- Chart 支持仅单选时显示八向 Visio 风格空心缩放句柄，拖拽保持对边/对角固定并一次撤销尺寸与位置；可移动画布元素统一移动、复制和缩放手型光标；八个手柄的外侧命中区与显示位置一致。空 Graph 显示默认 X/Y 轴，Chart Settings 允许空白变量并校验未知输入。
+- Canvas Chart 使用与分析 Graph 不同的独立图标，创建按钮位于绘图工具栏 Loop 后，不进入 Simulation 菜单。
+- Canvas Chart 改为 Loop 后的持续创建工具：激活后移动显示半透明预览，点击画布才放置；图背景使用不透明 Base 色。Remove from View 与 Delete from Model 使用不同图标。
+- Run results 已改为非模态 RunResultsDialog，保留 Graph/Data/Causes/Compare 标签及 Run 控件，不再出现在 Panels；运行成功仍自动显示当前 Graph，关闭对话框只隐藏并保留状态。
+- Simulation 菜单固定为 Run/Cancel/全参数敏感性分析/Graph/Table/Causes Strip/Runs Compare/Manage Runs/Simulation Settings/Lock model；Canvas Chart 仅保留在绘图工具栏，中文统一使用“敏感性分析”。
+- Graph X 轴按 Run 或当前仿真设置确定时间范围，空图也显示正确起止时间；收紧图区右侧及图例下方边距。任何被接受的正常关闭（包括 Discard）都会删除异常恢复自动副本，Cancel 或保存失败仍保留。
+- 分析结果 Variable 与 Chart Settings 共用可编辑、包含匹配筛选的变量 ComboBox；Data 页改为只读 SeriesTable，禁止编辑结果但支持多选和 TAB 复制到 Excel。无保存布局时 Model/Layer 面板默认位于右上/右下。
 - 新增命名 Run 持久化与模态管理器：每个 Run 自动保存为独立 `.qdsrun`（metadata.xml + series.csv），完整保留设置、Literal 输入、变量元数据、Causes、诊断以及标量/数组历史；Simulation → Manage Runs... 支持独立勾选载入、多选卸载/重载/删除、重命名、刷新和逐条错误摘要。打开文档只发现伴生目录中的 Run，显式载入后供现有 Graph/Table/Causes Strip/Runs Compare 使用；外部修改不会静默替换已载入结果。Simulation Settings 新增 Results 页，可配置模型伴生目录或自定义目录，未保存文档的内存 Run 会在保存后补写。
-- 新增完整多 View：Document 显式管理有序 ViewDefinition、共享模型/Connector 定义、逐 View 投影和私有 Comment/LoopIdentifier；主窗口提供 View 标签、新建、复制、改名、关闭、左右移动与 Ctrl+Tab 切换，单一活动 Scene 保存并恢复各 View 的选择、缩放、中心和滚动。QDS version 2 完整保存全部 View、独立 Layer/Route/字体及逐 View Workspace，旧单视图 QDS 仅在读取边界升级；分析定位会切换到已有投影，不隐式新增。
+- 新增完整多 View：Document 显式管理有序 ViewDefinition、共享模型/Connector 定义、逐 View 投影和私有 Comment/LoopIdentifier；主窗口提供 View 标签、新建、复制、改名、删除、拖拽排序与 Ctrl+Tab 切换，单一活动 Scene 保存并恢复各 View 的选择、缩放、中心和滚动。QDS version 2 完整保存全部 View、独立 Layer/Route/字体及逐 View Workspace，旧单视图 QDS 仅在读取边界升级；分析定位会切换到已有投影，不隐式新增。
 - Connector 端点统一限定为 ModelElement/Flow，移除 Comment Junction、注释虚线连接及 LoopIdentifier 连线；MDL/XMILE 和旧 QDS 中的展示连线在导入时忽略，Comment 本体继续保留。
-- View 标签不再提供易误触的内联关闭按钮，双击标签最大化/恢复画布且空白处无动作；Rename 仅保留菜单/右键，所有 Close View 均需确认，最后一个 View 的全部关闭入口禁用。Duplicate View 同步复制 zoom、中心和滚动位置。新增 Copy to View：共享模型/Connector 复用定义并复制布局，Comment/LoopIdentifier 在目标 View 私有克隆；Edit 菜单并列提供 Remove from View 与 Delete from Model，多选右键不再丢失整组选择。
+- View 标签不再提供易误触的内联关闭按钮，双击标签最大化/恢复画布且空白处无动作；Rename 仅保留菜单/右键，所有 Delete View 均需确认，最后一个 View 的全部删除入口禁用；View 顺序通过标签拖拽调整，不再提供左右移动菜单。Duplicate View 同步复制 zoom、中心和滚动位置。新增 Copy to View：共享模型/Connector 复用定义并复制布局，Comment/LoopIdentifier 在目标 View 私有克隆；Edit 菜单并列提供 Remove from View 与 Delete from Model，多选右键不再丢失整组选择。
 - Model → Loop Analysis 新增基本回路分析：支持全部/指定变量 scope、Johnson 枚举、逐链接与整回路 R/B/? 极性、结果上限和画布整组定位；Stock 流出按负链接处理，支持数值 Literal 常量符号。Connector 声明极性与公式推断明确相反时新增 Warning，分析不修改手工 Loop Identifier。新增 Equations/Sketch 数据源切换，无公式 CLD 也可按 Connector 拓扑和声明极性分析回路，混合模型不合并两套拓扑。结果支持双击高亮整环或单边及两端节点，右键选择真实可见元素；缺失连接和隐藏元素仅用临时投影显示，不创建模型连接或改变显示层级。
 - Model → Units Check 新增量纲分析：支持单位表达式、常见 SI 别名及 N/J/W/Pa/Hz/C/V 导出量纲、算术/常见函数、时间参数、数组、Stock 初值和 Flow→Stock 流量检查；数字字面量按未指定处理，合法单位标注不误报，诊断不阻止 Run。
 - Check Model 和 Units Check 在零诊断时也会展开面板并显示检查完成消息，不再以空白列表表示成功；单位检查不再复用模拟编译失败提示。
@@ -20,7 +28,7 @@
 - 菜单整理：Routing 并入 Edit 子菜单；新增 Model 菜单（Check Model Ctrl+T 显示校验面板，Units Check 禁用占位）；View 菜单顶部新增 Panels/Toolbars 子菜单，关闭的面板和工具栏可从这里恢复；顶层菜单顺序固定为 File/Edit/View/Model/Simulation/Tools。Edit 菜单只保留撤销/恢复、剪贴板与选择组、Layout/Routing 子菜单，绘图元素工具与对象级操作（公式编辑器、显示属性）不在 Edit 菜单，后者入口在元素右键菜单。
 - Ctrl+拖动复制改为原元素不动、半透明副本预览跟随鼠标；拖动中按下/松开 Ctrl 即时在移动/复制间切换且视觉连续；修复拖动中按下 Ctrl 时拖拽集依赖选择状态导致可能不复制的问题。
 - 修复连接线端点裁剪未包含名称区导致的压盖问题：Connector 接入 Flow 时不再穿过 Flow 名称，Flow 接入 Cloud 时不再穿过 Cloud 名称；命中与框选语义不变。
-- 新增 Sensitive2All 风格多目标敏感度分析：Ctrl+点击多选 Stock/Variable/Flow，所有目标共享每个标量 Literal 的双向扰动 Run；提供五种时间序列指标、可取消的表格龙卷风图、目标切换及可粘贴到 Word 的 HTML/TAB 报告。
+- 新增 Sensitive2All 风格多目标敏感性分析：Ctrl+点击多选 Stock/Variable/Flow，所有目标共享每个标量 Literal 的双向扰动 Run；提供五种时间序列指标、可取消的表格龙卷风图、目标切换及可粘贴到 Word 的 HTML/TAB 报告。
 - 新增参数实验 Core 执行器：支持 Independent/Cartesian 确定性扫描及 Monte Carlo/Latin Hypercube 采样，复用 Plan、分离设计/Run 种子，提供不可变 Case、摘要、失败隔离、取消和分阶段 profile；参数编辑与结果 UI 留待后续阶段。
 
 - Aux、Data、Lookup 合并为统一 ModelElementEditorDialog，公共 Name/Type 位于编辑页上方；切换类型即切换编辑器并按当前页推荐尺寸扩大，支持内容保留、丢弃确认和完整撤销。公式页默认请求 600×360 并降低公式编辑区最小高度，修复初始布局余量误算把窗口异常撑大的问题。

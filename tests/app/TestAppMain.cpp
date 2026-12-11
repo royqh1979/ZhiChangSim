@@ -10,6 +10,7 @@ QObject *createTestSensitivityDialog();
 QObject *createTestExperimentController();
 QObject *createTestLayers();
 QObject *createTestViews();
+QObject *createTestCanvasCharts();
 QObject *createTestIcons();
 
 int main(int argc, char **argv)
@@ -25,6 +26,7 @@ int main(int argc, char **argv)
     runner.run(createTestExperimentController);
     runner.run(createTestLayers);
     runner.run(createTestViews);
+    runner.run(createTestCanvasCharts);
     runner.run(createTestIcons);
     return runner.finish();
 }

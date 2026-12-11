@@ -79,6 +79,8 @@ QString nativeKindTag(core::ElementKind kind)
         return QStringLiteral("connector");
     case core::ElementKind::LoopIdentifier:
         return QStringLiteral("loop");
+    case core::ElementKind::Chart:
+        return QStringLiteral("chart");
     }
     return {};
 }
@@ -104,8 +106,17 @@ core::ElementKind nativeKind(const QString &tag, bool &valid)
         return core::ElementKind::Connector;
     if (tag == QStringLiteral("loop"))
         return core::ElementKind::LoopIdentifier;
+    if (tag == QStringLiteral("chart"))
+        return core::ElementKind::Chart;
     valid = false;
     return core::ElementKind::Stock;
+}
+
+void writeNativeChartRange(QXmlStreamWriter &writer, const QString &name, const core::ChartDefinition::AxisRange &range)
+{
+    writer.writeEmptyElement(name);
+    writer.writeAttribute(QStringLiteral("min"), QString::number(range.minimum, 'g', 15));
+    writer.writeAttribute(QStringLiteral("max"), QString::number(range.maximum, 'g', 15));
 }
 
 void writeNativeRoute(QXmlStreamWriter &writer, const core::Route &route)
@@ -498,7 +509,7 @@ QByteArray writeNativeXml(const core::Document &document, const Workspace &works
             const core::DocumentElement *right) { return left->id() < right->id(); });
         for (const core::DocumentElement *element : elements) {
             const bool owned = element->kind() == core::ElementKind::Comment
-                || element->kind() == core::ElementKind::LoopIdentifier;
+                || element->kind() == core::ElementKind::LoopIdentifier || element->kind() == core::ElementKind::Chart;
             writer.writeStartElement(owned ? nativeKindTag(element->kind()) : QStringLiteral("projection"));
             writer.writeAttribute(owned ? QStringLiteral("uid") : QStringLiteral("ref"),
                 QString::number(element->id()));
@@ -515,6 +526,26 @@ QByteArray writeNativeXml(const core::Document &document, const Workspace &works
                                                                               : QStringLiteral("clockwise"));
                 writer.writeAttribute(QStringLiteral("serial"), QString::number(loop.serial()));
                 writer.writeCharacters(loop.name());
+            } else if (element->kind() == core::ElementKind::Chart) {
+                const auto &chart = static_cast<const core::ChartDefinition &>(*element).data();
+                writer.writeAttribute(QStringLiteral("type"),
+                    chart.type == core::ChartDefinition::Type::CausesStrip ? QStringLiteral("causes-strip")
+                                                                          : QStringLiteral("graph"));
+                writer.writeAttribute(QStringLiteral("series-style"),
+                    chart.seriesStyle == core::ChartDefinition::SeriesStyle::Points ? QStringLiteral("points")
+                        : chart.seriesStyle == core::ChartDefinition::SeriesStyle::LinePoints ? QStringLiteral("line-points")
+                                                                                             : QStringLiteral("line"));
+                writer.writeAttribute(QStringLiteral("title"), chart.title);
+                writer.writeAttribute(QStringLiteral("width"), QString::number(chart.width, 'g', 15));
+                writer.writeAttribute(QStringLiteral("height"), QString::number(chart.height, 'g', 15));
+                if (!chart.variableNameKey.isEmpty()) {
+                    writer.writeEmptyElement(QStringLiteral("var"));
+                    writer.writeAttribute(QStringLiteral("key"), chart.variableNameKey);
+                }
+                if (chart.timeRange)
+                    writeNativeChartRange(writer, QStringLiteral("time-range"), *chart.timeRange);
+                if (chart.valueRange)
+                    writeNativeChartRange(writer, QStringLiteral("value-range"), *chart.valueRange);
             }
             writer.writeEndElement();
         }
@@ -674,6 +705,16 @@ bool parseNativeArrayElement(QXmlStreamReader &reader, core::ArrayElementEquatio
     return false;
 }
 
+bool parseNativeChartRange(QXmlStreamReader &reader, core::ChartDefinition::AxisRange &range)
+{
+    bool minimumOk = false;
+    bool maximumOk = false;
+    range.minimum = reader.attributes().value(QStringLiteral("min")).toDouble(&minimumOk);
+    range.maximum = reader.attributes().value(QStringLiteral("max")).toDouble(&maximumOk);
+    reader.skipCurrentElement();
+    return minimumOk && maximumOk && !reader.hasError();
+}
+
 bool parseNativeElement(QXmlStreamReader &reader, NativeRecord &record, const core::Document &document,
     bool requireProjection = true)
 {
@@ -814,6 +855,55 @@ bool parseNativeElement(QXmlStreamReader &reader, NativeRecord &record, const co
             return false;
         record.data.loopName = reader.readElementText(QXmlStreamReader::IncludeChildElements);
         return !reader.hasError();
+    }
+    if (record.data.kind == core::ElementKind::Chart) {
+        auto &chart = record.data.chartData;
+        const QString type = attributes.value(QStringLiteral("type")).toString();
+        if (type.isEmpty() || type == QStringLiteral("graph"))
+            chart.type = core::ChartDefinition::Type::Graph;
+        else if (type == QStringLiteral("causes-strip"))
+            chart.type = core::ChartDefinition::Type::CausesStrip;
+        else
+            return false;
+        const QString seriesStyle = attributes.value(QStringLiteral("series-style")).toString();
+        if (seriesStyle.isEmpty() || seriesStyle == QStringLiteral("line"))
+            chart.seriesStyle = core::ChartDefinition::SeriesStyle::Line;
+        else if (seriesStyle == QStringLiteral("line-points"))
+            chart.seriesStyle = core::ChartDefinition::SeriesStyle::LinePoints;
+        else if (seriesStyle == QStringLiteral("points"))
+            chart.seriesStyle = core::ChartDefinition::SeriesStyle::Points;
+        else
+            return false;
+        chart.title = attributes.value(QStringLiteral("title")).toString();
+        bool widthOk = false;
+        bool heightOk = false;
+        chart.width = attributes.value(QStringLiteral("width")).toDouble(&widthOk);
+        chart.height = attributes.value(QStringLiteral("height")).toDouble(&heightOk);
+        if (!widthOk || !heightOk)
+            return false;
+        while (reader.readNext() != QXmlStreamReader::Invalid) {
+            if (reader.isEndElement() && reader.name() == QStringLiteral("chart"))
+                return true;
+            if (!reader.isStartElement())
+                continue;
+            if (reader.name() == QStringLiteral("var")) {
+                if (!chart.variableNameKey.isEmpty())
+                    return false;
+                chart.variableNameKey = reader.attributes().value(QStringLiteral("key")).toString();
+                reader.skipCurrentElement();
+            } else if (reader.name() == QStringLiteral("time-range")) {
+                chart.timeRange = core::ChartDefinition::AxisRange {};
+                if (!parseNativeChartRange(reader, *chart.timeRange))
+                    return false;
+            } else if (reader.name() == QStringLiteral("value-range")) {
+                chart.valueRange = core::ChartDefinition::AxisRange {};
+                if (!parseNativeChartRange(reader, *chart.valueRange))
+                    return false;
+            } else {
+                return false;
+            }
+        }
+        return false;
     }
     if (record.data.kind == core::ElementKind::Comment) {
         record.data.content = reader.readElementText(QXmlStreamReader::IncludeChildElements);
@@ -1324,7 +1414,8 @@ bool parseNativeView(QXmlStreamReader &reader, NativeViewRecord &view, const cor
                 return false;
             projectionIds.insert(projection.uid);
             view.projections.push_back(std::move(projection));
-        } else if (reader.name() == QStringLiteral("comment") || reader.name() == QStringLiteral("loop")) {
+        } else if (reader.name() == QStringLiteral("comment") || reader.name() == QStringLiteral("loop")
+            || reader.name() == QStringLiteral("chart")) {
             NativeRecord record;
             if (!parseNativeElement(reader, record, document) || !uniqueUids.insert(record.uid).second
                 || projectionIds.contains(record.uid))
@@ -1585,7 +1676,8 @@ bool parseNativeXmlV2(const QByteArray &xml, core::Document &document, Workspace
         }
         bool validKind = false;
         const core::ElementKind kind = nativeKind(reader.name().toString(), validKind);
-        if (!validKind || kind == core::ElementKind::Comment || kind == core::ElementKind::LoopIdentifier) {
+        if (!validKind || kind == core::ElementKind::Comment || kind == core::ElementKind::LoopIdentifier
+            || kind == core::ElementKind::Chart) {
             reader.skipCurrentElement();
             continue;
         }

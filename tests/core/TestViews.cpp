@@ -11,6 +11,7 @@ class TestViews : public QObject
 private slots:
     void explicitViewProjections();
     void duplicateAndRemoveViews();
+    void chartDefinitions();
 };
 
 void TestViews::explicitViewProjections()
@@ -98,6 +99,69 @@ void TestViews::duplicateAndRemoveViews()
     QVERIFY(!document.find(copiedComment));
     QVERIFY(!document.find(connector));
     QVERIFY(!document.removeView(kDefaultViewId));
+}
+
+void TestViews::chartDefinitions()
+{
+    Document document;
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    QVERIFY(document.rename(stock, QStringLiteral("Population")));
+    ChartDefinition::Data data;
+    data.variableNameKey = QStringLiteral("population");
+    data.title = QStringLiteral("Population history");
+    data.width = 520.0;
+    data.height = 380.0;
+    data.timeRange = ChartDefinition::AxisRange {0.0, 10.0};
+    data.valueRange = ChartDefinition::AxisRange {0.0, 1000.0};
+    const EntityId chart = document.createChart(kDefaultViewId, data, {300.0, 200.0});
+    QVERIFY(chart != 0);
+    QCOMPARE(document.find(chart)->kind(), ElementKind::Chart);
+    QCOMPARE(static_cast<const ChartDefinition *>(document.find(chart))->data(), data);
+    QCOMPARE(document.view(kDefaultViewId).position(chart), Vec2({300.0, 200.0}));
+
+    const ViewId copy = document.duplicateView(kDefaultViewId);
+    QVERIFY(copy != 0);
+    EntityId copiedChart = 0;
+    for (const DocumentElement *element : document.view(copy).projectedElements()) {
+        if (element->kind() == ElementKind::Chart)
+            copiedChart = element->id();
+    }
+    QVERIFY(copiedChart != 0 && copiedChart != chart);
+    QVERIFY(document.rename(stock, QStringLiteral("Rabbit Population")));
+    QCOMPARE(static_cast<const ChartDefinition *>(document.find(chart))->data().variableNameKey,
+        QStringLiteral("rabbit_population"));
+    QCOMPARE(static_cast<const ChartDefinition *>(document.find(copiedChart))->data().variableNameKey,
+        QStringLiteral("rabbit_population"));
+
+    ChartDefinition::Data updated = data;
+    updated.variableNameKey = QStringLiteral("rabbit_population");
+    updated.type = ChartDefinition::Type::CausesStrip;
+    updated.seriesStyle = ChartDefinition::SeriesStyle::LinePoints;
+    updated.width = 640.0;
+    updated.timeRange.reset();
+    QVERIFY(document.setChart(chart, updated));
+    QCOMPARE(document.capture(chart)->chartData, updated);
+    QVERIFY(document.apply(*document.capture(copiedChart)));
+    QVERIFY(document.removeProjection(kDefaultViewId, chart));
+    QVERIFY(!document.find(chart));
+    QVERIFY(document.find(copiedChart));
+    QVERIFY(document.removeView(copy));
+    QVERIFY(!document.find(copiedChart));
+
+    ChartDefinition::Data empty;
+    const EntityId emptyChart = document.createChart(kDefaultViewId, empty);
+    QVERIFY(emptyChart != 0);
+    QVERIFY(static_cast<const ChartDefinition *>(document.find(emptyChart))->data().variableNameKey.isEmpty());
+
+    ChartDefinition::Data invalid = updated;
+    invalid.variableNameKey = QStringLiteral(" ");
+    QVERIFY(!document.createChart(kDefaultViewId, invalid));
+    invalid = updated;
+    invalid.width = 100.0;
+    QVERIFY(!document.createChart(kDefaultViewId, invalid));
+    invalid = updated;
+    invalid.valueRange = ChartDefinition::AxisRange {2.0, 1.0};
+    QVERIFY(!document.createChart(kDefaultViewId, invalid));
 }
 
 QObject *createTestViews()

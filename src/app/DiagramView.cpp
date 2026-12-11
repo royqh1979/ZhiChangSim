@@ -141,6 +141,8 @@ void DiagramView::mouseMoveEvent(QMouseEvent *event)
         return;
     }
     QGraphicsView::mouseMoveEvent(event);
+    if (scene() && scene()->mouseGrabberItem())
+        viewport()->setCursor(scene()->mouseGrabberItem()->cursor());
 }
 
 void DiagramView::mouseReleaseEvent(QMouseEvent *event)

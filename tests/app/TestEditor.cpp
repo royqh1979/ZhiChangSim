@@ -43,6 +43,7 @@
 #include <QComboBox>
 #include <QCompleter>
 #include <QVector>
+#include <QDialog>
 #include <QDir>
 #include <QDockWidget>
 #include <QDropEvent>
@@ -424,7 +425,7 @@ private slots:
     void validationEmptyFeedback();
     void causalAnalysisDialog();
     void loopAnalysisDialog();
-    void resultsDock();
+    void resultsDialog();
     void causesStripGraph();
     void runsCompare();
     void resultsAutoOpenCurrentRun();
@@ -432,6 +433,7 @@ private slots:
     void appSettingsDialog();
     void stockInitialValuePresentation();
     void recoveryRestoresWorkspace();
+    void normalCloseDeletesRecovery();
     void statusIndicators();
     void layerVisibility();
     void layerMenus();
@@ -4073,7 +4075,7 @@ void TestEditor::toolbarClickPreviewPlacement()
         if (toolAction && toolAction->actionGroup() == selectAction->actionGroup())
             actualToolOrder.push_back(toolAction->text());
     }
-    QCOMPARE(actualToolOrder, QStringList({"Select", "Variable", "Stock", "Flow", "Connector", "Comment", "Loop Identifier"}));
+    QCOMPARE(actualToolOrder, QStringList({"Select", "Variable", "Stock", "Flow", "Connector", "Comment", "Loop Identifier", "Canvas Chart"}));
     QAction *lockAction = toolWindow.findChild<QAction *>(QStringLiteral("lockAction"));
     QVERIFY(lockAction);
     QVERIFY(editToolBar->actions().indexOf(lockAction) >= 0);
@@ -4772,15 +4774,19 @@ void TestEditor::ctrlDragCopyPreview()
 
     dragEvent(QEvent::GraphicsSceneMousePress, QPointF(), QPointF(), Qt::ControlModifier);
     dragEvent(QEvent::GraphicsSceneMouseMove, QPointF(100.0, 80.0), QPointF(), Qt::ControlModifier);
+    QCOMPARE(item->cursor().shape(), Qt::DragCopyCursor);
     QCOMPARE(item->pos(), QPointF());
     QCOMPARE(ghostPosition(), QPointF(100.0, 80.0));
     dragEvent(QEvent::GraphicsSceneMouseMove, QPointF(160.0, 80.0), QPointF(100.0, 80.0), Qt::NoModifier);
+    QCOMPARE(item->cursor().shape(), Qt::ClosedHandCursor);
     QCOMPARE(ghostPosition(), QPointF());
     QCOMPARE(item->pos(), QPointF(160.0, 80.0));
     dragEvent(QEvent::GraphicsSceneMouseMove, QPointF(240.0, 80.0), QPointF(160.0, 80.0), Qt::ControlModifier);
+    QCOMPARE(item->cursor().shape(), Qt::DragCopyCursor);
     QCOMPARE(item->pos(), QPointF());
     QCOMPARE(ghostPosition(), QPointF(240.0, 80.0));
     dragEvent(QEvent::GraphicsSceneMouseRelease, QPointF(240.0, 80.0), QPointF(240.0, 80.0), Qt::ControlModifier);
+    QCOMPARE(item->cursor().shape(), Qt::OpenHandCursor);
     QCOMPARE(controller.document().view(kDefaultViewId).position(stock), Vec2({0.0, 0.0}));
     const QVector<EntityId> secondCopy = scene.selectedElementIds();
     QCOMPARE(secondCopy.size(), std::size_t(1));
@@ -5225,13 +5231,13 @@ void TestEditor::mdlStyleUiSimulation()
         QVERIFY(simulation->lastRun());
         QCOMPARE(simulation->lastRun()->series(QStringLiteral("total_population")), (QVector<double> {100.0, 110.0, 121.0}));
         target.findChild<QAction *>(QStringLiteral("tableAction"))->trigger();
-        auto *table = target.findChild<QTableView *>(QStringLiteral("resultsTable"));
+        auto *table = target.findChild<SeriesTable *>(QStringLiteral("resultsTable"));
         QVERIFY(table);
-        QTRY_COMPARE(table->model()->rowCount(), 3);
-        QCOMPARE(table->model()->headerData(1, Qt::Horizontal).toString(), QStringLiteral("UI Run"));
+        QTRY_COMPARE(table->rowCount(), 3);
+        QCOMPARE(table->horizontalHeaderItem(1)->text(), QStringLiteral("UI Run"));
         for (int row = 0; row < 3; ++row) {
-            QCOMPARE(table->model()->index(row, 0).data().toDouble(), double(row));
-            QCOMPARE(table->model()->index(row, 1).data().toDouble(), row == 0 ? 100.0 : row == 1 ? 110.0 : 121.0);
+            QCOMPARE(table->item(row, 0)->text().toDouble(), double(row));
+            QCOMPARE(table->item(row, 1)->text().toDouble(), row == 0 ? 100.0 : row == 1 ? 110.0 : 121.0);
         }
         auto *title = target.findChild<QLabel *>(QStringLiteral("resultsTableTitle"));
         QVERIFY(title);
@@ -5559,7 +5565,7 @@ void TestEditor::stockDiagnosticPresentation()
     QCOMPARE(issues->item(0)->text(), QStringLiteral("[Error] Stock1: Stock has no initial value formula."));
     QCOMPARE(issues->item(0)->data(Qt::UserRole).toULongLong(), static_cast<qulonglong>(stock));
 
-    auto *resultsDock = window.findChild<QDockWidget *>(QStringLiteral("resultsDock"));
+    auto *resultsDock = window.findChild<QDockWidget *>(QStringLiteral("constantsDock"));
     QVERIFY(resultsDock);
     window.tabifyDockWidget(issuesDock, resultsDock);
     issuesDock->show();
@@ -6029,7 +6035,7 @@ void TestEditor::loopAnalysisDialog()
     QCOMPARE(scene->linkHighlightCount(), 0);
 }
 
-void TestEditor::resultsDock()
+void TestEditor::resultsDialog()
 {
     MainWindow window;
     window.show();
@@ -6037,8 +6043,10 @@ void TestEditor::resultsDock()
     auto *controller = window.findChild<DocumentController *>();
     auto *simulation = window.findChild<SimulationController *>();
     auto *scene = window.findChild<DiagramScene *>();
-    auto *dock = window.findChild<QDockWidget *>(QStringLiteral("resultsDock"));
+    auto *dock = window.findChild<QDialog *>(QStringLiteral("runResultsDialog"));
     QVERIFY(controller && simulation && scene && dock);
+    QVERIFY(!dock->isModal());
+    QVERIFY(!dock->testAttribute(Qt::WA_DeleteOnClose));
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     simulation->configureDocument(directory.filePath(QStringLiteral("results.qds")), false, {});
@@ -6066,13 +6074,26 @@ void TestEditor::resultsDock()
     auto *variables = window.findChild<QComboBox *>(QStringLiteral("workbenchVariableCombo"));
     auto *runs = window.findChild<QComboBox *>(QStringLiteral("resultsRunCombo"));
     auto *datasets = window.findChild<QListWidget *>(QStringLiteral("datasetsList"));
-    auto *table = window.findChild<QTableView *>(QStringLiteral("resultsTable"));
+    auto *table = window.findChild<SeriesTable *>(QStringLiteral("resultsTable"));
     auto *tableTitle = window.findChild<QLabel *>(QStringLiteral("resultsTableTitle"));
     auto *status = window.findChild<QLabel *>(QStringLiteral("runStatusLabel"));
-    auto *model = qobject_cast<SimulationTableModel *>(table->model());
     auto *chart = window.findChild<TimeSeriesChartWidget *>();
     auto *tabs = window.findChild<QTabWidget *>();
-    QVERIFY(variables && runs && datasets && table && tableTitle && status && model && chart && tabs);
+    QVERIFY(variables && runs && datasets && table && tableTitle && status && chart && tabs);
+    QCOMPARE(table->editTriggers(), QAbstractItemView::NoEditTriggers);
+    QVERIFY(!table->automaticRowGrowth());
+    QVERIFY(variables->isEditable());
+    QCOMPARE(variables->completer()->filterMode(), Qt::MatchContains);
+    variables->completer()->setCompletionPrefix(QStringLiteral("birth"));
+    QCOMPARE(variables->completer()->completionCount(), 1);
+    variables->setCurrentText(QStringLiteral("not a variable"));
+    QCOMPARE(simulation->workbenchVariable(), stock);
+    variables->setCurrentIndex(variables->findData(QStringLiteral("population")));
+    QCOMPARE(tabs->currentWidget(), chart);
+    dock->close();
+    QVERIFY(!dock->isVisible());
+    window.findChild<QAction *>(QStringLiteral("graphAction"))->trigger();
+    QVERIFY(dock->isVisible());
     QCOMPARE(tabs->currentWidget(), chart);
     QVERIFY(table->verticalHeader()->isHidden());
     QCOMPARE(tableTitle->text(), QStringLiteral("Population"));
@@ -6084,11 +6105,11 @@ void TestEditor::resultsDock()
     QCOMPARE(runs->currentText(), QStringLiteral("equilib"));
     QCOMPARE(datasets->count(), 1);
     QCOMPARE(datasets->item(0)->checkState(), Qt::Checked);
-    QCOMPARE(model->columnCount(), 2);
-    QCOMPARE(model->rowCount(), simulation->runs().front().times().size());
-    QCOMPARE(model->headerData(1, Qt::Horizontal).toString(), QStringLiteral("equilib"));
-    const QModelIndex last = model->index(model->rowCount() - 1, 1);
-    QCOMPARE(model->data(last).toString(), QStringLiteral("1000"));
+    QCOMPARE(table->columnCount(), 2);
+    QCOMPARE(table->rowCount(), simulation->runs().front().times().size());
+    QCOMPARE(table->horizontalHeaderItem(1)->text(), QStringLiteral("equilib"));
+    const QModelIndex last = table->model()->index(table->rowCount() - 1, 1);
+    QCOMPARE(table->item(table->rowCount() - 1, 1)->text(), QStringLiteral("1000"));
     window.findChild<QAction *>(QStringLiteral("tableAction"))->trigger();
     table->scrollTo(last);
     QTRY_VERIFY(table->viewport()->rect().intersects(table->visualRect(last)));
@@ -6134,9 +6155,9 @@ void TestEditor::resultsDock()
     QCOMPARE(variables->currentData().toString(), QStringLiteral("birth_rate"));
     window.findChild<QAction *>(QStringLiteral("graphAction"))->trigger();
     QCOMPARE(variables->currentData().toString(), QStringLiteral("birth_rate"));
-    QCOMPARE(model->headerData(1, Qt::Horizontal).toString(), QStringLiteral("equilib"));
+    QCOMPARE(table->horizontalHeaderItem(1)->text(), QStringLiteral("equilib"));
     QCOMPARE(tableTitle->text(), QStringLiteral("birth rate"));
-    QCOMPARE(model->data(model->index(model->rowCount() - 1, 1)).toString(), QStringLiteral("125"));
+    QCOMPARE(table->item(table->rowCount() - 1, 1)->text(), QStringLiteral("125"));
     QCOMPARE(chart->chart()->series().size(), 1);
     QCOMPARE(chart->chart()->series().front()->name(), QStringLiteral("equilib"));
     scene->clearSelection();
@@ -6172,13 +6193,13 @@ void TestEditor::resultsDock()
     QCOMPARE(datasets->count(), 2);
     QCOMPARE(datasets->item(0)->text(), QStringLiteral("growth"));
     QCOMPARE(runs->currentText(), QStringLiteral("growth"));
-    QCOMPARE(model->columnCount(), 3);
-    QCOMPARE(model->headerData(1, Qt::Horizontal).toString(), QStringLiteral("growth"));
-    QCOMPARE(model->headerData(2, Qt::Horizontal).toString(), QStringLiteral("equilib"));
-    QCOMPARE(model->rowCount(), 3);
-    QCOMPARE(model->data(model->index(1, 0)).toString(), QStringLiteral("0.5"));
-    QVERIFY(model->data(model->index(1, 1)).isValid());
-    QVERIFY(!model->data(model->index(1, 2)).isValid());
+    QCOMPARE(table->columnCount(), 3);
+    QCOMPARE(table->horizontalHeaderItem(1)->text(), QStringLiteral("growth"));
+    QCOMPARE(table->horizontalHeaderItem(2)->text(), QStringLiteral("equilib"));
+    QCOMPARE(table->rowCount(), 3);
+    QCOMPARE(table->item(1, 0)->text(), QStringLiteral("0.5"));
+    QVERIFY(table->item(1, 1) && !table->item(1, 1)->text().isEmpty());
+    QVERIFY(!table->item(1, 2) || table->item(1, 2)->text().isEmpty());
     QCOMPARE(chart->chart()->series().size(), 2);
     auto *firstSeries = qobject_cast<QtCharts::QLineSeries *>(chart->chart()->series().front());
     auto *secondSeries = qobject_cast<QtCharts::QLineSeries *>(chart->chart()->series().back());
@@ -6192,22 +6213,32 @@ void TestEditor::resultsDock()
     QVERIFY(!simulation->isRunLoaded(unloadedRun));
     QCOMPARE(simulation->runs().size(), 1);
     QCOMPARE(chart->chart()->series().size(), 1);
-    QCOMPARE(model->columnCount(), 2);
-    QCOMPARE(model->headerData(1, Qt::Horizontal).toString(), QStringLiteral("growth"));
+    QCOMPARE(table->columnCount(), 2);
+    QCOMPARE(table->horizontalHeaderItem(1)->text(), QStringLiteral("growth"));
     QVERIFY(simulation->setRunLoaded(unloadedRun, true));
     QCOMPARE(simulation->runs().size(), 2);
 
     runs->setCurrentIndex(1);
     QCOMPARE(variables->currentText(), QStringLiteral("Population"));
     QVERIFY(status->text().contains(QStringLiteral("older model")));
-    QCOMPARE(model->data(model->index(model->rowCount() - 1, 1)).toString(), QStringLiteral("1000"));
-    QVERIFY(!model->data(QModelIndex()).isValid());
+    QCOMPARE(table->item(table->rowCount() - 1, 1)->text(), QStringLiteral("1000"));
+    QVERIFY(!table->item(-1, 0));
+    window.findChild<QAction *>(QStringLiteral("tableAction"))->trigger();
+    table->setFocus();
+    table->clearSelection();
+    table->setRangeSelected(QTableWidgetSelectionRange(0, 0, 1, 1), true);
+    QCOMPARE(table->selectedRanges().size(), 1);
+    QStringList expectedLines;
+    for (int row = 0; row < 2; ++row)
+        expectedLines.push_back(table->item(row, 0)->text() + QChar('\t') + table->item(row, 1)->text());
+    QTest::keyClick(table, Qt::Key_C, Qt::ControlModifier);
+    QCOMPARE(QApplication::clipboard()->text(), expectedLines.join(QChar('\n')));
 
     controller->replaceDocument(Document());
     QVERIFY(simulation->runs().isEmpty());
     QCOMPARE(simulation->workbenchVariable(), EntityId(0));
     QVERIFY(dock->isVisible());
-    QCOMPARE(model->rowCount(), 0);
+    QCOMPARE(table->rowCount(), 0);
     QCOMPARE(chart->chart()->series().size(), 0);
 
     controller->createVariable(ElementKind::Stock, QPointF());
@@ -6216,7 +6247,7 @@ void TestEditor::resultsDock()
     QTRY_COMPARE(simulation->status(), SimulationSessionStatus::Completed);
     QTRY_VERIFY(!simulation->isBusy());
     QCOMPARE(variables->currentData().toString(), QStringLiteral("stock1"));
-    QCOMPARE(model->rowCount(), simulation->runs().front().times().size());
+    QCOMPARE(table->rowCount(), simulation->runs().front().times().size());
     QCOMPARE(chart->chart()->series().size(), 1);
 }
 
@@ -6403,7 +6434,7 @@ void TestEditor::resultsAutoOpenCurrentRun()
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     auto *controller = window.findChild<DocumentController *>();
     auto *simulation = window.findChild<SimulationController *>();
-    auto *dock = window.findChild<QDockWidget *>(QStringLiteral("resultsDock"));
+    auto *dock = window.findChild<QDialog *>(QStringLiteral("runResultsDialog"));
     auto *runs = window.findChild<QComboBox *>(QStringLiteral("resultsRunCombo"));
     auto *tabs = window.findChild<QTabWidget *>();
     auto *chart = window.findChild<TimeSeriesChartWidget *>();
@@ -6633,6 +6664,50 @@ void TestEditor::recoveryRestoresWorkspace()
     QStandardPaths::setTestModeEnabled(false);
 }
 
+void TestEditor::normalCloseDeletesRecovery()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const QString path = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+        + QStringLiteral("/recovery.qds");
+    QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
+    const auto writeRecovery = [&path]() {
+        Document document;
+        QString error;
+        QVERIFY2(qds::io::DocumentFile::save(path, document, qds::io::Workspace {}, &error), qPrintable(error));
+    };
+
+    {
+        MainWindow window;
+        auto *controller = window.findChild<DocumentController *>();
+        controller->createVariable(ElementKind::Variable, QPointF());
+        writeRecovery();
+        QTimer::singleShot(0, &window, []() {
+            auto *message = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (message)
+                message->button(QMessageBox::Cancel)->click();
+        });
+        QVERIFY(!window.close());
+        QVERIFY(QFile::exists(path));
+
+        QTimer::singleShot(0, &window, []() {
+            auto *message = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (message)
+                message->button(QMessageBox::Discard)->click();
+        });
+        QVERIFY(window.close());
+        QVERIFY(!QFile::exists(path));
+    }
+
+    {
+        MainWindow window;
+        writeRecovery();
+        QVERIFY(window.close());
+        QVERIFY(!QFile::exists(path));
+    }
+    QFile::remove(path);
+    QStandardPaths::setTestModeEnabled(false);
+}
+
 void TestEditor::statusIndicators()
 {
     MainWindow window;
@@ -6806,15 +6881,30 @@ void TestEditor::menuOrganization()
     QCOMPARE(viewMenu->actions().at(0)->text(), QStringLiteral("Panels"));
     QCOMPARE(viewMenu->actions().at(1)->text(), QStringLiteral("Toolbars"));
 
+    QMenu *simulationMenu = nullptr;
+    for (QAction *action : window.menuBar()->actions()) {
+        if (action->text() == QStringLiteral("&Simulation"))
+            simulationMenu = action->menu();
+    }
+    QVERIFY(simulationMenu);
+    QStringList simulationTitles;
+    for (QAction *action : simulationMenu->actions())
+        simulationTitles.push_back(action->text());
+    QCOMPARE(simulationTitles, QStringList({QStringLiteral("Run"), QStringLiteral("Cancel"),
+        QStringLiteral("Sensitivity to all..."), QStringLiteral("Graph"), QStringLiteral("Table"),
+        QStringLiteral("Causes Strip"), QStringLiteral("Runs Compare"), QStringLiteral("Manage Runs..."),
+        QStringLiteral("Simulation settings"), QStringLiteral("Lock model")}));
+    QVERIFY(!simulationTitles.contains(QStringLiteral("Canvas Chart")));
+
     auto *panels = window.findChild<QMenu *>(QStringLiteral("panelsMenu"));
     auto *toolbars = window.findChild<QMenu *>(QStringLiteral("toolbarsMenu"));
     QVERIFY(panels && toolbars);
-    QCOMPARE(panels->actions().size(), 5);
+    QCOMPARE(panels->actions().size(), 4);
     QCOMPARE(toolbars->actions().size(), 3);
 
     auto *modelDock = window.findChild<QDockWidget *>(QStringLiteral("modelDock"));
     auto *layerDock = window.findChild<QDockWidget *>(QStringLiteral("layerDock"));
-    auto *resultsDock = window.findChild<QDockWidget *>(QStringLiteral("resultsDock"));
+    auto *resultsDock = window.findChild<QDockWidget *>(QStringLiteral("constantsDock"));
     QVERIFY(modelDock && layerDock && resultsDock);
     QAction *modelPanelAction = nullptr;
     QAction *resultsAction = nullptr;
@@ -6824,11 +6914,10 @@ void TestEditor::menuOrganization()
         if (action->text() == QStringLiteral("Run results"))
             resultsAction = action;
     }
-    QVERIFY(modelPanelAction && resultsAction);
+    QVERIFY(modelPanelAction && !resultsAction);
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     QVERIFY(modelPanelAction->isChecked());
-    QVERIFY(!resultsAction->isChecked());
     modelPanelAction->trigger();
     QVERIFY(modelDock->isHidden());
     QVERIFY(!modelPanelAction->isChecked());
@@ -6877,9 +6966,13 @@ void TestEditor::windowLayoutPersistence()
     window.resize(977, 633);
     window.move(41, 61);
     auto *modelDock = window.findChild<QDockWidget *>(QStringLiteral("modelDock"));
+    auto *layerDock = window.findChild<QDockWidget *>(QStringLiteral("layerDock"));
     auto *issuesDock = window.findChild<QDockWidget *>(QStringLiteral("issuesDock"));
-    auto *resultsDock = window.findChild<QDockWidget *>(QStringLiteral("resultsDock"));
-    QVERIFY(modelDock && issuesDock && resultsDock);
+    auto *resultsDock = window.findChild<QDockWidget *>(QStringLiteral("constantsDock"));
+    QVERIFY(modelDock && layerDock && issuesDock && resultsDock);
+    QCOMPARE(window.dockWidgetArea(modelDock), Qt::RightDockWidgetArea);
+    QCOMPARE(window.dockWidgetArea(layerDock), Qt::RightDockWidgetArea);
+    QVERIFY(modelDock->mapToGlobal(QPoint(0, 0)).y() < layerDock->mapToGlobal(QPoint(0, 0)).y());
     modelDock->hide();
     issuesDock->setFloating(true);
     window.addDockWidget(Qt::RightDockWidgetArea, resultsDock);
@@ -6903,7 +6996,7 @@ void TestEditor::windowLayoutPersistence()
     QVERIFY(restoredModel && restoredIssues);
     QVERIFY(restoredModel->isHidden());
     QVERIFY(restoredIssues->isFloating());
-    auto *restoredResults = restored.findChild<QDockWidget *>(QStringLiteral("resultsDock"));
+    auto *restoredResults = restored.findChild<QDockWidget *>(QStringLiteral("constantsDock"));
     QVERIFY(restoredResults);
     QVERIFY(!restoredResults->isHidden());
     QCOMPARE(restored.dockWidgetArea(restoredResults), Qt::RightDockWidgetArea);
@@ -6935,14 +7028,14 @@ void TestEditor::simplifiedChineseTranslation()
     QVERIFY(hasStock && hasVariable);
     QCOMPARE(window.findChild<QAction *>(QStringLiteral("graphAction"))->text(), QStringLiteral("\u6298\u7EBF\u56FE"));
     QCOMPARE(window.findChild<QAction *>(QStringLiteral("tableAction"))->text(), QStringLiteral("\u8868\u683C"));
-    auto *resultsDock = window.findChild<QDockWidget *>(QStringLiteral("resultsDock"));
+    auto *resultsDock = window.findChild<QDialog *>(QStringLiteral("runResultsDialog"));
     auto *results = window.findChild<SimulationResultsWidget *>();
     QVERIFY(resultsDock && results);
     QCOMPARE(resultsDock->windowTitle(), QStringLiteral("\u8FD0\u884C\u7ED3\u679C"));
     QCOMPARE(results->findChild<QLabel *>(QStringLiteral("runStatusLabel"))->text(),
              QStringLiteral("\u5C1A\u65E0\u5DF2\u5B8C\u6210\u7684\u8FD0\u884C"));
-    auto *table = results->findChild<QTableView *>(QStringLiteral("resultsTable"));
-    QCOMPARE(table->model()->headerData(0, Qt::Horizontal).toString(), QStringLiteral("\u65F6\u95F4"));
+    auto *table = results->findChild<SeriesTable *>(QStringLiteral("resultsTable"));
+    QCOMPARE(table->horizontalHeaderItem(0)->text(), QStringLiteral("\u65F6\u95F4"));
     SettingsDialog settingsDialog;
     settingsDialog.addPage(new AppearanceSettingsPage);
     QCOMPARE(settingsDialog.windowTitle(), QStringLiteral("\u8BBE\u7F6E"));

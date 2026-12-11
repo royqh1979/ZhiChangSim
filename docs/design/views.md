@@ -74,15 +74,15 @@ ViewChangeRecord         View 元数据、创建/复制/删除和顺序变化
 - New View：新 ViewId、唯一非空名称、一个独立 Default Layer，无投影。
 - Duplicate View：新 ViewId/LayerId；模型、Cloud、Connector 只复制 ElementViewSnapshot，Comment/LoopIdentifier 等 View 私有对象创建新 ElementSnapshot 和 ElementViewSnapshot。共享语义不复制。Controller 在切换活动 View 前发出 source/copy ViewId 通知，MainWindow 同步复制源 Workspace 的 zoom/center/scroll；选择集合不复制。
 - Rename View：只改名称，ViewId 不变；名称 trim 后非空并在 Document 内大小写不敏感唯一。
-- Close View：最后一个 View 不可删除；删除其中投影和 View 私有对象，不删除全局模型或 Run。
-- Move Left/Right：只改持久 View 顺序。
-- ViewChangeRecord 使用 ViewSnapshot 值快照记录单个 View 的元数据、Layer、投影和恢复该 View 所需的定义；其中包括 View 私有对象，以及因最后投影随 Close View 删除而必须在 undo 时恢复的 Connector 定义。ViewSnapshot 不复制 Model、Run 或 SimulationSettings，不进入 Scene 长期状态。
+- Delete View：最后一个 View 不可删除；删除其中投影和 View 私有对象，不删除全局模型或 Run。
+- Tab 拖拽排序：只改持久 View 顺序，复用 DocumentController::moveView；不再提供 Move Left/Right 菜单项。
+- ViewChangeRecord 使用 ViewSnapshot 值快照记录单个 View 的元数据、Layer、投影和恢复该 View 所需的定义；其中包括 View 私有对象，以及因最后投影随 Delete View 删除而必须在 undo 时恢复的 Connector 定义。ViewSnapshot 不复制 Model、Run 或 SimulationSettings，不进入 Scene 长期状态。
 - 所有 View CRUD 经 DocumentController 原子命令，支持 undo/redo。
 
 ## 6. 主窗口与 Scene 生命周期
 
-- 中央 QTabBar + 一个 DiagramView/DiagramScene；不增加 View Dock 或独立 View 工具栏。标签末尾 `+` 新建，不显示内联 Close；双击有效标签最大化/恢复画布，双击空白和 `+` 无动作。View 菜单与右键共享 New/Duplicate/Rename/Close/Move Left/Move Right QAction，Rename 不绑定双击。
-- Ctrl+Tab/Ctrl+Shift+Tab 与标签/菜单共享 Controller 切换入口；所有 View Close 都必须先经用户确认，最后一个 View 的所有 Close 入口均禁用。画布最大化只保存并恢复 Dock/工具栏显隐，保留标签栏，不进入 Document/Undo；状态栏不重复 View 信息。
+- 中央 QTabBar + 一个 DiagramView/DiagramScene；不增加 View Dock 或独立 View 工具栏。标签末尾 `+` 新建，不显示内联 Close；双击有效标签最大化/恢复画布，双击空白和 `+` 无动作。真实 View 标签可拖拽排序，`+` 始终末尾；View 菜单与右键共享 New/Duplicate/Rename/Delete QAction，Rename 不绑定双击，不提供 Move Left/Right 菜单项。
+- Ctrl+Tab/Ctrl+Shift+Tab 与标签/菜单共享 Controller 切换入口；所有 View Delete 都必须先经用户确认，最后一个 View 的所有 Delete 入口均禁用。画布最大化只保存并恢复 Dock/工具栏显隐，保留标签栏，不进入 Document/Undo；状态栏不重复 View 信息。
 - 首版只保留一个活动 Scene。切换前保存旧 View 的 zoom/center/scroll 和选择；Controller 切换活动 ViewId 后 Scene 清理旧投影/AssistLayer，按目标 View 重建，再恢复目标视口和合法选择。
 - 非活动 View 没有 Scene 后台重绘；分析高亮、拖动/连接预览和 Slider 在切换前清理。Worker 继续使用不可变 Plan，不依赖 Scene。documentReset 已由 Scene 完整重建时，后续 activeViewChanged 只恢复目标选择与视口，不重复重建。
 - LayerPanel、ModelPanel、画布 Action 和公式定位都显式读取活动 ViewId，其它 View 不自动增加投影。右击已选中图元保留完整多选；只有右击未选中图元才替换选择。
@@ -115,5 +115,5 @@ ViewChangeRecord         View 元数据、创建/复制/删除和顺序变化
 - Controller/Scene：活动 View 切换、Add/Remove projection、自动 Connector、占位关联、逐 View 选择/视口、LayerPanel 刷新和 Assist 清理。
 - I/O：多 View QDS 逐字段往返、旧 QDS 升级、非法引用、Workspace 逐 View 恢复。
 - Analysis：Sketch 按显式 ViewId，定位正确 View；公式/单位/仿真不受纯 View 切换影响。
-- Profile：至少 5 个 View、总计 500 投影和 500 Connector，测量切换重建、Duplicate、Close/undo、Workspace 恢复；记录图元数、通知数、分配和是否产生额外编译/Run。当前可重复命令、3000 投影负载和重复 Reset 修复结果见 [多 View profile](../profile/views.md)。
+- Profile：至少 5 个 View、总计 500 投影和 500 Connector，测量切换重建、Duplicate、Delete/undo、Workspace 恢复；记录图元数、通知数、分配和是否产生额外编译/Run。当前可重复命令、3000 投影负载和重复 Reset 修复结果见 [多 View profile](../profile/views.md)。
 - 设计复审通过后才写测试和生产代码；完成后先 Release 后 Debug 全量回归，自审并停止，不自动进入 Run 管理。

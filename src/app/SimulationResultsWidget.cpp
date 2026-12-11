@@ -2,8 +2,10 @@
 
 #include "CausesStripWidget.h"
 #include "RunsCompareModel.h"
+#include "SeriesTable.h"
 #include "SimulationTableModel.h"
 #include "TimeSeriesChartWidget.h"
+#include "VariableComboBox.h"
 
 #include <QChart>
 #include <QComboBox>
@@ -27,11 +29,12 @@ using qds::core::RunVariableInfo;
 SimulationResultsWidget::SimulationResultsWidget(SimulationController *controller, QWidget *parent)
     : QWidget(parent)
     , m_controller(controller)
-    , m_variableCombo(new QComboBox(this))
+    , m_variableCombo(new VariableComboBox(this))
     , m_runCombo(new QComboBox(this))
     , m_datasetsList(new QListWidget(this))
     , m_runStatusLabel(new QLabel(this))
     , m_tableModel(new SimulationTableModel(this))
+    , m_table(new SeriesTable)
     , m_tableTitle(new QLabel(this))
     , m_chart(new TimeSeriesChartWidget(this))
     , m_causesStrip(new CausesStripWidget(this))
@@ -62,14 +65,13 @@ SimulationResultsWidget::SimulationResultsWidget(SimulationController *controlle
     tableLayout->setContentsMargins(0, 0, 0, 0);
     tableLayout->setSpacing(0);
     tableLayout->addWidget(m_tableTitle);
-    auto *table = new QTableView(tablePage);
-    table->setObjectName(QStringLiteral("resultsTable"));
-    table->setModel(m_tableModel);
-    table->setSelectionBehavior(QAbstractItemView::SelectItems);
-    table->setAlternatingRowColors(true);
-    table->verticalHeader()->hide();
-    table->horizontalHeader()->setStretchLastSection(true);
-    tableLayout->addWidget(table);
+    m_table->setObjectName(QStringLiteral("resultsTable"));
+    m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_table->setAutomaticRowGrowth(false);
+    m_table->setAlternatingRowColors(true);
+    m_table->verticalHeader()->hide();
+    m_table->horizontalHeader()->setStretchLastSection(true);
+    tableLayout->addWidget(m_table);
     m_tabs->addTab(m_chart, tr("Chart"));
     m_tabs->addTab(tablePage, tr("Data"));
     m_tabs->addTab(m_causesStrip, tr("Causes"));
@@ -93,8 +95,11 @@ SimulationResultsWidget::SimulationResultsWidget(SimulationController *controlle
             refreshWorkbench();
     });
     connect(m_variableCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this]() {
-        if (!m_refreshing && m_controller)
-            m_controller->setWorkbenchVariableName(m_variableCombo->currentData().toString());
+        if (!m_refreshing && m_controller) {
+            const std::optional<QString> selected = m_variableCombo->selectedNameKey();
+            if (selected)
+                m_controller->setWorkbenchVariableName(*selected);
+        }
     });
     connect(m_datasetsList, &QListWidget::itemChanged, this, [this](QListWidgetItem *item) {
         if (!m_refreshing && m_controller)
@@ -180,10 +185,11 @@ void SimulationResultsWidget::refreshWorkbench()
     if (!run) {
         m_tableModel->clear();
         m_tableTitle->setText(tr("No variable selected"));
-        m_chart->setRuns({}, {});
-        m_causesStrip->setRuns({}, {}, {});
+        m_chart->setRuns({}, QString());
+        m_causesStrip->setRuns({}, QString());
         m_runsCompareModel->clear();
         m_runStatusLabel->setText(tr("No completed runs"));
+        refreshTable();
         m_refreshing = false;
         return;
     }
@@ -237,7 +243,27 @@ void SimulationResultsWidget::refreshWorkbench()
     refreshRunColors();
     refreshCauses(loadedRuns, nameKey);
     m_runsCompareModel->setRuns(loadedRuns);
+    refreshTable();
     m_refreshing = false;
+}
+
+void SimulationResultsWidget::refreshTable()
+{
+    const int columnCount = qMax(1, m_tableModel->columnCount());
+    m_table->setColumnCount(columnCount);
+    QStringList headers;
+    for (int column = 0; column < columnCount; ++column)
+        headers.push_back(m_tableModel->headerData(column, Qt::Horizontal).toString());
+    m_table->setHorizontalHeaderLabels(headers);
+    QVector<QStringList> rows;
+    rows.reserve(m_tableModel->rowCount());
+    for (int row = 0; row < m_tableModel->rowCount(); ++row) {
+        QStringList values;
+        for (int column = 0; column < m_tableModel->columnCount(); ++column)
+            values.push_back(m_tableModel->data(m_tableModel->index(row, column)).toString());
+        rows.push_back(std::move(values));
+    }
+    m_table->setRows(rows);
 }
 
 void SimulationResultsWidget::refreshRunColors()
@@ -265,36 +291,7 @@ void SimulationResultsWidget::refreshRunColors()
 
 void SimulationResultsWidget::refreshCauses(const QVector<SimulationRun> &loadedRuns, const QString &rootNameKey)
 {
-    struct CauseEntry {
-        QString nameKey;
-        QString displayName;
-    };
-    QVector<CauseEntry> entries;
-    QSet<QString> seen;
-    for (const SimulationRun &run : loadedRuns) {
-        const auto root = std::find_if(run.variables().begin(), run.variables().end(), [&rootNameKey](const RunVariableInfo &variable) {
-            return variable.nameKey() == rootNameKey;
-        });
-        if (root == run.variables().end())
-            continue;
-        for (const QString &causeNameKey : run.causes(rootNameKey)) {
-            const auto cause = std::find_if(run.variables().begin(), run.variables().end(), [&causeNameKey](const RunVariableInfo &variable) {
-                return variable.nameKey() == causeNameKey;
-            });
-            if (cause != run.variables().end() && !seen.contains(cause->nameKey())) {
-                seen.insert(cause->nameKey());
-                entries.push_back({cause->nameKey(), cause->displayName()});
-            }
-        }
-    }
-    std::sort(entries.begin(), entries.end(), [](const CauseEntry &left, const CauseEntry &right) {
-        const int order = QString::localeAwareCompare(left.displayName, right.displayName);
-        return order != 0 ? order < 0 : left.nameKey < right.nameKey;
-    });
-    QVector<QString> causeNameKeys;
-    for (const CauseEntry &entry : entries)
-        causeNameKeys.push_back(entry.nameKey);
-    m_causesStrip->setRuns(loadedRuns, rootNameKey, causeNameKeys);
+    m_causesStrip->setRuns(loadedRuns, rootNameKey);
 }
 
 std::optional<SimulationRun> SimulationResultsWidget::currentRun() const

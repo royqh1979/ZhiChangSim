@@ -8,6 +8,7 @@
 #include <optional>
 
 class QComboBox;
+class VariableComboBox;
 class QLabel;
 class QListWidget;
 class QListWidgetItem;
@@ -15,6 +16,7 @@ class QTableView;
 class QTabWidget;
 class CausesStripWidget;
 class RunsCompareModel;
+class SeriesTable;
 class SimulationTableModel;
 class TimeSeriesChartWidget;
 
@@ -34,15 +36,17 @@ private:
     void refreshRuns();
     void refreshWorkbench();
     void refreshRunColors();
+    void refreshTable();
     void refreshCauses(const QVector<SimulationRun> &loadedRuns, const QString &rootNameKey);
     std::optional<SimulationRun> currentRun() const;
 
     QPointer<SimulationController> m_controller;
-    QComboBox *m_variableCombo;
+    VariableComboBox *m_variableCombo;
     QComboBox *m_runCombo;
     QListWidget *m_datasetsList;
     QLabel *m_runStatusLabel;
     SimulationTableModel *m_tableModel;
+    SeriesTable *m_table;
     QLabel *m_tableTitle;
     TimeSeriesChartWidget *m_chart;
     CausesStripWidget *m_causesStrip;

@@ -5,11 +5,14 @@
 #include <core/Validation.h>
 #include <io/DocumentFile.h>
 
+#include <QColor>
 #include <QHash>
 #include <QMainWindow>
 #include <QPointer>
+#include <QSet>
 
 class QAction;
+class QDialog;
 class QActionGroup;
 class QCloseEvent;
 class QComboBox;
@@ -65,8 +68,8 @@ private:
     void switchActiveView(qds::core::ViewId id);
     void showViewTabMenu(const QPoint &position);
     void renameView(qds::core::ViewId id);
-    void closeView(qds::core::ViewId id);
-    void moveViewBy(qds::core::ViewId id, int delta);
+    void deleteView(qds::core::ViewId id);
+    void moveViewTab(int from, int to);
     void updateViewActions(qds::core::ViewId target = 0);
     void toggleCanvasMaximized();
     void duplicateViewWorkspace(qds::core::ViewId source, qds::core::ViewId copy);
@@ -108,6 +111,10 @@ private:
     };
 
     void runSimulation();
+    void createCanvasChart();
+    void reconcileChartSessions();
+    void refreshCanvasChartWidgets(qds::core::EntityId target = 0);
+    void refreshCanvasCharts(qds::core::EntityId target = 0);
     void showSimulationResults(SimulationResultView view);
     void openSimulationSettings();
     void showSensitivity();
@@ -138,21 +145,26 @@ private:
     QPointer<CausalAnalysisDialog> m_causalAnalysisDialog;
     QPointer<CausalChainDialog> m_causalChainDialog;
     QPointer<LoopAnalysisDialog> m_loopAnalysisDialog;
-    QDockWidget *m_resultsDock = nullptr;
+    QDialog *m_resultsDialog = nullptr;
     DiagramScene *m_scene;
     DiagramView *m_view;
     QTabBar *m_viewTabs = nullptr;
     QAction *m_newViewAction = nullptr;
     QAction *m_duplicateViewAction = nullptr;
     QAction *m_renameViewAction = nullptr;
-    QAction *m_closeViewAction = nullptr;
-    QAction *m_moveViewLeftAction = nullptr;
-    QAction *m_moveViewRightAction = nullptr;
+    QAction *m_deleteViewAction = nullptr;
     QVector<QPair<QPointer<QWidget>, bool>> m_canvasWidgetVisibility;
     bool m_canvasMaximized = false;
     qds::core::ViewId m_sceneViewId = qds::core::kDefaultViewId;
     QHash<qds::core::ViewId, qds::io::ViewWorkspace> m_viewWorkspaces;
     QHash<qds::core::ViewId, QVector<qds::core::EntityId>> m_viewSelections;
+    struct ChartRunSession {
+        QSet<quint64> visibleRunIds;
+        QSet<quint64> initializedRunIds;
+    };
+    QHash<qds::core::EntityId, ChartRunSession> m_chartSessions;
+    QHash<quint64, QColor> m_runColors;
+    int m_nextRunColor = 0;
     QListWidget *m_issueList = nullptr;
     QMenu *m_recentMenu = nullptr;
     QMenu *m_panelsMenu = nullptr;
@@ -163,6 +175,7 @@ private:
     QTimer *m_autoSaveTimer = nullptr;
     QToolButton *m_zoomIndicator = nullptr;
     QAction *m_runAction = nullptr;
+    QAction *m_manageRunsAction = nullptr;
     QAction *m_cancelAction = nullptr;
     QAction *m_simulationSettingsAction = nullptr;
     QAction *m_sensitivityAction = nullptr;

@@ -13,6 +13,7 @@
 #include <QLineF>
 #include <QMenu>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QScrollBar>
 #include <QSignalSpy>
 #include <QTabBar>
@@ -96,10 +97,15 @@ public:
             return false;
         seen = true;
         selection = m_scene->selectedElementIds();
-        copyMenu = menu->findChild<QMenu *>(QStringLiteral("copyToViewMenu"));
+        if (QMenu *copy = menu->findChild<QMenu *>(QStringLiteral("copyToViewMenu"))) {
+            copyMenuFound = true;
+            copyMenuEnabled = copy->isEnabled();
+        }
         for (QAction *action : menu->actions()) {
-            if (action->objectName() == QStringLiteral("deleteFromModelAction"))
-                deleteAction = action;
+            if (action->objectName() == QStringLiteral("deleteFromModelAction")) {
+                deleteActionFound = true;
+                deleteActionEnabled = action->isEnabled();
+            }
         }
         QTimer::singleShot(0, menu, &QMenu::close);
         return false;
@@ -107,14 +113,16 @@ public:
 
     bool seen = false;
     QVector<EntityId> selection;
-    QMenu *copyMenu = nullptr;
-    QAction *deleteAction = nullptr;
+    bool copyMenuFound = false;
+    bool copyMenuEnabled = false;
+    bool deleteActionFound = false;
+    bool deleteActionEnabled = false;
 
 private:
     DiagramScene *m_scene;
 };
 
-class ViewCloseConfirmationHandler : public QObject
+class ViewDeleteConfirmationHandler : public QObject
 {
 public:
     bool eventFilter(QObject *watched, QEvent *event) override
@@ -144,11 +152,12 @@ private slots:
     void mainWindowTabsAndSceneSwitch();
     void viewTabContextActions();
     void tabDoubleClickMaximizesCanvas();
-    void closeViewGuards();
+    void deleteViewGuards();
     void duplicateViewCopiesViewport();
     void multiSelectionContextMenu();
     void workspaceRestoresActiveView();
     void analysisActivationFindsProjection();
+    void chartCommandsAndUndo();
 };
 
 void TestViews::viewCommandsAndUndo()
@@ -429,6 +438,8 @@ void TestViews::mainWindowTabsAndSceneSwitch()
 void TestViews::viewTabContextActions()
 {
     MainWindow window;
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
     auto *controller = window.findChild<DocumentController *>();
     auto *tabs = window.findChild<QTabBar *>(QStringLiteral("viewTabBar"));
     QVERIFY(controller && tabs);
@@ -447,12 +458,37 @@ void TestViews::viewTabContextActions()
     const ViewId copy = controller->activeViewId();
     QCOMPARE(tabs->tabText(1), QStringLiteral("Default Copy"));
 
-    contextAction(1, QStringLiteral("moveViewLeftAction"));
-    QCOMPARE(controller->document().views().front()->id(), copy);
+    QVERIFY(tabs->isMovable());
+    QVERIFY(!window.findChild<QAction *>(QStringLiteral("moveViewLeftAction")));
+    QVERIFY(!window.findChild<QAction *>(QStringLiteral("moveViewRightAction")));
+    const auto dragTab = [tabs](int from, int to) {
+        const auto send = [tabs](QEvent::Type type, const QPoint &position, Qt::MouseButton button,
+                              Qt::MouseButtons buttons) {
+            QMouseEvent event(type, position, tabs->mapToGlobal(position), button, buttons, Qt::NoModifier);
+            QApplication::sendEvent(tabs, &event);
+            QApplication::processEvents();
+        };
+        const QPoint source = tabs->tabRect(from).center();
+        const QPoint target = tabs->tabRect(to).center();
+        send(QEvent::MouseButtonPress, source, Qt::LeftButton, Qt::LeftButton);
+        send(QEvent::MouseMove, (source + target) / 2, Qt::NoButton, Qt::LeftButton);
+        send(QEvent::MouseMove, target, Qt::NoButton, Qt::LeftButton);
+        send(QEvent::MouseButtonRelease, target, Qt::LeftButton, Qt::NoButton);
+    };
+    dragTab(1, 0);
+    QTRY_COMPARE(controller->document().views().front()->id(), copy);
     QCOMPARE(tabs->currentIndex(), 0);
-    contextAction(0, QStringLiteral("moveViewRightAction"));
+    controller->undoStack().undo();
     QCOMPARE(controller->document().views().back()->id(), copy);
+    controller->undoStack().redo();
+    QCOMPARE(controller->document().views().front()->id(), copy);
+    dragTab(0, 1);
+    QTRY_COMPARE(controller->document().views().back()->id(), copy);
     QCOMPARE(tabs->currentIndex(), 1);
+    tabs->moveTab(tabs->count() - 1, 0);
+    QTRY_COMPARE(tabs->tabData(tabs->count() - 1).toULongLong(), qulonglong(0));
+    QCOMPARE(controller->document().views().front()->id(), kDefaultViewId);
+    QCOMPARE(controller->document().views().back()->id(), copy);
 
     ViewRenameDialogHandler renameHandler;
     QApplication::instance()->installEventFilter(&renameHandler);
@@ -462,9 +498,9 @@ void TestViews::viewTabContextActions()
     QCOMPARE(controller->document().view(copy).name(), QStringLiteral("Renamed"));
     QCOMPARE(tabs->tabText(1), QStringLiteral("Renamed"));
 
-    ViewCloseConfirmationHandler closeHandler;
+    ViewDeleteConfirmationHandler closeHandler;
     QApplication::instance()->installEventFilter(&closeHandler);
-    contextAction(1, QStringLiteral("closeViewAction"));
+    contextAction(1, QStringLiteral("deleteViewAction"));
     QApplication::instance()->removeEventFilter(&closeHandler);
     QVERIFY(closeHandler.handled);
     QCOMPARE(controller->document().views().size(), 1);
@@ -522,12 +558,12 @@ void TestViews::tabDoubleClickMaximizesCanvas()
     QCOMPARE(controller->compilationRevision(), compilationRevision);
 }
 
-void TestViews::closeViewGuards()
+void TestViews::deleteViewGuards()
 {
     MainWindow window;
     auto *controller = window.findChild<DocumentController *>();
     auto *tabs = window.findChild<QTabBar *>(QStringLiteral("viewTabBar"));
-    auto *close = window.findChild<QAction *>(QStringLiteral("closeViewAction"));
+    auto *close = window.findChild<QAction *>(QStringLiteral("deleteViewAction"));
     QVERIFY(controller && tabs && close);
     QVERIFY(window.findChild<QMenu *>(QStringLiteral("copyToViewMenu")));
     QVERIFY(window.findChild<QAction *>(QStringLiteral("deleteFromModelAction")));
@@ -621,8 +657,10 @@ void TestViews::multiSelectionContextMenu()
     const QSet<EntityId> actualSelection(inspector.selection.begin(), inspector.selection.end());
     const QSet<EntityId> expectedSelection {first, second};
     QCOMPARE(actualSelection, expectedSelection);
-    QVERIFY(inspector.copyMenu && inspector.copyMenu->isEnabled());
-    QVERIFY(inspector.deleteAction && inspector.deleteAction->isEnabled());
+    QVERIFY(inspector.copyMenuFound);
+    QVERIFY(inspector.copyMenuEnabled);
+    QVERIFY(inspector.deleteActionFound);
+    QVERIFY(inspector.deleteActionEnabled);
     const QVector<EntityId> remainingIds = scene.selectedElementIds();
     const QSet<EntityId> remainingSelection(remainingIds.begin(), remainingIds.end());
     QCOMPARE(remainingSelection, expectedSelection);
@@ -686,6 +724,70 @@ void TestViews::analysisActivationFindsProjection()
     QCOMPARE(controller->activeViewId(), kDefaultViewId);
     QVERIFY(scene->item(stock));
     QVERIFY(scene->item(stock)->isSelected());
+}
+
+void TestViews::chartCommandsAndUndo()
+{
+    DocumentController controller;
+    const EntityId stock = controller.createVariable(ElementKind::Stock, {0.0, 0.0});
+    QVERIFY(controller.renameElement(stock, QStringLiteral("Population")));
+    ChartDefinition::Data data;
+    data.variableNameKey = QStringLiteral("population");
+    data.title = QStringLiteral("History");
+    const EntityId chart = controller.createChart(data, {300.0, 200.0});
+    QVERIFY(chart != 0);
+    controller.undoStack().undo();
+    QVERIFY(!controller.document().find(chart));
+    controller.undoStack().redo();
+    QVERIFY(controller.document().find(chart));
+
+    ChartDefinition::Data resized = data;
+    resized.width = 640.0;
+    QVERIFY(controller.setChart(chart, resized));
+    QCOMPARE(static_cast<const ChartDefinition *>(controller.document().find(chart))->data(), resized);
+    controller.undoStack().undo();
+    QCOMPARE(static_cast<const ChartDefinition *>(controller.document().find(chart))->data(), data);
+    controller.undoStack().redo();
+
+    QVERIFY(controller.renameElement(stock, QStringLiteral("Rabbit Population")));
+    QCOMPARE(static_cast<const ChartDefinition *>(controller.document().find(chart))->data().variableNameKey,
+        QStringLiteral("rabbit_population"));
+    controller.undoStack().undo();
+    QCOMPARE(static_cast<const ChartDefinition *>(controller.document().find(chart))->data().variableNameKey,
+        QStringLiteral("population"));
+    controller.undoStack().redo();
+
+    const LayerId overlay = controller.createLayer(QStringLiteral("Overlay"));
+    QVERIFY(overlay != 0);
+    const EntityId layeredCopy = controller.copyChartToLayer(chart, overlay);
+    QVERIFY(layeredCopy != 0 && layeredCopy != chart);
+    QCOMPARE(controller.document().view(kDefaultViewId).layerId(layeredCopy), overlay);
+    QCOMPARE(static_cast<const ChartDefinition *>(controller.document().find(layeredCopy))->data(),
+        static_cast<const ChartDefinition *>(controller.document().find(chart))->data());
+    const Vec2 copiedPosition = controller.document().view(kDefaultViewId).position(layeredCopy);
+    QCOMPARE(copiedPosition, Vec2({324.0, 224.0}));
+    controller.undoStack().undo();
+    QVERIFY(!controller.document().find(layeredCopy));
+    controller.undoStack().redo();
+    QVERIFY(controller.document().find(layeredCopy));
+    QVERIFY(controller.setLayerState(overlay, true, true, true));
+    QVERIFY(!controller.copyChartToLayer(chart, overlay));
+    QVERIFY(controller.setLayerState(overlay, false, true, false));
+    QVERIFY(!controller.copyChartToLayer(chart, overlay));
+    QVERIFY(controller.setLayerState(overlay, true, true, false));
+
+    const quint64 simulationRevision = controller.simulationRevision();
+    const ClipboardData clipboard = controller.copyElements({chart});
+    const QVector<EntityId> pasted = controller.pasteClipboard(clipboard, {50.0, 60.0});
+    QCOMPARE(pasted.size(), 1);
+    QVERIFY(pasted.front() != chart);
+    QCOMPARE(static_cast<const ChartDefinition *>(controller.document().find(pasted.front()))->data().title,
+        QStringLiteral("History"));
+    controller.removeElements({pasted.front()});
+    QVERIFY(!controller.document().find(pasted.front()));
+    controller.undoStack().undo();
+    QVERIFY(controller.document().find(pasted.front()));
+    QCOMPARE(controller.simulationRevision(), simulationRevision);
 }
 
 QObject *createTestViews()

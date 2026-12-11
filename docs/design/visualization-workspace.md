@@ -1,6 +1,6 @@
 # 可视化工作区、Run 管理与多 View 设计
 
-状态：已定稿，分阶段实施中。Layer 与完整多 View 核心、View 标签管理、单活动 Scene、QDS version 2 和逐 View Workspace 已实现，当前等待多 View 阶段验收；RunCatalog、Chart、Slider Group 和交互模拟等后续阶段未获实施授权。现有 Run results 和 Constants Dock 仍未迁移，实施边界与顺序见 [可视化工作区重构计划](../history/2026-12-10-visualization-workspace.md)。
+状态：已定稿，分阶段实施中。Layer、完整多 View 核心、View 标签管理、单活动 Scene、QDS version 2、逐 View Workspace、RunCatalog/模态 Run 管理器、画布 Chart 与 Flow Run 图例均已实现；Run results 已直接迁移为非模态对话框。Slider Group、交互模拟等后续阶段未获实施授权，现有 Constants Dock 仍未迁移。
 
 ## 1. 目标与基本原则
 
@@ -36,9 +36,9 @@
 
 | 现有能力 | 目标承载 |
 | --- | --- |
-| Run results / Datasets | 模态 RunManagerDialog；Chart 自己的图例 |
-| Graph | 持久化 Chart 画布对象 |
-| Table、Causes Strip、Runs Compare | 非模态分析对话框，使用各自局部 Run 选择 |
+| Run results / Datasets | 模态 RunManagerDialog；各分析对话框自己的 Run 控件；Chart 自己的图例 |
+| Graph | 非模态分析结果对话框；持久化 Chart 是另一种独立画布对象 |
+| Table、Causes Strip、Runs Compare | 非模态分析对话框，沿用各自现有 Run 控件 |
 | Constants | 可持久化 Slider Group；单变量 Slider 和公式编辑器继续存在 |
 | 编译及模型诊断 | Model Check Dock |
 | Loop、因果树/链、参数扫描、分布计算 | 非模态分析对话框；需要时操作对应 View 的 AssistLayer |
@@ -49,7 +49,7 @@
 
 - RunManagerDialog 是模态管理器：加载/卸载、重命名、删除和刷新期间不操作画布；关闭后各 Chart 按新的 RunCatalog 更新。
 - Simulation Settings、模型定义编辑器和 View 名称编辑继续使用模态对话框。
-- Loop、因果分析、Table、Causes Strip、Runs Compare、参数扫描和分布计算结果使用非模态对话框，以便与画布联动。
+- Loop、因果分析、参数扫描和分布计算结果使用非模态对话框，以便与画布联动。现有 Graph、Table、Causes Strip、Runs Compare 已直接迁移为同一个非模态 RunResultsDialog 的标签页，保留各自 Run 控件；Graph 分析对话框和持久画布 Chart 是并存的两类结果承载，不得用创建 Chart 取代打开 Graph。
 - 对话框不拥有 Document、Run、Scene 或 QGraphicsItem；只持有控制器弱引用和不可变结果共享指针。
 
 ## 3. Document、View 与投影
@@ -106,9 +106,9 @@ Comment、LoopIdentifier、Chart 和 Slider Group 属于唯一 View。复制或 
 
 主窗口中央使用 View 标签栏加当前 DiagramView，不使用 View Dock，也不以多个 QGraphicsView 共用同一 QGraphicsScene 冒充多 View。
 
-- 每个标签显示 View 名称，点击切换活动 View；标签栏末尾 `+` 创建 View。标签不显示内联关闭按钮，双击标签最大化/恢复画布区，双击空白处和 `+` 不执行操作；Rename 只通过菜单/右键。
+- 每个标签显示 View 名称，点击切换活动 View；标签栏末尾 `+` 创建 View。真实 View 标签可通过拖拽调整持久顺序，`+` 始终恢复在末尾且不能成为排序对象；`tabMoved` 只调用 DocumentController::moveView，undo/redo 后标签顺序同步。标签不显示内联关闭按钮，双击标签最大化/恢复画布区，双击空白处和 `+` 不执行操作；Rename 只通过菜单/右键。
 - 最大化画布只隐藏进入该状态前记录的 Dock 和工具栏，并保留标签栏、菜单栏与状态栏；恢复时还原各控件原先显隐，包括原本隐藏的 Dock。该状态不修改 Document、逐 View 视口或 Undo，也不是操作系统全屏。状态栏已有 Tab Bar 后不重复显示当前 View 名称或切换控件。
-- 不设置独立 View 工具栏；标签栏、标签右键和 View 菜单共享管理动作，Chart/Slider Group 创建继续使用 Simulation 工具栏。
+- 不设置独立 View 工具栏；标签栏、标签右键和 View 菜单共享管理动作，Chart 创建使用绘图工具栏，Slider Group 创建继续使用 Simulation 工具栏。
 - `Ctrl+Tab` / `Ctrl+Shift+Tab` 按持久顺序切换下一个/上一个 View。
 - 每个 View 保存自己的 zoom、中心点和滚动信息；切换时恢复自己的视口。
 - 选择、悬停、工具预览和 AssistLayer 内容按 View/Scene 分离；切回时不把另一 View 的选择或高亮投射过来。
@@ -121,8 +121,8 @@ View 菜单和标签栏右键菜单共享同一组 QAction：
 - **New View**：创建空 View 和一个 Default Layer；使用不冲突的 ViewN 名称。
 - **Duplicate View**：复制投影、布局、用户 Layer 和 View 私有对象；共享模型实体与 Run，不创建新模型变量。同时在 MainWindow Workspace 中复制源 View 的 zoom、中心点和滚动位置，并在首次激活副本时恢复；New View 不复制视口，选择集合不复制。
 - **Rename View**：只改显示名，ViewId 不变。
-- **Close View**：只从 View 菜单或标签右键发起；无论 View 是否为空都必须先经用户确认，最后一个 View 的所有关闭入口均禁用。删除不影响模型语义和 Run，撤销仍恢复完整 View。
-- **Move Left / Move Right**：调整持久标签顺序；首版不要求标签拖拽排序。
+- **Delete View**：只从 View 菜单或标签右键发起；无论 View 是否为空都必须先经用户确认，最后一个 View 的所有删除入口均禁用。删除不影响模型语义和 Run，撤销仍恢复完整 View。名称明确为 Delete，不再使用容易误解为隐藏/关闭会话的 Close。
+- **Move Left / Move Right**：不再提供菜单项；持久排序统一通过真实 View 标签拖拽完成。
 
 New、Duplicate、Rename、Close 和排序都是 DocumentController 命令，支持 undo/redo。活动 View 切换、视口和选择不是模型编辑，不产生撤销项。活动 ViewId 与各 View 视口保存于 QDS Workspace。
 
@@ -182,7 +182,7 @@ RunCatalog 是文档会话内 Run 条目的唯一权威。每个条目以会话 
 
 Simulation → **Manage Runs...** 和 Chart 图例区的 Manage Runs 按钮打开同一个模态 RunManagerDialog。列表包含 Discovered 与 Loaded 条目：
 
-- Loaded 复选框控制读入/卸载，不控制任何特定 Chart 的勾选。
+- 主列表以只读 Residency 表示 Loaded / Not loaded，独立 Load Runs 对话框的勾选只选择本次载入对象；任何勾选都不控制特定 Chart 的可见状态。
 - **Rename...** 同时修改目录显示名和对应文件名；RunId、结果内容、颜色和已有 Chart 可见状态不变。
 - **Delete...** 经确认后删除磁盘文件并移除会话条目；未落盘 Run 只移除会话条目。所有 Chart 移除对应 RunId。
 - **Refresh** 重新扫描目录；外部新增、移动或损坏文件逐条显示，不阻塞其它条目。
@@ -201,37 +201,18 @@ Simulation → **Manage Runs...** 和 Chart 图例区的 Manage Runs 按钮打�
 
 ## 7. Chart 画布对象与逐图图例
 
-### 7.1 持久定义与运行时状态
+详细对象模型、会话状态、创建/删除、锁定、空状态、生命周期、测试和 profile 见 [画布 Chart 与 Flow Run 图例设计](canvas-charts.md)。本节只保留工作区级不变量：
 
-Chart 是 ViewElement，参与 EntityId、Layer、选择、移动、缩放、复制、删除、undo/redo 和 QDS。Core 只保存不依赖 Qt Charts 的 ChartDefinition：
-
-- 有序变量 nameKey 绑定；
-- 图表类型及显式显示设置；
-- 位置、尺寸和 LayerId；
-- 可选标题及坐标范围设置。
-
-ChartDefinition 不保存 QChart、QWidget、QGraphicsItem、SimulationRun 指针或结果矩阵。nameKey 是 Run 查询权威；模型改名通过同一 Document 命令更新 Chart 绑定，模型删除后保留无法解析的历史绑定并显示缺失状态，不静默改绑同名新变量。
-
-每张 Chart 的运行时状态由应用侧 Chart 会话项保存：可见 RunId 集合、交互 Run 是否显示、悬停和临时交互状态。首版这些 RunId 选择只存在于当前文档会话，不写入 QDS；外部 Run 本来就需要重新加载，首版不为了跨会话图例恢复引入 Run 文件第二套身份或元数据目录。
-
-### 7.2 图例行为
-
-- 每张 Chart 显示自己的图例，不再由 Datasets 列表代替。
-- 图例列出 Loaded 且含当前绑定变量的 Run；每项带勾选、颜色块和当前目录显示名。
-- 勾选只修改本 Chart 的 visibleRunIds，不改变 Loaded、其它 Chart、Table 或分析对话框。
-- Run 改名只刷新图例文字；颜色按 RunId 在同一会话内跨 Chart 保持一致。
-- 图例 tooltip 显示该 Run 的全部 Scalar Literal 输入值，并突出与当前 Document 不同的值。
-- Interactive 是图例中的独立临时项，不进入 RunManagerDialog，不能重命名或删除；快照提升后才成为普通命名 Run。
-- 所有 Run 都隐藏时显示明确的空状态，不删除 Chart，也不自动重新勾选。
-- Manage Runs 从图例打开模态管理器；管理器关闭后只刷新受影响图例和序列。
-
-首版画布 Chart 面向命名 Run 与 Interactive。参数实验 Case 仍由不可变 ExperimentResult 所属对话框管理；如需长期保留，后续通过显式“提升为命名 Run”进入同一体系，不让 Chart 暗中持有过期对话框结果。
-
-### 7.3 创建和更新
-
-Graph 使用当前 Workbench Variable 在活动 View 创建 Chart；已有 Chart 的变量配置不随后续 Workbench 变化而改写。普通 Run 成功不再自动弹出结果 Dock 或无条件创建新 Chart；已有 Chart 按第 6 节接收新 Run。
-
-TimeSeriesChartWidget 继续隔离官方 Qt Charts。Scene 通过受控代理 Item 承载图表 Widget，Document 不依赖 Qt Charts/Widgets。缩放、平移和 PNG 导出沿用现有图表实现，不把 Worker、公式解析或 Run 管理放入 Item。
+- Chart 是 View 私有的持久 ViewElement，参与 EntityId、Layer、选择、移动、尺寸、复制、删除、undo/redo 和 QDS。Core 只保存不依赖 Qt Charts 的 ChartDefinition；不保存 QChart、QWidget、QGraphicsItem、Run 指针或结果矩阵。
+- Chart 绑定使用 Run 查询的单个可空 nameKey；Graph 和 Causes Strip 共用该绑定。模型改名通过同一 Document 命令更新绑定，模型删除后保留无法解析的历史绑定，不静默改绑同名新变量。
+- 每张 Chart 的应用会话保存 visibleRunIds 和首次载入记录，寿命超过活动 Scene；这些选择、Run 颜色和临时缩放首版不写入 QDS。
+- 图例列出 Loaded 且含当前可绘制绑定的 Run。首次 Loaded 默认加入各 Chart 可见集合；Unload 保留选择，重新 Loaded 恢复；Delete 或同名覆盖的新 RunId 不继承旧选择。
+- 图例使用独立 Flow Layout，而非 Qt Charts 默认 QLegend。每项含勾选框、颜色块和名称，按可用宽度自动换行；图例区最多约三行，超出后只显示竖向滚动条。勾选只修改本 Chart，不反写 Loaded 或影响其它结果视图。
+- Run 颜色按 RunId 在同一会话内跨 Chart 一致；改名只刷新文字。tooltip 列出全部 Scalar Literal 输入并突出与当前 Document 不同的值。
+- 图例区只显示 Run 条目，不含 Runs/Manage Runs header；模态管理器继续从 Simulation 菜单打开。所有 Run 隐藏时保留 Chart 和条目并显示明确空状态，不自动重新勾选。
+- 独立 Canvas Chart 主入口在活动 View 创建 Chart；Graph 主入口继续打开分析结果界面。普通 Run 成功继续自动显示当前 Graph 结果，但不自动创建 Chart。Graph、Table、Causes Strip 和 Runs Compare 暂按现有结构保留，后续迁移为非模态对话框，不新增画布 Chart 式图例。
+- TimeSeriesChartWidget 继续隔离官方 Qt Charts；Scene 通过受控 Item/代理承载 Graph 或 Causes Strip。标题属于 ChartItem 外框并可拖动，右键统一管理变量、类型和 Layer。Locked 禁止持久对象编辑，但不禁止 Run 勾选、图例滚动和曲线交互。
+- Interactive 后续作为图例独立临时项；参数实验 Case 仍由其结果对话框管理，只有显式提升后才成为普通命名 Run。
 
 ## 8. Slider Group 与交互模拟
 
@@ -251,7 +232,7 @@ Slider Group 是持久化 ViewElement，不是 Constants Dock 的替代品副本
 - AssistLayer 内容由对应 Scene 持有；切换 View、Source/Scope、模型编辑、文档替换或关闭对话框时按现有规则清理，不销毁容器。
 - 分析对话框不得保存长期 QGraphicsItem 裸指针；定位通过 ViewId + EntityId 重新查询。
 - 被定位实体不在活动 View 时，优先切换到包含它的 View；不擅自复制投影或修改 Layer 显隐。
-- Table、Causes Strip 和 Runs Compare 使用各自局部 Run 选择器，不读取任何 Chart 的 visibleRunIds，也不反写 RunCatalog。
+- Graph、Table、Causes Strip 和 Runs Compare 已直接迁移现有面板及其当前 Run 控件到同一个非模态 RunResultsDialog，不为它们新增画布 Chart 式 Flow 图例或 visibleRunIds，也不反写 RunCatalog。Graph 对话框与持久画布 Chart 并存，运行完成仍打开 Graph 当前结果，不自动创建 Chart。对话框关闭只隐藏，不销毁 SimulationResultsWidget；再次显示保留标签和控件状态。
 - 删除某 View 时，绑定该 View 的分析投影和对话框状态必须失效或关闭，不能保留旧 Scene 指针。
 
 ## 10. 持久化、撤销和互操作

@@ -28,6 +28,7 @@ private slots:
     void multipleViewRoundTrip();
     void invalidNativeViews();
     void displayConnectorUpgradeAndImport();
+    void invalidNativeCharts();
 };
 
 void TestViewFiles::multipleViewRoundTrip()
@@ -42,6 +43,16 @@ void TestViewFiles::multipleViewRoundTrip()
     const EntityId comment = document.createComment(kDefaultViewId, QStringLiteral("Private note"), {100.0, 300.0});
     document.createLoopIdentifier(kDefaultViewId, LoopKind::Balancing, LoopDirection::Clockwise,
         QStringLiteral("Loop name"), {150.0, 350.0});
+    ChartDefinition::Data chartData;
+    chartData.type = ChartDefinition::Type::CausesStrip;
+    chartData.seriesStyle = ChartDefinition::SeriesStyle::Points;
+    chartData.variableNameKey = QStringLiteral("stock1");
+    chartData.title = QStringLiteral("Stock history");
+    chartData.width = 520.0;
+    chartData.height = 380.0;
+    chartData.timeRange = ChartDefinition::AxisRange {0.0, 10.0};
+    chartData.valueRange = ChartDefinition::AxisRange {0.0, 100.0};
+    document.createChart(kDefaultViewId, chartData, {400.0, 300.0});
     QVERIFY(document.setFontStyle(kDefaultViewId, stock, {"Arial", 18}));
     Route sourceRoute = defaultConnectorRoute();
     sourceRoute.manual = true;
@@ -124,6 +135,12 @@ void TestViewFiles::multipleViewRoundTrip()
     const DocumentElement *copyLoop = projectedKind(copy, ElementKind::LoopIdentifier);
     QVERIFY(mainLoop && copyLoop && mainLoop->id() != copyLoop->id());
     QCOMPARE(static_cast<const LoopIdentifier *>(copyLoop)->serial(), 1);
+    const DocumentElement *mainChart = projectedKind(main, ElementKind::Chart);
+    const DocumentElement *copyChart = projectedKind(copy, ElementKind::Chart);
+    QVERIFY(mainChart && copyChart && mainChart->id() != copyChart->id());
+    QCOMPARE(static_cast<const ChartDefinition *>(mainChart)->data(), chartData);
+    QCOMPARE(static_cast<const ChartDefinition *>(copyChart)->data(), chartData);
+    QCOMPARE(main.position(mainChart->id()), Vec2({400.0, 300.0}));
 
     QVERIFY(loaded.findByName(QStringLiteral("Flow1")));
     QVERIFY(loaded.view(main.id()).isProjected(loadedStock->id()));
@@ -225,6 +242,60 @@ void TestViewFiles::displayConnectorUpgradeAndImport()
     QVERIFY(imported.findByName(QStringLiteral("A")));
     QVERIFY(projectedKind(imported.view(kDefaultViewId), ElementKind::Comment));
     QVERIFY(!projectedKind(imported.view(kDefaultViewId), ElementKind::Connector));
+}
+
+void TestViewFiles::invalidNativeCharts()
+{
+    Document document;
+    ChartDefinition::Data data;
+    data.type = ChartDefinition::Type::CausesStrip;
+    data.seriesStyle = ChartDefinition::SeriesStyle::Points;
+    data.variableNameKey = QStringLiteral("stock1");
+    data.width = 520.0;
+    data.timeRange = ChartDefinition::AxisRange {0.0, 10.0};
+    document.createChart(kDefaultViewId, data);
+    qds::io::Workspace workspace;
+    QString error;
+    const QByteArray xml = qds::io::DocumentFile::toXml(document, workspace, &error);
+    QVERIFY(!xml.isEmpty());
+    const auto expectInvalid = [&xml](const QByteArray &candidate) {
+        Document loaded;
+        qds::io::Workspace loadedWorkspace;
+        QString message;
+        QVERIFY(!qds::io::DocumentFile::fromXml(candidate, loaded, loadedWorkspace, &message));
+        QVERIFY(!message.isEmpty());
+    };
+    QByteArray invalid = xml;
+    invalid.replace("width=\"520\"", "width=\"100\"");
+    QVERIFY(invalid != xml);
+    expectInvalid(invalid);
+    invalid = xml;
+    invalid.replace("<var key=", "<var key=\"stock1\"/><var key=");
+    QVERIFY(invalid != xml);
+    expectInvalid(invalid);
+    invalid = xml;
+    invalid.replace("type=\"causes-strip\"", "type=\"unknown\"");
+    QVERIFY(invalid != xml);
+    expectInvalid(invalid);
+    invalid = xml;
+    invalid.replace("series-style=\"points\"", "series-style=\"unknown\"");
+    QVERIFY(invalid != xml);
+    expectInvalid(invalid);
+    invalid = xml;
+    invalid.replace("<time-range min=\"0\" max=\"10\"", "<time-range min=\"20\" max=\"10\"");
+    QVERIFY(invalid != xml);
+    expectInvalid(invalid);
+
+    Document emptyDocument;
+    emptyDocument.createChart(kDefaultViewId, {});
+    const QByteArray emptyXml = qds::io::DocumentFile::toXml(emptyDocument, workspace, &error);
+    QVERIFY(!emptyXml.isEmpty());
+    QVERIFY(!emptyXml.contains("<var"));
+    Document emptyLoaded;
+    QVERIFY2(qds::io::DocumentFile::fromXml(emptyXml, emptyLoaded, workspace, &error), qPrintable(error));
+    const DocumentElement *emptyChart = projectedKind(emptyLoaded.view(kDefaultViewId), ElementKind::Chart);
+    QVERIFY(emptyChart);
+    QVERIFY(static_cast<const ChartDefinition *>(emptyChart)->data().variableNameKey.isEmpty());
 }
 
 QObject *createTestViewFiles()

@@ -3,7 +3,7 @@
 #include <io/DocumentFile.h>
 
 #include <QApplication>
-#include <QDockWidget>
+#include <QDialog>
 #include <QElapsedTimer>
 #include <QLineF>
 #include <QTemporaryDir>
@@ -39,7 +39,7 @@ int main(int argc, char **argv)
     MainWindow window;
     window.show();
     auto *view = window.findChild<DiagramView *>();
-    auto *results = window.findChild<QDockWidget *>(QStringLiteral("resultsDock"));
+    auto *results = window.findChild<QDialog *>(QStringLiteral("runResultsDialog"));
     if (!view || !results)
         return 4;
     results->show();

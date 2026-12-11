@@ -19,6 +19,7 @@ public:
     bool loadFile(const QString &fileName, QString *errorMessage = nullptr);
 
 protected:
+    bool event(QEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void contextMenuEvent(QContextMenuEvent *event) override;
     void showEvent(QShowEvent *event) override;

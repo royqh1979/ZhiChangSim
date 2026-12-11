@@ -10,15 +10,16 @@
 
 概念以 [Vensim、XMILE 与本程序概念对应](vensim-xmile-mapping.md) 为准；原始依据保存在 `docs/references/`。
 
-- 不设置左侧“绘图元素”面板。工具栏依次提供 Select、Variable、Stock、Flow、Arrow、Comment 和 Loop 标记组，绘图元素不进入 Edit 菜单；不提供独立 Cloud 按钮，Cloud 仅在创建 Flow 的空白端时自动生成。常量/数据角色由公式决定，不提供并列元素类型。Arrow 改为下拉组（Connector/Connector+/Connector−），Loop 标记工具组提供环标记/R/B，交互细节见 [模型分析与验证工具设计](model-analysis.md) §3.1 和 [CLD Loop Identifier 详细设计](cld-loop-identifiers.md)。
-- 创建工具激活后，画布在鼠标移动时显示对应正式 Item 的半透明预览，Variable/Stock 使用同类型占位名称，避免空文本导致不可见；占位名称不读取或推进 Document 的真实命名序列，位置使用与最终放置相同的网格吸附。预览由 DiagramScene 临时拥有，禁用选择、移动和鼠标命中，不进入 Document、`m_items`、撤销栈、持久化或内容边界；离开画布时隐藏，重新移动时恢复。
-- 左键点击画布通过现有 DocumentController 命令放置并选中实际元素。Variable/Stock/Loop 保持各自创建工具，可连续放置；Comment 放置后回到选择状态。Esc、右键、切换工具、文档重置和 Scene 析构取消并清除预览；取消不得修改文档。PNG 导出和复制时临时隐藏预览。
-- Select、Flow、Arrow 和 Loop 在同一互斥勾选组中显示当前工具；Arrow 组的按钮默认 action 跟随最近选择的 Connector/Connector+/Connector−，Loop 组跟随最近选择的 L/R/B 类型。工具按钮和菜单项使用彩色 SVG 图标，顶层主菜单只显示文字，不设置图标。
+- 不设置左侧“绘图元素”面板。工具栏依次提供 Select、Variable、Stock、Flow、Arrow、Comment、Loop 标记组和 Canvas Chart；Chart 位于 Loop 后、Delete 前。绘图元素不进入 Edit 菜单；不提供独立 Cloud 按钮，Cloud 仅在创建 Flow 的空白端时自动生成。常量/数据角色由公式决定，不提供并列元素类型。Arrow 改为下拉组（Connector/Connector+/Connector−），Loop 标记工具组提供环标记/R/B，交互细节见 [模型分析与验证工具设计](model-analysis.md) §3.1 和 [CLD Loop Identifier 详细设计](cld-loop-identifiers.md)。
+- 创建工具激活后，画布在鼠标移动时显示对应正式 Item 的半透明预览，Variable/Stock 使用同类型占位名称，Chart 使用空图外观，避免空文本导致不可见；占位名称不读取或推进 Document 的真实命名序列，位置使用与最终放置相同的网格吸附。预览由 DiagramScene 临时拥有，禁用选择、移动和鼠标命中，不进入 Document、`m_items`、撤销栈、持久化或内容边界；离开画布时隐藏，重新移动时恢复。
+- 左键点击画布通过现有 DocumentController 命令放置并选中实际元素。Variable/Stock/Loop/Canvas Chart 保持各自创建工具，可连续放置；Comment 放置后回到选择状态。Esc、右键、切换工具、文档重置和 Scene 析构取消并清除预览；取消不得修改文档。PNG 导出和复制时临时隐藏预览。
+- Select、Flow、Arrow、Loop 和 Canvas Chart 在同一互斥勾选组中显示当前工具；Arrow 组的按钮默认 action 跟随最近选择的 Connector/Connector+/Connector−，Loop 组跟随最近选择的 L/R/B 类型。工具按钮和菜单项使用彩色 SVG 图标，顶层主菜单只显示文字，不设置图标。
 - 默认工具为选择工具。选择工具下单击只选择对象，拖动对象只移动，不得创建新元素。
+- 所有可移动 DiagramItem 统一光标：悬停 OpenHand，移动中 ClosedHand，Ctrl 复制拖拽中 DragCopy；按下/拖动中切换 Ctrl 即时更新，释放后恢复悬停光标。不可移动连接线和空白区域不使用手型，View 平移及图表内部交互保留自身光标。
 - Ctrl+拖动为复制：原元素在拖动全程不动，半透明副本预览跟随鼠标；释放时带 Ctrl 才在偏移处创建副本（单条撤销），不带 Ctrl 则为普通移动。拖动中途按下/松开 Ctrl 即时切换：进入复制时原元素归位、副本接管当前位置，退出复制时原元素从副本位置继续移动，被拖对象视觉上无跳动。复制拖拽集 = 按下元素所在的当前选择；按下未选中元素时只作用于该元素（Ctrl 按下时 Qt 不立即改变选择，拖拽集不依赖选择状态）。Shift 轴向约束在移动和复制下都生效。
 - Arrow 通过“点击源对象→移动鼠标显示橡皮线→点击目标对象”创建；第二次点击到无效目标时不修改文档，不再以按住拖动或释放作为创建条件。
 - Flow 除实体间点击连接外，还允许从任意空白位置开始、在任意空白位置结束。每个空白端在第二次点击完成时自动创建普通 Cloud，已有 Cloud 则复用；Cloud、Flow 和路径作为一次原子编辑提交，取消时不留下对象。
-- 连线过程中显示实时预览；右键只取消当前连线，Esc 或主动点击 Select/其它工具退出当前工具。Flow 和 Arrow 成功创建后保持当前工具，可连续执行多次“点击源→移动→点击目标”；Variable/Stock 同样保持当前创建工具。
+- 连线过程中显示实时预览；右键只取消当前连线，Esc 或主动点击 Select/其它工具退出当前工具。Flow 和 Arrow 成功创建后保持当前工具，可连续执行多次“点击源→移动→点击目标”；Variable/Stock/Canvas Chart 同样保持当前创建工具。
 
 ### Rate 与 Arrow 的区别
 
@@ -71,6 +72,7 @@
 - 状态栏右侧显示光标场景坐标、视口左上角场景坐标和缩放百分比，坐标保留一位小数；鼠标移动、缩放、适应视图和滚动时刷新，便于准确报告画布问题。
 - DiagramView 使用 `FullViewportUpdate`，优先保证 Windows backing store 在 undo/redo 和连续依赖路径变化后的正确性；这只重绘画布，不重新计算 Document、端点或 Route。回归必须使用 `QScreen::grabWindow()` 捕获真实桌面像素，不能仅用会重新渲染 Widget 的 `grab()`。
 - 多选时只移动选中元素，视图操作不修改模型。
+- Remove from View 使用红色框内减号图标，Delete from Model 保留红色垃圾桶图标；主菜单、工具栏和右键共用各自一致图标，不再混用同一个 delete.svg。
 - HiDPI、深色和浅色主题下清晰可见。
 
 ### 3.3 SFD 元素

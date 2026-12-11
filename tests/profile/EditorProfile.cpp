@@ -967,7 +967,7 @@ int main(int argc, char **argv)
         QApplication::processEvents();
         window.resize(977, 633);
         window.move(41, 61);
-        auto *resultsDock = window.findChild<QDockWidget *>(QStringLiteral("resultsDock"));
+        auto *resultsDock = window.findChild<QDockWidget *>(QStringLiteral("constantsDock"));
         if (!resultsDock)
             return 78;
         window.addDockWidget(Qt::RightDockWidgetArea, resultsDock);
@@ -984,7 +984,7 @@ int main(int argc, char **argv)
             return 26;
         if (expectedState.isEmpty())
             return 27;
-        auto *restoredResults = restored.findChild<QDockWidget *>(QStringLiteral("resultsDock"));
+        auto *restoredResults = restored.findChild<QDockWidget *>(QStringLiteral("constantsDock"));
         if (!restoredResults || restoredResults->isHidden()
             || restored.dockWidgetArea(restoredResults) != Qt::RightDockWidgetArea)
             return 79;

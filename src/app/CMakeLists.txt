@@ -15,6 +15,14 @@ add_library(qds-editor STATIC
     DiagramView.h
     CausesStripWidget.cpp
     CausesStripWidget.h
+    CanvasChartWidget.cpp
+    CanvasChartWidget.h
+    ChartItem.cpp
+    ChartItem.h
+    ChartSettingsDialog.cpp
+    ChartSettingsDialog.h
+    RunFlowLayout.cpp
+    RunFlowLayout.h
     CausalAnalysisDialog.cpp
     CausalAnalysisDialog.h
     CausalChainDialog.cpp
@@ -76,6 +84,8 @@ add_library(qds-editor STATIC
     Translation.h
     TimeSeriesChartWidget.cpp
     TimeSeriesChartWidget.h
+    VariableComboBox.cpp
+    VariableComboBox.h
     resources/icons.qrc
 )
 add_library(QDS::Editor ALIAS qds-editor)

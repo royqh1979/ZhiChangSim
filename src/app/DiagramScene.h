@@ -31,6 +31,7 @@ public:
         AddCloud,
         AddComment,
         AddLoop,
+        AddChart,
         AddFlow,
         Connect
     };
@@ -43,6 +44,7 @@ public:
     void setLoopCreationKind(qds::core::LoopKind kind);
     qds::core::LoopKind loopCreationKind() const { return m_loopCreationKind; }
     void setCreationPolarity(qds::core::ConnectorPolarity polarity) { m_creationPolarity = polarity; }
+    void setChartCreationNameKey(const QString &nameKey);
     qds::core::ConnectorPolarity creationPolarity() const { return m_creationPolarity; }
     void setEditingLocked(bool locked);
     bool editingLocked() const { return m_editingLocked; }
@@ -122,6 +124,7 @@ private:
     void createCopyGhosts();
     void clearCopyGhosts();
     void syncControlPoints();
+    void syncChartResizeHandles();
     void updateControlHandle(int handleIndex, qds::core::EntityId id, int pointIndex,
         ControlPointHandle::Role role, const QPointF &position);
     void previewControlPoint(qds::core::EntityId id, int index, const QPointF &position);
@@ -148,6 +151,7 @@ private:
     Tool m_tool = Tool::Select;
     qds::core::LoopKind m_loopCreationKind = qds::core::LoopKind::Generic;
     qds::core::ConnectorPolarity m_creationPolarity = qds::core::ConnectorPolarity::None;
+    QString m_chartCreationNameKey;
     qds::core::EntityId m_connectionSource = 0;
     QPointF m_connectionStart;
     QGraphicsLineItem *m_rubberLine = nullptr;
@@ -171,6 +175,7 @@ private:
     bool m_variableDragging = false;
     bool m_bulkClear = false;
     QPointF m_dragStart;
+    QPointer<DiagramItem> m_dragCursorItem;
     QHash<qds::core::EntityId, QPointF> m_dragOrigins;
     QHash<qds::core::EntityId, QPointer<DiagramItem>> m_copyGhosts;
     QList<QGraphicsItem *> m_linkHighlights;
