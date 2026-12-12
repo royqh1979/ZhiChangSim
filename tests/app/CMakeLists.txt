@@ -11,6 +11,7 @@ add_executable(test-app
     TestViews.cpp
     TestCanvasCharts.cpp
     TestSliderGroups.cpp
+    TestMonteCarloDialog.cpp
     TestIcons.cpp
     ../../src/app/resources/icons.qrc
 )
@@ -34,4 +35,5 @@ qds_add_suite_test(editor-layers test-app TestLayers)
 qds_add_suite_test(editor-views test-app TestViews)
 qds_add_suite_test(editor-canvas-charts test-app TestCanvasCharts)
 qds_add_suite_test(editor-slider-groups test-app TestSliderGroups)
+qds_add_suite_test(editor-monte-carlo test-app TestMonteCarloDialog)
 qds_add_suite_test(icons-resources test-app TestIcons)

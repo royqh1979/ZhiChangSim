@@ -7,6 +7,7 @@
 
 #include <io/RunFile.h>
 
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
@@ -205,13 +206,21 @@ public:
 
     void execute()
     {
+        const bool sampling = m_request->spec.mode == ExperimentMode::MonteCarlo
+            || m_request->spec.mode == ExperimentMode::LatinHypercube;
+        const int total = sampling ? m_request->spec.sampleCount : 0;
+        const auto progress = [this, total](int completed) {
+            if (total > 0)
+                emit experimentProgress(completed, total);
+        };
         const ExperimentResult result = evaluateExperiment(*m_request->plan, m_request->spec,
-            m_request->literalValues, [this]() { return m_cancelRequested->load(); });
+            m_request->literalValues, [this]() { return m_cancelRequested->load(); }, progress);
         emit finished(std::make_shared<const ExperimentResult>(result), m_generation);
     }
 
 signals:
     void finished(std::shared_ptr<const ExperimentResult> result, quint64 generation);
+    void experimentProgress(int completedRuns, int totalRuns);
 
 private:
     std::shared_ptr<const ExperimentRunRequest> m_request;
@@ -423,6 +432,7 @@ bool SimulationController::startExperiment(const ExperimentSpec &spec, const QSt
     auto *worker = new ExperimentWorker(std::move(request), m_cancelRequested, generation);
     worker->moveToThread(thread);
     connect(thread, &QThread::started, worker, &ExperimentWorker::execute);
+    connect(worker, &ExperimentWorker::experimentProgress, this, &SimulationController::experimentProgress);
     connect(worker, &ExperimentWorker::finished, this,
         [this, generation](std::shared_ptr<const ExperimentResult> result) {
             experimentWorkerFinished(std::move(result), generation);
@@ -430,6 +440,56 @@ bool SimulationController::startExperiment(const ExperimentSpec &spec, const QSt
     connect(worker, &ExperimentWorker::finished, thread, &QThread::quit, Qt::DirectConnection);
     launchWorker(worker, thread, generation);
     return true;
+}
+
+std::shared_ptr<const ExperimentResult> SimulationController::runExperimentSync(const ExperimentSpec &spec,
+    const QString &externalDataBaseDirectory)
+{
+    if (m_taskKind == TaskKind::Live && isBusy())
+        stopActiveTask();
+    if (isBusy())
+        return {};
+    if (!prepareSimulationPlan(externalDataBaseDirectory))
+        return {};
+    m_taskKind = TaskKind::Experiment;
+    const auto request = std::make_shared<ExperimentRunRequest>(m_cachedPlan, spec,
+        currentScalarLiteralValues(m_documentController->document()));
+    m_cancelRequested = std::make_shared<std::atomic_bool>(false);
+    const quint64 generation = ++m_generation;
+    const auto cancelFlag = m_cancelRequested;
+    QPointer<SimulationController> guard(this);
+    setStatus(SimulationSessionStatus::Running);
+    const auto cancelled = [this, guard, generation, cancelFlag]() {
+        return cancelFlag->load() || guard.isNull() || generation != m_generation;
+    };
+    const auto progress = [this, guard, generation, spec](int completed) {
+        if (guard.isNull() || generation != m_generation)
+            return;
+        const int total = spec.mode == ExperimentMode::MonteCarlo || spec.mode == ExperimentMode::LatinHypercube
+            ? spec.sampleCount : 0;
+        emit experimentProgress(completed, total);
+        QCoreApplication::processEvents();
+    };
+    const ExperimentResult result = evaluateExperiment(*request->plan, spec,
+        request->literalValues, cancelled, progress);
+    if (guard.isNull() || generation != m_generation)
+        return {};
+    m_activeRequest.reset();
+    m_cancelRequested.reset();
+    m_taskKind = TaskKind::None;
+    switch (result.status) {
+    case SimulationRunStatus::Completed:
+        setStatus(SimulationSessionStatus::Completed);
+        break;
+    case SimulationRunStatus::Cancelled:
+        setStatus(SimulationSessionStatus::Cancelled);
+        break;
+    case SimulationRunStatus::Failed:
+        setStatus(SimulationSessionStatus::Failed);
+        break;
+    }
+    emit busyChanged(isBusy());
+    return std::make_shared<const ExperimentResult>(result);
 }
 
 void SimulationController::launchWorker(QObject *worker, QThread *thread, quint64 generation)

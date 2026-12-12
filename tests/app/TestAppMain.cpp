@@ -13,6 +13,7 @@ QObject *createTestLayers();
 QObject *createTestViews();
 QObject *createTestCanvasCharts();
 QObject *createTestSliderGroups();
+QObject *createTestMonteCarloDialog();
 QObject *createTestIcons();
 
 int main(int argc, char **argv)
@@ -31,6 +32,7 @@ int main(int argc, char **argv)
     runner.run(createTestViews);
     runner.run(createTestCanvasCharts);
     runner.run(createTestSliderGroups);
+    runner.run(createTestMonteCarloDialog);
     runner.run(createTestIcons);
     return runner.finish();
 }

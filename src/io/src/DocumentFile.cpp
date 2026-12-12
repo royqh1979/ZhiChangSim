@@ -423,6 +423,63 @@ void writeNativeArrayDefinition(QXmlStreamWriter &writer, const core::Document &
     }
 }
 
+QString distributionKindName(core::DistributionKind kind)
+{
+    switch (kind) {
+    case core::DistributionKind::Fixed: return QStringLiteral("fixed");
+    case core::DistributionKind::Uniform: return QStringLiteral("uniform");
+    case core::DistributionKind::Normal: return QStringLiteral("normal");
+    case core::DistributionKind::Lognormal: return QStringLiteral("lognormal");
+    case core::DistributionKind::Exponential: return QStringLiteral("exponential");
+    case core::DistributionKind::Gamma: return QStringLiteral("gamma");
+    case core::DistributionKind::Weibull: return QStringLiteral("weibull");
+    case core::DistributionKind::Beta: return QStringLiteral("beta");
+    case core::DistributionKind::Triangular: return QStringLiteral("triangular");
+    case core::DistributionKind::Pareto: return QStringLiteral("pareto");
+    case core::DistributionKind::BoundedPowerLaw: return QStringLiteral("bounded-power-law");
+    case core::DistributionKind::Binomial: return QStringLiteral("binomial");
+    case core::DistributionKind::NegativeBinomial: return QStringLiteral("negative-binomial");
+    case core::DistributionKind::Poisson: return QStringLiteral("poisson");
+    case core::DistributionKind::Lookup: return QStringLiteral("lookup");
+    }
+    return {};
+}
+
+void writeNativeMonteCarlo(QXmlStreamWriter &writer, const core::Document &document)
+{
+    const core::MonteCarloSettings &settings = document.monteCarloSettings();
+    if (settings == core::MonteCarloSettings {})
+        return;
+    writer.writeStartElement(QStringLiteral("monte-carlo"));
+    writer.writeAttribute(QStringLiteral("sample-count"), QString::number(settings.sampleCount));
+    QStringList names = settings.parameters.keys();
+    std::sort(names.begin(), names.end());
+    for (const QString &name : names) {
+        const core::DistributionSpec &spec = settings.parameters[name];
+        writer.writeStartElement(QStringLiteral("parameter"));
+        writer.writeAttribute(QStringLiteral("name"), name);
+        writer.writeAttribute(QStringLiteral("kind"), distributionKindName(spec.kind));
+        QStringList values;
+        for (const double value : spec.parameters)
+            values.push_back(QString::number(value, 'g', 17));
+        writer.writeAttribute(QStringLiteral("values"), values.join(','));
+        if (spec.truncateMinimum)
+            writer.writeAttribute(QStringLiteral("truncate-min"), QString::number(*spec.truncateMinimum, 'g', 17));
+        if (spec.truncateMaximum)
+            writer.writeAttribute(QStringLiteral("truncate-max"), QString::number(*spec.truncateMaximum, 'g', 17));
+        if (spec.lookup) {
+            for (const core::ModelElement &element : document.model().elements()) {
+                if (element.lookup() && *element.lookup() == *spec.lookup) {
+                    writer.writeAttribute(QStringLiteral("lookup"), element.nameKey());
+                    break;
+                }
+            }
+        }
+        writer.writeEndElement();
+    }
+    writer.writeEndElement();
+}
+
 QByteArray writeNativeXml(const core::Document &document, const Workspace &workspace)
 {
     QByteArray output;
@@ -500,6 +557,7 @@ QByteArray writeNativeXml(const core::Document &document, const Workspace &works
     if (!simulation.timeUnit().isEmpty())
         writer.writeAttribute(QStringLiteral("time-unit"), simulation.timeUnit());
     writer.writeEndElement();
+    writeNativeMonteCarlo(writer, document);
 
     writer.writeStartElement(QStringLiteral("views"));
     for (const core::ViewDefinition *view : document.views()) {
@@ -1091,6 +1149,69 @@ bool parseNativeSimulation(QXmlStreamReader &reader, core::Document &document, Q
     return true;
 }
 
+bool parseNativeMonteCarlo(QXmlStreamReader &reader, core::MonteCarloSettings &settings,
+    QHash<QString, QString> &lookupReferences, QString *errorMessage)
+{
+    const QXmlStreamAttributes attributes = reader.attributes();
+    bool sampleCountOk = true;
+    if (attributes.hasAttribute(QStringLiteral("sample-count")))
+        settings.sampleCount = attributes.value(QStringLiteral("sample-count")).toInt(&sampleCountOk);
+    if (!sampleCountOk || settings.sampleCount <= 0) {
+        setError(errorMessage, translate("The QDS Monte Carlo settings are invalid."));
+        return false;
+    }
+    while (!reader.atEnd()) {
+        reader.readNext();
+        if (reader.isEndElement())
+            break;
+        if (!reader.isStartElement())
+            continue;
+        if (reader.name() != QStringLiteral("parameter")) {
+            reader.skipCurrentElement();
+            continue;
+        }
+        const QXmlStreamAttributes parameter = reader.attributes();
+        core::DistributionSpec spec;
+        const QString kind = parameter.value(QStringLiteral("kind")).toString();
+        bool foundKind = false;
+        for (int raw = 0; raw <= static_cast<int>(core::DistributionKind::Lookup); ++raw) {
+            const auto candidate = static_cast<core::DistributionKind>(raw);
+            if (distributionKindName(candidate) == kind) {
+                spec.kind = candidate;
+                foundKind = true;
+                break;
+            }
+        }
+        const QString name = parameter.value(QStringLiteral("name")).toString();
+        const QStringList values = parameter.value(QStringLiteral("values")).toString().split(',', Qt::SkipEmptyParts);
+        bool valid = foundKind && !name.isEmpty() && !values.isEmpty();
+        for (const QString &value : values) {
+            bool ok = false;
+            spec.parameters.push_back(value.toDouble(&ok));
+            valid = valid && ok;
+        }
+        if (parameter.hasAttribute(QStringLiteral("truncate-min"))) {
+            bool ok = false;
+            spec.truncateMinimum = parameter.value(QStringLiteral("truncate-min")).toDouble(&ok);
+            valid = valid && ok;
+        }
+        if (parameter.hasAttribute(QStringLiteral("truncate-max"))) {
+            bool ok = false;
+            spec.truncateMaximum = parameter.value(QStringLiteral("truncate-max")).toDouble(&ok);
+            valid = valid && ok;
+        }
+        if (parameter.hasAttribute(QStringLiteral("lookup")))
+            lookupReferences.insert(name, parameter.value(QStringLiteral("lookup")).toString());
+        if (!valid || settings.parameters.contains(name)) {
+            setError(errorMessage, translate("The QDS Monte Carlo settings are invalid."));
+            return false;
+        }
+        settings.parameters.insert(name, spec);
+        reader.skipCurrentElement();
+    }
+    return !reader.hasError();
+}
+
 bool validViewWorkspace(const ViewWorkspace &workspace)
 {
     return workspace.viewId != 0 && std::isfinite(workspace.zoom) && workspace.zoom > 0.0
@@ -1661,6 +1782,9 @@ bool parseNativeXmlV2(const QByteArray &xml, core::Document &document, Workspace
     Workspace parsedWorkspace;
     QVector<NativeRecord> records;
     QVector<NativeViewRecord> views;
+    core::MonteCarloSettings monteCarloSettings;
+    QHash<QString, QString> monteCarloLookupReferences;
+    bool monteCarloSeen = false;
     std::unordered_set<quint64> uniqueUids;
     bool foundRoot = false;
     bool modelSeen = false;
@@ -1711,6 +1835,13 @@ bool parseNativeXmlV2(const QByteArray &xml, core::Document &document, Workspace
                 return false;
             continue;
         }
+        if (reader.name() == QStringLiteral("monte-carlo")) {
+            if (monteCarloSeen || !parseNativeMonteCarlo(reader, monteCarloSettings,
+                    monteCarloLookupReferences, errorMessage))
+                return false;
+            monteCarloSeen = true;
+            continue;
+        }
         bool validKind = false;
         const core::ElementKind kind = nativeKind(reader.name().toString(), validKind);
         if (!validKind || kind == core::ElementKind::Comment || kind == core::ElementKind::LoopIdentifier
@@ -1757,6 +1888,18 @@ bool parseNativeXmlV2(const QByteArray &xml, core::Document &document, Workspace
             return false;
         }
         uids[record.uid] = mapped.data.id;
+    }
+    for (auto it = monteCarloLookupReferences.constBegin(); it != monteCarloLookupReferences.constEnd(); ++it) {
+        const core::ModelElement *lookup = parsed.findByNameKey(it.value());
+        if (!lookup || !lookup->lookup()) {
+            setError(errorMessage, translate("The QDS Monte Carlo settings are invalid."));
+            return false;
+        }
+        monteCarloSettings.parameters[it.key()].lookup = *lookup->lookup();
+    }
+    if (monteCarloSeen && !parsed.setMonteCarloSettings(monteCarloSettings)) {
+        setError(errorMessage, translate("The QDS Monte Carlo settings are invalid."));
+        return false;
     }
     for (const NativeViewRecord &view : views) {
         QHash<int, QVector<int>> serials;

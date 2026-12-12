@@ -145,6 +145,7 @@ Document::Document(Document &&other) noexcept
     , m_nextViewId(other.m_nextViewId)
     , m_nextLayerId(other.m_nextLayerId)
     , m_simulationSettings(other.m_simulationSettings)
+    , m_monteCarloSettings(other.m_monteCarloSettings)
 {
     for (auto &view : other.m_views) {
         auto copy = std::make_unique<ViewDefinition>(*this, view->m_id, view->m_name, view->m_defaultLayerId);
@@ -175,6 +176,7 @@ Document &Document::operator=(Document &&other) noexcept
     m_nextViewId = other.m_nextViewId;
     m_nextLayerId = other.m_nextLayerId;
     m_simulationSettings = other.m_simulationSettings;
+    m_monteCarloSettings = other.m_monteCarloSettings;
     return *this;
 }
 
@@ -1736,6 +1738,28 @@ bool Document::setSimulationSettings(const SimulationSettings &settings)
     return true;
 }
 
+bool Document::setMonteCarloSettings(const MonteCarloSettings &settings)
+{
+    if (settings.sampleCount <= 0)
+        return false;
+    for (auto it = settings.parameters.constBegin(); it != settings.parameters.constEnd(); ++it) {
+        const ModelElement *parameter = findByNameKey(it.key());
+        if (!parameter || !isScalarLiteralVariable(parameter->id())
+            || !validateDistributionSpec(it.value()).isEmpty())
+            return false;
+        if (it.value().kind == DistributionKind::Lookup) {
+            bool found = false;
+            for (const ModelElement &element : m_model.elements()) {
+                found = found || (element.lookup() && it.value().lookup && *element.lookup() == *it.value().lookup);
+            }
+            if (!found)
+                return false;
+        }
+    }
+    m_monteCarloSettings = settings;
+    return true;
+}
+
 void Document::clear()
 {
     m_elements.clear();
@@ -1749,6 +1773,7 @@ void Document::clear()
     m_nextViewId = kDefaultViewId + 1;
     m_nextLayerId = 2;
     m_simulationSettings = {};
+    m_monteCarloSettings = {};
     m_nextId = 1;
 }
 

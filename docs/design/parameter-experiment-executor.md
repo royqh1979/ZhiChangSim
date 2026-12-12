@@ -12,7 +12,7 @@
 ExperimentSpec
   → 参数与目标校验
   → ExperimentMatrix（仅值和名称）
-  → 一次基准 Run
+  → 确定性模式先执行一次基准 Run；Monte Carlo/LHS 不执行基准 Run
   → 逐 Case Run
   → 按目标计算摘要
   → 发布不可变 ExperimentResult
@@ -105,7 +105,7 @@ ExperimentResult evaluateExperiment(const SimulationPlan &plan, const Experiment
 
 1. 校验 Plan、目标和参数。
 2. 生成 ExperimentMatrix。
-3. 用同一 `runSeed` 执行基准 Run。
+3. 确定性模式用同一 `runSeed` 执行基准 Run；Monte Carlo/LHS 不执行基准 Run。
 4. 对每个 Case 调用 `SimulationRunner(plan, caseValues, runSeed)`。
 5. 对每个成功 Run 计算目标摘要。
 6. 一次性发布结果。
@@ -116,7 +116,7 @@ ExperimentResult evaluateExperiment(const SimulationPlan &plan, const Experiment
 - 每个 Run 有独立状态、随机流和取消检查；Case 不共享 VariableArena 或历史状态。
 - 同一个 Run 批次种子覆盖基准和全部 Case，且不修改 Plan/Document 的种子设置。
 - Case 不需要普通 named-run 的 RunId；以稳定的零基 `caseIndex` 标识，显示编号由 UI 生成。
-- 基准 Run 失败时不执行 Case。
+- 确定性模式的基准 Run 失败时不执行 Case；Monte Carlo/LHS 没有基准 Run 和对应的提前停止语义。
 - 单个 Case 失败后记录实际输入和诊断，继续其它独立 Case；最终批次状态为 Failed，已成功 Case 仍可查看，不把失败结果写成零或跳过该行。
 - 全局取消状态为 Cancelled，首版不发布一个看似完整的部分矩阵。取消/reset/关闭期间不发布到新一代会话。
 

@@ -1,6 +1,6 @@
 # 参数扫描、分布计算与优化设计
 
-状态：参数扫描执行器已实现（Independent/Cartesian；Core 执行器同时支持 MC/LHS 矩阵与执行），扫描 UI 设计见 [参数扫描 UI 设计](parameter-experiment-ui.md)，待评审。分布计算的聚合统计与 UI、优化功能均未实现。执行器细节见 [参数实验执行器设计](parameter-experiment-executor.md)。
+状态：参数扫描执行器已实现（Independent/Cartesian；Core 执行器同时支持 MC/LHS 矩阵与执行），扫描 UI 设计见 [参数扫描 UI 设计](parameter-experiment-ui.md)，待评审。Monte Carlo 分布计算已定稿并实施中，见 [Monte Carlo 分布计算设计](monte-carlo-analysis.md)；优化功能未实现。执行器细节见 [参数实验执行器设计](parameter-experiment-executor.md)。
 
 ## 1. 三个功能族的定位
 
@@ -28,6 +28,8 @@
 
 Independent 是"一次一因子"（OFAT）扰动，看不到参数交互；Cartesian 才是网格。两者共享确定性、逐 Case 语义，归为一组。
 
+结果展示取舍（已评审）：不以全参数网格和巨大 Run 表为目标。均匀网格只在实时仿真发现兴趣区域后用于一维指标曲线、二维热图/行为分类和边界分析，点击局部 Case 回到 Live；多参数只显示切片，不堆叠全部曲线。拉丁方属于分层 Monte Carlo 分布计算而非网格寻优。下一项优先实现 [Monte Carlo 分布计算](monte-carlo-analysis.md)，默认整个实验共享 N=10000 个样本行并提供 Run 进度，而不是每个参数各采样 N 次。
+
 ### 1.2 分布计算（蒙特卡洛模拟，后续独立功能）
 
 在输入变量不确定但假定满足特定分布的前提下，计算目标变量的分布。Monte Carlo 与 Latin Hypercube 同属本组：
@@ -42,9 +44,9 @@ Independent 是"一次一因子"（OFAT）扰动，看不到参数交互；Carte
 
 模型内随机函数是正常建模手段（随机需求、过程噪声等），不是应被分析替代的对象；蒙特卡洛是包裹模型的分析层，两者是建模与分析的关系，不是二选一。
 
-计划功能（详细设计在实施前另行评审）：
+本版详细设计见 [Monte Carlo 分布计算设计](monte-carlo-analysis.md)，包括：
 
-- 输入分布定义：首版为有限 minimum/maximum 上的连续均匀分布；后续其它分布必须共享同一采样协议。
+- 输入分布定义：每个常量独立 Fixed 或 Uniform/Normal/Lognormal/Exponential/Gamma/Weibull/Beta/Triangular/Pareto/Bounded power law/Binomial/Negative binomial/Poisson/Lookup，共享同一采样协议。
 - 跨 Case 聚合统计：每个目标的 final/指定时刻值的均值、标准差、分位数。
 - 分布视图：直方图、随时间变化的分位数带（置信界）。
 - N 通常为数百到数千；Run 保存完整时间序列的内存占用与 profile 需在实施前重新评估（扫描 profile 只覆盖 ≤256 Case）。
@@ -86,15 +88,15 @@ Core 执行器已实现 MC/LHS 的矩阵生成与 Run 编排（第 4 节协议�
 
 ## 3. 实验矩阵与 Run 数
 
-每次批次先执行一次基准 Run，再执行矩阵中的每个 Case。确定性扫描中的重复参数值只生成一次；采样矩阵的每一行都是独立样本，即使数值恰好相同也不删除。目标数量不改变 Run 数。
+确定性扫描先执行一次基准 Run，再执行矩阵中的每个 Case；重复参数值只生成一次。Monte Carlo/LHS 不执行基准 Run，因为单点对照没有统计意义，模型含随机函数时单次实现也不能作为参考；采样矩阵的每一行都是独立样本，即使数值恰好相同也不删除。目标数量不改变 Run 数。
 
 设第 i 个参数有 `n_i` 个取值：
 
 ```text
 Independent：1 + sum(n_i)
 Cartesian：  1 + product(n_i)
-Monte Carlo：1 + N
-LHS：       1 + N
+Monte Carlo：N
+LHS：       N
 ```
 
 Cartesian 的乘积在运行前使用可检查溢出和可接受实验规模的显式校验计算，不允许超大分配、整数回绕或界面失去取消入口。首版不设置超出当前需求的极限性能门槛。
@@ -120,7 +122,7 @@ x_ji = minimum_j + (i + u_ji) / N * (maximum_j - minimum_j)
 - 每个参数使用独立随机排列将 N 个分层值分配到 N 个 Case；不得按排序后的样本直接配对。
 - 使用固定 MT19937 协议和明确序列顺序，保证相同输入及种子的实验矩阵逐值一致。
 - **设计种子**只生成 Monte Carlo 样本或 LHS 样本及排列；确定性扫描不生成设计种子。
-- **Run 批次种子**驱动模型内随机函数，基准和全部 Case 共用，隔离参数变化的影响。
+- **Run 批次种子**驱动模型内随机函数，全部 Case 共用，隔离参数变化的影响。
 - 两个种子分别保存到结果。未显式固定时可以从时钟生成，但必须保存实际值；重新使用保存的种子可复现同一批次。
 - 无随机函数的模型不需要对同一参数组合重复采样。Monte Carlo/LHS 的 N 是实验矩阵行数，不是对同一组合的重复次数；含随机函数的模型所需的"变化 Run 种子的 N 次重复"属分布计算的重复设计（§1.2），不是本协议的隐式扩展。
 
@@ -141,7 +143,7 @@ ExperimentCase
 
 ExperimentResult
 ├─ status / issues
-├─ baseline Run
+├─ baseline Run（仅确定性模式；Monte Carlo/LHS 为空）
 ├─ cases
 └─ 实际设计种子与 Run 批次种子
 ```

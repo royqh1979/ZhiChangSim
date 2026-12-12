@@ -5,6 +5,7 @@
 #include <core/Macro.h>
 #include <core/Model.h>
 #include <core/SimulationSettings.h>
+#include <core/experiment/ParameterDistribution.h>
 
 #include <QHash>
 #include <QString>
@@ -123,6 +124,8 @@ public:
     EntityId findConnector(EntityId from, EntityId to) const;
     const SimulationSettings &simulationSettings() const { return m_simulationSettings; }
     bool setSimulationSettings(const SimulationSettings &settings);
+    const MonteCarloSettings &monteCarloSettings() const { return m_monteCarloSettings; }
+    bool setMonteCarloSettings(const MonteCarloSettings &settings);
 
     EntityId createVariable(ViewId viewId, ElementKind kind, Vec2 position = {});
     EntityId createLookup(ViewId viewId, Vec2 position = {});
@@ -230,6 +233,7 @@ private:
     ViewId m_nextViewId = kDefaultViewId + 1;
     LayerId m_nextLayerId = 2;
     SimulationSettings m_simulationSettings;
+    MonteCarloSettings m_monteCarloSettings;
 };
 
 } // namespace qds::core

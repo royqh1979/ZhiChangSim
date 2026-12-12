@@ -4,12 +4,14 @@ add_library(qds-io STATIC
     include/io/DatFile.h
     include/io/DocumentFile.h
     include/io/ExternalData.h
+    include/io/ExperimentExport.h
     include/io/MdlFile.h
     include/io/RunFile.h
     include/io/XmileFile.h
     src/DatFile.cpp
     src/DocumentFile.cpp
     src/ExternalData.cpp
+    src/ExperimentExport.cpp
     src/MdlFile.cpp
     src/RunFile.cpp
     src/TextIO.h

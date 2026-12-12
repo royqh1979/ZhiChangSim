@@ -26,6 +26,9 @@ cmake --build <RELEASE_BUILD_DIR> --target all-profile-targets --parallel
 <RELEASE_BUILD_DIR>/tests/profile/profile-sensitivity.exe 10 1000 8 1
 <RELEASE_BUILD_DIR>/tests/profile/profile-sensitivity.exe 10 1000 8 4
 <RELEASE_BUILD_DIR>/tests/profile/profile-experiment.exe 5 1000 8 4
+<RELEASE_BUILD_DIR>/tests/profile/profile-experiment.exe 1 100 2 2 50000
+<RELEASE_BUILD_DIR>/tests/profile/profile-monte-carlo-model.exe 50000 <WFINV_MODEL_PATH>
+<RELEASE_BUILD_DIR>/tests/profile/profile-monte-carlo-settings.exe 100 1000
 <RELEASE_BUILD_DIR>/tests/profile/profile-delay.exe 100 1000 16
 <RELEASE_BUILD_DIR>/tests/profile/profile-array.exe 100000 16
 <RELEASE_BUILD_DIR>/tests/profile/profile-array.exe 100000 4

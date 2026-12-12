@@ -27,6 +27,7 @@ class QToolButton;
 class QTabBar;
 class DiagramView;
 class DocumentController;
+class MonteCarloDialog;
 class CausalAnalysisDialog;
 class CausalChainDialog;
 class LoopAnalysisDialog;
@@ -117,6 +118,7 @@ private:
     void showSimulationResults(SimulationResultView view);
     void openSimulationSettings();
     void showSensitivity();
+    void showMonteCarlo();
     void showCausesTree();
     void showUsesTree();
     void showCausalChain();
@@ -140,6 +142,7 @@ private:
     SimulationController *m_simulation;
     SimulationResultsWidget *m_results = nullptr;
     QPointer<SensitivityDialog> m_sensitivityDialog;
+    QPointer<MonteCarloDialog> m_monteCarloDialog;
     QPointer<CausalAnalysisDialog> m_causalAnalysisDialog;
     QPointer<CausalChainDialog> m_causalChainDialog;
     QPointer<LoopAnalysisDialog> m_loopAnalysisDialog;
@@ -178,6 +181,7 @@ private:
     QAction *m_snapshotAction = nullptr;
     QAction *m_simulationSettingsAction = nullptr;
     QAction *m_sensitivityAction = nullptr;
+    QAction *m_monteCarloAction = nullptr;
     QAction *m_causesTreeAction = nullptr;
     QAction *m_usesTreeAction = nullptr;
     QAction *m_causalChainAction = nullptr;

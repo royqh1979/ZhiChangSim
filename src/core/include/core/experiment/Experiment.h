@@ -1,6 +1,7 @@
 #pragma once
 
 #include <core/simulation/Simulation.h>
+#include <core/experiment/ParameterDistribution.h>
 
 #include <QHash>
 #include <QStringList>
@@ -19,7 +20,7 @@ enum class ExperimentMode {
 };
 
 using ParameterValues = QVector<double>;
-using ParameterSource = std::variant<SimulationRange, ParameterValues>;
+using ParameterSource = std::variant<SimulationRange, ParameterValues, DistributionSpec>;
 
 struct ExperimentParameter {
     QString nameKey;
@@ -77,8 +78,11 @@ struct ExperimentResult {
 ExperimentMatrixResult buildExperimentMatrix(const ExperimentSpec &spec,
     const SimulationLiteralValues &baseValues, const SimulationRunner::Cancellation &cancelled = {});
 
+using ExperimentProgressCallback = std::function<void(int)>;
+
 ExperimentResult evaluateExperiment(const SimulationPlan &plan, const ExperimentSpec &spec,
-    const SimulationLiteralValues &baseValues, const SimulationRunner::Cancellation &cancelled = {});
+    const SimulationLiteralValues &baseValues, const SimulationRunner::Cancellation &cancelled = {},
+    const ExperimentProgressCallback &progress = {});
 
 enum class ExperimentProfilePhase {
     Matrix,

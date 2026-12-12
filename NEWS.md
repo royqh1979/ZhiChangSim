@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 新增 Monte Carlo 分布计算：每个常量可独立固定或选择 Uniform/Normal/Lognormal/Exponential/Gamma/Weibull/Beta/Triangular/Pareto/Bounded power law/Binomial/Negative binomial/Poisson/Lookup 分布，默认总计 10000 个样本，不执行基准 Run；提供可取消的执行进度、Summary、Histogram、标准箱线图和带时间/目标单位标注的 P05–P95/P25–P75 时间分位数带。模态结果对话框采用紧凑 Parameters/Results 双 Tab、目标 Combo 和参数摘要/行级编辑对话框，支持手动调整列宽；样本数与各参数分布/截断/Lookup 引用支持 undo/redo 和 QDS 持久化，不保存目标、种子或结果；关闭时释放结果，支持导出 Case 宽表、目标摘要和时间带三个 CSV。结果按目标 lazy 计算并缓存，完成后自动切换 Results；直方图使用真实数值 X 轴、无间隙矩形和完整范围 tooltip，箱线图按 P05–P95 显示以避免离群值压缩箱体；有结果时关闭对话框需确认。
 - Simulation 工具栏顺序调整为 Run/Live simulation/Cancel/Take snapshot；Live 开启期间 Cancel 始终可用，点击会结束 Live 会话并取消在途 Worker，普通命名 Run 的取消行为不变。
 - 新增持久 Slider Group 画布面板：绘图工具栏在 Canvas Chart 后提供创建按钮，复用预览、点击放置和连续创建；每个 View 可创建多个面板，通过右键设置对话框勾选要显示的 Scalar Literal。面板采用无标题的两行紧凑控件（变量名/当前值与 Slider），无滚动条，外边距 4px、行距 2px；Slider 使用水平调值光标，只有 Slider 改值，变量名、数值、边框和空白均可拖动面板。支持多实例同步、八向缩放、公共 Layer/View/复制/删除菜单、QDS 和 undo/redo，Layer Locked 禁止编辑，全局 Lock 仍允许改值。Constants Dock 已移除。
 - Run 会话统一持有非持久 RunPresentation：32 种预设颜色先用于实线，再以虚线提供第二组 32 种组合，超过后继续生成不冲突颜色；Run results 与 Canvas Chart 的颜色和线型一致。Live 与已勾选 Run 同时显示，Live 图例置首且曲线最后绘制。新建 Canvas Chart 默认长宽缩至原尺寸的 5/7。

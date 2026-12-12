@@ -57,6 +57,27 @@ private:
     SimulationSettings m_after;
 };
 
+class MonteCarloSettingsCommand : public QUndoCommand
+{
+public:
+    using Apply = std::function<void(const MonteCarloSettings &)>;
+
+    MonteCarloSettingsCommand(const Apply &apply, const MonteCarloSettings &before, const MonteCarloSettings &after)
+        : m_apply(apply)
+        , m_before(before)
+        , m_after(after)
+    {
+    }
+
+    void undo() override { m_apply(m_before); }
+    void redo() override { m_apply(m_after); }
+
+private:
+    Apply m_apply;
+    MonteCarloSettings m_before;
+    MonteCarloSettings m_after;
+};
+
 class MacroCommand : public QUndoCommand
 {
 public:
@@ -1116,6 +1137,23 @@ bool DocumentController::setSimulationSettings(const SimulationSettings &setting
                 return;
             ++m_simulationRevision;
             ++m_compilationRevision;
+            notify(ChangeNotification {});
+        },
+        before, settings));
+    return true;
+}
+
+bool DocumentController::setMonteCarloSettings(const MonteCarloSettings &settings)
+{
+    if (settings.sampleCount <= 0)
+        return false;
+    const MonteCarloSettings before = m_document.monteCarloSettings();
+    if (before == settings)
+        return true;
+    m_undoStack.push(new MonteCarloSettingsCommand(
+        [this](const MonteCarloSettings &value) {
+            if (!m_document.setMonteCarloSettings(value))
+                return;
             notify(ChangeNotification {});
         },
         before, settings));

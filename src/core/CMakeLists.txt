@@ -11,6 +11,8 @@ add_library(qds-core STATIC
     include/core/Element.h
     include/core/ElementRange.h
     include/core/experiment/Experiment.h
+    include/core/experiment/Distribution.h
+    include/core/experiment/ParameterDistribution.h
     include/core/formula/Allocation.h
     include/core/formula/Analysis.h
     include/core/formula/Evaluation.h
@@ -39,6 +41,8 @@ add_library(qds-core STATIC
     src/Dimension.cpp
     src/Document.cpp
     src/experiment/Experiment.cpp
+    src/experiment/Distribution.cpp
+    src/experiment/ParameterDistribution.cpp
     src/ExpandedFormulaOptimizer.cpp
     src/ExpandedFormulaOptimizer.h
     src/formula/Allocation.cpp

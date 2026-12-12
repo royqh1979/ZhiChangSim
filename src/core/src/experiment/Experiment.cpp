@@ -152,7 +152,11 @@ bool parameterValues(const ExperimentParameter &parameter, ParameterValues &valu
 {
     if (const auto *range = std::get_if<SimulationRange>(&parameter.source))
         return rangeValues(*range, values, issues, parameter.nameKey, cancelled);
-    return customValues(std::get<ParameterValues>(parameter.source), values, issues, parameter.nameKey);
+    if (const auto *list = std::get_if<ParameterValues>(&parameter.source))
+        return customValues(*list, values, issues, parameter.nameKey);
+    issues.push_back(experimentIssue(parameter.nameKey, "Distribution parameters require a sampling experiment",
+        "invalid-experiment-values"));
+    return false;
 }
 
 bool validateCommon(const ExperimentSpec &spec, const SimulationLiteralValues &baseValues,
@@ -179,6 +183,12 @@ bool validateCommon(const ExperimentSpec &spec, const SimulationLiteralValues &b
             issues.push_back(experimentIssue(parameter.nameKey, "Experiment parameter has no valid base value",
                 "invalid-scalar-literal"));
         if (samplingMode(spec.mode)) {
+            if (const auto *distribution = std::get_if<DistributionSpec>(&parameter.source)) {
+                const QString error = validateDistributionSpec(*distribution);
+                if (!error.isEmpty())
+                    issues.push_back(experimentIssue(parameter.nameKey, error, "invalid-experiment-distribution"));
+                continue;
+            }
             const auto *range = std::get_if<SimulationRange>(&parameter.source);
             if (!range || !std::isfinite(range->minimum) || !std::isfinite(range->maximum)
                 || isMissingValue(range->minimum) || isMissingValue(range->maximum)
@@ -269,6 +279,17 @@ ExperimentMatrixResult samplingMatrix(const ExperimentSpec &spec, const Simulati
                 return result;
             }
             for (const ExperimentParameter &parameter : spec.parameters) {
+                if (const auto *distribution = std::get_if<DistributionSpec>(&parameter.source)) {
+                    const std::optional<double> value = sampleDistribution(*distribution, engine);
+                    if (!value) {
+                        result.issues.push_back(experimentIssue(parameter.nameKey, "Cannot sample parameter distribution",
+                            "invalid-experiment-distribution"));
+                        result.matrix.cases.clear();
+                        return result;
+                    }
+                    result.matrix.cases[index][parameter.nameKey] = *value;
+                    continue;
+                }
                 const auto &range = std::get<SimulationRange>(parameter.source);
                 result.matrix.cases[index][parameter.nameKey] = range.minimum
                     + uniformUnit(engine) * (range.maximum - range.minimum);
@@ -279,6 +300,12 @@ ExperimentMatrixResult samplingMatrix(const ExperimentSpec &spec, const Simulati
         for (const ExperimentParameter &parameter : spec.parameters) {
             if (isCancelled(cancelled)) {
                 result.cancelled = true;
+                result.matrix.cases.clear();
+                return result;
+            }
+            if (std::holds_alternative<DistributionSpec>(parameter.source)) {
+                result.issues.push_back(experimentIssue(parameter.nameKey, "Custom distributions require Monte Carlo mode",
+                    "invalid-experiment-distribution"));
                 result.matrix.cases.clear();
                 return result;
             }
@@ -409,7 +436,8 @@ ExperimentMatrixResult buildExperimentMatrix(const ExperimentSpec &spec,
 }
 
 ExperimentResult evaluateExperiment(const SimulationPlan &plan, const ExperimentSpec &spec,
-    const SimulationLiteralValues &baseValues, const SimulationRunner::Cancellation &cancelled)
+    const SimulationLiteralValues &baseValues, const SimulationRunner::Cancellation &cancelled,
+    const ExperimentProgressCallback &progress)
 {
     ExperimentResult result;
     const QStringList targets = validateTargets(plan, spec.targets, result.issues);
@@ -436,22 +464,27 @@ ExperimentResult evaluateExperiment(const SimulationPlan &plan, const Experiment
     }
 
     result.runSeed = plan.noiseSeed().value_or(clockSeed());
-    auto baseline = std::make_shared<const SimulationRun>(runExperiment(plan, baseValues, result.runSeed, ExperimentProfilePhase::Baseline, cancelled));
-    result.baseline = baseline;
-    ++result.runCount;
-    if (baseline->status() == SimulationRunStatus::Cancelled) {
-        result.status = SimulationRunStatus::Cancelled;
-        return result;
-    }
-    if (baseline->status() != SimulationRunStatus::Completed) {
-        result.issues.append(baseline->issues());
-        return result;
-    }
     QHash<QString, TargetSummary> baselineSummaries;
     ModelIssue summaryIssue;
-    if (!targetSummaries(*baseline, targets, nullptr, baselineSummaries, summaryIssue)) {
-        result.issues.push_back(summaryIssue);
-        return result;
+    if (spec.mode == ExperimentMode::Independent || spec.mode == ExperimentMode::Cartesian) {
+        auto baseline = std::make_shared<const SimulationRun>(runExperiment(plan, baseValues, result.runSeed,
+            ExperimentProfilePhase::Baseline, cancelled));
+        result.baseline = baseline;
+        ++result.runCount;
+        if (progress)
+            progress(result.runCount);
+        if (baseline->status() == SimulationRunStatus::Cancelled) {
+            result.status = SimulationRunStatus::Cancelled;
+            return result;
+        }
+        if (baseline->status() != SimulationRunStatus::Completed) {
+            result.issues.append(baseline->issues());
+            return result;
+        }
+        if (!targetSummaries(*baseline, targets, nullptr, baselineSummaries, summaryIssue)) {
+            result.issues.push_back(summaryIssue);
+            return result;
+        }
     }
 
     bool failed = false;
@@ -466,6 +499,8 @@ ExperimentResult evaluateExperiment(const SimulationPlan &plan, const Experiment
         item.values = matrix.matrix.cases[index];
         item.run = std::make_shared<const SimulationRun>(runExperiment(plan, item.values, result.runSeed, ExperimentProfilePhase::Cases, cancelled));
         ++result.runCount;
+        if (progress)
+            progress(result.runCount);
         if (item.run->status() == SimulationRunStatus::Cancelled) {
             result.status = SimulationRunStatus::Cancelled;
             result.cases.clear();
@@ -474,7 +509,10 @@ ExperimentResult evaluateExperiment(const SimulationPlan &plan, const Experiment
         item.status = item.run->status();
         item.issues = item.run->issues();
         if (item.status == SimulationRunStatus::Completed
-            && !targetSummaries(*item.run, targets, &baselineSummaries, item.summaries, summaryIssue)) {
+            && !targetSummaries(*item.run, targets,
+                spec.mode == ExperimentMode::Independent || spec.mode == ExperimentMode::Cartesian
+                    ? &baselineSummaries : nullptr,
+                item.summaries, summaryIssue)) {
             item.status = SimulationRunStatus::Failed;
             item.summaries.clear();
             item.issues.push_back(summaryIssue);

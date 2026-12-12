@@ -6,6 +6,7 @@ set(test_io_sources
     TestViewFiles.cpp
     TestMdlFile.cpp
     TestExternalData.cpp
+    TestExperimentExport.cpp
     TestDatFile.cpp
     TestArrayFiles.cpp
     TestMacroFiles.cpp
@@ -140,6 +141,7 @@ qds_add_suite_test(io-xmile test-io TestXmileFile)
 qds_add_suite_test(io-view-files test-io TestViewFiles)
 qds_add_suite_test(io-mdl test-io TestMdlFile)
 qds_add_suite_test(io-external-data test-io TestExternalData)
+qds_add_suite_test(io-experiment-export test-io TestExperimentExport)
 qds_add_suite_test(io-dat-file test-io TestDatFile)
 qds_add_suite_test(io-array-files test-io TestArrayFiles)
 qds_add_suite_test(io-macro-files test-io TestMacroFiles)
