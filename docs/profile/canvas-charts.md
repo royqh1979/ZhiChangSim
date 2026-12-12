@@ -107,6 +107,10 @@ Graph 空图改用当前 Simulation Settings，Run 图使用 Run 保存时间范
 
 同轮首次测量发现 Run 改名和 View 恢复各 20 次重建：MainWindow 的命名 Run 刷新已经重建当前 Live 状态，随后 `setLiveRun(nullptr, true)` 又重复刷新。给相同 Run 指针和可见状态增加短路后，改名从 20 次/2489209 次分配降为 10 次/1426184 次，View 恢复从 20 次/2116585 次降为 10 次/1059547 次；对应墙钟为 801.851→521.647 ms 和 387.977→178.055 ms，仅作本轮记录，主要依据是确定计数。正式测试同时断言 Run 改名每张图只重建一次。toggle/reflow/resize/style/type 分别保持 1/0/1/1/1 次，最终 checksum 均为 10200100 或 10200101。
 
+## 2026-12-12 共享 CanvasWidgetItem 复核
+
+Slider Group 提取共享几何后，前台复测：create_charts 48.836 ms，toggle_one 59.816 ms，reflow_one 10.043 ms，rename_run 547.419 ms，view_restore 188.754 ms，resize_one 24.460 ms，style_points_one 241.360 ms，type_causes_strip_one 256.985 ms。重建计数保持 10/1/0/10/10/1/1/1，图例 2000 项、Proxy 10、手柄 80，checksum 不变。ChartItem 与 SliderGroupItem 共用外框、代理和八向手柄，没有平行 resize 路径。
+
 ## 2026-12-12 RunPresentation 与默认尺寸复核
 
 前台运行同一 `profile-canvas-charts 10 200 100`：create_charts 176.239 ms，toggle_one 55.777 ms，reflow_one 9.894 ms，rename_run 528.775 ms，view_restore 186.636 ms，resize_one 25.627 ms，style_points_one 257.209 ms，type_causes_strip_one 267.556 ms。重建计数依次为 10/1/0/10/10/1/1/1，图例始终 2000 项，Proxy 10 个、手柄 80 个，checksum 保持 10200100/10200101。

@@ -1,6 +1,6 @@
 # 可视化工作区、Run 管理与多 View 设计
 
-状态：已定稿，分阶段实施中。Layer、完整多 View 核心、View 标签管理、单活动 Scene、QDS version 2、逐 View Workspace、RunCatalog/模态 Run 管理器、画布 Chart 与 Flow Run 图例均已实现；Run results 已直接迁移为非模态对话框。Slider Group、交互模拟等后续阶段未获实施授权，现有 Constants Dock 仍未迁移。
+状态：已定稿，分阶段实施中。Layer、完整多 View 核心、View 标签管理、单活动 Scene、QDS version 2、逐 View Workspace、RunCatalog/模态 Run 管理器、画布 Chart 与 Flow Run 图例、Run results 非模态对话框和 6A/6B 实时仿真均已实现并完成双构建回归，详细规则见 [持久 Slider Group 画布面板设计](slider-groups.md)。
 
 ## 1. 目标与基本原则
 
@@ -108,7 +108,7 @@ Comment、LoopIdentifier、Chart 和 Slider Group 属于唯一 View。复制或 
 
 - 每个标签显示 View 名称，点击切换活动 View；标签栏末尾 `+` 创建 View。真实 View 标签可通过拖拽调整持久顺序，`+` 始终恢复在末尾且不能成为排序对象；`tabMoved` 只调用 DocumentController::moveView，undo/redo 后标签顺序同步。标签不显示内联关闭按钮，双击标签最大化/恢复画布区，双击空白处和 `+` 不执行操作；Rename 只通过菜单/右键。
 - 最大化画布只隐藏进入该状态前记录的 Dock 和工具栏，并保留标签栏、菜单栏与状态栏；恢复时还原各控件原先显隐，包括原本隐藏的 Dock。该状态不修改 Document、逐 View 视口或 Undo，也不是操作系统全屏。状态栏已有 Tab Bar 后不重复显示当前 View 名称或切换控件。
-- 不设置独立 View 工具栏；标签栏、标签右键和 View 菜单共享管理动作，Chart 创建使用绘图工具栏，Slider Group 创建继续使用 Simulation 工具栏。
+- 不设置独立 View 工具栏；标签栏、标签右键和 View 菜单共享管理动作，Chart 与 Slider Group 创建都使用绘图工具栏，Slider Group 按钮紧跟 Canvas Chart。
 - `Ctrl+Tab` / `Ctrl+Shift+Tab` 按持久顺序切换下一个/上一个 View。
 - 每个 View 保存自己的 zoom、中心点和滚动信息；切换时恢复自己的视口。
 - 选择、悬停、工具预览和 AssistLayer 内容按 View/Scene 分离；切回时不把另一 View 的选择或高亮投射过来。
@@ -218,10 +218,10 @@ Simulation → **Manage Runs...** 和 Chart 图例区的 Manage Runs 按钮打�
 
 Slider Group 是持久化 ViewElement，不是 Constants Dock 的替代品副本，而是 Literal 输入的另一种编辑投影：
 
-- 保存有序 Literal EntityId 绑定、布局、位置和尺寸；组成员可来自用户选择或“全部 Scalar Literal”。每个 View 至多一个 Slider Group，不提供同 View 多面板。
-- 同一 Literal 可在多个 View 的 Slider Group 中出现；所有控件通过 DocumentController 修改同一个模型值。
-- 删除 Literal 时移除各组绑定并保留组对象；跨 View/文档复制只保留能合法重映射的绑定，不留悬空 EntityId。
-- 全局 Lock model 时仍允许合法 Literal Slider 为下一次/实时 Run 改值；所属 Layer Locked 时该组不可编辑。
+- 保存有序 Literal EntityId 绑定、位置和尺寸；组成员可来自用户选择或“全部 Scalar Literal”。每个 View 可创建任意多个面板，同一 Literal 可重复出现在同 View 的不同面板和不同 View 中，所有控件通过 DocumentController 修改同一个模型值。
+- 面板无标题，采用“变量名＋当前值”与单独 Slider 的两行紧凑布局；外边距 4px、行距 2px，无横向或纵向滚动条，内容按边界裁剪，用户通过八向手柄调整大小。只有 Slider 改值，变量名、数值、边框和空白都用于拖动面板。
+- 删除 Literal 时移除各组绑定并保留组对象；跨 View/文档复制只保留能合法重映射的绑定，不留悬空 EntityId。右键复用公共菜单，自己的设置对话框通过勾选列表决定显示变量。
+- 全局 Lock model 时仍允许合法 Literal Slider 为下一次/实时 Run 改值，但禁止几何和成员配置；所属 Layer Locked 时该组全部不可编辑。
 - 单变量 Slider、输入变量颜色和未选中数值显示继续遵循交互式模拟设计。
 
 交互会话、latest-wins、会话种子和快照仍由 SimulationController 统一拥有。全部 View 的 Chart 观察同一个 Live Run；非活动 View 不在后台重复执行 Worker或重绘，激活时再刷新。Table 等分析对话框可以显示同一 Live Run，但不另建实时会话。

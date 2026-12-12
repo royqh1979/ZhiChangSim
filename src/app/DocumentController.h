@@ -58,6 +58,11 @@ public:
     bool setChart(qds::core::EntityId id, const qds::core::ChartDefinition::Data &data);
     bool resizeChart(qds::core::EntityId id, const qds::core::ChartDefinition::Data &data, const QPointF &position);
     qds::core::EntityId copyChartToLayer(qds::core::EntityId id, qds::core::LayerId layerId);
+    qds::core::EntityId createSliderGroup(const qds::core::SliderGroupDefinition::Data &data, const QPointF &position);
+    bool setSliderGroup(qds::core::EntityId id, const qds::core::SliderGroupDefinition::Data &data);
+    bool resizeSliderGroup(qds::core::EntityId id, const qds::core::SliderGroupDefinition::Data &data,
+        const QPointF &position);
+    qds::core::EntityId copySliderGroupToLayer(qds::core::EntityId id, qds::core::LayerId layerId);
     void removeElements(const QVector<qds::core::EntityId> &ids);
     bool renameElement(qds::core::EntityId id, const QString &name);
     void setEquation(qds::core::EntityId id, const QString &equation);
@@ -110,6 +115,7 @@ signals:
     void viewDuplicated(qds::core::ViewId source, qds::core::ViewId copy);
 
 private:
+    qds::core::EntityId copyViewElementToLayer(qds::core::EntityId id, qds::core::LayerId layerId);
     void rollbackCreated(const QVector<qds::core::EntityId> &created);
     bool assignActiveLayer(qds::core::EntityId id);
     void appendProjectionRemoval(const QVector<qds::core::EntityId> &ids, qds::core::ChangeSet &changes);

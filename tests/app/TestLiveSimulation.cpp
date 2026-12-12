@@ -28,6 +28,7 @@
 #include <QStyleOptionGraphicsItem>
 #include <QTemporaryDir>
 #include <QTableView>
+#include <QToolBar>
 #include <QValueAxis>
 #include <QtTest>
 
@@ -141,6 +142,7 @@ private slots:
     void explicitRunAndResetIsolation();
     void compilationFailureAndRecovery();
     void cancelAndContinueLiveSession();
+    void cancelActionStopsLiveSession();
     void resetAndDestructionDuringLiveRun();
     void mainWindowActionsAndTable();
     void canvasLiveVisibilityAndViewport();
@@ -292,6 +294,32 @@ void TestLiveSimulation::cancelAndContinueLiveSession()
     QCOMPARE(controller.liveRun()->series(QStringLiteral("output")).last(), 3.0);
     QCOMPARE(controller.compilationCount(), quint64(1));
     QVERIFY(controller.setLiveSimulationEnabled(false));
+}
+
+void TestLiveSimulation::cancelActionStopsLiveSession()
+{
+    MainWindow window;
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto *document = window.findChild<DocumentController *>();
+    auto *simulation = window.findChild<SimulationController *>();
+    createModel(*document);
+    auto *liveAction = window.findChild<QAction *>(QStringLiteral("liveSimulationAction"));
+    auto *cancelAction = window.findChild<QAction *>(QStringLiteral("cancelAction"));
+    auto *lockAction = window.findChild<QAction *>(QStringLiteral("lockAction"));
+    auto *toolBar = window.findChild<QToolBar *>(QStringLiteral("simulationToolBar"));
+    QVERIFY(liveAction && cancelAction && lockAction && toolBar);
+    QVERIFY(toolBar->actions().indexOf(liveAction) < toolBar->actions().indexOf(cancelAction));
+    liveAction->trigger();
+    waitLive(*simulation);
+    QVERIFY(cancelAction->isEnabled());
+    QVERIFY(!lockAction->isEnabled());
+    cancelAction->trigger();
+    QTRY_VERIFY(!simulation->liveSimulationEnabled());
+    QTRY_VERIFY(!simulation->liveRun());
+    QVERIFY(!liveAction->isChecked());
+    QVERIFY(!cancelAction->isEnabled());
+    QVERIFY(lockAction->isEnabled());
 }
 
 void TestLiveSimulation::resetAndDestructionDuringLiveRun()

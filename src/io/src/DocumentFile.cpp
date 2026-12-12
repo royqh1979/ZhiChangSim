@@ -81,6 +81,8 @@ QString nativeKindTag(core::ElementKind kind)
         return QStringLiteral("loop");
     case core::ElementKind::Chart:
         return QStringLiteral("chart");
+    case core::ElementKind::SliderGroup:
+        return QStringLiteral("sliderGroup");
     }
     return {};
 }
@@ -108,6 +110,8 @@ core::ElementKind nativeKind(const QString &tag, bool &valid)
         return core::ElementKind::LoopIdentifier;
     if (tag == QStringLiteral("chart"))
         return core::ElementKind::Chart;
+    if (tag == QStringLiteral("sliderGroup"))
+        return core::ElementKind::SliderGroup;
     valid = false;
     return core::ElementKind::Stock;
 }
@@ -509,7 +513,8 @@ QByteArray writeNativeXml(const core::Document &document, const Workspace &works
             const core::DocumentElement *right) { return left->id() < right->id(); });
         for (const core::DocumentElement *element : elements) {
             const bool owned = element->kind() == core::ElementKind::Comment
-                || element->kind() == core::ElementKind::LoopIdentifier || element->kind() == core::ElementKind::Chart;
+                || element->kind() == core::ElementKind::LoopIdentifier || element->kind() == core::ElementKind::Chart
+                || element->kind() == core::ElementKind::SliderGroup;
             writer.writeStartElement(owned ? nativeKindTag(element->kind()) : QStringLiteral("projection"));
             writer.writeAttribute(owned ? QStringLiteral("uid") : QStringLiteral("ref"),
                 QString::number(element->id()));
@@ -546,6 +551,14 @@ QByteArray writeNativeXml(const core::Document &document, const Workspace &works
                     writeNativeChartRange(writer, QStringLiteral("time-range"), *chart.timeRange);
                 if (chart.valueRange)
                     writeNativeChartRange(writer, QStringLiteral("value-range"), *chart.valueRange);
+            } else if (element->kind() == core::ElementKind::SliderGroup) {
+                const auto &group = static_cast<const core::SliderGroupDefinition &>(*element).data();
+                writer.writeAttribute(QStringLiteral("width"), QString::number(group.width, 'g', 15));
+                writer.writeAttribute(QStringLiteral("height"), QString::number(group.height, 'g', 15));
+                for (const core::EntityId literal : group.literalIds) {
+                    writer.writeEmptyElement(QStringLiteral("literal"));
+                    writer.writeAttribute(QStringLiteral("ref"), QString::number(literal));
+                }
             }
             writer.writeEndElement();
         }
@@ -902,6 +915,30 @@ bool parseNativeElement(QXmlStreamReader &reader, NativeRecord &record, const co
             } else {
                 return false;
             }
+        }
+        return false;
+    }
+    if (record.data.kind == core::ElementKind::SliderGroup) {
+        auto &group = record.data.sliderGroupData;
+        bool widthOk = false;
+        bool heightOk = false;
+        group.width = attributes.value(QStringLiteral("width")).toDouble(&widthOk);
+        group.height = attributes.value(QStringLiteral("height")).toDouble(&heightOk);
+        if (!widthOk || !heightOk)
+            return false;
+        while (reader.readNext() != QXmlStreamReader::Invalid) {
+            if (reader.isEndElement() && reader.name() == QStringLiteral("sliderGroup"))
+                return true;
+            if (!reader.isStartElement())
+                continue;
+            if (reader.name() != QStringLiteral("literal"))
+                return false;
+            bool idOk = false;
+            const core::EntityId id = reader.attributes().value(QStringLiteral("ref")).toULongLong(&idOk);
+            if (!idOk || id == 0)
+                return false;
+            group.literalIds.push_back(id);
+            reader.skipCurrentElement();
         }
         return false;
     }
@@ -1415,7 +1452,7 @@ bool parseNativeView(QXmlStreamReader &reader, NativeViewRecord &view, const cor
             projectionIds.insert(projection.uid);
             view.projections.push_back(std::move(projection));
         } else if (reader.name() == QStringLiteral("comment") || reader.name() == QStringLiteral("loop")
-            || reader.name() == QStringLiteral("chart")) {
+            || reader.name() == QStringLiteral("chart") || reader.name() == QStringLiteral("sliderGroup")) {
             NativeRecord record;
             if (!parseNativeElement(reader, record, document) || !uniqueUids.insert(record.uid).second
                 || projectionIds.contains(record.uid))
@@ -1677,7 +1714,7 @@ bool parseNativeXmlV2(const QByteArray &xml, core::Document &document, Workspace
         bool validKind = false;
         const core::ElementKind kind = nativeKind(reader.name().toString(), validKind);
         if (!validKind || kind == core::ElementKind::Comment || kind == core::ElementKind::LoopIdentifier
-            || kind == core::ElementKind::Chart) {
+            || kind == core::ElementKind::Chart || kind == core::ElementKind::SliderGroup) {
             reader.skipCurrentElement();
             continue;
         }

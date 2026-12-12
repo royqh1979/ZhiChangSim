@@ -7,6 +7,7 @@
 #include <QWidget>
 
 class DocumentController;
+class QHBoxLayout;
 class QLabel;
 class QSlider;
 
@@ -18,6 +19,10 @@ public:
     explicit ScalarLiteralSlider(DocumentController *controller, QWidget *parent = nullptr);
     ~ScalarLiteralSlider() override;
     void selectVariable(qds::core::EntityId id);
+    void setCompactMode(bool compact);
+    void setReadOnly(bool readOnly);
+    qds::core::EntityId variableId() const { return m_id; }
+    int refreshCount() const { return m_refreshCount; }
 
 private:
     void refresh(const qds::core::ChangeNotification &notification = {});
@@ -29,11 +34,18 @@ private:
 
     QPointer<DocumentController> m_controller;
     QSlider *m_slider;
+    QLabel *m_name;
+    QLabel *m_compactValue;
+    QHBoxLayout *m_compactLayout;
+    QHBoxLayout *m_defaultLayout;
     QLabel *m_minimum;
     QLabel *m_maximum;
     QLabel *m_value;
     qds::core::EntityId m_id = 0;
     qds::core::SimulationRange m_range;
+    bool m_compact = false;
+    bool m_readOnly = false;
     bool m_updating = false;
     bool m_sliderMacro = false;
+    int m_refreshCount = 0;
 };

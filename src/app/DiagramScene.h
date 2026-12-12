@@ -32,6 +32,7 @@ public:
         AddComment,
         AddLoop,
         AddChart,
+        AddSliderGroup,
         AddFlow,
         Connect
     };

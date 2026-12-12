@@ -12,7 +12,6 @@
 #include "EditingSettingsPage.h"
 #include "ModelPanel.h"
 #include "LayerPanel.h"
-#include "ConstantsTable.h"
 #include "CausalAnalysisDialog.h"
 #include "CausalChainDialog.h"
 #include "LoopAnalysisDialog.h"
@@ -246,7 +245,8 @@ MainWindow::MainWindow(QWidget *parent)
         const DiagramScene::Tool tool = m_scene->tool();
         if (tool == DiagramScene::Tool::AddFlow || tool == DiagramScene::Tool::Connect
             || tool == DiagramScene::Tool::AddVariable || tool == DiagramScene::Tool::AddStock
-            || tool == DiagramScene::Tool::AddLoop || tool == DiagramScene::Tool::AddChart)
+            || tool == DiagramScene::Tool::AddLoop || tool == DiagramScene::Tool::AddChart
+            || tool == DiagramScene::Tool::AddSliderGroup)
             return;
         setTool(DiagramScene::Tool::Select);
         m_selectAction->setChecked(true);
@@ -254,7 +254,6 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_scene, &DiagramScene::formulaEditorRequested, this, &MainWindow::editFormula);
     connect(m_scene, &DiagramScene::displayPropertiesRequested, this, &MainWindow::editDisplayProperties);
     connect(m_scene, &DiagramScene::editingLockRequested, this, &MainWindow::setEditingLocked);
-    connect(m_scene, &QGraphicsScene::selectionChanged, this, &MainWindow::updateSelectionLinks);
     connect(m_scene, &QGraphicsScene::selectionChanged, this, &MainWindow::updateEditingControls);
 
     QSettings settings;
@@ -877,6 +876,9 @@ void MainWindow::createActions()
         DiagramScene::Tool::AddChart, "canvas-chart");
     canvasChartAction->setObjectName(QStringLiteral("canvasChartAction"));
     connect(canvasChartAction, &QAction::triggered, this, &MainWindow::createCanvasChart);
+    QAction *sliderGroupAction = addToolAction(toolGroup, nullptr, editToolBar, tr("Slider Group"),
+        DiagramScene::Tool::AddSliderGroup, "slider-group");
+    sliderGroupAction->setObjectName(QStringLiteral("sliderGroupAction"));
 
     QAction *formulaAction = new QAction(tr("Formula editor..."), this);
     formulaAction->setObjectName(QStringLiteral("formulaEditorAction"));
@@ -1074,13 +1076,17 @@ void MainWindow::createActions()
              m_sensitivityAction, graphAction, tableAction, causesStripAction, runsCompareAction,
              m_manageRunsAction, m_simulationSettingsAction, m_lockAction})
         simulationMenu->addAction(action);
-    for (QAction *action : {m_runAction, m_cancelAction, m_liveSimulationAction, m_snapshotAction,
+    for (QAction *action : {m_runAction, m_liveSimulationAction, m_cancelAction, m_snapshotAction,
              m_sensitivityAction, graphAction, tableAction, causesStripAction, runsCompareAction,
              m_simulationSettingsAction})
         simulationToolBar->addAction(action);
     connect(m_runAction, &QAction::triggered, this, &MainWindow::runSimulation);
     connect(m_runName->lineEdit(), &QLineEdit::returnPressed, this, &MainWindow::runSimulation);
-    connect(m_cancelAction, &QAction::triggered, m_simulation, &SimulationController::cancel);
+    connect(m_cancelAction, &QAction::triggered, this, [this]() {
+        if (m_simulation->liveSimulationEnabled())
+            m_simulation->setLiveSimulationEnabled(false);
+        m_simulation->cancel();
+    });
     connect(m_liveSimulationAction, &QAction::toggled, this, [this](bool enabled) {
         m_simulation->setLiveSimulationEnabled(enabled);
     });
@@ -1215,8 +1221,6 @@ void MainWindow::createDockWidgets()
             m_scene->clearSelection();
             item->setSelected(true);
         }
-        if (m_constantsTable)
-            m_constantsTable->selectVariable(id);
     });
     connect(modelPanel, &ModelPanel::formulaEditorRequested, this, &MainWindow::editFormula);
     connect(modelPanel, &ModelPanel::lookupActivated, this, &MainWindow::editLookup);
@@ -1233,18 +1237,6 @@ void MainWindow::createDockWidgets()
     connect(m_scene, &DiagramScene::operationRejected, this, [this](const QString &message) {
         statusBar()->showMessage(message, 5000);
     });
-
-    QDockWidget *constantsDock = new QDockWidget(tr("Constants"), this);
-    constantsDock->setObjectName(QStringLiteral("constantsDock"));
-    m_constantsTable = new ConstantsTable(m_controller, constantsDock);
-    constantsDock->setWidget(m_constantsTable);
-    connect(m_constantsTable, &ConstantsTable::variableSelected, this, [this](qds::core::EntityId id) {
-        if (DiagramItem *item = m_scene->item(id)) {
-            m_scene->clearSelection();
-            item->setSelected(true);
-        }
-    });
-    addDockWidget(Qt::RightDockWidgetArea, constantsDock);
 
     QDockWidget *issuesDock = new QDockWidget(tr("Model validation"), this);
     issuesDock->setObjectName(QStringLiteral("issuesDock"));
@@ -1375,18 +1367,6 @@ void MainWindow::saveWindowLayout()
     QSettings settings;
     settings.setValue(QStringLiteral("mainWindow/geometry"), saveGeometry());
     settings.setValue(QStringLiteral("mainWindow/state"), saveState());
-}
-
-void MainWindow::updateSelectionLinks()
-{
-    const QList<QGraphicsItem *> selection = m_scene->selectedItems();
-    if (selection.size() != 1)
-        return;
-    const auto *item = dynamic_cast<const DiagramItem *>(selection.front());
-    if (!item || !dynamic_cast<const qds::core::ModelElement *>(m_controller->document().find(item->id())))
-        return;
-    if (m_constantsTable)
-        m_constantsTable->selectVariable(item->id());
 }
 
 void MainWindow::updateStatusIndicators()
@@ -1718,7 +1698,7 @@ void MainWindow::updateSimulationControls()
     if (m_runAction)
         m_runAction->setEnabled(!busy);
     if (m_cancelAction)
-        m_cancelAction->setEnabled(busy);
+        m_cancelAction->setEnabled(busy || m_simulation->liveSimulationEnabled());
     if (m_snapshotAction)
         m_snapshotAction->setEnabled(m_simulation->liveSimulationEnabled() && m_simulation->liveRun()
             && m_simulation->liveRun()->status() == qds::core::SimulationRunStatus::Completed);
@@ -1896,9 +1876,9 @@ bool MainWindow::exportXmile()
     }
     statusBar()->showMessage(tr("Exported %1").arg(QFileInfo(fileName).fileName()), 5000);
     for (const qds::core::DocumentElement &element : m_controller->document().elements()) {
-        if (element.kind() == qds::core::ElementKind::Chart) {
+        if (element.kind() == qds::core::ElementKind::Chart || element.kind() == qds::core::ElementKind::SliderGroup) {
             QMessageBox::information(this, tr("Export XMILE"),
-                tr("Canvas charts are view-specific and are not included in the XMILE export."));
+                tr("Canvas charts and slider groups are view-specific and are not included in the XMILE export."));
             break;
         }
     }
@@ -2022,6 +2002,9 @@ void MainWindow::setTool(DiagramScene::Tool tool)
         break;
     case DiagramScene::Tool::AddChart:
         statusBar()->showMessage(tr("Click on the canvas to create a chart"));
+        break;
+    case DiagramScene::Tool::AddSliderGroup:
+        statusBar()->showMessage(tr("Click on the canvas to create a slider group"));
         break;
     case DiagramScene::Tool::Connect:
         statusBar()->showMessage(tr("Drag from source to target to create an arrow; right-click to cancel"));

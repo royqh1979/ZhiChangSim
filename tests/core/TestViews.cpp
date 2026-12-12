@@ -12,6 +12,7 @@ private slots:
     void explicitViewProjections();
     void duplicateAndRemoveViews();
     void chartDefinitions();
+    void sliderGroupDefinitions();
 };
 
 void TestViews::explicitViewProjections()
@@ -162,6 +163,76 @@ void TestViews::chartDefinitions()
     invalid = updated;
     invalid.valueRange = ChartDefinition::AxisRange {2.0, 1.0};
     QVERIFY(!document.createChart(kDefaultViewId, invalid));
+}
+
+void TestViews::sliderGroupDefinitions()
+{
+    Document document;
+    const EntityId rate = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    document.rename(rate, "rate");
+    document.setEquation(rate, "2");
+    const EntityId coverage = document.createVariable(kDefaultViewId, ElementKind::Variable, {100.0, 0.0});
+    document.rename(coverage, "coverage");
+    document.setEquation(coverage, "3");
+    SliderGroupDefinition::Data data;
+    data.literalIds = {rate, coverage};
+    const EntityId first = document.createSliderGroup(kDefaultViewId, data, {300.0, 200.0});
+    const EntityId second = document.createSliderGroup(kDefaultViewId, data, {600.0, 200.0});
+    QVERIFY(first != 0 && second != 0 && first != second);
+    QCOMPARE(document.find(first)->kind(), ElementKind::SliderGroup);
+    QCOMPARE(static_cast<const SliderGroupDefinition *>(document.find(first))->data(), data);
+    QCOMPARE(static_cast<const SliderGroupDefinition *>(document.find(second))->data(), data);
+    QCOMPARE(document.view(kDefaultViewId).position(first), Vec2({300.0, 200.0}));
+
+    const ViewId copy = document.duplicateView(kDefaultViewId);
+    QVERIFY(copy != 0);
+    QVector<EntityId> copiedGroups;
+    for (const DocumentElement *element : document.view(copy).projectedElements()) {
+        if (element->kind() == ElementKind::SliderGroup) {
+            copiedGroups.push_back(element->id());
+            QCOMPARE(static_cast<const SliderGroupDefinition *>(element)->data(), data);
+        }
+    }
+    QCOMPARE(copiedGroups.size(), 2);
+    QVERIFY(!copiedGroups.contains(first) && !copiedGroups.contains(second));
+
+    SliderGroupDefinition::Data invalid = data;
+    invalid.literalIds = {rate, rate};
+    QVERIFY(!document.createSliderGroup(kDefaultViewId, invalid));
+    invalid.literalIds = {9999};
+    QVERIFY(!document.createSliderGroup(kDefaultViewId, invalid));
+    invalid = data;
+    invalid.width = 100.0;
+    QVERIFY(!document.createSliderGroup(kDefaultViewId, invalid));
+    invalid = data;
+    invalid.height = 20.0;
+    QVERIFY(!document.createSliderGroup(kDefaultViewId, invalid));
+
+    QVERIFY(document.setEquation(rate, "coverage * 2"));
+    QCOMPARE(static_cast<const SliderGroupDefinition *>(document.find(first))->data(), data);
+    QVERIFY(document.setEquation(rate, "4"));
+    SliderGroupDefinition::Data resized = data;
+    resized.width = 420.0;
+    resized.height = 220.0;
+    QVERIFY(document.setSliderGroup(first, resized));
+    QCOMPARE(document.capture(first)->sliderGroupData, resized);
+    const ElementSnapshot beforeRemove = *document.capture(first);
+    const ElementSnapshot beforeRate = *document.capture(rate);
+    document.remove(rate);
+    QCOMPARE(static_cast<const SliderGroupDefinition *>(document.find(first))->data().literalIds,
+        (QVector<EntityId> {coverage}));
+    QCOMPARE(static_cast<const SliderGroupDefinition *>(document.find(second))->data().literalIds,
+        (QVector<EntityId> {coverage}));
+    for (EntityId id : copiedGroups) {
+        QCOMPARE(static_cast<const SliderGroupDefinition *>(document.find(id))->data().literalIds,
+            (QVector<EntityId> {coverage}));
+    }
+    QVERIFY(document.apply(beforeRate));
+    QVERIFY(document.apply(beforeRemove));
+    QCOMPARE(document.capture(first)->sliderGroupData, resized);
+    QVERIFY(document.removeProjection(kDefaultViewId, second));
+    QVERIFY(!document.find(second));
+    QVERIFY(document.find(first));
 }
 
 QObject *createTestViews()

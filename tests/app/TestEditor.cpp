@@ -16,7 +16,6 @@
 #include "SeriesTable.h"
 #include "SettingsDialog.h"
 #include "SessionSettingsPage.h"
-#include "ConstantsTable.h"
 #include "NumericSpinBox.h"
 #include "SimulationController.h"
 #include "CausesStripWidget.h"
@@ -3994,11 +3993,11 @@ void TestEditor::modelPanelVariableSelection()
         modelDock->show();
         modelDock->raise();
     }
-    auto *constants = window.findChild<ConstantsTable *>(QStringLiteral("constantsTable"));
     auto *workbench = window.findChild<QComboBox *>(QStringLiteral("workbenchVariableCombo"));
     auto *scene = window.findChild<DiagramScene *>();
     auto *panel = window.findChild<ModelPanel *>();
-    QVERIFY(tree && constants && workbench && scene && panel);
+    QVERIFY(tree && workbench && scene && panel);
+    QVERIFY(!window.findChild<QDockWidget *>(QStringLiteral("constantsDock")));
     int selectionEvents = 0;
     connect(panel, &ModelPanel::elementSelected, &window, [&selectionEvents](EntityId) { ++selectionEvents; });
     const auto click = [&](EntityId id) {
@@ -4013,11 +4012,9 @@ void TestEditor::modelPanelVariableSelection()
     simulation->setWorkbenchVariable(output);
     click(rate);
     QCOMPARE(selectionEvents, 1);
-    QCOMPARE(constants->currentItem()->data(Qt::UserRole).toULongLong(), static_cast<qulonglong>(rate));
     QCOMPARE(simulation->workbenchNameKey(), QStringLiteral("output"));
     QVERIFY(scene->item(rate)->isSelected());
     click(output);
-    QCOMPARE(constants->currentItem()->data(Qt::UserRole).toULongLong(), static_cast<qulonglong>(rate));
     QCOMPARE(simulation->workbenchNameKey(), QStringLiteral("output"));
     QCOMPARE(workbench->currentData().toString(), QStringLiteral("output"));
     QVERIFY(scene->item(output)->isSelected());
@@ -4027,7 +4024,6 @@ void TestEditor::modelPanelVariableSelection()
     QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier,
         view->mapFromScene(scene->item(rate)->center()));
     QCOMPARE(simulation->workbenchNameKey(), QStringLiteral("output"));
-    QCOMPARE(constants->currentItem()->data(Qt::UserRole).toULongLong(), static_cast<qulonglong>(rate));
     QVERIFY(scene->item(rate)->isSelected());
     QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier,
         view->mapFromScene(scene->item(output)->center()));
@@ -4081,7 +4077,7 @@ void TestEditor::toolbarClickPreviewPlacement()
         if (toolAction && toolAction->actionGroup() == selectAction->actionGroup())
             actualToolOrder.push_back(toolAction->text());
     }
-    QCOMPARE(actualToolOrder, QStringList({"Select", "Variable", "Stock", "Flow", "Connector", "Comment", "Loop Identifier", "Canvas Chart"}));
+    QCOMPARE(actualToolOrder, QStringList({"Select", "Variable", "Stock", "Flow", "Connector", "Comment", "Loop Identifier", "Canvas Chart", "Slider Group"}));
     QAction *lockAction = toolWindow.findChild<QAction *>(QStringLiteral("lockAction"));
     QVERIFY(lockAction);
     QVERIFY(editToolBar->actions().indexOf(lockAction) >= 0);
@@ -5302,30 +5298,26 @@ void TestEditor::lockAndScalarLiteralSlider()
     QVERIFY(!scene->setSelectedEquation("9"));
     QCOMPARE(controller->undoStack().count(), commandCount);
 
-    auto *variables = window.findChild<ConstantsTable *>(QStringLiteral("constantsTable"));
     QWidget *sliderWidget = literalEditorWidget(*scene);
     QSlider *slider = sliderWidget ? sliderWidget->findChild<QSlider *>(QStringLiteral("scalarLiteralSlider")) : nullptr;
-    auto *value = window.findChild<NumericSpinBox *>(QStringLiteral("constantValue"));
     QLabel *minimum = sliderWidget ? sliderWidget->findChild<QLabel *>(QStringLiteral("scalarLiteralMinimum")) : nullptr;
     QLabel *maximum = sliderWidget ? sliderWidget->findChild<QLabel *>(QStringLiteral("scalarLiteralMaximum")) : nullptr;
-    QVERIFY(variables);
+    QLabel *value = sliderWidget ? sliderWidget->findChild<QLabel *>(QStringLiteral("scalarLiteralValue")) : nullptr;
     QVERIFY(slider);
     QVERIFY(value);
     QVERIFY(minimum);
     QVERIFY(maximum);
-    QCOMPARE(variables->rowCount(), 1);
-    QCOMPARE(variables->currentItem()->data(Qt::UserRole).toULongLong(), static_cast<qulonglong>(literal));
     QVERIFY(slider->isEnabled());
+    QCOMPARE(slider->minimumHeight(), 0);
+    QCOMPARE(slider->cursor().shape(), Qt::SizeHorCursor);
     QVERIFY(slider->styleSheet().contains(QStringLiteral("width: 24px")));
     QGraphicsProxyWidget *literalProxy = literalEditorProxy(*scene);
     QVERIFY(literalProxy);
     QCOMPARE(literalProxy->pos().x() + literalProxy->size().width() / 2.0, scene->item(literal)->pos().x());
     QCOMPARE(literalProxy->pos().y(), scene->item(literal)->pos().y()
         + scene->item(literal)->shape().boundingRect().bottom() + 4.0);
-    QCOMPARE(variables->horizontalHeader()->sectionResizeMode(0), QHeaderView::ResizeToContents);
-    QCOMPARE(variables->horizontalHeader()->sectionResizeMode(1), QHeaderView::Stretch);
     const quint64 compilationRevision = controller->compilationRevision();
-    value->setValue(4.0);
+    QVERIFY(controller->setScalarLiteralValue(literal, 4.0));
     QCOMPARE(controller->document().findByName("rate")->equation(), QStringLiteral("4"));
     QVERIFY(controller->setSimulationRange(literal, SimulationRange {0.0, 10.0, 0.5}));
     QCOMPARE(minimum->text(), QStringLiteral("0"));
@@ -5544,10 +5536,12 @@ void TestEditor::lockDuringSimulation()
     lockAction->setChecked(false);
     QVERIFY(lockAction->isChecked());
 
-    auto *value = window.findChild<NumericSpinBox *>(QStringLiteral("constantValue"));
-    QVERIFY(value && value->isEnabled());
+    scene->item(rate)->setSelected(true);
+    QWidget *sliderWidget = literalEditorWidget(*scene);
+    QSlider *slider = sliderWidget ? sliderWidget->findChild<QSlider *>(QStringLiteral("scalarLiteralSlider")) : nullptr;
+    QVERIFY(slider && slider->isEnabled());
     QVERIFY(controller->setSimulationRange(rate, SimulationRange {0.0, 10.0, 0.5}));
-    value->setValue(8.0);
+    slider->setValue(8000);
     QCOMPARE(controller->document().findByName("rate")->equation(), QStringLiteral("8"));
     window.findChild<QAction *>(QStringLiteral("cancelAction"))->trigger();
     QTRY_COMPARE(simulation->status(), SimulationSessionStatus::Cancelled);
@@ -5599,7 +5593,7 @@ void TestEditor::stockDiagnosticPresentation()
     QCOMPARE(issues->item(0)->text(), QStringLiteral("[Error] Stock1: Stock has no initial value formula."));
     QCOMPARE(issues->item(0)->data(Qt::UserRole).toULongLong(), static_cast<qulonglong>(stock));
 
-    auto *resultsDock = window.findChild<QDockWidget *>(QStringLiteral("constantsDock"));
+    auto *resultsDock = window.findChild<QDockWidget *>(QStringLiteral("layerDock"));
     QVERIFY(resultsDock);
     window.tabifyDockWidget(issuesDock, resultsDock);
     issuesDock->show();
@@ -6992,12 +6986,12 @@ void TestEditor::menuOrganization()
     auto *panels = window.findChild<QMenu *>(QStringLiteral("panelsMenu"));
     auto *toolbars = window.findChild<QMenu *>(QStringLiteral("toolbarsMenu"));
     QVERIFY(panels && toolbars);
-    QCOMPARE(panels->actions().size(), 4);
+    QCOMPARE(panels->actions().size(), 3);
     QCOMPARE(toolbars->actions().size(), 3);
 
     auto *modelDock = window.findChild<QDockWidget *>(QStringLiteral("modelDock"));
     auto *layerDock = window.findChild<QDockWidget *>(QStringLiteral("layerDock"));
-    auto *resultsDock = window.findChild<QDockWidget *>(QStringLiteral("constantsDock"));
+    auto *resultsDock = window.findChild<QDockWidget *>(QStringLiteral("layerDock"));
     QVERIFY(modelDock && layerDock && resultsDock);
     QAction *modelPanelAction = nullptr;
     QAction *resultsAction = nullptr;
@@ -7061,7 +7055,7 @@ void TestEditor::windowLayoutPersistence()
     auto *modelDock = window.findChild<QDockWidget *>(QStringLiteral("modelDock"));
     auto *layerDock = window.findChild<QDockWidget *>(QStringLiteral("layerDock"));
     auto *issuesDock = window.findChild<QDockWidget *>(QStringLiteral("issuesDock"));
-    auto *resultsDock = window.findChild<QDockWidget *>(QStringLiteral("constantsDock"));
+    auto *resultsDock = window.findChild<QDockWidget *>(QStringLiteral("layerDock"));
     QVERIFY(modelDock && layerDock && issuesDock && resultsDock);
     QCOMPARE(window.dockWidgetArea(modelDock), Qt::RightDockWidgetArea);
     QCOMPARE(window.dockWidgetArea(layerDock), Qt::RightDockWidgetArea);
@@ -7089,7 +7083,7 @@ void TestEditor::windowLayoutPersistence()
     QVERIFY(restoredModel && restoredIssues);
     QVERIFY(restoredModel->isHidden());
     QVERIFY(restoredIssues->isFloating());
-    auto *restoredResults = restored.findChild<QDockWidget *>(QStringLiteral("constantsDock"));
+    auto *restoredResults = restored.findChild<QDockWidget *>(QStringLiteral("layerDock"));
     QVERIFY(restoredResults);
     QVERIFY(!restoredResults->isHidden());
     QCOMPARE(restored.dockWidgetArea(restoredResults), Qt::RightDockWidgetArea);
