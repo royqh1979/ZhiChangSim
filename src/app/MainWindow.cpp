@@ -173,8 +173,6 @@ MainWindow::MainWindow(QWidget *parent)
             m_viewWorkspaces.clear();
             m_viewSelections.clear();
             m_chartSessions.clear();
-            m_runColors.clear();
-            m_nextRunColor = 0;
             if (m_causalAnalysisDialog)
                 m_causalAnalysisDialog->close();
             if (m_causalChainDialog)
@@ -1431,8 +1429,6 @@ void MainWindow::reconcileChartSessions()
 {
     if (!m_controller || !m_simulation || !m_scene)
         return;
-    static const QVector<QColor> palette {QColor(35, 120, 210), QColor(220, 80, 60), QColor(40, 150, 90),
-        QColor(160, 90, 180), QColor(230, 150, 30), QColor(40, 160, 180), QColor(190, 80, 130), QColor(100, 110, 120)};
     QSet<qds::core::EntityId> chartIds;
     for (const qds::core::ViewDefinition *view : m_controller->document().views()) {
         for (const qds::core::DocumentElement *element : view->projectedElements()) {
@@ -1449,18 +1445,6 @@ void MainWindow::reconcileChartSessions()
     QSet<qds::core::RunId> catalogIds;
     for (const RunCatalogEntry &entry : m_simulation->runEntries())
         catalogIds.insert(entry.id);
-    for (auto it = m_runColors.begin(); it != m_runColors.end();) {
-        if (!catalogIds.contains(it.key()))
-            it = m_runColors.erase(it);
-        else
-            ++it;
-    }
-    for (qds::core::RunId id : catalogIds) {
-        if (!m_runColors.contains(id)) {
-            m_runColors.insert(id, palette[m_nextRunColor % palette.size()]);
-            ++m_nextRunColor;
-        }
-    }
     const QVector<qds::core::SimulationRun> loadedRuns = m_simulation->runs();
     for (qds::core::EntityId chartId : chartIds) {
         ChartRunSession &session = m_chartSessions[chartId];
@@ -1507,7 +1491,7 @@ void MainWindow::refreshCanvasChartWidgets(qds::core::EntityId target)
                         session.visibleRunIds.insert(id);
                     else
                         session.visibleRunIds.remove(id);
-                    widget->setRunSelection(session.visibleRunIds, m_runColors);
+                    widget->setRunSelection(session.visibleRunIds);
                 });
             connect(widget, &CanvasChartWidget::liveVisibilityChanged, widget,
                 [this, chartId, widget](bool visible) {
@@ -1516,7 +1500,7 @@ void MainWindow::refreshCanvasChartWidgets(qds::core::EntityId target)
                 });
 
         }
-        widget->setRunSelection(m_chartSessions[chartId].visibleRunIds, m_runColors);
+        widget->setRunSelection(m_chartSessions[chartId].visibleRunIds);
         widget->setLiveRun(m_simulation->liveRun(), m_chartSessions[chartId].liveVisible);
     }
 }

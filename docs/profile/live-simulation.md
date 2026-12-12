@@ -54,6 +54,8 @@ Run results 接入 Live Graph/Data/Causes、左侧临时项和 Compare 后，隐
 
 结果变量改为当前模型列表并移除 Run Combo 后复测：Controller 23.734 ms、每次 0.791 ms，单图 508.231 ms、每次 16.941 ms、P95 19.794 ms，突发 39.859 ms；计数和 checksum 仍不变，隐藏结果对话框没有新增逐次重绘。
 
+RunPresentation 统一及 Live 图例置首、序列最后绘制后，前台复测：Controller 22.791 ms、每次 0.760 ms、P95 0.900 ms，单图 520.211 ms、每次 17.340 ms、P95 23.333 ms，突发 36.809 ms。启动/发布/重建/编译计数仍为 30/30/0/1、30/30/30/1 和 30/1/1/1，checksum 不变；没有新增 Live Worker、Plan 编译或活动 Chart 重建。
+
 ## 热点与冗余审查
 
 - 串行 Controller 每次约 0.75–0.80 ms，单活动 Chart 每次约 21.5–22.0 ms；当前端到端成本主要在 2001 点的 Qt Charts 序列、坐标轴和图例重建，不在积分或 Plan 编译。该结论有无图对照和逐次计数支持，但不是采样 profiler 的 self-time 分解。

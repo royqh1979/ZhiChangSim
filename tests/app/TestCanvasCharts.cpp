@@ -153,14 +153,19 @@ QCheckBox *legendItem(CanvasChartWidget *chart, RunId id)
     return nullptr;
 }
 
-QtCharts::QLineSeries *seriesForRun(CanvasChartWidget *chart, RunId id)
+QtCharts::QLineSeries *seriesForRun(TimeSeriesChartWidget *chart, RunId id)
 {
-    for (QtCharts::QAbstractSeries *abstract : chart->chart()->chart()->series()) {
+    for (QtCharts::QAbstractSeries *abstract : chart->chart()->series()) {
         if (abstract->property("runId").toULongLong() != id)
             continue;
         return qobject_cast<QtCharts::QLineSeries *>(abstract);
     }
     return nullptr;
+}
+
+QtCharts::QLineSeries *seriesForRun(CanvasChartWidget *chart, RunId id)
+{
+    return seriesForRun(chart->chart(), id);
 }
 
 ChartItem *firstChartItem(DiagramScene *scene)
@@ -293,6 +298,17 @@ void TestCanvasCharts::independentLegendsAndSessionRestore()
     QCOMPARE(other->legendItemCount(), 2);
     QCOMPARE(first->chart()->chart()->series().size(), 2);
     QCOMPARE(other->chart()->chart()->series().size(), 2);
+    auto *resultsChart = results->findChild<TimeSeriesChartWidget *>(QStringLiteral("resultsChart"));
+    QVERIFY(resultsChart);
+    for (RunId id : {base, second}) {
+        const RunPresentation presentation = simulation->runPresentation(id);
+        QCOMPARE(seriesForRun(resultsChart, id)->pen().color(), presentation.color);
+        QCOMPARE(seriesForRun(resultsChart, id)->pen().style(), presentation.lineStyle);
+        QCOMPARE(seriesForRun(first, id)->pen().color(), presentation.color);
+        QCOMPARE(seriesForRun(first, id)->pen().style(), presentation.lineStyle);
+        QCOMPARE(seriesForRun(other, id)->pen().color(), presentation.color);
+        QCOMPARE(seriesForRun(other, id)->pen().style(), presentation.lineStyle);
+    }
     ChartItem *configuredItem = firstChartItem(scene);
     CanvasChartWidget *configuredWidget = configuredItem->widget();
     CanvasChartWidget *untouchedWidget = configuredWidget == first ? other : first;
@@ -522,6 +538,8 @@ void TestCanvasCharts::emptyStatesAndLockedAnalysis()
     QVERIFY(!chart->findChild<QWidget *>(QStringLiteral("chartManageRunsButton")));
     ChartDefinition::Data configured = static_cast<const ChartDefinition *>(
         document->document().find(chartItem->id()))->data();
+    QCOMPARE(configured.width, 480.0 * 5.0 / 7.0);
+    QCOMPARE(configured.height, 360.0 * 5.0 / 7.0);
     configured.variableNameKey = static_cast<const ModelElement *>(document->document().find(stock))->nameKey();
     QVERIFY(document->setChart(chartItem->id(), configured));
     QCOMPARE(chartItem->title(), QStringLiteral("Stock1"));
@@ -657,8 +675,9 @@ void TestCanvasCharts::resizeHandleCursors()
     ChartItem *item = firstChartItem(scene);
     QVERIFY(item);
     QVERIFY(item->isSelected());
-    const double halfWidth = 240.0;
-    const double halfHeight = 180.0;
+    const ChartDefinition::Data chartData = static_cast<const ChartDefinition *>(document->document().find(item->id()))->data();
+    const double halfWidth = chartData.width / 2.0;
+    const double halfHeight = chartData.height / 2.0;
     const QVector<QPair<QPointF, Qt::CursorShape>> handles {
         {QPointF(-halfWidth, -halfHeight), Qt::SizeFDiagCursor},
         {QPointF(0.0, -halfHeight), Qt::SizeVerCursor},

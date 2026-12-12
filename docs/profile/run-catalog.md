@@ -80,3 +80,9 @@ QT_FORCE_STDERR_LOGGING=1 QT_QPA_FONTDIR=C:/Windows/Fonts \
 - 最终外部变化 Refresh 中位数为 48.504 ms，保留所有原始轮次；它比普通对账多一次文件内容变化处理，但分配和通知数相同。旧 Loaded 数据不被静默替换，显式 Reload 中位数约 1.307 ms。
 
 本阶段只建立可重复基线，未实施性能优化。若后续优化写盘，应先增加可区分 CSV 构建、ZIP、文件提交和名称查询的插桩或采样证据，再以相同 200×1000 负载对比完整数值、文件往返和失败语义。
+
+## 2026-12-12 RunPresentation 分配复核
+
+前台运行同一 `profile-run-catalog 200 1000`：write 2469.977 ms，scan_sha256 28.312 ms，catalog_refresh 34.064 ms，manager_list 32.447 ms，load_one 1.484 ms，refresh_external 37.344 ms，reload_one 1.363 ms。校验和、200 条目/行、文件字节和每阶段通知数保持原值。
+
+`catalog_refresh` 分配为 4428 次、1360136 字节，高于未集中展示身份前的 2628 次、557448 字节；新增工作来自 200 个条目的 QColor/线型与分配查重集合。当前分配器在每个新条目创建时扫描现有条目，200 条目完整对账约 34 ms，没有重复 Run 解析或额外表刷新；该规模下不引入需要手工失效的平行缓存。外部 Refresh 和 Reload 没有新增展示分配，计数仍为 2628/1038 次。

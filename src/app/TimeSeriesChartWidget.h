@@ -24,6 +24,7 @@ public:
     void setEmptyAxesVisible(bool visible) { m_emptyAxesVisible = visible; }
     void setDefaultTimeRange(double minimum, double maximum);
     void setEmptyMessage(const QString &message) { m_emptyMessage = message; }
+    void applyRunPresentation(const SimulationController *controller);
     void refreshAppearance();
     void resetZoom();
     QPair<double, double> timeRange() const;

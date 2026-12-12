@@ -64,7 +64,7 @@ Simulation 菜单/工具栏新增 checkable QAction `Live simulation`（objectNa
 ## 4. 结果呈现
 
 - Chart 画布对象：实时曲线作为各 Chart 图例中的独立 `Live` 项叠加在该图已选命名 Run 之上，使用固定区分色与虚线样式；每次 `liveRunReady` 整体替换上一条实时曲线。每张 Chart 是否显示 Live 独立设置，缩放/平移状态不因实时更新而复位。Live 中可通过既有 Chart Settings 改变量、类型或样式；这些纯 Chart 修改不推进 simulationRevision、不启动额外 Worker，而是用当前 Live Run 立即重绘。
-- Run results 对话框：当前 Live Run 可用时，Graph、Data 和 Causes Strip 统一显示这个临时单 Run，状态行标识 Live；会话关闭恢复局部选择的命名 Run。隐藏的结果对话框不为每次 Live 更新重建图表和表格，重新显示时一次性同步当前状态；只有可见对话框持续实时刷新。左侧 Run 列表把 Live 置顶为始终勾选、不可取消勾选的临时项，但不改变 Loaded、不进入 RunCatalog。Runs Compare 将 Live 作为 newer、最新已加载命名 Run 作为 older，Difference 为 Live − 命名 Run；关闭 Live 后移除该项并恢复命名 Run 比较。
+- Run results 对话框：当前 Live Run 可用时，Graph、Data 和 Causes Strip 同时显示 Live 与全部已勾选命名 Run，状态行标识 Live；Graph/Causes 的命名序列先添加、Live 最后添加，Data 和 Compare 保持 Live 在前。会话关闭恢复局部选择的命名 Run。隐藏的结果对话框不为每次 Live 更新重建图表和表格，重新显示时一次性同步当前状态；只有可见对话框持续实时刷新。左侧 Run 列表把 Live 置顶为始终勾选、不可取消勾选的临时项，但不改变 Loaded、不进入 RunCatalog。Runs Compare 将 Live 作为 newer、最新已加载命名 Run 作为 older，Difference 为 Live − 命名 Run；关闭 Live 后移除该项并恢复命名 Run 比较。
 - **Run 输入值悬停提示**：Chart 图例与 Run 管理器条目悬停时，tooltip 列出该 Run 的**全部**标量 Literal 输入值（名称 + 数值，HTML 富文本）；与当前文档值不同的项用区分色高亮（palette 新增颜色），基准是当前文档值、随拖动实时变化，回答“这条曲线和我现在的取值差在哪”。列表过长时超出部分省略并显示总数。命名 Run、快照和实时 Run 都适用同一 tooltip 规则；Live 只在 Chart 图例出现，不进入 Run 管理器。
 - 会话关闭、文档替换或编译失败时移除实时曲线；编译失败沿用现有 `compilationFailed` 诊断通道，不弹额外错误框。
 
@@ -97,7 +97,7 @@ Simulation 菜单/工具栏新增 checkable QAction `Live simulation`（objectNa
 
 - `SimulationController` 新增 `setLiveSimulationEnabled(bool)`、`liveSessionSeed()`、`liveRunReady` 信号和内部 latest-wins 请求合并；实时请求载荷复用普通 Run 的 Plan + Literal 快照，无 runName/覆盖语义。
 - MainWindow 持有模式 action，转发 documentChanged 的 simulationRevision 前进为实时请求；文档替换/关闭时自动关闭会话。快照 action 由 MainWindow 持有，调用 `SimulationController` 的提升入口（取当前实时 Run、分配 SnapshotN 名称、登记 RunCatalog 并发目录变更通知），仅在会话开启且有成功实时 Run 时启用。
-- 各 Chart 画布对象接收 `liveRunReady` 维护自己的实时叠加曲线；它们只读共享 Run 值，不各自创建会话或 Worker。非活动 View 的 Chart 不持续重绘，激活时刷新。
+- 各 Chart 画布对象接收 `liveRunReady` 维护自己的实时叠加曲线；它们只读共享 Run 值，不各自创建会话或 Worker。Live 与当前勾选的命名 Run 同时显示，Live 图例固定置首，命名序列先添加而 Live 最后添加并覆盖其它曲线；Run results 使用同一顺序和 RunPresentation。非活动 View 的 Chart 不持续重绘，激活时刷新。
 - Slider Group 通过 DocumentController 编辑同一 Literal 值，组成员、布局和 Layer 归属持久化；所属 Layer Locked 禁止编辑，全局 Lock model 下仍遵循 Slider 例外。
 - 用户可见字符串全部 `tr()` 英文，中文只改 TS；新增图标登记 icons.qrc。
 

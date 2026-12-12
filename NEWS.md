@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Run 会话统一持有非持久 RunPresentation：32 种预设颜色先用于实线，再以虚线提供第二组 32 种组合，超过后继续生成不冲突颜色；Run results 与 Canvas Chart 的颜色和线型一致。Live 与已勾选 Run 同时显示，Live 图例置首且曲线最后绘制。新建 Canvas Chart 默认长宽缩至原尺寸的 5/7。
 - 标量 Literal 的 Simulation Range 统一自动维护：MDL 导入或公式编辑时缺少 Range 则按当前值创建，新值仍在范围内则保留、超出则重新生成，不再是标量 Literal 时删除失效 Range；Slider 切换常量不会再导致 min/max 漂移。
 - 新增实时仿真 / Live simulation：Simulation 菜单和工具栏可开关 Live 会话，会话全程强制 Lock model 且禁止解锁；复用单变量 Slider 与 Constants，已选 Literal 首次设置 Range 时立即显示 Slider；无显式 Range 的标量 Literal 也使用临时默认范围显示 Slider。输入变化经同一 Worker/Plan 通道 latest-wins 重算且纯 Literal 修改不重编译；同会话固定随机种子。临时 Live Run 不进入 RunCatalog 或改写 lastRun，各 Canvas Chart 独立勾选固定颜色虚线 Live 曲线并保留用户缩放/平移，Live 中仍可通过 Chart Settings 修改变量/类型/样式；Graph/Data/Causes Strip 在会话中显示 Live，左侧 Run 列表置顶显示不可取消勾选的 Live 项，Runs Compare 支持 Live 与最新命名 Run 比较；关闭后全部恢复命名 Run。Take snapshot 将当前结果及全部 Literal 输入保存为 SnapshotN 命名 Run。标量 Literal 名称使用专用颜色并在未选中时持续显示当前数值，撤销/重做和 Slider 修改同步刷新。
 - Run results 默认尺寸收紧为 800×480，移除 Run Combo；Variable 列表直接来自当前模型标量 Stock/Variable/Flow，无 Run 也可选择。画布和 Model 面板选择只联动 Constants，不再自动改变结果图变量，调整常量时保持当前分析曲线。

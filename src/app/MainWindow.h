@@ -165,8 +165,6 @@ private:
         bool liveVisible = true;
     };
     QHash<qds::core::EntityId, ChartRunSession> m_chartSessions;
-    QHash<quint64, QColor> m_runColors;
-    int m_nextRunColor = 0;
     QListWidget *m_issueList = nullptr;
     QMenu *m_recentMenu = nullptr;
     QMenu *m_panelsMenu = nullptr;

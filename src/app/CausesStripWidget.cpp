@@ -130,6 +130,12 @@ void CausesStripWidget::setEmptyMessage(const QString &message)
         chart->setEmptyMessage(message);
 }
 
+void CausesStripWidget::applyRunPresentation(const SimulationController *controller)
+{
+    for (TimeSeriesChartWidget *chart : m_charts)
+        chart->applyRunPresentation(controller);
+}
+
 void CausesStripWidget::synchronizeTimeRange(TimeSeriesChartWidget *source, double minimum, double maximum)
 {
     if (m_updatingRange)

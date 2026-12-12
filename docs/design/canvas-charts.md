@@ -17,11 +17,11 @@
 
 本功能不包括：
 
-- Slider Group、Live Run、快照或实时曲线；
+- Slider Group；
 - 参数实验 Case 隐式提升为命名 Run；
 - Graph、Table、Causes Strip、Runs Compare 的对话框迁移或局部 Run 选择改造；它们暂时保留现有控件，不获得画布 Chart 式图例；
 - 普通 CSV 导出、非时间序列图、单 Run 多变量自定义 Graph、多 Y 轴、X 变量、数组元素挑选器、实验统计图；
-- 跨会话恢复 visibleRunIds、Run 颜色、图例滚动位置或交互缩放状态。
+- 跨会话恢复 visibleRunIds、RunPresentation、图例滚动位置或交互缩放状态。
 
 ## 2. 权威对象与状态分层
 
@@ -63,25 +63,24 @@ ChartRunSession
 
 - 状态键为 `(ViewId, Chart EntityId)`，由 MainWindow 的文档会话持有，寿命超过单次活动 Scene；不能用即将销毁的 CanvasChartWidget 作为唯一存储。
 - RunCatalog 仍是 Run 数据和 Loaded 的唯一权威。ChartRunSession 不复制 SimulationRun，不保存文件路径，也不反写 Loaded。
-- visibleRunIds、initializedRunIds、Run 颜色和交互 viewRange 不进入 Document、undo 或 QDS。
+- visibleRunIds、initializedRunIds、RunPresentation 和交互 viewRange 不进入 Document、undo 或 QDS。
 - 新 ChartId 使用默认会话；Copy/Paste、Copy to View 和 Duplicate View 复制持久定义，但不把源 Chart 的 Run 勾选状态当成持久配置复制。
 - Delete View 或删除 Chart 清理对应会话；undo 恢复持久定义后按新会话处理，不伪造 Run 显隐的撤销历史。
 
-### 2.3 Run 颜色
+### 2.3 Run 展示身份
 
-Run 颜色是文档会话级展示资源，按 RunId 分配，同一 Run 在所有 Chart 与 Causes Strip 中一致：
+RunPresentation 是 RunCatalogEntry 的非持久固有属性，包含颜色和线型；分配与生命周期规则以 [Run 持久化设计](run-persistence.md) §3 为准。同一 Run 在 Run results、所有 Canvas Chart 与 Causes Strip 中一致，Chart 不各自维护颜色表，也不使用 Qt Charts 默认色作为最终展示：
 
-- 改名不改变 RunId、颜色或选择；Delete 后移除颜色；同名覆盖的新 RunId 重新分配颜色。
-- 颜色不由 RunCatalog 顺序计算，避免新 Run  prepend 后旧曲线全部变色。
-- 应用侧只有一个 RunId→颜色目录，Chart 不各自维护平行颜色表；该目录不进入 QDS 或 Run 文件。
-- Graph 与 Causes Strip 中均由 Run 决定颜色。图例的一项控制该 Run 在当前 Chart 中的全部曲线；Causes Strip 的目标和各直接原因子图不为每个序列重复建立 Run 勾选项。
+- 前 32 个预设颜色用于实线，随后 32 个复用颜色并使用虚线；超过 64 继续生成不冲突的新组合。Live 使用独立固定颜色和虚线，不占命名 Run 分配序列。
+- 改名不改变 RunId、展示身份或选择；Delete 后移除；同名覆盖的新 RunId 重新分配。颜色/线型不由当前图例顺序或 Run prepend 临时计算。
+- Graph 与 Causes Strip 均由 TimeSeriesChartWidget 通过 SimulationController 应用同一份 RunPresentation。图例的一项控制该 Run 在当前 Chart 中的全部曲线；Causes Strip 的目标和各直接原因子图不为每个序列重复建立 Run 勾选项。
 
 ## 3. 创建、编辑与画布交互
 
 ### 3.1 创建与配置
 
 - Canvas Chart 仅作为绘图工具栏动作，位于 Loop 后、Delete 前，不进入 Simulation 菜单。分析结果 Graph 使用另一图标。激活只设置创建状态，不读取 Workbench 或当前选择，也不立即修改 Document；鼠标移动显示半透明白绑定 Chart 预览，点击画布才通过 DocumentController 创建空绑定，保持工具可连续添加，Esc/Select 退出。用户随后在 Chart Settings 中显式选择变量。
-- 默认位置取当前视口内确定性空位，默认尺寸保证绘图与图例可用；创建是一次 DocumentController 原子命令，可 undo/redo。
+- 默认位置取当前视口内确定性空位，新 Chart 默认尺寸为原 480×360 的 5/7，即 2400/7×1800/7 Scene 单位，保证绘图与图例可用；已有 QDS 尺寸和 240×180 最小调整尺寸不变。创建是一次 DocumentController 原子命令，可 undo/redo。
 - Chart 创建后保持选中，但不自动运行模型、不加载外部 Run、不改变 Workbench Variable。
 - Graph 动作继续打开现有分析结果界面，不创建 Chart；普通 Run 完成继续自动显示当前 Graph 结果，同时更新已有 Chart，但不自动创建 Chart。Graph、Table、Causes Strip 和 Runs Compare 在本阶段保持现有结构，后续统一迁移为对话框。
 - Chart 直接复用 DiagramScene 现有右键菜单及其 Display properties、Move to Layer、Copy to View、Remove/Delete、Lock 等公共菜单项和处理路径，不建立 Chart 专用菜单或平行操作实现。Chart 不提供 Formula editor；Chart Settings... 位于 Display properties... 上方，其后才是公共 Layer/View/Delete 操作。Copy to Layer 插入现有 Layer 操作区。变量选择只列当前模型中无维度（标量）的 Stock/Variable/Flow；变量 ComboBox 与分析结果界面共用可编辑、包含匹配筛选实现。无绑定时编辑区真正为空，不插入“请选择变量”占位项；空白允许清空，输入不存在的变量时 OK 弹出明确提示并保持对话框打开。对话框 OK 一次性修改当前 Chart 的持久定义，不改 Workbench Variable，Cancel 无副作用。
@@ -93,7 +92,7 @@ Run 颜色是文档会话级展示资源，按 RunId 分配，同一 Run 在所�
 - ChartItem 负责 Scene 本体几何、标题、选择、移动和八个子手柄的统一布局；内部 CanvasChartWidget 只包含绘图和图例，不包含标题或对象管理 header。ChartItem 的 `boundingRect()/shape()` 只描述本体，不读取 Scene 选择，也不包含子手柄。
 - 标题始终绘制在 ChartItem 顶部外框区域，空标题按绑定变量显示名称生成，空绑定显示 Chart。标题不属于 Qt Charts 绘图区，标题下方不绘制额外分隔横线；按住标题或边框可移动对象。
 - Chart 外框和内部代理的右键都进入同一个 DiagramScene Chart 菜单，不在 Widget 内另建一套菜单。
-- 八个 `ChartResizeHandle` 是 ChartItem 拥有的独立子 Item，位于 Proxy 之上，不属于 Document/undo/QDS。每个手柄拥有固定的 14×14 命中矩形、居中 8×8 白色空心绘制矩形和对应 Size 光标；不可见手柄不参与命中。手柄接受 press 后自身成为 mouse grabber，后续 move/release 不依赖父 Item shape 或 hover 缓存。
+- 八个 `ChartResizeHandle` 是 ChartItem 拥有的独立子 Item，位于 Proxy 之上，不属于 Document/undo/QDS。每个手柄拥有固定的 14×14 命中矩形、居中 8×8 白色空心绘制矩形和对应 Size 光标；不可见手柄不参与命中。手柄接受 press 后自身成为 mouse grabber，后续 move/release 不依赖父 Item shape 或 hover 缓存。内部 QStackedWidget 不得以默认 minimumSizeHint 把 Proxy 撑出 ChartItem body，声明的默认尺寸和最小尺寸必须始终约束实际代理几何。
 - DiagramScene 在 selectionChanged 时统一设置手柄显隐：唯一选中 Chart 或其一个手柄时，该 Chart 手柄活动；多选时全部隐藏，继续整组移动/复制。手柄释放后恢复 Chart 本体选择。手柄 z-order 高于 Proxy，因此不会被内部 Widget 截走。
 - 角手柄同时调整宽高，边手柄只调整对应方向；ChartItem 从开始几何计算新矩形，保持对侧边/角固定，最小尺寸为 240×180。拖动预览不连续污染 Document/undo；释放时 DocumentController::resizeChart 用一个原子 ChangeSet 提交 Chart 定义与 ViewProjection，可一次 undo/redo 恢复。
 - View/Layer Visible 控制整个 Chart 及代理 Widget 的显隐；Layer Locked 禁止移动、尺寸调整、删除和 Chart Settings。全局 Lock model 同样禁止几何、Layer 和删除编辑，但允许 Chart Settings 修改变量、类型和绘制样式，使用户在 Live 会话中无需解锁模型即可切换分析对象；该修改仍进入 Document undo，Layer Locked 例外不放开。
@@ -146,7 +145,7 @@ ChartItem
 2. 当前 Run 颜色块；
 3. 当前目录显示名。
 
-- 条目按 RunCatalog 顺序排列，通常为最新 Run 优先；名称变化只刷新文字，不重置勾选或颜色。
+- Live 条目固定置首，命名 Run 随后按 RunCatalog 顺序排列，通常为最新 Run 优先；名称变化只刷新文字，不重置勾选或 RunPresentation。图例顺序与序列绘制顺序分离：命名 Run 先添加，Live 最后添加并覆盖其它曲线。
 - 条目宽度由勾选框、色块和字体尺寸决定；超长名称在极窄 Chart 中省略显示，完整名称仍在 tooltip 中，不允许单个条目撑出横向滚动条。
 - 勾选框有可见焦点和键盘操作，颜色块不是唯一状态表达；选择不依赖 DPI 下的固定像素命中。
 - 图例只列 Loaded 且至少一个当前绑定可形成标量序列的 Run。某 Run 不含当前变量时不显示，不保留一个永远无法启用的空条目。
@@ -195,7 +194,7 @@ Run 条目 tooltip 使用与交互设计一致的规则：
 
 - Scene 通过 ChartItem/QGraphicsProxyWidget 拥有运行部件；代理 Widget 拥有 CanvasChartWidget，后者拥有绘图和图例子控件。
 - Controller、RunManagerDialog 和 Scene 不互相持有长期裸指针；控制对象使用 QPointer，ViewId/ChartId/RunId 使用值。
-- 当前单活动 Scene 在 View 切换时重建代理 Widget，但 MainWindow 的 ChartRunSession 与颜色目录保留，因此勾选和交互范围可恢复；非活动 View 不持续重绘或创建 Worker。
+- 当前单活动 Scene 在 View 切换时重建代理 Widget，但 MainWindow 的 ChartRunSession 保留、SimulationController 的 RunCatalogEntry 及其 RunPresentation 不变，因此勾选、展示身份和交互范围可恢复；非活动 View 不持续重绘或创建 Worker。
 - RunCatalog 通知先更新会话对账，再只刷新受影响的活动 Chart。非活动 Chart 在下次激活时刷新，不在后台重建十张图。
 - Chart 定义编辑由 Scene 对目标 Item 调用 `setDefinition()`，MainWindow 只做会话对账，不再全量刷新已有图。新建 Chart、文档 reset、View 激活和 RunCatalog 通知才初始化代理或按当前类型刷新；删除只清理会话，不重建其它图。
 - 文档替换/reset 先使旧订阅失效，再清空 Chart 会话和 RunCatalog；Worker 收尾不得向已销毁 Chart 发更新。
@@ -205,7 +204,7 @@ Run 条目 tooltip 使用与交互设计一致的规则：
 ## 9. QDS、互操作与撤销
 
 - QDS 保存 ChartDefinition、View 归属、投影、尺寸、绑定和显式显示配置；version 2 增加对应 Chart 元素，不另建第二份 Chart 文档。
-- QDS 不保存 RunId、visibleRunIds、initializedRunIds、Loaded、Run 颜色、图例滚动位置或临时 viewRange。
+- QDS 不保存 RunId、visibleRunIds、initializedRunIds、Loaded、RunPresentation、图例滚动位置或临时 viewRange。
 - QDS 保存 Graph/Causes Strip 类型、Line/Line with Points/Points 样式和至多一个 `<var>` 绑定；未知类型或样式、多个绑定、非法尺寸、空 nameKey 项和非法显式坐标范围在 I/O 边界拒绝。空绑定没有 `<var>`，历史 nameKey 暂时无法在当前模型解析不视为文件损坏。
 - Chart 创建、配置、移动、尺寸、复制、删除和 View CRUD 进入 undo；Run 显隐、加载、改名、删除、Manage Runs 和图表交互不进入 undo。
 - MDL/XMILE 没有等价画布 Chart 表达时按现有互操作边界丢弃并给出明确警告，不伪造标准 XMILE 对象；本阶段不实现多 View Chart 的无损导出。

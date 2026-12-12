@@ -271,9 +271,14 @@ void SimulationResultsWidget::refreshWorkbench()
                 loadedRuns.push_back(candidate);
         }
     }
-    const QVector<SimulationRun> displayedRuns = liveRun ? QVector<SimulationRun> {*liveRun} : loadedRuns;
+    QVector<SimulationRun> tableRuns = loadedRuns;
+    if (liveRun)
+        tableRuns.prepend(*liveRun);
+    QVector<SimulationRun> plottedRuns = loadedRuns;
+    if (liveRun)
+        plottedRuns.push_back(*liveRun);
     if (selectedIndex >= 0)
-        m_tableModel->setRuns(displayedRuns, nameKey);
+        m_tableModel->setRuns(tableRuns, nameKey);
     else
         m_tableModel->clear();
     if (liveRun) {
@@ -287,13 +292,11 @@ void SimulationResultsWidget::refreshWorkbench()
         m_runStatusLabel->setText(tr("%1 loaded runs%2").arg(loadedRuns.size())
             .arg(older ? tr(", older model") : QString()));
     }
-    m_chart->setRuns(displayedRuns, nameKey);
+    m_chart->setRuns(plottedRuns, nameKey);
+    m_chart->applyRunPresentation(m_controller);
     refreshRunColors();
-    refreshCauses(displayedRuns, nameKey);
-    QVector<SimulationRun> comparisonRuns = loadedRuns;
-    if (liveRun)
-        comparisonRuns.prepend(*liveRun);
-    m_runsCompareModel->setRuns(comparisonRuns);
+    refreshCauses(plottedRuns, nameKey);
+    m_runsCompareModel->setRuns(tableRuns);
     refreshTable();
     m_refreshing = false;
 }
@@ -343,5 +346,6 @@ void SimulationResultsWidget::refreshRunColors()
 void SimulationResultsWidget::refreshCauses(const QVector<SimulationRun> &loadedRuns, const QString &rootNameKey)
 {
     m_causesStrip->setRuns(loadedRuns, rootNameKey);
+    m_causesStrip->applyRunPresentation(m_controller);
 }
 

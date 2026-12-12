@@ -106,3 +106,9 @@ Graph 空图改用当前 Simulation Settings，Run 图使用 Run 保存时间范
 创建语义改为始终空绑定后，profile 的 create_charts 只测空图创建，随后在非计时夹具阶段逐图显式设置 `stock1`，再执行原有 200 Run 操作。空图创建一轮为 47.715 ms、10 次重建、0 图例项，10 Proxy 和 80 手柄不变；夹具绑定后图例恢复 2000 项，后续 checksum 不变。
 
 同轮首次测量发现 Run 改名和 View 恢复各 20 次重建：MainWindow 的命名 Run 刷新已经重建当前 Live 状态，随后 `setLiveRun(nullptr, true)` 又重复刷新。给相同 Run 指针和可见状态增加短路后，改名从 20 次/2489209 次分配降为 10 次/1426184 次，View 恢复从 20 次/2116585 次降为 10 次/1059547 次；对应墙钟为 801.851→521.647 ms 和 387.977→178.055 ms，仅作本轮记录，主要依据是确定计数。正式测试同时断言 Run 改名每张图只重建一次。toggle/reflow/resize/style/type 分别保持 1/0/1/1/1 次，最终 checksum 均为 10200100 或 10200101。
+
+## 2026-12-12 RunPresentation 与默认尺寸复核
+
+前台运行同一 `profile-canvas-charts 10 200 100`：create_charts 176.239 ms，toggle_one 55.777 ms，reflow_one 9.894 ms，rename_run 528.775 ms，view_restore 186.636 ms，resize_one 25.627 ms，style_points_one 257.209 ms，type_causes_strip_one 267.556 ms。重建计数依次为 10/1/0/10/10/1/1/1，图例始终 2000 项，Proxy 10 个、手柄 80 个，checksum 保持 10200100/10200101。
+
+MainWindow 和 CanvasChartWidget 的颜色副本已删除，图表统一查询 RunCatalogEntry 的 RunPresentation；没有新增第二套目录遍历或隐藏类型重建。缩小默认尺寸后 QStackedWidget 不再用 minimumSizeHint 撑出 body，Proxy 几何和 240×180 最小尺寸仍由正式测试验证。绝对耗时不与不同代码阶段直接归因比较，本轮以重建范围、对象数和校验和为验收依据。
