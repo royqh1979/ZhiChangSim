@@ -94,11 +94,8 @@ void ScalarLiteralSlider::loadVariable()
         hide();
         return;
     }
-    if (!m_slider->isSliderDown()) {
-        const double span = std::max(1.0, std::abs(*literal));
-        m_range = element->simulationRange().value_or(
-            SimulationRange {*literal - span, *literal + span, span / 100.0});
-    }
+    if (!m_slider->isSliderDown())
+        m_range = element->simulationRange().value_or(defaultSimulationRange(*literal));
     m_minimum->setText(displayNumber(m_range.minimum));
     m_maximum->setText(displayNumber(m_range.maximum));
     m_value->setText(displayNumber(*literal));

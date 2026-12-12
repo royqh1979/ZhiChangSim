@@ -936,6 +936,12 @@ bool restoreElement(Document &document, const ElementSnapshot &data, QHash<QStri
     if (!document.restore(data))
         return fail(errorMessage, QStringLiteral("Cannot restore model element: %1").arg(name));
     const EntityId id = document.findByName(name)->id();
+    const auto *model = dynamic_cast<const ModelElement *>(document.find(id));
+    if (model && document.isScalarLiteralVariable(id) && !model->simulationRange()) {
+        const std::optional<double> literal = numericLiteralValue(model->formula());
+        if (!literal || !document.setSimulationRange(id, defaultSimulationRange(*literal)))
+            return fail(errorMessage, QStringLiteral("Cannot create default simulation range: %1").arg(name));
+    }
     ViewProjection projection;
     projection.layerId = document.view(kDefaultViewId).defaultLayerId();
     if (!document.addProjection(kDefaultViewId, id, projection))
@@ -1522,6 +1528,7 @@ bool MdlFile::importText(const QString &text, Document &document, QString *error
             continue;
         ElementSnapshot data = definition.data;
         data.kind = ElementKind::Flow;
+        data.simulationRange.reset();
         const FlowConnection connection = connections.value(nameKey);
         const EntityId open = parsed.createCloud(kDefaultViewId);
         if (open == 0)

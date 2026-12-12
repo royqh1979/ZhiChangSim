@@ -7,7 +7,7 @@
 ## 解析边界
 
 - 接受 UTF-8 文本及可选 `{UTF-8}` 标记；文件错误、缺少必要记录、重复定义和无法映射的结构必须明确报错并保留原 Document。
-- 方程记录识别 `=`、`:=`、`==`、单位、说明、范围和续行。单位与说明进入 ModelElement；范围当前不持久化，产生明确 warning。
+- 方程记录识别 `=`、`:=`、`==`、单位、说明、范围和续行。单位与说明进入 ModelElement；合法标量 Literal 范围持久化为 SimulationRange。标量 Literal 缺少范围时，导入器在元素恢复后利用已解析公式和最终类型，按导入值调用统一的 `defaultSimulationRange()` 生成并保存默认范围，使后续 Slider 切换、编辑和 QDS 往返均使用固定范围，不额外重复分析公式；最终由 INTEG 关系确定为 Flow 的数字方程不属于可滑动的 Variable，转换时必须清除解析阶段暂存的显式 Range。非法或不可保留的源范围仍产生明确 warning，不能用默认范围静默冒充源数据。
 - 不建立 Auxiliary/Constant/Data 类型分支，统一映射到 Variable；Stock 的 INTEG 拆分为净导数与 initialEquation。
 - 支持基本 subscript range、显式元素方程、数值范围展开和二维字面量数组。复杂 Subrange、exception、mapping 只在当前 Core 能完整表达其语义时接受，否则明确拒绝。
 - 支持表达式宏的输入、输出参数和内部变量，统一映射到 MacroDefinitionData.equations；主返回和每个输出在宏内必须有且只有一个方程，调用后缺少的模型输出变量由导入器补建。全部局部公式使用同一含内部名称的符号表规范化。Stock 或状态函数宏仍明确拒绝，不静默丢弃。只含合法 Macro、没有普通模型方程的文档也允许导入，供独立宏编辑器复用；不得为通过空模型检查而加入虚拟变量。

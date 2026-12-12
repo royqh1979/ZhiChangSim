@@ -312,7 +312,8 @@ void TestSimulationController::simulationRangeUndoRedo()
     QCOMPARE(document.simulationRevision(), simulationRevision);
     QCOMPARE(document.compilationRevision(), compilationRevision);
     document.undoStack().undo();
-    QVERIFY(!model->simulationRange());
+    QVERIFY(model->simulationRange());
+    QCOMPARE(*model->simulationRange(), (SimulationRange {0.0, 4.0, 0.02}));
     document.undoStack().redo();
     QVERIFY(model->simulationRange());
     QCOMPARE(*model->simulationRange(), range);

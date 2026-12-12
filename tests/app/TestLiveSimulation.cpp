@@ -529,8 +529,10 @@ void TestLiveSimulation::literalAppearanceAndSlider()
     auto *defaultMaximum = slider->parentWidget()->findChild<QLabel *>(QStringLiteral("scalarLiteralMaximum"));
     QVERIFY(defaultMinimum && defaultMaximum);
     QCOMPARE(defaultMinimum->text(), QStringLiteral("0"));
-    QCOMPARE(defaultMaximum->text(), QStringLiteral("7"));
-    QVERIFY(!document->document().findByName("rate")->simulationRange());
+    QCOMPARE(defaultMaximum->text(), QStringLiteral("4"));
+    const auto *rate = document->document().findByName("rate");
+    QVERIFY(rate && rate->simulationRange());
+    QCOMPARE(*rate->simulationRange(), (SimulationRange {0.0, 4.0, 0.02}));
     QVERIFY(document->setSimulationRange(ids.rate, SimulationRange {0.0, 10.0, 0.5}));
     QCOMPARE(literalSlider(scene), slider);
     slider->setValue(7500);

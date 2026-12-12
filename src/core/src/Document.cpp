@@ -1445,6 +1445,15 @@ bool Document::setEquation(EntityId id, const QString &equation)
             return false;
     }
     model->setEquation(makeFormula(equation));
+    const std::optional<double> literal = isScalarLiteralVariable(id)
+        ? numericLiteralValue(model->formula()) : std::nullopt;
+    if (!literal) {
+        model->setSimulationRange(std::nullopt);
+    } else {
+        const auto &range = model->simulationRange();
+        if (!range || *literal < range->minimum || *literal > range->maximum)
+            model->setSimulationRange(defaultSimulationRange(*literal));
+    }
     return true;
 }
 

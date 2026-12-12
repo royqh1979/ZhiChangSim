@@ -42,3 +42,16 @@ operation,count,total_ms,per_operation_us,model_elements,warnings
 | medium_300_variables | 50 | 312.979 | 6259.58 | 420 | 0 |
 
 WFINV 使用仓库夹具 `tests/data/wfinv.mdl`。
+
+## 2026-12-12 SimulationRange 自动维护复核
+
+最终代码在元素恢复后复用已解析公式和最终类型生成缺失的默认 Range，不为每个记录额外调用一次公式分析；数字 Flow 的转换边界由 `TestMdlFile::simulationRanges()` 正式覆盖。前台直接运行 `profile-mdl 50`，四种输入均成功，模型元素数与 warning 数保持不变：
+
+| operation | count | total_ms | per_operation_us | model_elements | warnings |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| small_abs | 50 | 12.3442 | 246.884 | 5 | 0 |
+| small_teacup | 50 | 18.8889 | 377.778 | 8 | 3 |
+| wfinv | 50 | 68.1055 | 1362.11 | 32 | 1 |
+| medium_300_variables | 50 | 2736.07 | 54721.5 | 420 | 0 |
+
+本轮用于确认新增 Range 没有引入重复公式解析或导入失败，不与不同日期和构建目录的历史耗时计算优化比例。

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 标量 Literal 的 Simulation Range 统一自动维护：MDL 导入或公式编辑时缺少 Range 则按当前值创建，新值仍在范围内则保留、超出则重新生成，不再是标量 Literal 时删除失效 Range；Slider 切换常量不会再导致 min/max 漂移。
 - 新增实时仿真 / Live simulation：Simulation 菜单和工具栏可开关 Live 会话，会话全程强制 Lock model 且禁止解锁；复用单变量 Slider 与 Constants，已选 Literal 首次设置 Range 时立即显示 Slider；无显式 Range 的标量 Literal 也使用临时默认范围显示 Slider。输入变化经同一 Worker/Plan 通道 latest-wins 重算且纯 Literal 修改不重编译；同会话固定随机种子。临时 Live Run 不进入 RunCatalog 或改写 lastRun，各 Canvas Chart 独立勾选固定颜色虚线 Live 曲线并保留用户缩放/平移，Live 中仍可通过 Chart Settings 修改变量/类型/样式；Graph/Data/Causes Strip 在会话中显示 Live，左侧 Run 列表置顶显示不可取消勾选的 Live 项，Runs Compare 支持 Live 与最新命名 Run 比较；关闭后全部恢复命名 Run。Take snapshot 将当前结果及全部 Literal 输入保存为 SnapshotN 命名 Run。标量 Literal 名称使用专用颜色并在未选中时持续显示当前数值，撤销/重做和 Slider 修改同步刷新。
 - Run results 默认尺寸收紧为 800×480，移除 Run Combo；Variable 列表直接来自当前模型标量 Stock/Variable/Flow，无 Run 也可选择。画布和 Model 面板选择只联动 Constants，不再自动改变结果图变量，调整常量时保持当前分析曲线。
 - 新增持久画布 Chart：独立 Canvas Chart 动作始终创建空变量图，支持单变量多 Run 的 Graph 与 Causes Strip、折线/带标记折线/散点及数据点悬停数值。Chart Settings 集中设置类型、可筛选变量和绘制方式；标题位于可拖动外框，右键复用 Display properties、Layer/View 复制、Delete 等公共操作，并支持 Copy to Layer。每张 Chart 使用无 header 的 Flow Layout Run 图例，勾选仅影响当前图，Run 颜色跨图一致，View 切换保留会话选择，Locked 不禁止分析交互。QDS 保存类型、样式、绑定、标题、尺寸和坐标范围；Graph 继续打开分析结果界面，普通 Run 继续自动显示当前结果。

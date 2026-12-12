@@ -80,3 +80,7 @@ cmake --build <RELEASE_BUILD_DIR> --target profile-simulation profile-editor --p
 同时修复三处过期 profile 夹具：诊断列表从 `issuesDock` 内获取，避免误取 Layer 列表；普通 Connector 的 `lineStyleChecksum` 按当前 SolidLine 校验为 1000；ModelPanel 选择循环前显式设置 Workbench=output，并验证 1000 次选择后不变。
 
 前台 `profile-editor 1000` 完整通过：数值更新 584.976 ms、Range 编辑 528.791 ms、ModelPanel 选择 9.3628 ms、Stock 诊断 70.1306 ms；两项 diagram 计数为 1000/0，编译修订为 0。该轮同时通过全部既有综合校验，未放宽其它断言。
+
+## 2026-12-12 Range 自动维护复核与异常轮次
+
+`Document::setEquation()` 复用刚设置的 Formula AST 判断 Literal 和维护 Range，只增加常量次分类与一次 ID 查找，不重新解析公式或遍历文档；MDL 导入在恢复后复用已解析公式。一次 `profile-editor 1000` 被执行环境切到后台，完整功能校验返回 0，`scalar_literal_diagram_updates=1000`、`scalar_literal_range_diagram_updates=0`、编译修订增量为 0，但该轮计时不采用。随后前台重跑时窗口失去响应且无完整 CSV 输出，已终止，不记为通过，也不引用任何耗时。本批因此没有新的有效完整前台 editor profile 计时；上述后台轮次只作为通知和编译次数的辅助证据。

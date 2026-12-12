@@ -956,6 +956,14 @@ void TestMdlFile::simulationRanges()
         "Other = 5\n"
         "  ~ Widgets [0,?]\n"
         "  ~ Unsupported range\n"
+        "  |\n"
+        "Stock = INTEG(FlowA, 0)\n"
+        "  ~ Widgets\n"
+        "  ~ Numeric flow regression\n"
+        "  |\n"
+        "FlowA = 5\n"
+        "  ~ Widgets/Month\n"
+        "  ~ Must not retain a variable range\n"
         "  |\n");
     Document document;
     QString error;
@@ -964,7 +972,12 @@ void TestMdlFile::simulationRanges()
     const auto *range = static_cast<const ModelElement *>(document.findByName("Range"));
     QVERIFY(range && range->simulationRange());
     QCOMPARE(*range->simulationRange(), (SimulationRange {30.0, 300.0, 1.0}));
-    QVERIFY(!document.findByName("Other")->simulationRange());
+    const auto *other = static_cast<const ModelElement *>(document.findByName("Other"));
+    QVERIFY(other && other->simulationRange());
+    QCOMPARE(*other->simulationRange(), (SimulationRange {0.0, 10.0, 0.05}));
+    const auto *flow = static_cast<const ModelElement *>(document.findByName("FlowA"));
+    QVERIFY(flow && flow->kind() == ElementKind::Flow);
+    QVERIFY(!flow->simulationRange());
     QVERIFY(std::any_of(warnings.begin(), warnings.end(), [](const ModelIssue &warning) {
         return warning.code == QStringLiteral("mdl-range-not-preserved");
     }));
@@ -980,6 +993,9 @@ void TestMdlFile::simulationRanges()
     const auto *loadedRange = static_cast<const ModelElement *>(loaded.findByName("Range"));
     QVERIFY(loadedRange && loadedRange->simulationRange());
     QCOMPARE(*loadedRange->simulationRange(), *range->simulationRange());
+    const auto *loadedOther = static_cast<const ModelElement *>(loaded.findByName("Other"));
+    QVERIFY(loadedOther && loadedOther->simulationRange());
+    QCOMPARE(*loadedOther->simulationRange(), *other->simulationRange());
 }
 
 void TestMdlFile::documentFileRoundTrip()

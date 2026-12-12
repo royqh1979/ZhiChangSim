@@ -657,10 +657,11 @@ void TestDocument::simulationRangeMetadata()
     Document document;
     const EntityId literal = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.setEquation(literal, "2");
-    const SimulationRange range {0.0, 10.0, 0.5};
-    QVERIFY(document.setSimulationRange(literal, range));
     const auto *model = static_cast<const ModelElement *>(document.find(literal));
     QVERIFY(model->simulationRange());
+    QCOMPARE(*model->simulationRange(), (SimulationRange {0.0, 4.0, 0.02}));
+    const SimulationRange range {0.0, 10.0, 0.5};
+    QVERIFY(document.setSimulationRange(literal, range));
     QCOMPARE(*model->simulationRange(), range);
     QVERIFY(!document.setSimulationRange(literal, SimulationRange {0.0, 10.0, 0.0}));
     QVERIFY(!document.setSimulationRange(literal, SimulationRange {10.0, 0.0, 0.5}));
@@ -681,6 +682,20 @@ void TestDocument::simulationRangeMetadata()
     QVERIFY(!rejected.restore(invalid));
     QVERIFY(document.setSimulationRange(literal, std::nullopt));
     QVERIFY(!model->simulationRange());
+
+    QVERIFY(document.setEquation(literal, "4"));
+    QCOMPARE(*model->simulationRange(), (SimulationRange {0.0, 8.0, 0.04}));
+    QVERIFY(document.setSimulationRange(literal, range));
+    QVERIFY(document.setEquation(literal, "4"));
+    QCOMPARE(*model->simulationRange(), range);
+    QVERIFY(document.setEquation(literal, "12"));
+    QCOMPARE(*model->simulationRange(), (SimulationRange {0.0, 24.0, 0.12}));
+    QVERIFY(document.setEquation(literal, "-2"));
+    QCOMPARE(*model->simulationRange(), (SimulationRange {-4.0, 0.0, 0.02}));
+    QVERIFY(document.setEquation(literal, "1 + 2"));
+    QVERIFY(!model->simulationRange());
+    QVERIFY(document.setEquation(literal, "3"));
+    QCOMPARE(*model->simulationRange(), (SimulationRange {0.0, 6.0, 0.03}));
 }
 
 void TestDocument::constantVariableClassification()

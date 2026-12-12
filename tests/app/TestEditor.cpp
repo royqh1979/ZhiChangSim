@@ -1099,7 +1099,9 @@ void TestEditor::formulaEditorDialog()
     literalController.setEquation(literal, "2");
     ModelElementEditorDialog cancelledRange(&literalController, literal);
     cancelledRange.reject();
-    QVERIFY(!static_cast<const ModelElement *>(literalController.document().find(literal))->simulationRange());
+    const auto *cancelledRangeModel = static_cast<const ModelElement *>(literalController.document().find(literal));
+    QVERIFY(cancelledRangeModel->simulationRange());
+    QCOMPARE(*cancelledRangeModel->simulationRange(), (SimulationRange {0.0, 4.0, 0.02}));
     ModelElementEditorDialog rangeDialog(&literalController, literal);
     auto *tabs = rangeDialog.findChild<QTabWidget *>(QStringLiteral("formulaTabs"));
     auto *minimum = rangeDialog.findChild<NumericSpinBox *>(QStringLiteral("rangeMinimum"));
@@ -5452,14 +5454,16 @@ void TestEditor::wfinvLiteralSliderDrag()
     QVERIFY(defaultMinimum && defaultMaximum);
     QCOMPARE(defaultMinimum->text(), QStringLiteral("0"));
     QCOMPARE(defaultMaximum->text(), QStringLiteral("2"));
-    QVERIFY(!productivity->simulationRange());
+    QVERIFY(productivity->simulationRange());
+    QCOMPARE(*productivity->simulationRange(), (SimulationRange {0.0, 2.0, 0.01}));
     const ModelElement *coverage = controller->document().findByName("inventory coverage");
     QVERIFY(coverage);
     scene->clearSelection();
     scene->item(coverage->id())->setSelected(true);
     QCOMPARE(defaultMinimum->text(), QStringLiteral("0"));
     QCOMPARE(defaultMaximum->text(), QStringLiteral("6"));
-    QVERIFY(!coverage->simulationRange());
+    QVERIFY(coverage->simulationRange());
+    QCOMPARE(*coverage->simulationRange(), (SimulationRange {0.0, 6.0, 0.03}));
     scene->clearSelection();
     scene->item(productivity->id())->setSelected(true);
     QCOMPARE(defaultMaximum->text(), QStringLiteral("2"));
@@ -5498,10 +5502,20 @@ void TestEditor::wfinvLiteralSliderDrag()
         Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
     QApplication::sendEvent(slider, &release);
     QCOMPARE(controller->document().findByName("productivity")->equation(), QStringLiteral("2"));
-    QVERIFY(!controller->document().findByName("productivity")->simulationRange());
+    QVERIFY(controller->document().findByName("productivity")->simulationRange());
+    QCOMPARE(*controller->document().findByName("productivity")->simulationRange(),
+        (SimulationRange {0.0, 2.0, 0.01}));
     QCOMPARE(value->text(), QStringLiteral("2"));
     QCOMPARE(controller->undoStack().count(), commandCount + 1);
     QCOMPARE(controller->compilationRevision(), compilationRevision);
+    scene->clearSelection();
+    scene->item(coverage->id())->setSelected(true);
+    QCOMPARE(minimum->text(), QStringLiteral("0"));
+    QCOMPARE(maximum->text(), QStringLiteral("6"));
+    scene->clearSelection();
+    scene->item(productivity->id())->setSelected(true);
+    QCOMPARE(minimum->text(), QStringLiteral("0"));
+    QCOMPARE(maximum->text(), QStringLiteral("2"));
 }
 
 void TestEditor::lockDuringSimulation()

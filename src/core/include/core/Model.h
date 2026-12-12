@@ -6,6 +6,7 @@
 #include <core/formula/Formula.h>
 #include <core/Lookup.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cmath>
 #include <optional>
@@ -58,6 +59,12 @@ struct SimulationRange {
     }
     bool operator!=(const SimulationRange &other) const { return !(*this == other); }
 };
+
+inline SimulationRange defaultSimulationRange(double value)
+{
+    const double span = std::max(1.0, std::abs(value));
+    return {value - span, value + span, span / 100.0};
+}
 
 class ModelElement : public DocumentElement
 {
