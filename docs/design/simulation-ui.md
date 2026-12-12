@@ -27,7 +27,7 @@
 | Action | 默认快捷键 | 作用 |
 | --- | --- | --- |
 | Run | Ctrl+R | 编译当前 Document 并开始一次新 Run |
-| Cancel | Esc，仅运行时捕获 | 请求当前 Worker 取消，不影响编辑器其他 Esc 操作 |
+| Cancel | Esc，仅运行时或 Live 会话中捕获 | 结束 Live 会话并请求当前 Worker 协作取消；普通命名 Run 行为不变，不影响编辑器其他 Esc 操作 |
 | Sensitivity to all... | — | 全参数敏感性分析；中文统一使用“敏感性”，不使用“敏感度” |
 | Graph | — | 在结果区显示 Workbench Variable 的全部已加载 Run 折线 |
 | Table | — | 在结果区显示同一变量的逐时刻数据表 |
@@ -40,7 +40,7 @@
 菜单严格按表内顺序排列；Canvas Chart 是绘图工具，不进入 Simulation 菜单。
 
 - 菜单与工具栏不得分别创建行为对象；图标使用统一彩色 SVG 资源，几何和配色规则见应用设置设计。
-- Run 在已有运行进行中禁用，Cancel 只在没有运行时禁用。
+- Run 在已有运行进行中禁用；Cancel 在没有在途 Worker 且 Live 未开启时禁用。工具栏顺序为 Run、Live simulation、Cancel、Take snapshot，菜单仍保持 Run、Cancel、Live simulation、Take snapshot。
 - 运行实际开始后自动 Lock；Compiling/Running/Cancelling 期间普通编辑禁止，只有数字字面量 Slider 可以为下一次运行修改当前 Document。修改不写入 activeRequest，当前 Worker 继续使用其固定设置，已有结果被标记为旧模型结果。
 - 状态栏显示 Ready、Compiling、Running、Completed、Cancelled、Failed，以及当前时间/总进度。
 
@@ -285,6 +285,6 @@ QDS 只保存当前 Document，不包含 SimulationRun。当前 Run 只存在于
 - Lock 是 MainWindow 的编辑会话状态，不进入 Document、QDS、undo 或 Run。用户可手动 Lock/Unlock；模拟实际启动时自动 Lock，Compiling/Running/Cancelling 期间禁止 Unlock，完成、取消或失败后保持 Lock。Live simulation 会话从开启到关闭全程强制 Lock 并禁止 Unlock，而不依赖 Worker 的瞬态 busy。其它按钮、工具切换和文档操作均不隐式 Unlock。Lock 工具位于 Select 之前；空白画布、元素右键菜单以及 Model 面板的分类/元素/空白菜单共享同一 Lock QAction；其它 Dock 不提供重复的 Lock 菜单，运行中的解锁请求仍由 MainWindow 拒绝。
 - Lock 禁止普通模型和画布编辑。唯一例外是纯数字字面量 Variable 的 Slider；识别复用模型查询 `Document::isScalarLiteralVariable()`，不把 Slider 资格引入通用 Literal 分类，也不为 Slider 新建变量分类。运行中的 Slider 只影响后续 Run，不修改正在执行的请求或历史结果。
 - `SimulationRange{minimum,maximum,step}` 是可选的模型编辑元数据，不进入公式 AST，也不影响结果或编译修订。它只接受 `isScalarLiteralVariable()` 元素，三个数值有限且 min<=max、step>0；当前公式值继续通过 `setScalarLiteralValue()` 写入。范围通过 ElementSnapshot/ChangeSet 支持 undo/redo、复制粘贴和 QDS/MDL。Document 保存和校验 Range；`defaultSimulationRange(value)` 统一提供 `span=max(1,abs(value))`、`minimum=value-span`、`maximum=value+span`、`step=span/100`。`Document::setEquation()` 在公式成为标量 Literal 时自动维护 Range：没有则创建，新值仍在已有范围内则保留，超出范围则按新值重新生成；公式不再是标量 Literal 时删除失效 Range，之后重新成为标量 Literal 再按新值创建。MDL 导入标量 Literal 时若缺少 Range，也立即按导入值生成并保存默认范围，之后不随选择变化；其它来源遗留的无 Range Literal 仍可由 Slider 在展示层临时调用同一推导函数。ModelElementEditorDialog 在没有 Range 时按当前 Literal 值提供默认 min/max/step，用户确认后才通过 Controller 写回；取消、只读和未打开公式编辑器均不额外修改 Range。MDL 仅接受三个有限数值的 `[min,max,step]`，其它范围语法继续发出未保留警告。
-- Constants Dock 使用名称/当前值两列表格列出全部 Scalar Literal，名称列按内容分配宽度，数值列 Stretch，选择联动和值编辑均通过 DocumentController。画布在 Lock 且单选合法 Literal 时，于元素下方水平居中显示 Slider；有显式 SimulationRange 时使用保存值，没有时使用展示层临时默认范围 `defaultSimulationRange(value)`。因此 `productivity=1` 显示 0…2，`inventory coverage=3` 显示 0…6；MDL 导入和公式编辑时已生成并保存默认范围，其它临时默认范围不写回 Document，不产生 undo，也不进入 QDS。一次拖动手势期间保持手势开始时的范围，避免默认范围随当前值重算而使手柄和 min/max 跳动；公式编辑只有在新值超出已有范围时才重新生成，选择变量本身绝不改变范围。代理顶边与元素图形底边相距 4px，手柄宽 24px，Slider 下方分别显示最小值、当前值和最大值；解锁、多选、删除或 reset 时隐藏。Scene 对当前选中变量的 updated/removed/reset 通知重新同步 Slider 代理，因此选中期间首次设置 Range、进入/离开 Literal 和数值行几何变化无需重新选择；其它纯模型更新不重设代理。Slider 只跟随当前变量，鼠标按住期间不回写手柄位置。公式编辑器分为 Formula 和 Simulation range 两页，范围在后者编辑，Lock 时所有页只读。所有数值使用去尾随零格式。
+- Constants Dock 是迁移前实现；6B 验收后删除，集中常量编辑由 [持久 Slider Group 画布面板](slider-groups.md) 承担，不保留等价表格入口。画布在 Lock 且单选合法 Literal 时，于元素下方水平居中显示 Slider；有显式 SimulationRange 时使用保存值，没有时使用展示层临时默认范围 `defaultSimulationRange(value)`。因此 `productivity=1` 显示 0…2，`inventory coverage=3` 显示 0…6；MDL 导入和公式编辑时已生成并保存默认范围，其它临时默认范围不写回 Document，不产生 undo，也不进入 QDS。一次拖动手势期间保持手势开始时的范围，避免默认范围随当前值重算而使手柄和 min/max 跳动；公式编辑只有在新值超出已有范围时才重新生成，选择变量本身绝不改变范围。代理顶边与元素图形底边相距 4px，手柄宽 24px，Slider 下方分别显示最小值、当前值和最大值；解锁、多选、删除或 reset 时隐藏。Scene 对当前选中变量的 updated/removed/reset 通知重新同步 Slider 代理，因此选中期间首次设置 Range、进入/离开 Literal 和数值行几何变化无需重新选择；其它纯模型更新不重设代理。Slider 只跟随当前变量，鼠标按住期间不回写手柄位置。公式编辑器分为 Formula 和 Simulation range 两页，范围在后者编辑，Lock 时所有页只读。所有数值使用去尾随零格式。
 - 连续 Run 的结构复用、常量输入和编译/结果修订分离按 [仿真引擎设计](simulation.md) 5.2 执行。字面量公式不进入执行 DAG，Run 开始前直接填写 Arena；但变量身份、Slot、输出顺序和结果元数据不能删除。Lock 不是缓存键，也不应使外部数据或结构变化被忽略。
 - 验收覆盖：手动 Lock/Unlock、运行中禁止 Unlock、结束后保持、其它工具不改变状态、Slider 在 Lock/运行中可用、活跃 Run 不被修改，以及第二次 Run 的编译调用次数和新旧常量结果。窗口析构时必须断开 UndoStack 回调，避免 Qt 子对象销毁期间访问已销毁的 MainWindow 成员。

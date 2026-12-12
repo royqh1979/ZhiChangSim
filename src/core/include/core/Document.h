@@ -41,6 +41,7 @@ struct ElementSnapshot {
     ConnectorPolarity polarity = ConnectorPolarity::None;
     bool delayMark = false;
     ChartDefinition::Data chartData;
+    SliderGroupDefinition::Data sliderGroupData;
 
     bool operator==(const ElementSnapshot &other) const
     {
@@ -52,7 +53,7 @@ struct ElementSnapshot {
             && flowEndpoints == other.flowEndpoints && loopKind == other.loopKind
             && loopDirection == other.loopDirection && loopName == other.loopName && loopSerial == other.loopSerial
             && from == other.from && to == other.to && polarity == other.polarity && delayMark == other.delayMark
-            && chartData == other.chartData;
+            && chartData == other.chartData && sliderGroupData == other.sliderGroupData;
     }
     bool operator!=(const ElementSnapshot &other) const { return !(*this == other); }
 };
@@ -133,6 +134,7 @@ public:
     EntityId createLoopIdentifier(ViewId viewId, LoopKind kind, LoopDirection direction,
         QString name = {}, Vec2 position = {});
     EntityId createChart(ViewId viewId, ChartDefinition::Data data, Vec2 position = {});
+    EntityId createSliderGroup(ViewId viewId, SliderGroupDefinition::Data data, Vec2 position = {});
 
     QVector<EntityId> cascade(EntityId id) const;
     QVector<EntityId> remove(EntityId id);
@@ -155,6 +157,7 @@ public:
     bool setCommentContent(EntityId id, const QString &content);
     bool setLoopIdentifier(EntityId id, LoopKind kind, LoopDirection direction, const QString &name);
     bool setChart(EntityId id, ChartDefinition::Data data);
+    bool setSliderGroup(EntityId id, SliderGroupDefinition::Data data);
     bool setLookup(EntityId id, const std::optional<LookupDefinition> &lookup);
     bool setSimulationRange(EntityId id, const std::optional<SimulationRange> &range);
     bool setPosition(ViewId viewId, EntityId id, Vec2 position);
@@ -188,6 +191,7 @@ private:
     static bool validFontData(ElementKind kind, const FontStyle &font);
     static bool validRouteData(ElementKind kind, const Route &route);
     static bool validChartData(const ChartDefinition::Data &data);
+    bool validSliderGroupData(const SliderGroupDefinition::Data &data) const;
     bool prepareMacro(MacroDefinitionData &macro) const;
     QVector<FormulaSymbol> formulaSymbols(const QVector<FormulaSymbol> &locals = {}) const;
     Formula makeFormula(const QString &source, const QVector<FormulaSymbol> &locals = {}) const;

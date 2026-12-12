@@ -17,7 +17,8 @@ enum class ElementKind {
     Cloud,
     Comment,
     LoopIdentifier,
-    Chart
+    Chart,
+    SliderGroup
 };
 
 class DocumentElement

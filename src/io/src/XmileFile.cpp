@@ -297,6 +297,7 @@ QString variableTag(core::ElementKind kind)
     case core::ElementKind::LoopIdentifier:
         return {};
     case core::ElementKind::Chart:
+    case core::ElementKind::SliderGroup:
         return {};
     }
     return {};
@@ -592,7 +593,8 @@ QByteArray writeXml(const core::Document &document, core::ViewId viewId, QString
     writer.writeAttribute(QStringLiteral("type"), QStringLiteral("stock_flow"));
     for (const core::DocumentElement &element : document.elements()) {
         if (element.kind() == core::ElementKind::Connector || element.kind() == core::ElementKind::Cloud
-            || element.kind() == core::ElementKind::LoopIdentifier || element.kind() == core::ElementKind::Chart)
+            || element.kind() == core::ElementKind::LoopIdentifier || element.kind() == core::ElementKind::Chart
+            || element.kind() == core::ElementKind::SliderGroup)
             continue;
         writer.writeStartElement(element.kind() == core::ElementKind::Lookup
             ? QStringLiteral("aux") : variableTag(element.kind()));

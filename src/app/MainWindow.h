@@ -27,7 +27,6 @@ class QToolButton;
 class QTabBar;
 class DiagramView;
 class DocumentController;
-class ConstantsTable;
 class CausalAnalysisDialog;
 class CausalChainDialog;
 class LoopAnalysisDialog;
@@ -97,7 +96,6 @@ private:
     void setTool(DiagramScene::Tool tool);
     void setEditingLocked(bool locked);
     void updateEditingControls();
-    void updateSelectionLinks();
     void refreshValidation();
     void updateIssueList(const QVector<qds::core::ModelIssue> &issues, const QString &emptyMessage = QString());
     void presentIssues(const QVector<qds::core::ModelIssue> &issues, const QString &emptyMessage = QString());
@@ -140,7 +138,6 @@ private:
 
     DocumentController *m_controller;
     SimulationController *m_simulation;
-    ConstantsTable *m_constantsTable = nullptr;
     SimulationResultsWidget *m_results = nullptr;
     QPointer<SensitivityDialog> m_sensitivityDialog;
     QPointer<CausalAnalysisDialog> m_causalAnalysisDialog;

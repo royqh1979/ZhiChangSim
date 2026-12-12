@@ -165,6 +165,32 @@ void appendLoopUpdates(const Document &document, const QHash<EntityId, ElementSn
     }
 }
 
+QHash<EntityId, ElementSnapshot> sliderGroupSnapshots(const Document &document)
+{
+    QHash<EntityId, ElementSnapshot> snapshots;
+    for (const DocumentElement &element : document.elements()) {
+        if (element.kind() == ElementKind::SliderGroup)
+            snapshots.insert(element.id(), *document.capture(element.id()));
+    }
+    return snapshots;
+}
+
+void prependSliderGroupUpdates(const Document &document, const QHash<EntityId, ElementSnapshot> &before,
+    ChangeSet &changes)
+{
+    for (auto it = before.constBegin(); it != before.constEnd(); ++it) {
+        const std::optional<ElementSnapshot> after = document.capture(it.key());
+        if (!after || *after == it.value())
+            continue;
+        ElementChangeRecord record;
+        record.id = it.key();
+        record.kind = ElementKind::SliderGroup;
+        record.before = it.value();
+        record.after = *after;
+        changes.records.prepend(std::move(record));
+    }
+}
+
 bool isScalarLiteralData(const ElementSnapshot &data);
 
 bool diagramChanged(const ElementSnapshot &before, const ElementSnapshot &after)
@@ -174,7 +200,7 @@ bool diagramChanged(const ElementSnapshot &before, const ElementSnapshot &after)
         || (before.equation != after.equation && (isScalarLiteralData(before) || isScalarLiteralData(after)))
         || before.loopKind != after.loopKind || before.loopDirection != after.loopDirection
         || before.loopName != after.loopName || before.loopSerial != after.loopSerial
-        || !(before.chartData == after.chartData)
+        || !(before.chartData == after.chartData) || !(before.sliderGroupData == after.sliderGroupData)
         || before.polarity != after.polarity || before.delayMark != after.delayMark
         || before.from != after.from || before.to != after.to;
 }
@@ -673,11 +699,90 @@ bool DocumentController::resizeChart(EntityId id, const ChartDefinition::Data &d
     return true;
 }
 
+EntityId DocumentController::createSliderGroup(const SliderGroupDefinition::Data &data, const QPointF &position)
+{
+    if (!canCreateInActiveLayer())
+        return 0;
+    const EntityId id = m_document.createSliderGroup(m_activeViewId, data, vec(position));
+    if (id != 0 && assignActiveLayer(id)) {
+        ChangeSet changes;
+        appendAddedRecord(m_document, m_activeViewId, id, changes);
+        pushChanges(changes, true);
+    }
+    return id;
+}
+
+bool DocumentController::setSliderGroup(EntityId id, const SliderGroupDefinition::Data &data)
+{
+    const auto *group = dynamic_cast<const SliderGroupDefinition *>(m_document.find(id));
+    if (!group || group->data() == data)
+        return group != nullptr;
+    ElementChangeRecord record;
+    record.id = id;
+    record.kind = ElementKind::SliderGroup;
+    record.before = m_document.capture(id);
+    if (!m_document.setSliderGroup(id, data))
+        return false;
+    record.after = m_document.capture(id);
+    pushChanges(ChangeSet {{std::move(record)}}, true);
+    return true;
+}
+
+bool DocumentController::resizeSliderGroup(EntityId id, const SliderGroupDefinition::Data &data,
+    const QPointF &position)
+{
+    const auto *group = dynamic_cast<const SliderGroupDefinition *>(m_document.find(id));
+    const ViewDefinition &view = m_document.view(m_activeViewId);
+    if (!group || !view.isProjected(id) || !canEditFromCanvas(id))
+        return false;
+    const Vec2 currentPosition = view.position(id);
+    if (group->data() == data && currentPosition == vec(position))
+        return true;
+    ChangeSet changes;
+    const SliderGroupDefinition::Data original = group->data();
+    if (!(original == data)) {
+        ElementChangeRecord record;
+        record.id = id;
+        record.kind = ElementKind::SliderGroup;
+        record.before = m_document.capture(id);
+        if (!m_document.setSliderGroup(id, data))
+            return false;
+        record.after = m_document.capture(id);
+        changes.records.push_back(std::move(record));
+    }
+    if (currentPosition != vec(position)) {
+        ElementViewChangeRecord record;
+        record.viewId = m_activeViewId;
+        record.id = id;
+        record.before = m_document.captureProjection(m_activeViewId, id);
+        if (!m_document.setPosition(m_activeViewId, id, vec(position))) {
+            if (!(original == data))
+                m_document.setSliderGroup(id, original);
+            return false;
+        }
+        record.after = m_document.captureProjection(m_activeViewId, id);
+        changes.projectionRecords.push_back(std::move(record));
+    }
+    pushChanges(changes, true);
+    return true;
+}
+
 EntityId DocumentController::copyChartToLayer(EntityId id, LayerId layerId)
 {
-    const auto *chart = dynamic_cast<const ChartDefinition *>(m_document.find(id));
+    return copyViewElementToLayer(id, layerId);
+}
+
+EntityId DocumentController::copySliderGroupToLayer(EntityId id, LayerId layerId)
+{
+    return copyViewElementToLayer(id, layerId);
+}
+
+EntityId DocumentController::copyViewElementToLayer(EntityId id, LayerId layerId)
+{
+    const DocumentElement *element = m_document.find(id);
     const LayerData *targetLayer = m_document.view(m_activeViewId).findLayer(layerId);
-    if (!chart || !m_document.view(m_activeViewId).isProjected(id) || !targetLayer || !targetLayer->visible
+    if (!element || (element->kind() != ElementKind::Chart && element->kind() != ElementKind::SliderGroup)
+        || !m_document.view(m_activeViewId).isProjected(id) || !targetLayer || !targetLayer->visible
         || targetLayer->locked || !canEditFromCanvas(id))
         return 0;
     ChangeSet changes;
@@ -692,6 +797,7 @@ EntityId DocumentController::copyChartToLayer(EntityId id, LayerId layerId)
 void DocumentController::removeElements(const QVector<EntityId> &ids)
 {
     const QHash<EntityId, ElementSnapshot> loopsBefore = loopSnapshots(m_document);
+    const QHash<EntityId, ElementSnapshot> sliderGroupsBefore = sliderGroupSnapshots(m_document);
     ChangeSet changes;
     QHash<EntityId, ElementKind> kinds;
     std::unordered_set<EntityId> included;
@@ -720,6 +826,7 @@ void DocumentController::removeElements(const QVector<EntityId> &ids)
         });
     for (EntityId id : ids)
         m_document.remove(id);
+    prependSliderGroupUpdates(m_document, sliderGroupsBefore, changes);
     appendLoopUpdates(m_document, loopsBefore, changes);
     if (!changes.records.empty())
         pushChanges(changes, true);
@@ -1485,7 +1592,7 @@ bool DocumentController::appendCopiedProjection(ViewId sourceViewId, ViewId targ
     const ViewProjection *source = m_document.view(sourceViewId).projection(id);
     if (!element || !source || m_document.view(targetViewId).isProjected(id)
         || element->kind() == ElementKind::Comment || element->kind() == ElementKind::LoopIdentifier
-        || element->kind() == ElementKind::Chart)
+        || element->kind() == ElementKind::Chart || element->kind() == ElementKind::SliderGroup)
         return false;
     ViewProjection projection = *source;
     projection.layerId = targetLayerId;
@@ -1512,6 +1619,8 @@ EntityId DocumentController::appendCopiedPrivateElement(ViewId sourceViewId, Vie
             loop->name(), source->position);
     } else if (const auto *chart = dynamic_cast<const ChartDefinition *>(element)) {
         created = m_document.createChart(targetViewId, chart->data(), source->position);
+    } else if (const auto *group = dynamic_cast<const SliderGroupDefinition *>(element)) {
+        created = m_document.createSliderGroup(targetViewId, group->data(), source->position);
     } else {
         return 0;
     }
@@ -1574,7 +1683,8 @@ bool DocumentController::copyElementsToView(ViewId targetViewId, const QVector<E
         for (EntityId id : pending) {
             const DocumentElement *element = m_document.find(id);
             const bool privateElement = element->kind() == ElementKind::Comment
-                || element->kind() == ElementKind::LoopIdentifier || element->kind() == ElementKind::Chart;
+                || element->kind() == ElementKind::LoopIdentifier || element->kind() == ElementKind::Chart
+                || element->kind() == ElementKind::SliderGroup;
             const bool flow = element->kind() == ElementKind::Flow;
             const bool connector = element->kind() == ElementKind::Connector;
             if ((pass == 0 && (flow || connector)) || (pass == 1 && !flow) || (pass == 2 && !connector))
@@ -1686,15 +1796,19 @@ QVector<EntityId> DocumentController::pasteClipboard(const ClipboardData &clipbo
     ChangeSet changes;
     QVector<EntityId> created;
     std::unordered_map<EntityId, EntityId> idMap;
-    for (int pass = 0; pass < 3; ++pass) {
+    for (int pass = 0; pass < 4; ++pass) {
         for (const ElementSnapshot &source : clipboard.elements) {
             const bool routed = source.kind == ElementKind::Flow || source.kind == ElementKind::Connector;
-            if ((pass == 0 && routed) || (pass == 1 && source.kind != ElementKind::Flow)
-                || (pass == 2 && source.kind != ElementKind::Connector))
+            const bool sliderGroup = source.kind == ElementKind::SliderGroup;
+            if ((pass == 0 && (routed || sliderGroup)) || (pass == 1 && (source.kind != ElementKind::Flow || sliderGroup))
+                || (pass == 2 && (source.kind != ElementKind::Connector || sliderGroup))
+                || (pass == 3 && !sliderGroup))
                 continue;
             const ViewProjection sourceProjection = sourceProjections.value(source.id).projection;
             const Vec2 position = sourceProjection.position + Vec2({offset.x(), offset.y()});
             EntityId id = 0;
+            SliderGroupDefinition::Data sliderData = source.sliderGroupData;
+            sliderData.literalIds.clear();
             if (source.kind == ElementKind::Flow) {
                 if (!idMap.count(source.flowEndpoints.from) || !idMap.count(source.flowEndpoints.to))
                     continue;
@@ -1712,6 +1826,13 @@ QVector<EntityId> DocumentController::pasteClipboard(const ClipboardData &clipbo
                     source.loopName, position);
             } else if (source.kind == ElementKind::Chart) {
                 id = m_document.createChart(m_activeViewId, source.chartData, position);
+            } else if (source.kind == ElementKind::SliderGroup) {
+                for (EntityId sourceLiteral : source.sliderGroupData.literalIds) {
+                    const auto mapped = idMap.find(sourceLiteral);
+                    if (mapped != idMap.end() && m_document.isScalarLiteralVariable(mapped->second))
+                        sliderData.literalIds.push_back(mapped->second);
+                }
+                id = m_document.createSliderGroup(m_activeViewId, sliderData, position);
             } else if (source.kind == ElementKind::Lookup) {
                 id = m_document.createLookup(m_activeViewId, position);
             } else {
@@ -1733,6 +1854,8 @@ QVector<EntityId> DocumentController::pasteClipboard(const ClipboardData &clipbo
                 target.from = idMap[source.from];
                 target.to = idMap[source.to];
             }
+            if (source.kind == ElementKind::SliderGroup)
+                target.sliderGroupData = sliderData;
             if (!m_document.apply(target)) {
                 rollbackCreated(created);
                 return {};

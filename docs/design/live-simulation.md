@@ -1,6 +1,6 @@
 # 实时仿真设计
 
-状态：已定稿（实施阶段 6A：现有单变量 Slider 的实时仿真）。功能定位见 [参数扫描、分布计算与优化设计](parameter-experiments.md) §1.1：交互式实时模拟是机理理解的首要工具，参数扫描负责系统覆盖，两者双向连接。
+状态：已定稿（6A/6B 均已实现并完成双构建回归，待合并）。功能定位见 [参数扫描、分布计算与优化设计](parameter-experiments.md) §1.1：交互式实时模拟是机理理解的首要工具，参数扫描负责系统覆盖，两者双向连接。
 
 ## 1. 定位与范围
 
@@ -19,7 +19,7 @@
 为遵守单功能门禁，上述完整目标按两个垂直阶段实施，不在一个审核批次中混合：
 
 - **6A 实时仿真（本次实施）**：复用现有单变量 ScalarLiteralSlider，完成 Live 模式、latest-wins、会话种子、临时结果身份、Canvas Chart/Table 实时显示、快照、输入变量颜色和未选中数值显示。保留 Constants Dock，不实现持久 Slider Group，不实现参数扫描 UI 连接。
-- **6B 持久 Slider Group（后续独立授权）**：实现 View 私有 SliderGroupDefinition、集中控件、布局/Layer/QDS/undo、同 Literal 同步，并在验收后移除 Constants Dock。每个 View 至多一个 Slider Group；同一 Literal 可出现在不同 View 的组中，不提供同 View 多面板。6A 的 SimulationController 会话和 Chart 显示接口直接复用，不建立第二套实时执行通道。
+- **6B 持久 Slider Group（本次实施）**：实现 View 私有 SliderGroupDefinition、集中控件、布局/Layer/QDS/undo、同 Literal 同步，并在验收后移除 Constants Dock。每个 View 可创建任意多个面板；同一 Literal 可出现在同 View 的不同面板和不同 View 中。紧凑布局、公共右键、勾选配置及共享 CanvasWidgetItem 几何见 [持久 Slider Group 画布面板设计](slider-groups.md)。6A 的 SimulationController 会话和 Chart 显示接口直接复用，不建立第二套实时执行通道。
 
 第 7 节参数扫描连接属于后续对应 UI 功能，不属于 6A 验收边界；没有已实施的扫描结果对话框时不创建占位入口。
 
@@ -41,7 +41,7 @@
 
 ### 3.1 模式开关
 
-Simulation 菜单/工具栏新增 checkable QAction `Live simulation`（objectName `liveSimulationAction`，独立图标）。打开即开始会话并强制进入 Lock model，关闭即结束会话；会话全程禁止通过工具栏、菜单或画布右键解锁，而不只是 Worker 在途时禁止。画布几何、模型结构和公式编辑仍受 Lock 限制，Chart Settings 的变量/类型/样式作为分析配置仍可使用。slider 在锁定时出现，模式开关同时控制"值变化是否触发实时 Run"和结果叠加显示。
+Simulation 菜单/工具栏新增 checkable QAction `Live simulation`（objectName `liveSimulationAction`，独立图标）。打开即开始会话并强制进入 Lock model，关闭即结束会话；会话全程禁止通过工具栏、菜单或画布右键解锁，而不只是 Worker 在途时禁止。工具栏中 Live 位于 Cancel 前；Live 开启期间 Cancel 始终可用，点击同时结束 Live 会话并取消在途 Worker，普通命名 Run 的取消语义不变。画布几何、模型结构和公式编辑仍受 Lock 限制，Chart Settings 的变量/类型/样式作为分析配置仍可使用。slider 在锁定时出现，模式开关同时控制"值变化是否触发实时 Run"和结果叠加显示。
 
 ### 3.2 实时 Run 触发
 
@@ -111,7 +111,7 @@ Simulation 菜单/工具栏新增 checkable QAction `Live simulation`（objectNa
 - 随机模型：同一会话内相同取值的两次实时 Run 逐值一致；新会话种子更换。
 - 快照：建立后进入 RunCatalog 且名称不冲突、元数据含当次 Literal 值、实时曲线继续替换而快照曲线保留；无实时 Run 或会话关闭时快照 action 禁用；快照不产生撤销项；关闭会话后快照仍可用。
 - 画布：输入变量颜色与普通变量区分；未选中输入变量显示当前数值；slider 拖动后未选中项数值同步刷新；非 Literal 元素无数值行。
-- Slider Group/Chart：组配置和图配置参与 QDS 与 undo/redo；同一 Literal 多组同步；Layer Locked 禁止组编辑；各 Chart 的 Live 显隐独立，非活动 View 不重复重绘。
+- Slider Group/Chart：组配置和图配置参与 QDS 与 undo/redo；同 View 多面板及同一 Literal 多组同步；Layer Locked 禁止组编辑，全局 Lock 仍允许值编辑；各 Chart 的 Live 显隐独立，非活动 View 不重复重绘。
 - Run 输入 tooltip：列出全部 Literal 输入值；与当前文档值不同的项高亮；命名 Run、快照、实时 Run 行为一致；拖动后 tooltip 基准跟随当前值。
 - 生命周期：文档替换、关闭会话、销毁顺序下无悬挂更新。
 - profile：在 `docs/profile/` 新增交互式小节，模拟 N 次连续值变化，测量单次更新端到端延迟（请求→Run→发布→重绘）的分布，Release 前台运行并记录负载规模与结论；完成后 Release 后 Debug 全量回归。

@@ -53,6 +53,13 @@ void TestViewFiles::multipleViewRoundTrip()
     chartData.timeRange = ChartDefinition::AxisRange {0.0, 10.0};
     chartData.valueRange = ChartDefinition::AxisRange {0.0, 100.0};
     document.createChart(kDefaultViewId, chartData, {400.0, 300.0});
+    QVERIFY(document.setEquation(auxiliary, "2"));
+    SliderGroupDefinition::Data sliderData;
+    sliderData.literalIds = {auxiliary};
+    sliderData.width = 420.0;
+    sliderData.height = 200.0;
+    document.createSliderGroup(kDefaultViewId, sliderData, {450.0, 300.0});
+    document.createSliderGroup(kDefaultViewId, sliderData, {900.0, 300.0});
     QVERIFY(document.setFontStyle(kDefaultViewId, stock, {"Arial", 18}));
     Route sourceRoute = defaultConnectorRoute();
     sourceRoute.manual = true;
@@ -85,6 +92,7 @@ void TestViewFiles::multipleViewRoundTrip()
     QVERIFY2(!xml.isEmpty(), qPrintable(error));
     QVERIFY(xml.contains("<qds-document version=\"2\">"));
     QCOMPARE(xml.count("<view uid="), 3);
+    QCOMPARE(xml.count("<sliderGroup"), 4);
     QVERIFY(xml.contains("<projection ref="));
     QVERIFY(!xml.contains("projected="));
 
@@ -141,6 +149,22 @@ void TestViewFiles::multipleViewRoundTrip()
     QCOMPARE(static_cast<const ChartDefinition *>(mainChart)->data(), chartData);
     QCOMPARE(static_cast<const ChartDefinition *>(copyChart)->data(), chartData);
     QCOMPARE(main.position(mainChart->id()), Vec2({400.0, 300.0}));
+    int mainSliderCount = 0;
+    int copySliderCount = 0;
+    for (const DocumentElement *element : main.projectedElements()) {
+        if (element->kind() == ElementKind::SliderGroup) {
+            ++mainSliderCount;
+            QCOMPARE(static_cast<const SliderGroupDefinition *>(element)->data(), sliderData);
+        }
+    }
+    for (const DocumentElement *element : copy.projectedElements()) {
+        if (element->kind() == ElementKind::SliderGroup) {
+            ++copySliderCount;
+            QCOMPARE(static_cast<const SliderGroupDefinition *>(element)->data(), sliderData);
+        }
+    }
+    QCOMPARE(mainSliderCount, 2);
+    QCOMPARE(copySliderCount, 2);
 
     QVERIFY(loaded.findByName(QStringLiteral("Flow1")));
     QVERIFY(loaded.view(main.id()).isProjected(loadedStock->id()));
@@ -296,6 +320,27 @@ void TestViewFiles::invalidNativeCharts()
     const DocumentElement *emptyChart = projectedKind(emptyLoaded.view(kDefaultViewId), ElementKind::Chart);
     QVERIFY(emptyChart);
     QVERIFY(static_cast<const ChartDefinition *>(emptyChart)->data().variableNameKey.isEmpty());
+
+    Document sliderDocument;
+    const EntityId literal = sliderDocument.createVariable(kDefaultViewId, ElementKind::Variable);
+    sliderDocument.setEquation(literal, "2");
+    SliderGroupDefinition::Data sliderData;
+    sliderData.literalIds = {literal};
+    sliderDocument.createSliderGroup(kDefaultViewId, sliderData);
+    const QByteArray sliderXml = qds::io::DocumentFile::toXml(sliderDocument, workspace, &error);
+    QVERIFY(!sliderXml.isEmpty());
+    invalid = sliderXml;
+    invalid.replace("width=\"320\"", "width=\"100\"");
+    QVERIFY(invalid != sliderXml);
+    expectInvalid(invalid);
+    invalid = sliderXml;
+    invalid.replace("<literal ref=", "<literal ref=\"2\"/><literal ref=");
+    QVERIFY(invalid != sliderXml);
+    expectInvalid(invalid);
+    invalid = sliderXml;
+    invalid.replace("<literal ref=", "<literal ref=\"999\"/><literal ref=");
+    QVERIFY(invalid != sliderXml);
+    expectInvalid(invalid);
 }
 
 QObject *createTestViewFiles()

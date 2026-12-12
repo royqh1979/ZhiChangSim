@@ -779,7 +779,7 @@ ViewId Document::duplicateView(ViewId id)
         const DocumentElement *element = find(projection.elementId);
         EntityId targetId = projection.elementId;
         if (element->kind() == ElementKind::Comment || element->kind() == ElementKind::LoopIdentifier
-            || element->kind() == ElementKind::Chart) {
+            || element->kind() == ElementKind::Chart || element->kind() == ElementKind::SliderGroup) {
             ElementSnapshot semantic = *capture(targetId);
             semantic.id = m_nextId++;
             if (!restore(semantic))
@@ -944,7 +944,8 @@ bool Document::removeProjection(ViewId viewId, EntityId id)
         if (!find(removed) || !view->isProjected(removed))
             continue;
         const ElementKind kind = find(removed)->kind();
-        if (kind == ElementKind::Comment || kind == ElementKind::LoopIdentifier || kind == ElementKind::Chart) {
+        if (kind == ElementKind::Comment || kind == ElementKind::LoopIdentifier || kind == ElementKind::Chart
+            || kind == ElementKind::SliderGroup) {
             remove(removed);
             continue;
         }
@@ -1090,6 +1091,13 @@ EntityId Document::createChart(ViewId viewId, ChartDefinition::Data data, Vec2 p
     return insert(viewId, std::make_unique<ChartDefinition>(m_nextId++, std::move(data)), position);
 }
 
+EntityId Document::createSliderGroup(ViewId viewId, SliderGroupDefinition::Data data, Vec2 position)
+{
+    if (!validSliderGroupData(data))
+        return 0;
+    return insert(viewId, std::make_unique<SliderGroupDefinition>(m_nextId++, std::move(data)), position);
+}
+
 void Document::renumberLoops(ViewId viewId, LoopKind kind)
 {
     QVector<LoopIdentifier *> loops;
@@ -1150,6 +1158,15 @@ QVector<EntityId> Document::remove(EntityId id)
         for (auto &view : m_views)
             view->m_projections.erase(removedId);
     }
+    for (auto &entry : m_elements) {
+        auto *group = dynamic_cast<SliderGroupDefinition *>(entry.second.get());
+        if (!group)
+            continue;
+        SliderGroupDefinition::Data data = group->data();
+        for (EntityId removedId : removed)
+            data.literalIds.removeAll(removedId);
+        group->setData(std::move(data));
+    }
     for (auto &view : m_views) {
         for (LoopKind kind : {LoopKind::Generic, LoopKind::Reinforcing, LoopKind::Balancing})
             renumberLoops(view->id(), kind);
@@ -1191,6 +1208,8 @@ std::optional<ElementSnapshot> Document::capture(EntityId id) const
     }
     if (const auto *chart = dynamic_cast<const ChartDefinition *>(element))
         data.chartData = chart->data();
+    if (const auto *group = dynamic_cast<const SliderGroupDefinition *>(element))
+        data.sliderGroupData = group->data();
     if (auto *flow = dynamic_cast<const Flow *>(element))
         data.flowEndpoints = flow->endpoints();
     if (auto *connector = dynamic_cast<const Connector *>(element)) {
@@ -1212,7 +1231,8 @@ std::unique_ptr<DocumentElement> Document::makeElement(const ElementSnapshot &da
         return nullptr;
     if ((data.kind == ElementKind::LoopIdentifier && data.loopSerial <= 0)
         || (data.kind != ElementKind::LoopIdentifier && data.loopSerial != 0)
-        || (data.kind == ElementKind::Chart && !validChartData(data.chartData)))
+        || (data.kind == ElementKind::Chart && !validChartData(data.chartData))
+        || (data.kind == ElementKind::SliderGroup && !validSliderGroupData(data.sliderGroupData)))
         return nullptr;
     if (!validLookupData(data.kind, data.lookup)
         || !validSimulationRangeData(data)
@@ -1242,6 +1262,8 @@ std::unique_ptr<DocumentElement> Document::makeElement(const ElementSnapshot &da
         element = std::move(loop);
     } else if (data.kind == ElementKind::Chart) {
         element = std::make_unique<ChartDefinition>(id, data.chartData);
+    } else if (data.kind == ElementKind::SliderGroup) {
+        element = std::make_unique<SliderGroupDefinition>(id, data.sliderGroupData);
     } else if (data.kind == ElementKind::Stock) {
         element = std::make_unique<Stock>(id);
     } else if (data.kind == ElementKind::Data) {
@@ -1335,7 +1357,8 @@ bool Document::apply(const ElementSnapshot &data)
         return replaceDefinition(data);
     if ((data.kind == ElementKind::LoopIdentifier && data.loopSerial <= 0)
         || (data.kind != ElementKind::LoopIdentifier && data.loopSerial != 0)
-        || (data.kind == ElementKind::Chart && !validChartData(data.chartData)))
+        || (data.kind == ElementKind::Chart && !validChartData(data.chartData))
+        || (data.kind == ElementKind::SliderGroup && !validSliderGroupData(data.sliderGroupData)))
         return false;
     if (!validLookupData(data.kind, data.lookup) || !validSimulationRangeData(data))
         return false;
@@ -1375,6 +1398,8 @@ bool Document::apply(const ElementSnapshot &data)
         loop->setData(data.loopKind, data.loopDirection, data.loopName, data.loopSerial);
     if (auto *chart = dynamic_cast<ChartDefinition *>(element))
         chart->setData(data.chartData);
+    if (auto *group = dynamic_cast<SliderGroupDefinition *>(element))
+        group->setData(data.sliderGroupData);
     if (auto *flow = dynamic_cast<Flow *>(element)) {
         if (flow->endpoints() != data.flowEndpoints)
             reconnectFlow(data.id, data.flowEndpoints.from, data.flowEndpoints.to);
@@ -1601,6 +1626,15 @@ bool Document::setChart(EntityId id, ChartDefinition::Data data)
     return true;
 }
 
+bool Document::setSliderGroup(EntityId id, SliderGroupDefinition::Data data)
+{
+    auto *group = dynamic_cast<SliderGroupDefinition *>(findMutable(id));
+    if (!group || !validSliderGroupData(data))
+        return false;
+    group->setData(std::move(data));
+    return true;
+}
+
 bool Document::setLookup(EntityId id, const std::optional<LookupDefinition> &lookup)
 {
     auto *model = dynamic_cast<ModelElement *>(findMutable(id));
@@ -1755,12 +1789,25 @@ bool Document::validChartData(const ChartDefinition::Data &data)
     return true;
 }
 
+bool Document::validSliderGroupData(const SliderGroupDefinition::Data &data) const
+{
+    if (!std::isfinite(data.width) || !std::isfinite(data.height) || data.width < 200.0 || data.height < 60.0)
+        return false;
+    QSet<EntityId> unique;
+    for (EntityId id : data.literalIds) {
+        if (id == 0 || !find(id) || unique.contains(id))
+            return false;
+        unique.insert(id);
+    }
+    return true;
+}
+
 bool Document::validFontData(ElementKind kind, const FontStyle &font)
 {
     if (font.pointSize < 0)
         return false;
     return kind <= ElementKind::Lookup || kind == ElementKind::Comment || kind == ElementKind::LoopIdentifier
-        || kind == ElementKind::Chart || font == FontStyle {};
+        || kind == ElementKind::Chart || kind == ElementKind::SliderGroup || font == FontStyle {};
 }
 
 bool Document::validRouteData(ElementKind kind, const Route &route)

@@ -258,6 +258,34 @@ private:
     Data m_data;
 };
 
+class SliderGroupDefinition final : public ViewElement
+{
+public:
+    struct Data {
+        QVector<EntityId> literalIds;
+        double width = 320.0;
+        double height = 160.0;
+
+        bool operator==(const Data &other) const
+        {
+            return literalIds == other.literalIds && width == other.width && height == other.height;
+        }
+    };
+
+    explicit SliderGroupDefinition(EntityId id, Data data)
+        : ViewElement(id, ElementKind::SliderGroup)
+        , m_data(std::move(data))
+    {
+    }
+
+    const Data &data() const { return m_data; }
+
+private:
+    friend class Document;
+    void setData(Data data) { m_data = std::move(data); }
+    Data m_data;
+};
+
 class Document;
 
 class ViewDefinition

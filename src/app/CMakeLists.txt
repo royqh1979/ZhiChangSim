@@ -17,6 +17,8 @@ add_library(qds-editor STATIC
     CausesStripWidget.h
     CanvasChartWidget.cpp
     CanvasChartWidget.h
+    CanvasWidgetItem.cpp
+    CanvasWidgetItem.h
     ChartItem.cpp
     ChartItem.h
     ChartSettingsDialog.cpp
@@ -31,8 +33,6 @@ add_library(qds-editor STATIC
     CausalGraphView.h
     LoopAnalysisDialog.cpp
     LoopAnalysisDialog.h
-    ConstantsTable.cpp
-    ConstantsTable.h
     DefinitionEditorDialogs.cpp
     DefinitionEditorDialogs.h
     DocumentController.cpp
@@ -80,6 +80,12 @@ add_library(qds-editor STATIC
     SimulationTimeBoundsPage.h
     SimulationTableModel.cpp
     SimulationTableModel.h
+    SliderGroupItem.cpp
+    SliderGroupItem.h
+    SliderGroupSettingsDialog.cpp
+    SliderGroupSettingsDialog.h
+    SliderGroupWidget.cpp
+    SliderGroupWidget.h
     Translation.cpp
     Translation.h
     TimeSeriesChartWidget.cpp
