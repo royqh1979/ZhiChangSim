@@ -2,9 +2,11 @@
 
 ## 工具与负载
 
-使用 `profile-experiment <iterations> <steps> <literalCount> <targetCount>`，分别覆盖 Independent、Cartesian、Monte Carlo 和 Latin Hypercube。固定模型含一个 Stock、一个入流、八个普通标量 Literal 和四个公式目标；编译只在计时前完成一次。
+使用 `profile-experiment <iterations> <steps> <literalCount> <targetCount> [sampleCount]`，分别覆盖 Independent、Cartesian、Monte Carlo 和 Latin Hypercube。固定模型含一个 Stock、一个入流、指定数量的普通标量 Literal 和公式目标；编译只在计时前完成一次。省略 `sampleCount` 时，采样实验为 `max(4, literalCount * 2)` 个 Case。
 
-正式负载为 `5 1000 8 4`：Independent 每次 16 Case，Cartesian 256 Case，Monte Carlo/LHS 各 16 Case；均另加一次基准 Run。输出矩阵生成耗时、执行总耗时、基准/Case/摘要阶段耗时、实际 Run 数和 checksum。
+正式负载为 `5 1000 8 4`：Independent 每次 16 Case，Cartesian 256 Case，Monte Carlo/LHS 各 16 Case。Independent/Cartesian 各另有一次基准 Run；Monte Carlo/LHS 不执行基准 Run。Monte Carlo 分布计算专项负载为 `3 100 2 2 10000`，两个采样模式各执行 10000 Case。
+
+输出矩阵生成、执行、分布聚合耗时，基准/Case/摘要阶段耗时，实际 Run 数、进度通知数、结果序列标量存储规模和三类 checksum。最后一个参数允许直接指定样本数（例如 N=10000 或 N=50000），不改变抽样算法或模型。
 
 阶段插桩默认 OFF。需要阶段数据时显式开启：
 
@@ -12,28 +14,45 @@
 cmake -S . -B <RELEASE_BUILD_DIR> -DQDS_PROFILE_EXPERIMENT_TIMING=ON
 cmake --build <RELEASE_BUILD_DIR> --target profile-experiment --parallel 4
 <RELEASE_BUILD_DIR>/tests/profile/profile-experiment.exe 5 1000 8 4
+<RELEASE_BUILD_DIR>/tests/profile/profile-experiment.exe 3 100 2 2 10000
 ```
 
-本次在 Windows 11、Qt 5.15.18 静态 Release、MinGW GCC 8.1 下前台执行。计时使用 QElapsedTimer；矩阵、基准 Run、Case Run 和摘要互不嵌套，阶段耗时不作 inclusive 相加。
+本次在 Windows 11、Qt 5.15.18 静态 Release、MinGW GCC 8.1 下前台执行。计时使用 QElapsedTimer；矩阵、基准 Run、Case Run 和摘要互不嵌套，阶段耗时不作 inclusive 相加。总执行 inclusive 包含执行器内部工作和分布聚合，不包含前面单独测量的矩阵基准循环。
 
-## 结果
+## 标准负载结果
 
-| 模式 | Case 数 | Run/迭代 | 矩阵 ms/迭代 | 总执行 inclusive ms/迭代 | 基准 ms/迭代 | Case ms/迭代 | 摘要 ms/迭代 |
+| 模式 | Case 数 | Run/迭代 | 矩阵 ms/迭代 | 总执行 inclusive ms/迭代 | 基准 ms/迭代 | Case ms/迭代 | 摘要 ms/迭代 | 分布聚合 ms/迭代 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Independent | 16 | 17 | 0.010900 | 18.2160 | 0.864600 | 13.8394 | 0.065980 | 3.23174 |
+| Cartesian | 256 | 257 | 0.160340 | 270.178 | 0.860960 | 220.271 | 1.00588 | 44.9149 |
+| Monte Carlo | 16 | 16 | 0.010300 | 16.9032 | 0 | 13.4769 | 0.058720 | 3.19384 |
+| Latin Hypercube | 16 | 16 | 0.011740 | 17.0431 | 0 | 13.4041 | 0.061380 | 3.39842 |
+
+所有状态、Case 数、Run 数、基准 Run 有无和分布检查通过；每次进度通知数等于 Run 数。Case Run 占主要执行耗时，矩阵生成很小。采样结果 checksum 与执行器语义一致，不使用已取消的采样基准 Run。
+
+## Monte Carlo N=10000 专项
+
+每个 Case 有 101 个时点，两个 Literal、两个目标，连续执行三轮；表中为每迭代均值。
+
+| 模式 | Case/Run/通知数 | 矩阵 ms | 总执行 inclusive ms | Case self-time ms | 摘要 ms | 分布聚合 ms | 保存的序列标量数 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Independent | 16 | 17 | 0.010720 | 15.3247 | 0.906300 | 14.2087 | 0.065780 |
-| Cartesian | 256 | 257 | 0.141520 | 224.258 | 0.848420 | 219.513 | 1.01614 |
-| Monte Carlo | 16 | 17 | 0.010420 | 14.3382 | 0.810700 | 13.3639 | 0.062620 |
-| Latin Hypercube | 16 | 17 | 0.010920 | 14.6265 | 0.829580 | 13.6387 | 0.063640 |
+| Monte Carlo | 10000 | 2.82000 | 810.420 | 539.055 | 3.95413 | 247.734 | 6060000 |
+| Latin Hypercube | 10000 | 2.86287 | 823.442 | 545.878 | 4.06760 | 254.026 | 6060000 |
 
-校验和：
+Monte Carlo 三轮累计 checksum：矩阵 `65968.987244942531`，执行摘要 `53340616.38268631`，分布 `227656.37538035627`。LHS 对应值分别为 `66000.000145922677`、`53364000.110024773`、`227829.56003566101`。固定模型、固定设计种子、输出和命令保证可重复比较；不将本轮绝对耗时与其它机器或其它负载直接比较。
 
-| 模式 | 矩阵 checksum | 结果 checksum |
-| --- | ---: | ---: |
-| Independent | 648.00000000000023 | 16273345.999999899 |
-| Cartesian | 11264.000000000602 | 282174578.00001448 |
-| Monte Carlo | 701.72015268728126 | 17616446.452660229 |
-| Latin Hypercube | 703.76179211318924 | 17667502.281807676 |
+### 热点与复制审查
 
-所有状态、Case 数、Run 数和摘要检查通过。Case Run 占主要耗时，矩阵生成很小；摘要随目标数计量，不改变 Run 数。该结果用于审查执行器边界，不构成对普通 Runner 的性能优化声明。
+- N=10000 时 Case self-time 约 539 ms，分布聚合约 248 ms，后者是不可忽略的独立阶段，不能只记录总墙钟。
+- 每个目标的最终值阶段会对 10000 个 Run 各调用一次 `SimulationRun::series()`；101 个时间点又各扫描 10000 个 Run。两个目标合计约 204 万次序列查询及 QVector 返回复制，另有逐时间点排序和时间集合构建。当前实现没有按 Run 一次读取并转置，存在明确重复遍历和复制热点。
+- 结果保留全部 Case 的完整 Run；本负载仅序列标量就有 6060000 个 double，原始 payload 约 46.2 MiB，尚未计入时间点、QString、QVector、共享指针和对象管理开销。该列是结果规模下界，不是实际堆分配总量。
+- 每个 Case 恰好发出一次进度通知，没有基准通知或额外完成通知；同步 UI 的事件处理成本不在这个 Core profile 中计时。
+- 本轮只建立 Monte Carlo 功能基线并记录热点，未修改生产代码进行性能优化。用户复审后确认保留完整 Case/Run，不引入流式投影或另一套结果表示；结果生命周期由模态对话框限制，关闭时释放。
 
-标准 Release 构建完成后必须将 `QDS_PROFILE_EXPERIMENT_TIMING` 恢复为 OFF；默认配置不增加计时开销。
+## 默认 N=50000 复核
+
+用户在 N=10000 小于 3 秒的实测基础上确认将默认样本数改为 50000。随后以同一小模型执行 `1 100 2 2 50000`，Monte Carlo 总执行 inclusive 为 **5305.41 ms**，其中分布聚合 **2489.12 ms**，矩阵生成 **14.2467 ms**；LHS 分别为 5405.87 ms、2548.66 ms 和 16.6696 ms。两种采样均恰好执行并通知 50000 次，无基准 Run。该结果超过 3 秒，且尚未计入 UI 的 50000 次事件处理，不能按线性外推宣称 UI 在 3 秒内完成。
+
+Monte Carlo 校验和为：矩阵 `109993.88056474512`，执行摘要 `88935385.945816979`，分布 `75921.330267462603`。完整结果含 30300000 个序列标量，原始 double payload 约 **231.2 MiB**，仍未包含其它对象开销。默认值按用户决定采用 50000，同时保留取消和逐 Run 进度；该实测不作为隐瞒成本或自动优化结果保留方式的理由。
+
+标准 Release 构建完成后必须将 `QDS_PROFILE_EXPERIMENT_TIMING` 恢复为 OFF；本次已恢复并重新构建，默认配置不增加计时开销。

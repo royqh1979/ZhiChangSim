@@ -43,9 +43,15 @@ add_library(qds-editor STATIC
     ElementPropertyDialogs.h
     ModelPanel.cpp
     ModelPanel.h
+    MonteCarloDialog.cpp
+    MonteCarloDialog.h
+    MonteCarloPlotWidget.cpp
+    MonteCarloPlotWidget.h
     NumericSpinBox.h
     EquationEditor.cpp
     EquationEditor.h
+    ParameterDistributionEditor.cpp
+    ParameterDistributionEditor.h
     MainWindow.cpp
     MainWindow.h
     RunsCompareModel.cpp

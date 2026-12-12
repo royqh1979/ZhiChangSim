@@ -75,6 +75,8 @@ public:
     bool startSensitivity(const QVector<qds::core::EntityId> &targets,
         const QString &externalDataBaseDirectory = {});
     bool startExperiment(const qds::core::ExperimentSpec &spec, const QString &externalDataBaseDirectory = {});
+    std::shared_ptr<const qds::core::ExperimentResult> runExperimentSync(const qds::core::ExperimentSpec &spec,
+        const QString &externalDataBaseDirectory = {});
     void cancel();
     void reset();
 
@@ -118,6 +120,7 @@ signals:
     void busyChanged(bool busy);
     void runTerminated(std::shared_ptr<const qds::core::SimulationRun> run);
     void sensitivityTerminated(std::shared_ptr<const qds::core::SensitivityResult> result);
+    void experimentProgress(int completedRuns, int totalRuns);
     void experimentTerminated(std::shared_ptr<const qds::core::ExperimentResult> result);
     void liveSimulationChanged(bool enabled);
     void liveRunReady(std::shared_ptr<const qds::core::SimulationRun> run);

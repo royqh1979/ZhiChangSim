@@ -6,6 +6,7 @@ QObject *createTestXmileFile();
 QObject *createTestViewFiles();
 QObject *createTestMdlFile();
 QObject *createTestExternalData();
+QObject *createTestExperimentExport();
 QObject *createTestDatFile();
 QObject *createTestArrayFiles();
 QObject *createTestMacroFiles();
@@ -23,6 +24,7 @@ int main(int argc, char **argv)
     runner.run(createTestViewFiles);
     runner.run(createTestMdlFile);
     runner.run(createTestExternalData);
+    runner.run(createTestExperimentExport);
     runner.run(createTestDatFile);
     runner.run(createTestArrayFiles);
     runner.run(createTestMacroFiles);

@@ -12,6 +12,7 @@
 #include "EditingSettingsPage.h"
 #include "ModelPanel.h"
 #include "LayerPanel.h"
+#include "MonteCarloDialog.h"
 #include "CausalAnalysisDialog.h"
 #include "CausalChainDialog.h"
 #include "LoopAnalysisDialog.h"
@@ -178,6 +179,8 @@ MainWindow::MainWindow(QWidget *parent)
                 m_causalChainDialog->close();
             if (m_loopAnalysisDialog)
                 m_loopAnalysisDialog->close();
+            if (m_monteCarloDialog)
+                m_monteCarloDialog->close();
         }
         const auto elementCount = std::distance(m_controller->document().model().elements().begin(),
             m_controller->document().model().elements().end());
@@ -1064,6 +1067,8 @@ void MainWindow::createActions()
     m_sensitivityAction = new QAction(actionIcon("sensitivity"), tr("Sensitivity to all..."), this);
     m_sensitivityAction->setObjectName(QStringLiteral("sensitivityAction"));
     m_sensitivityAction->setEnabled(false);
+    m_monteCarloAction = new QAction(actionIcon("monte-carlo"), tr("Monte Carlo..."), this);
+    m_monteCarloAction->setObjectName(QStringLiteral("monteCarloAction"));
     m_simulationSettingsAction = new QAction(actionIcon("simulation-settings"), tr("Simulation settings"), this);
     m_simulationSettingsAction->setObjectName(QStringLiteral("simulationSettingsAction"));
     m_manageRunsAction = new QAction(actionIcon("open"), tr("Manage Runs..."), this);
@@ -1073,11 +1078,11 @@ void MainWindow::createActions()
         dialog.exec();
     });
     for (QAction *action : {m_runAction, m_cancelAction, m_liveSimulationAction, m_snapshotAction,
-             m_sensitivityAction, graphAction, tableAction, causesStripAction, runsCompareAction,
+             m_sensitivityAction, m_monteCarloAction, graphAction, tableAction, causesStripAction, runsCompareAction,
              m_manageRunsAction, m_simulationSettingsAction, m_lockAction})
         simulationMenu->addAction(action);
     for (QAction *action : {m_runAction, m_liveSimulationAction, m_cancelAction, m_snapshotAction,
-             m_sensitivityAction, graphAction, tableAction, causesStripAction, runsCompareAction,
+             m_sensitivityAction, m_monteCarloAction, graphAction, tableAction, causesStripAction, runsCompareAction,
              m_simulationSettingsAction})
         simulationToolBar->addAction(action);
     connect(m_runAction, &QAction::triggered, this, &MainWindow::runSimulation);
@@ -1109,6 +1114,7 @@ void MainWindow::createActions()
     });
     connect(m_simulationSettingsAction, &QAction::triggered, this, &MainWindow::openSimulationSettings);
     connect(m_sensitivityAction, &QAction::triggered, this, &MainWindow::showSensitivity);
+    connect(m_monteCarloAction, &QAction::triggered, this, &MainWindow::showMonteCarlo);
     updateSimulationControls();
 
     QMenu *viewMenu = menuBar()->addMenu(tr("&View"));
@@ -1577,6 +1583,20 @@ void MainWindow::showSensitivity()
         m_sensitivityDialog->close();
 }
 
+void MainWindow::showMonteCarlo()
+{
+    if (m_simulation->isBusy())
+        return;
+    if (!m_monteCarloDialog) {
+        m_monteCarloDialog = new MonteCarloDialog(m_controller, m_simulation, this);
+        connect(m_simulation, &SimulationController::experimentProgress,
+            m_monteCarloDialog, &MonteCarloDialog::updateProgress);
+    }
+    m_monteCarloDialog->show();
+    m_monteCarloDialog->raise();
+    m_monteCarloDialog->activateWindow();
+}
+
 void MainWindow::showCausesTree()
 {
     if (const qds::core::ModelElement *element = m_scene->selectedModelElement())
@@ -1704,6 +1724,8 @@ void MainWindow::updateSimulationControls()
             && m_simulation->liveRun()->status() == qds::core::SimulationRunStatus::Completed);
     if (m_sensitivityAction)
         m_sensitivityAction->setEnabled(!busy && hasSensitivitySelection(*m_scene, m_controller->document()));
+    if (m_monteCarloAction)
+        m_monteCarloAction->setEnabled(!busy);
     updateEditingControls();
 }
 

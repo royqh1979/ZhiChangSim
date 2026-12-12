@@ -1,3 +1,4 @@
+#include <core/experiment/Distribution.h>
 #include <core/experiment/Experiment.h>
 
 #include <QElapsedTimer>
@@ -42,7 +43,7 @@ ModelFixture createModel(int literalCount, int targetCount, int steps)
     return fixture;
 }
 
-ExperimentSpec makeSpec(ExperimentMode mode, int literalCount, int targetCount)
+ExperimentSpec makeSpec(ExperimentMode mode, int literalCount, int targetCount, int sampleCount)
 {
     ExperimentSpec spec;
     spec.mode = mode;
@@ -57,19 +58,19 @@ ExperimentSpec makeSpec(ExperimentMode mode, int literalCount, int targetCount)
     for (int index = 0; index < targetCount; ++index)
         spec.targets.push_back(QStringLiteral("target%1").arg(index + 1));
     if (mode == ExperimentMode::MonteCarlo || mode == ExperimentMode::LatinHypercube) {
-        spec.sampleCount = std::max(4, literalCount * 2);
+        spec.sampleCount = sampleCount > 0 ? sampleCount : std::max(4, literalCount * 2);
         spec.designSeed = 42;
     }
     return spec;
 }
 
-int expectedCases(ExperimentMode mode, int literalCount)
+int expectedCases(const ExperimentSpec &spec)
 {
-    if (mode == ExperimentMode::Independent)
-        return literalCount * 2;
-    if (mode == ExperimentMode::Cartesian)
-        return 1 << literalCount;
-    return std::max(4, literalCount * 2);
+    if (spec.mode == ExperimentMode::Independent)
+        return spec.parameters.size() * 2;
+    if (spec.mode == ExperimentMode::Cartesian)
+        return 1 << spec.parameters.size();
+    return spec.sampleCount;
 }
 
 const char *modeName(ExperimentMode mode)
@@ -89,7 +90,9 @@ int main(int argc, char **argv)
     const int steps = argc > 2 ? QString::fromLocal8Bit(argv[2]).toInt() : 1000;
     const int literalCount = argc > 3 ? QString::fromLocal8Bit(argv[3]).toInt() : 8;
     const int targetCount = argc > 4 ? QString::fromLocal8Bit(argv[4]).toInt() : 4;
-    if (iterations <= 0 || steps <= 0 || literalCount <= 0 || literalCount > 10 || targetCount <= 0)
+    const int sampleCount = argc > 5 ? QString::fromLocal8Bit(argv[5]).toInt() : 0;
+    if (iterations <= 0 || steps <= 0 || literalCount <= 0 || literalCount > 10 || targetCount <= 0
+        || sampleCount < 0)
         return 2;
     ModelFixture fixture = createModel(literalCount, targetCount, steps);
     if (!fixture.compiled.plan)
@@ -97,11 +100,14 @@ int main(int argc, char **argv)
     QTextStream out(stdout);
     out << "mode,iterations,steps,literals,targets,cases,runs_per_iteration,matrix_ns_per_iteration,"
         << "total_inclusive_ns_per_iteration,baseline_ns_per_iteration,cases_ns_per_iteration,summary_ns_per_iteration,"
-        << "matrix_checksum,result_checksum\n";
+        << "distribution_ns_per_iteration,progress_notifications_per_iteration,stored_series_values_per_iteration,"
+        << "matrix_checksum,result_checksum,distribution_checksum\n";
     for (const ExperimentMode mode : {ExperimentMode::Independent, ExperimentMode::Cartesian,
              ExperimentMode::MonteCarlo, ExperimentMode::LatinHypercube}) {
-        const ExperimentSpec spec = makeSpec(mode, literalCount, targetCount);
-        const int caseCount = expectedCases(mode, literalCount);
+        const ExperimentSpec spec = makeSpec(mode, literalCount, targetCount, sampleCount);
+        const int caseCount = expectedCases(spec);
+        const bool hasBaseline = mode == ExperimentMode::Independent || mode == ExperimentMode::Cartesian;
+        const int runCount = caseCount + (hasBaseline ? 1 : 0);
         double matrixChecksum = 0.0;
         QElapsedTimer timer;
         timer.start();
@@ -115,24 +121,41 @@ int main(int argc, char **argv)
         }
         const qint64 matrixNs = timer.nsecsElapsed();
         double resultChecksum = 0.0;
+        double distributionChecksum = 0.0;
+        qint64 distributionNs = 0;
+        int progressNotifications = 0;
 #ifdef QDS_PROFILE_EXPERIMENT_TIMING
         resetExperimentProfileTimes();
 #endif
         timer.restart();
         for (int iteration = 0; iteration < iterations; ++iteration) {
-            const ExperimentResult result = evaluateExperiment(*fixture.compiled.plan, spec, fixture.values);
-            if (result.status != SimulationRunStatus::Completed || result.runCount != caseCount + 1
-                || result.cases.size() != caseCount) {
+            const ExperimentResult result = evaluateExperiment(*fixture.compiled.plan, spec, fixture.values, {},
+                [&progressNotifications](int) { ++progressNotifications; });
+            if (result.status != SimulationRunStatus::Completed || result.runCount != runCount
+                || result.cases.size() != caseCount || static_cast<bool>(result.baseline) != hasBaseline) {
                 for (const ModelIssue &issue : result.issues)
                     QTextStream(stderr) << issue.code << ':' << issue.message << '\n';
                 return 5;
             }
-            resultChecksum += result.baseline->series("stock").back();
+            if (result.baseline)
+                resultChecksum += result.baseline->series("stock").back();
             for (const ExperimentCase &item : result.cases) {
                 for (const QString &target : spec.targets) {
                     const TargetSummary summary = item.summaries.value(target);
                     resultChecksum += summary.finalValue + summary.averageValue + summary.minimum + summary.maximum;
                 }
+            }
+            QElapsedTimer distributionTimer;
+            distributionTimer.start();
+            const DistributionResult distribution = analyzeDistribution(result, spec.targets);
+            distributionNs += distributionTimer.nsecsElapsed();
+            if (distribution.targets.size() != targetCount || !distribution.issues.isEmpty())
+                return 6;
+            for (const TargetDistribution &target : distribution.targets) {
+                distributionChecksum += target.finalStatistics.mean + target.finalStatistics.p05
+                    + target.finalStatistics.p50 + target.finalStatistics.p95;
+                for (const DistributionTimePoint &point : target.timePoints)
+                    distributionChecksum += point.mean + point.p50;
             }
         }
         const qint64 totalNs = timer.nsecsElapsed();
@@ -140,13 +163,18 @@ int main(int argc, char **argv)
 #ifdef QDS_PROFILE_EXPERIMENT_TIMING
         phases = experimentProfileTimes();
 #endif
+        const qint64 storedSeriesValues = static_cast<qint64>(caseCount)
+            * fixture.compiled.plan->outputVariables().size() * (steps + 1);
         out << modeName(mode) << ',' << iterations << ',' << steps << ',' << literalCount << ',' << targetCount << ','
-            << caseCount << ',' << caseCount + 1 << ',' << static_cast<double>(matrixNs) / iterations << ','
+            << caseCount << ',' << runCount << ',' << static_cast<double>(matrixNs) / iterations << ','
             << static_cast<double>(totalNs) / iterations << ','
             << static_cast<double>(phases[static_cast<int>(ExperimentProfilePhase::Baseline)]) / iterations << ','
             << static_cast<double>(phases[static_cast<int>(ExperimentProfilePhase::Cases)]) / iterations << ','
             << static_cast<double>(phases[static_cast<int>(ExperimentProfilePhase::Summary)]) / iterations << ','
-            << QString::number(matrixChecksum, 'g', 17) << ',' << QString::number(resultChecksum, 'g', 17) << '\n';
+            << static_cast<double>(distributionNs) / iterations << ','
+            << static_cast<double>(progressNotifications) / iterations << ',' << storedSeriesValues << ','
+            << QString::number(matrixChecksum, 'g', 17) << ',' << QString::number(resultChecksum, 'g', 17) << ','
+            << QString::number(distributionChecksum, 'g', 17) << '\n';
     }
     return 0;
 }

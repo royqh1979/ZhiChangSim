@@ -1,7 +1,10 @@
 #include <core/experiment/Experiment.h>
+#include <core/experiment/Distribution.h>
+#include <core/MissingValue.h>
 
 #include <QtTest>
 
+#include <cmath>
 #include <limits>
 #include <random>
 
@@ -73,6 +76,24 @@ void shuffle(ParameterValues &values, std::mt19937 &engine)
         std::swap(values[index], values[static_cast<int>(below(engine, index + 1))]);
 }
 
+ExperimentCase distributionCase(const QVector<double> &values, double finalTime = 2.0)
+{
+    SimulationRunData data;
+    data.status = SimulationRunStatus::Completed;
+    for (int index = 0; index < values.size(); ++index)
+        data.times.push_back(values.size() == 1 ? finalTime : index * finalTime / (values.size() - 1));
+    SimulationRunVariableData variable;
+    variable.displayName = QStringLiteral("Stock");
+    variable.nameKey = QStringLiteral("stock");
+    variable.unit = QStringLiteral("Widget");
+    variable.scalar = values;
+    data.variables = {std::move(variable)};
+    ExperimentCase result;
+    result.status = SimulationRunStatus::Completed;
+    result.run = std::make_shared<const SimulationRun>(*SimulationRun::fromData(std::move(data)));
+    return result;
+}
+
 class TestExperiment : public QObject
 {
     Q_OBJECT
@@ -88,6 +109,9 @@ private slots:
     void caseFailureIsolationAndBaselineFailure();
     void randomRunBatchSeed();
     void cancellationAndTargetValidation();
+    void distributionStatistics();
+    void distributionTimeUnionAndInvalidSeries();
+    void parameterDistributions();
 };
 
 void TestExperiment::independentMatrixAndExecution()
@@ -302,6 +326,21 @@ void TestExperiment::caseFailureIsolationAndBaselineFailure()
     QCOMPARE(baseline.status, SimulationRunStatus::Failed);
     QCOMPARE(baseline.runCount, 1);
     QVERIFY(baseline.cases.isEmpty());
+
+    spec.mode = ExperimentMode::MonteCarlo;
+    spec.sampleCount = 4;
+    spec.designSeed = 42;
+    spec.parameters = {{"a", "A", DistributionSpec {DistributionKind::Fixed, {0.0}}}};
+    const ExperimentResult monteCarlo = evaluateExperiment(*compiled.plan, spec, {{QStringLiteral("a"), 1.0}});
+    QCOMPARE(monteCarlo.status, SimulationRunStatus::Failed);
+    QCOMPARE(monteCarlo.runCount, 4);
+    QCOMPARE(monteCarlo.cases.size(), 4);
+    QVERIFY(!monteCarlo.baseline);
+    for (const ExperimentCase &item : monteCarlo.cases)
+        QCOMPARE(item.status, SimulationRunStatus::Failed);
+    const DistributionResult distribution = analyzeDistribution(monteCarlo, spec.targets);
+    QVERIFY(distribution.targets.isEmpty());
+    QVERIFY(!distribution.issues.isEmpty());
 }
 
 void TestExperiment::randomRunBatchSeed()
@@ -325,10 +364,9 @@ void TestExperiment::randomRunBatchSeed()
     spec.targets = QStringList {QStringLiteral("output")};
     const ExperimentResult result = evaluateExperiment(*compiled.plan, spec, {{QStringLiteral("a"), 2.0}});
     QCOMPARE(result.status, SimulationRunStatus::Completed);
-    QCOMPARE(result.runCount, 5);
+    QCOMPARE(result.runCount, 4);
     QCOMPARE(result.runSeed, quint32(123456));
-    const SimulationRun expectedBase = SimulationRunner(*compiled.plan, {{QStringLiteral("a"), 2.0}}, 123456).run();
-    QCOMPARE(result.baseline->series("output"), expectedBase.series("output"));
+    QVERIFY(!result.baseline);
     for (const ExperimentCase &item : result.cases) {
         const SimulationRun expected = SimulationRunner(*compiled.plan, item.values, 123456).run();
         QCOMPARE(item.run->series("output"), expected.series("output"));
@@ -376,6 +414,137 @@ void TestExperiment::cancellationAndTargetValidation()
         [&checks]() { return ++checks > 100; });
     QCOMPARE(result.status, SimulationRunStatus::Cancelled);
     QVERIFY(result.cases.isEmpty());
+}
+
+void TestExperiment::distributionStatistics()
+{
+    ExperimentResult experiment;
+    experiment.cases = {distributionCase({1.0, 2.0, 4.0}), distributionCase({2.0, 3.0, 5.0}),
+        distributionCase({3.0, 4.0, 6.0}), distributionCase({4.0, 5.0, 7.0})};
+    const DistributionResult result = analyzeDistribution(experiment, {QStringLiteral("stock")});
+    QVERIFY(result.issues.isEmpty());
+    QCOMPARE(result.targets.size(), 1);
+    const TargetDistribution &target = result.targets.front();
+    QCOMPARE(target.displayName, QStringLiteral("Stock"));
+    QCOMPARE(target.unit, QStringLiteral("Widget"));
+    QCOMPARE(target.finalValues, (QVector<double> {4.0, 5.0, 6.0, 7.0}));
+    QCOMPARE(target.finalStatistics.count, 4);
+    QCOMPARE(target.finalStatistics.mean, 5.5);
+    QCOMPARE(target.finalStatistics.standardDeviation, std::sqrt(5.0 / 3.0));
+    QCOMPARE(target.finalStatistics.standardError, std::sqrt(5.0 / 3.0) / 2.0);
+    QCOMPARE(target.finalStatistics.minimum, 4.0);
+    QCOMPARE(target.finalStatistics.p05, 4.15);
+    QCOMPARE(target.finalStatistics.p25, 4.75);
+    QCOMPARE(target.finalStatistics.p50, 5.5);
+    QCOMPARE(target.finalStatistics.p75, 6.25);
+    QCOMPARE(target.finalStatistics.p95, 6.85);
+    QCOMPARE(target.finalStatistics.maximum, 7.0);
+    QCOMPARE(target.timePoints.size(), 3);
+    for (int index = 0; index < 3; ++index) {
+        QCOMPARE(target.timePoints[index].time, static_cast<double>(index));
+        QCOMPARE(target.timePoints[index].count, 4);
+        QCOMPARE(target.timePoints[index].mean, 2.5 + index * (index + 1) / 2.0);
+        QCOMPARE(target.timePoints[index].p50, 2.5 + index * (index + 1) / 2.0);
+    }
+
+    ExperimentResult single;
+    single.cases = {distributionCase({7.0})};
+    const DistributionResult singleResult = analyzeDistribution(single, {QStringLiteral("stock")});
+    QVERIFY(singleResult.issues.isEmpty());
+    const DistributionStatistics &stats = singleResult.targets.front().finalStatistics;
+    QCOMPARE(stats.count, 1);
+    QCOMPARE(stats.mean, 7.0);
+    QCOMPARE(stats.standardDeviation, 0.0);
+    QCOMPARE(stats.standardError, 0.0);
+    QCOMPARE(stats.p05, 7.0);
+    QCOMPARE(stats.p50, 7.0);
+    QCOMPARE(stats.p95, 7.0);
+}
+
+void TestExperiment::distributionTimeUnionAndInvalidSeries()
+{
+    ExperimentResult experiment;
+    experiment.cases = {distributionCase({1.0, 2.0, 3.0}), distributionCase({5.0, 6.0}, 1.0)};
+    DistributionResult result = analyzeDistribution(experiment, {QStringLiteral("stock")});
+    QVERIFY(result.issues.isEmpty());
+    QCOMPARE(result.targets.size(), 1);
+    const TargetDistribution &target = result.targets.front();
+    QCOMPARE(target.finalStatistics.count, 2);
+    QCOMPARE(target.finalStatistics.mean, 4.5);
+    QCOMPARE(target.timePoints.size(), 3);
+    QCOMPARE(target.timePoints[0].count, 2);
+    QCOMPARE(target.timePoints[1].count, 2);
+    QCOMPARE(target.timePoints[2].count, 1);
+    QCOMPARE(target.timePoints[2].mean, 3.0);
+
+    experiment.cases.push_back(distributionCase({7.0, missingValue()}));
+    result = analyzeDistribution(experiment, {QStringLiteral("stock")});
+    QVERIFY(result.targets.isEmpty());
+    QCOMPARE(result.issues.size(), 1);
+    QCOMPARE(result.issues.front().code, QStringLiteral("invalid-distribution-series"));
+
+    result = analyzeDistribution(experiment, {QStringLiteral("missing")});
+    QVERIFY(result.targets.isEmpty());
+    QCOMPARE(result.issues.size(), 1);
+    QCOMPARE(result.issues.front().code, QStringLiteral("missing-distribution-target"));
+}
+
+void TestExperiment::parameterDistributions()
+{
+    const QVector<DistributionSpec> valid {
+        {DistributionKind::Fixed, {2.0}},
+        {DistributionKind::Uniform, {0.0, 2.0}},
+        {DistributionKind::Normal, {1.0, 0.0}},
+        {DistributionKind::Lognormal, {2.0, 0.0}},
+        {DistributionKind::Exponential, {2.0, 0.0}},
+        {DistributionKind::Gamma, {2.0, 1.0, 0.0}},
+        {DistributionKind::Weibull, {2.0, 1.0, 0.0}},
+        {DistributionKind::Beta, {2.0, 3.0, 1.0, 0.0}},
+        {DistributionKind::Triangular, {0.0, 1.0, 2.0}},
+        {DistributionKind::Pareto, {1.0, 2.0}},
+        {DistributionKind::BoundedPowerLaw, {1.0, 10.0, 1.0}},
+        {DistributionKind::Binomial, {0.5, 4.0, 1.0, 0.0}},
+        {DistributionKind::NegativeBinomial, {0.5, 2.0, 1.0}},
+        {DistributionKind::Poisson, {2.0, 1.0, 0.0}},
+        {DistributionKind::Lookup, {1.0, 0.0},
+            LookupDefinition::create({0.0, 1.0, 2.0}, {0.0, 1.0, 0.0}, LookupKind::Continuous)}
+    };
+    std::mt19937 engine(42);
+    for (const DistributionSpec &spec : valid) {
+        QVERIFY2(validateDistributionSpec(spec).isEmpty(), qPrintable(validateDistributionSpec(spec)));
+        const std::optional<double> sample = sampleDistribution(spec, engine);
+        QVERIFY2(sample && std::isfinite(*sample), qPrintable(QString::number(static_cast<int>(spec.kind))));
+    }
+    const DistributionSpec normal {DistributionKind::Normal, {1.0, 0.0}};
+    QCOMPARE(sampleDistribution(normal, engine).value_or(0.0), 1.0);
+    const DistributionSpec pareto {DistributionKind::Pareto, {1.0, 2.0}};
+    QVERIFY(sampleDistribution(pareto, engine).value_or(0.0) >= 1.0);
+    const DistributionSpec power {DistributionKind::BoundedPowerLaw, {1.0, 10.0, 1.0}};
+    const double powerValue = sampleDistribution(power, engine).value_or(0.0);
+    QVERIFY(powerValue >= 1.0 && powerValue <= 10.0);
+
+    ExperimentSpec experiment;
+    experiment.mode = ExperimentMode::MonteCarlo;
+    experiment.sampleCount = 8;
+    experiment.designSeed = 42;
+    experiment.parameters = {{"normal", "Normal", normal}, {"pareto", "Pareto", pareto}};
+    const ExperimentMatrixResult matrix = buildExperimentMatrix(experiment, {{"normal", 0.0}, {"pareto", 0.0}});
+    QVERIFY(matrix.issues.isEmpty());
+    QCOMPARE(matrix.matrix.cases.size(), 8);
+    for (const auto &values : matrix.matrix.cases) {
+        QCOMPARE(values.value("normal"), 1.0);
+        QVERIFY(values.value("pareto") >= 1.0);
+    }
+
+    const DistributionSpec invalid {DistributionKind::Normal, {0.0, -1.0}};
+    QVERIFY(!validateDistributionSpec(invalid).isEmpty());
+    experiment.parameters = {{"normal", "Normal", invalid}};
+    const ExperimentMatrixResult rejected = buildExperimentMatrix(experiment, {{"normal", 0.0}});
+    QVERIFY(!rejected.issues.isEmpty());
+    experiment.mode = ExperimentMode::LatinHypercube;
+    experiment.parameters = {{"normal", "Normal", normal}};
+    const ExperimentMatrixResult lhs = buildExperimentMatrix(experiment, {{"normal", 0.0}});
+    QVERIFY(!lhs.issues.isEmpty());
 }
 
 } // namespace

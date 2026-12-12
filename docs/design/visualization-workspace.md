@@ -49,7 +49,7 @@
 
 - RunManagerDialog 是模态管理器：加载/卸载、重命名、删除和刷新期间不操作画布；关闭后各 Chart 按新的 RunCatalog 更新。
 - Simulation Settings、模型定义编辑器和 View 名称编辑继续使用模态对话框。
-- Loop、因果分析、参数扫描和分布计算结果使用非模态对话框，以便与画布联动。现有 Graph、Table、Causes Strip、Runs Compare 已直接迁移为同一个非模态 RunResultsDialog 的标签页，保留各自 Run 控件；Graph 分析对话框和持久画布 Chart 是并存的两类结果承载，不得用创建 Chart 取代打开 Graph。
+- Loop、因果分析和参数扫描结果使用非模态对话框，以便与画布联动；Monte Carlo 分布计算按专项设计使用模态对话框，打开期间保留结果，关闭时释放。现有 Graph、Table、Causes Strip、Runs Compare 已直接迁移为同一个非模态 RunResultsDialog 的标签页，保留各自 Run 控件；Graph 分析对话框和持久画布 Chart 是并存的两类结果承载，不得用创建 Chart 取代打开 Graph。
 - 对话框不拥有 Document、Run、Scene 或 QGraphicsItem；只持有控制器弱引用和不可变结果共享指针。
 
 ## 3. Document、View 与投影

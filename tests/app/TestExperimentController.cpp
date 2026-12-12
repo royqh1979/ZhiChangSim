@@ -44,6 +44,7 @@ class TestExperimentController : public QObject
 
 private slots:
     void lifecycleAndPlanReuse();
+    void synchronousMonteCarloAndLivePreemption();
     void cancellationResetAndDestruction();
 };
 
@@ -87,6 +88,33 @@ void TestExperimentController::lifecycleAndPlanReuse()
     QVERIFY(controller.startExperiment(experimentSpec()));
     waitFinished(controller, SimulationSessionStatus::Completed);
     QCOMPARE(controller.compilationCount(), quint64(2));
+}
+
+void TestExperimentController::synchronousMonteCarloAndLivePreemption()
+{
+    DocumentController document;
+    createModel(document);
+    SimulationController controller(&document);
+    QVERIFY(controller.setLiveSimulationEnabled(true));
+    QVERIFY(controller.isBusy());
+    ExperimentSpec spec;
+    spec.mode = ExperimentMode::MonteCarlo;
+    spec.sampleCount = 2;
+    spec.parameters = {{"rate", "Rate", DistributionSpec {DistributionKind::Fixed, {2.0}}}};
+    spec.targets = QStringList {QStringLiteral("stock")};
+    QSignalSpy finished(&controller, &SimulationController::experimentTerminated);
+    QSignalSpy progress(&controller, &SimulationController::experimentProgress);
+    const std::shared_ptr<const ExperimentResult> result = controller.runExperimentSync(spec);
+    QVERIFY(result);
+    QCOMPARE(result->status, SimulationRunStatus::Completed);
+    QCOMPARE(result->runCount, 2);
+    QCOMPARE(result->cases.size(), 2);
+    QVERIFY(!result->baseline);
+    QCOMPARE(progress.count(), 2);
+    QCOMPARE(finished.count(), 0);
+    QCOMPARE(controller.compilationCount(), quint64(1));
+    QVERIFY(controller.runs().isEmpty());
+    QVERIFY(!controller.lastRun());
 }
 
 void TestExperimentController::cancellationResetAndDestruction()
