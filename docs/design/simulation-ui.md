@@ -1,5 +1,7 @@
 # 模拟器界面设计
 
+交互式手动步进、完整状态回退和运行时 Manual Override 见 [交互式仿真设计](interactive-simulation.md)（待评审）；本文现有 Live/Run 会话不替代该语义。
+
 ## 1. 范围与当前基础
 
 状态：运行会话、通用 SettingsDialog 的 Time Bounds 页、Run Name/Enter、Run/Cancel、设置撤销和诊断定位已实现；非模态 Run results 对话框已覆盖 Workbench Variable、最新优先 Datasets、加载状态、单变量表格、历史名称和过期提示。Qt Charts 折线图支持多 Run 叠加、Datasets Run 色块、缩放、平移和完整范围复位；Causes Strip 已实现根变量与一级原因的分组曲线、历史原因并集和共享时间轴；Runs Compare 已实现前两个已加载 Run 的数值 Constant 对比。多变量可见性、最近样本提示与结果导出尚未开始。
