@@ -31,6 +31,7 @@ protected:
 
 private:
     qds::core::ExperimentSpec spec() const;
+    void persistSettings();
     void start();
     void clearResult();
     void exportResults();

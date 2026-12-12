@@ -17,6 +17,7 @@ public:
 
     explicit MonteCarloPlotWidget(Kind kind, QWidget *parent = nullptr);
     void setDistribution(const qds::core::TargetDistribution &distribution);
+    void setTimeUnit(const QString &timeUnit);
     Kind kind() const { return m_kind; }
 
 private:
@@ -28,4 +29,5 @@ private:
     Kind m_kind;
     QtCharts::QChart *m_chart;
     qds::core::TargetDistribution m_distribution;
+    QString m_timeUnit;
 };

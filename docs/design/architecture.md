@@ -73,5 +73,5 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [多 View 核心与管理详细设计](views.md)：显式 ViewId、ViewProjection、ElementSnapshot/ElementViewSnapshot、ViewSnapshot undo、活动 Scene、QDS views 集合和分析定位；已定稿，实施中。
 - [可视化工作区、Run 管理与多 View](visualization-workspace.md)：三个常驻 Dock、模态 Run 管理器、逐 Chart 图例、Chart/Slider Group 画布对象及共享模型多 View；已定稿，分阶段实施。
 - [可视化工作区与多 View 重构计划](../history/2026-12-10-visualization-workspace.md)：RunCatalog、画布 Chart/图例、Slider Group、分析对话框迁移与多 View 的分阶段边界；分阶段实施中。
-- [Monte Carlo 分布计算设计](monte-carlo-analysis.md)：逐参数固定值或随机分布、默认 N=50000、同步进度、最终值统计/直方图/箱线图、时间分位数带和 CSV 导出；已定稿，实施中。
+- [Monte Carlo 分布计算设计](monte-carlo-analysis.md)：逐参数固定值或随机分布、默认 N=10000、同步进度、lazy 分布结果、时间分位数带、参数配置 QDS 持久化和 CSV 导出；已定稿，实施中。
 - [持久 Slider Group 画布面板设计](slider-groups.md)：同 View 多面板、紧凑两行控件、勾选成员、共享 CanvasWidgetItem、Layer/QDS/undo 和 Live 同步；已定稿，6B 实施中。

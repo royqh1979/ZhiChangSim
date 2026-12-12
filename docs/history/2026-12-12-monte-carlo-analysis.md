@@ -80,3 +80,26 @@
 ### 进度显示补充
 
 局部 QProgressDialog 内部的标准 QProgressBar 显式使用居中 `%p%` 并显示文字，Case 计数仍在标签中，不自绘。新增格式、居中和可见性断言后，Release/Debug 全量均为 51/51。
+
+### 直方图类别对应修正
+
+空白类别占位会让标签与 bin 失去一一对应，已撤除该方案。每个 bin 现在都有唯一的左边界短数值标签，+45° 斜排；完整边界和 Count 仍由悬停 tooltip 提供。柱体保持 `barWidth=1.0`，零计数 bin 不删除。
+
+轴标签默认最多 3 位有效数字，仅相邻标签重复时增加精度，兼顾可读性与一一对应；单 bin 的 1.234567 显示为 1.23。最终 Release/Debug 全量均为 51/51。
+
+### 参数持久化与标签最终验收
+
+- Document 新增 MonteCarloSettings，保存样本数和 nameKey→DistributionSpec；Controller 提供 undo/redo，修订号不变。QDS version 2 增加可选 monte-carlo 节，Lookup 延迟到模型恢复后按 nameKey 绑定，未知参数/引用拒绝恢复。目标、种子和结果不保存。
+- QDS 往返覆盖 Normal、截断、Lookup、move/clear 和非法引用；应用覆盖参数修改、Start、undo/redo、保存重开及结果不恢复。`profile-monte-carlo-settings 100 1000` 记录 XML 278483 bytes、写入 5.65232 ms、完整恢复 226.056 ms。
+- 直方图标签最终改为每 bin 唯一的左边界短数值、最多 3 位有效数字和 +90° 竖排；实际渲染确认 20 个标签完整可见且对应正确，不再使用空白类别。临时截图已删除。
+- 最终 Monte Carlo 专项与 Release/Debug 全量均通过（51/51），未自动提交。
+
+### 默认样本数与坐标单位
+
+默认样本数按用户复审改回 10000；已有 QDS 配置保持原值，N=50000 profile 仍作为大规模基线。Time bands 横轴使用仿真 timeUnit 并通过 UnitCatalog 本地化，纵轴使用目标单位；`Time: Month` 中文显示为“时间：月”。最终 Release/Debug 全量均为 51/51。
+
+### 数值直方图与关闭确认
+
+QBarCategoryAxis 的字符串排序/省略导致标签错位和空图，已彻底改为 QValueAxis + 每 bin QAreaSeries 数值矩形，不再使用类别轴。坐标小数位按 tick 间距自适应，极小宽度边界用 nextafter 保持矩形可绘制；WFINV production 有可见柱体和真实 X 范围。关闭已有结果时弹出确认，No 保留结果，Yes 清空并关闭。最终 Release/Debug 全量回归。
+
+数值直方图与关闭确认的最终专项 14/14，Release/Debug 全量均为 51/51，697 条翻译全部 finished。当前修改未提交。

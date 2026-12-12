@@ -784,17 +784,17 @@ Use the existing model element?</source>
 <context>
     <name>DocumentController</name>
     <message>
-        <location filename="../src/app/DocumentController.cpp" line="1032"/>
+        <location filename="../src/app/DocumentController.cpp" line="1053"/>
         <source>Define macro</source>
         <translation>定义宏</translation>
     </message>
     <message>
-        <location filename="../src/app/DocumentController.cpp" line="1055"/>
+        <location filename="../src/app/DocumentController.cpp" line="1076"/>
         <source>Edit macro</source>
         <translation>编辑宏</translation>
     </message>
     <message>
-        <location filename="../src/app/DocumentController.cpp" line="1076"/>
+        <location filename="../src/app/DocumentController.cpp" line="1097"/>
         <source>Remove macro</source>
         <translation>删除宏</translation>
     </message>
@@ -2813,43 +2813,43 @@ Use the existing model element?</source>
         <translation type="vanished">开始</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="216"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="245"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="45"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="47"/>
         <source>Export...</source>
         <translation>导出...</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="216"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="245"/>
         <source>Running Monte Carlo simulation</source>
         <translation>正在运行蒙特卡洛模拟</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="55"/>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="210"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="57"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="239"/>
         <source>Monte Carlo simulation</source>
         <translation>蒙特卡洛模拟</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="83"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="86"/>
         <source>Variable</source>
         <translation>变量</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="83"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="86"/>
         <source>Distribution</source>
         <translation>分布</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="83"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="86"/>
         <source>Distribution parameters</source>
         <translation>分布参数</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="103"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="106"/>
         <source>Parameters</source>
         <translation>参数</translation>
     </message>
@@ -2858,415 +2858,441 @@ Use the existing model element?</source>
         <translation type="vanished">目标变量</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="93"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="96"/>
         <source>Sample count:</source>
         <translation>样本数：</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="110"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="113"/>
         <source>Target:</source>
         <translation>目标变量：</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="115"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="118"/>
         <source>Summary</source>
         <translation>统计摘要</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="116"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="119"/>
         <source>Histogram</source>
         <translation>直方图</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="117"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="120"/>
         <source>Box plot</source>
         <translation>箱线图</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="118"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="121"/>
         <source>Time bands</source>
         <translation>时间分位数带</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="120"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="123"/>
         <source>Results</source>
         <translation>结果</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="132"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="135"/>
         <source>Metric</source>
         <translation>指标</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="132"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="135"/>
         <source>Value</source>
         <translation>数值</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="184"/>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="316"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="198"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="361"/>
         <source>Configure the experiment and start.</source>
         <translation>配置实验并开始。</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="210"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="239"/>
         <source>Select at least one target variable.</source>
         <translation>请至少选择一个目标变量。</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="223"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="257"/>
         <source>Cases: 0 / %1</source>
         <translation>样本：0 / %1</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="232"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="266"/>
         <source>Running the experiment...</source>
         <translation>正在运行实验...</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="228"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="262"/>
         <source>Cases: %1 / %2</source>
         <translation>样本：%1 / %2</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="57"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="59"/>
         <source>Start Simulation</source>
         <translation>开始模拟</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="245"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="282"/>
         <source>No experiment result.</source>
         <translation>没有实验结果。</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="247"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="284"/>
         <source>The experiment was cancelled. No partial distribution is shown.</source>
         <translation>实验已取消，不显示部分分布结果。</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="254"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="291"/>
         <source>%1: %2 successful samples, %3 failed.</source>
         <translation>%1：成功样本 %2 个，失败 %3 个。</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="255"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="292"/>
         <source>Completed</source>
         <translation>已完成</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="255"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="292"/>
         <source>Completed with failures</source>
         <translation>已完成，但有失败</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="284"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="329"/>
         <source>Count</source>
         <translation>样本数</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="284"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="329"/>
         <source>Mean</source>
         <translation>均值</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="284"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="329"/>
         <source>Std. deviation</source>
         <translation>标准差</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="285"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="330"/>
         <source>Standard error</source>
         <translation>标准误</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="285"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="330"/>
         <source>Minimum</source>
         <translation>最小值</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="285"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="330"/>
         <source>P05</source>
         <translation>P05（第 5 百分位数）</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="286"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="331"/>
         <source>P25</source>
         <translation>P25（第 25 百分位数）</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="286"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="331"/>
         <source>Median (P50)</source>
         <translation>中位数（P50）</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="286"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="331"/>
         <source>P75</source>
         <translation>P75（第 75 百分位数）</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="286"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="331"/>
         <source>P95</source>
         <translation>P95（第 95 百分位数）</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="287"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="332"/>
         <source>Maximum</source>
         <translation>最大值</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="323"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="368"/>
         <source>Export Monte Carlo results</source>
         <translation>导出蒙特卡洛结果</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="324"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="369"/>
         <source>CSV files (*.csv);;All files (*)</source>
         <translation>CSV 文件 (*.csv);;所有文件 (*)</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="331"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="382"/>
         <source>Export failed</source>
         <translation>导出失败</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="334"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="385"/>
         <source>Exported Monte Carlo CSV files.</source>
         <translation>已导出蒙特卡洛 CSV 文件。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="391"/>
+        <source>Close Monte Carlo simulation</source>
+        <translation>关闭蒙特卡洛模拟</translation>
+    </message>
+    <message>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="392"/>
+        <source>Closing will clear the experiment results. Close anyway?</source>
+        <translation>关闭将清除实验结果。仍要关闭吗？</translation>
     </message>
 </context>
 <context>
     <name>MonteCarloPlotWidget</name>
     <message>
-        <location filename="../src/app/MonteCarloPlotWidget.cpp" line="46"/>
+        <location filename="../src/app/MonteCarloPlotWidget.cpp" line="71"/>
         <source>No distribution data</source>
         <translation>没有分布数据</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloPlotWidget.cpp" line="74"/>
-        <location filename="../src/app/MonteCarloPlotWidget.cpp" line="88"/>
+        <location filename="../src/app/MonteCarloPlotWidget.cpp" line="134"/>
         <source>Count</source>
         <translation>样本数</translation>
+    </message>
+    <message>
+        <location filename="../src/app/MonteCarloPlotWidget.cpp" line="116"/>
+        <source>%1
+Count: %2</source>
+        <translation>%1
+样本数：%2</translation>
+    </message>
+    <message>
+        <location filename="../src/app/MonteCarloPlotWidget.cpp" line="192"/>
+        <source>Time</source>
+        <translation>时间</translation>
+    </message>
+    <message>
+        <location filename="../src/app/MonteCarloPlotWidget.cpp" line="192"/>
+        <source>Time: %1</source>
+        <translation>时间：%1</translation>
     </message>
 </context>
 <context>
     <name>ParameterDistributionEditor</name>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="129"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="130"/>
         <source>Truncate</source>
         <translation>截断</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="25"/>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="46"/>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="132"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="26"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="47"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="133"/>
         <source>Min:</source>
         <translation>最小值：</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="25"/>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="46"/>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="133"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="26"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="47"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="134"/>
         <source>Max:</source>
         <translation>最大值：</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="103"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="104"/>
         <source>Distribution parameters</source>
         <translation>分布参数</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="127"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="128"/>
         <source>Lookup:</source>
         <translation>查找表：</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="210"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="211"/>
         <source>Fixed</source>
         <translation>固定值</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="210"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="211"/>
         <source>Uniform</source>
         <translation>均匀分布</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="210"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="211"/>
         <source>Normal</source>
         <translation>正态分布</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="211"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="212"/>
         <source>Lognormal</source>
         <translation>对数正态分布</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="211"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="212"/>
         <source>Exponential</source>
         <translation>指数分布</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="211"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="212"/>
         <source>Gamma</source>
         <translation>伽马分布</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="212"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="213"/>
         <source>Weibull</source>
         <translation>威布尔分布</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="212"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="213"/>
         <source>Beta</source>
         <translation>贝塔分布</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="212"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="213"/>
         <source>Triangular</source>
         <translation>三角分布</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="213"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="214"/>
         <source>Pareto</source>
         <translation>帕累托分布</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="213"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="214"/>
         <source>Bounded power law</source>
         <translation>有界幂律分布</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="213"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="214"/>
         <source>Binomial</source>
         <translation>二项分布</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="214"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="215"/>
         <source>Negative binomial</source>
         <translation>负二项分布</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="214"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="215"/>
         <source>Poisson</source>
         <translation>泊松分布</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="214"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="215"/>
         <source>Lookup (custom)</source>
         <translation>查找表（自定义）</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="224"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="225"/>
         <source>Edit distribution parameters</source>
         <translation>编辑分布参数</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="275"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="287"/>
         <source>Lookup=%1</source>
         <translation>查找表=%1</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="282"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="294"/>
         <source>Truncated [%1, %2]</source>
         <translation>截断 [%1, %2]</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="24"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="25"/>
         <source>Value:</source>
         <translation>数值：</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="28"/>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="55"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="29"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="56"/>
         <source>Mean:</source>
         <translation>均值：</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="28"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="29"/>
         <source>StdDev:</source>
         <translation>标准差：</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="30"/>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="32"/>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="35"/>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="39"/>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="50"/>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="53"/>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="55"/>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="58"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="31"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="33"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="36"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="40"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="51"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="54"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="56"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="59"/>
         <source>Stretch:</source>
         <translation>缩放：</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="30"/>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="33"/>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="36"/>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="39"/>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="50"/>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="56"/>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="58"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="31"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="34"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="37"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="40"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="51"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="57"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="59"/>
         <source>Shift:</source>
         <translation>平移：</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="32"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="33"/>
         <source>Order:</source>
         <translation>阶数：</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="35"/>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="44"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="36"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="45"/>
         <source>Shape:</source>
         <translation>形状参数：</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="38"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="39"/>
         <source>Alpha:</source>
         <translation>Alpha：</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="38"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="39"/>
         <source>Beta:</source>
         <translation>Beta：</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="41"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="42"/>
         <source>Left:</source>
         <translation>左端点：</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="41"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="42"/>
         <source>Mode:</source>
         <translation>众数：</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="42"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="43"/>
         <source>Right:</source>
         <translation>右端点：</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="44"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="45"/>
         <source>Scale:</source>
         <translation>尺度参数：</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="47"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="48"/>
         <source>Exponent:</source>
         <translation>指数：</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="49"/>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="52"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="50"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="53"/>
         <source>Probability:</source>
         <translation>概率：</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="49"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="50"/>
         <source>Trials:</source>
         <translation>试验次数：</translation>
     </message>
     <message>
-        <location filename="../src/app/ParameterDistributionEditor.cpp" line="52"/>
+        <location filename="../src/app/ParameterDistributionEditor.cpp" line="53"/>
         <source>Successes:</source>
         <translation>成功次数：</translation>
     </message>

@@ -19,8 +19,12 @@ public:
         const std::optional<qds::core::SimulationRange> &range = std::nullopt, QWidget *parent = nullptr);
 
     qds::core::DistributionSpec spec() const { return m_spec; }
+    void setSpec(const qds::core::DistributionSpec &spec, const QString &lookupName = {});
     QComboBox *takeKindCombo();
     void setLookupDefinitions(const QVector<QPair<QString, qds::core::LookupDefinition>> &definitions);
+
+signals:
+    void specChanged();
 
 private:
     qds::core::DistributionKind kind() const { return static_cast<qds::core::DistributionKind>(m_kind->currentIndex()); }

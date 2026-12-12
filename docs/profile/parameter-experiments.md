@@ -70,3 +70,9 @@ Monte Carlo 校验和为：矩阵 `109993.88056474512`，执行摘要 `88935385.
 本次显式使用 `R:/WFINV.qds`：stop=100、dt=0.25、save=1，实际保存 101 个时点，N=50000。优化前 Run 为 15543.4 ms，全目标聚合为 12916.4 ms，单目标聚合为 1010.39 ms；实现按目标 lazy 后复测 Run 为 15533.8 ms，全目标聚合为 13661.2 ms，单目标聚合为 993.435 ms。全目标 checksum 均为 `482995.87228168081`，单目标均为 `85396.136346442087`。
 
 首次结果发布现在只计算 Combo 当前目标，约从 12.9 秒降为 1.0 秒；重复切换直接读缓存，Export 才补齐全部目标。该优化不改变 Run、精确分位数或完整结果保留策略。全目标与单目标数值一致，耗时差异来自减少无需求的目标聚合，而不是减少采样。
+
+## Monte Carlo 参数配置持久化 Profile
+
+使用 `profile-monte-carlo-settings <iterations> <parameterCount>` 测量包含指定数量 Literal 的 Document 及其 Monte Carlo 配置 XML 写读。每个参数有独立 Normal 参数和截断，rate0 改为模型 Lookup 分布，覆盖引用恢复与完整设置相等校验。
+
+本次 `100 1000` 在 Windows 11、Qt 5.15.18 静态 Release、MinGW GCC 8.1 前台运行：XML 278483 bytes，写入 5.65232 ms/迭代，读取并恢复完整 Document 226.056 ms/迭代，checksum `5174925`。读取包含全部模型元素恢复、公式重建和默认 View/Workspace，不是仅配置节的解析时间。该基线未发现需要在本功能中额外引入配置缓存或平行模型的证据。

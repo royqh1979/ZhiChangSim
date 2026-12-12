@@ -42,6 +42,12 @@ target_compile_definitions(profile-monte-carlo-model PRIVATE
 )
 add_dependencies(all-profile-targets profile-monte-carlo-model)
 
+add_executable(profile-monte-carlo-settings
+    MonteCarloSettingsProfile.cpp
+)
+target_link_libraries(profile-monte-carlo-settings PRIVATE QDS::IO Qt5::Core)
+add_dependencies(all-profile-targets profile-monte-carlo-settings)
+
 add_executable(profile-dependency-analysis
     DependencyAnalysisProfile.cpp
 )

@@ -26,6 +26,7 @@ class TestViewFiles : public QObject
 
 private slots:
     void multipleViewRoundTrip();
+    void monteCarloSettingsRoundTrip();
     void invalidNativeViews();
     void displayConnectorUpgradeAndImport();
     void invalidNativeCharts();
@@ -175,6 +176,55 @@ void TestViewFiles::multipleViewRoundTrip()
     QVERIFY2(qds::io::DocumentFile::fromXml(secondXml, reloaded, reloadedWorkspace, &error), qPrintable(error));
     QCOMPARE(reloaded.views().size(), 3);
     QCOMPARE(reloadedWorkspace, loadedWorkspace);
+}
+
+void TestViewFiles::monteCarloSettingsRoundTrip()
+{
+    Document document;
+    const EntityId rate = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId tail = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId pdf = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    document.rename(rate, "rate");
+    document.rename(tail, "tail");
+    document.rename(pdf, "pdf");
+    document.setEquation(rate, "2");
+    document.setEquation(tail, "3");
+    const auto definition = LookupDefinition::create({0.0, 1.0, 2.0}, {0.0, 1.0, 0.0}, LookupKind::Continuous);
+    QVERIFY(definition);
+    QVERIFY(document.setLookup(pdf, definition));
+    MonteCarloSettings settings;
+    settings.sampleCount = 1234;
+    settings.parameters.insert(QStringLiteral("rate"),
+        DistributionSpec {DistributionKind::Normal, {1.0, 0.25}, std::nullopt, 0.0, 2.0});
+    settings.parameters.insert(QStringLiteral("tail"),
+        DistributionSpec {DistributionKind::Lookup, {1.5, -0.5}, *definition});
+    QVERIFY(document.setMonteCarloSettings(settings));
+
+    QString error;
+    const QByteArray xml = qds::io::DocumentFile::toXml(document, {}, &error);
+    QVERIFY2(!xml.isEmpty(), qPrintable(error));
+    QVERIFY(xml.contains("<monte-carlo sample-count=\"1234\">"));
+    QVERIFY(xml.contains("lookup=\"pdf\""));
+    QVERIFY(!xml.contains("design-seed"));
+    Document loaded;
+    qds::io::Workspace workspace;
+    QVERIFY2(qds::io::DocumentFile::fromXml(xml, loaded, workspace, &error), qPrintable(error));
+    QCOMPARE(loaded.monteCarloSettings(), settings);
+    Document moved = std::move(loaded);
+    QCOMPARE(moved.monteCarloSettings(), settings);
+    moved.clear();
+    QCOMPARE(moved.monteCarloSettings(), MonteCarloSettings {});
+
+    QByteArray invalid = xml;
+    invalid.replace("parameter name=\"rate\"", "parameter name=\"missing\"");
+    Document rejected;
+    QVERIFY(!qds::io::DocumentFile::fromXml(invalid, rejected, workspace, &error));
+    invalid = xml;
+    invalid.replace("lookup=\"pdf\"", "lookup=\"missing\"");
+    QVERIFY(!qds::io::DocumentFile::fromXml(invalid, rejected, workspace, &error));
+
+    const QByteArray defaults = qds::io::DocumentFile::toXml(Document(), {}, &error);
+    QVERIFY(!defaults.contains("monte-carlo"));
 }
 
 void TestViewFiles::invalidNativeViews()

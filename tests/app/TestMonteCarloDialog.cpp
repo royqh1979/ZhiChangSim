@@ -9,9 +9,6 @@
 #include <QAction>
 #include <QApplication>
 #include <QAreaSeries>
-#include <QBarCategoryAxis>
-#include <QBarSeries>
-#include <QBarSet>
 #include <QBoxPlotSeries>
 #include <QBoxSet>
 #include <QCheckBox>
@@ -36,6 +33,8 @@
 #include <QToolButton>
 #include <QValueAxis>
 #include <QtTest>
+
+#include <cmath>
 
 using namespace qds::core;
 using namespace QtCharts;
@@ -86,7 +85,9 @@ private slots:
     void plotLabelsAndAxisRanges();
     void multipleTargetsAndHistogramBins();
     void exportResults();
+    void settingsUndoAndRoundTrip();
     void wfinvDistributionEditDoesNotRun();
+    void wfinvProductionHistogram();
     void invalidDistributionAndRepeatedRun();
     void emptyTargetValidation();
     void cancelDuringRun();
@@ -126,7 +127,7 @@ void TestMonteCarloDialog::configurationAndResults()
     QVERIFY(parameters->horizontalHeader()->stretchLastSection());
     QCOMPARE(dialog->findChild<QPushButton *>(QStringLiteral("monteCarloStart"))->text(), QStringLiteral("Start Simulation"));
     QVERIFY(!dialog->findChild<QPushButton *>(QStringLiteral("monteCarloCancel")));
-    QCOMPARE(sampleCount->value(), 50000);
+    QCOMPARE(sampleCount->value(), 10000);
     QCOMPARE(parameters->rowCount(), 1);
     QVERIFY(parameters->cellWidget(0, 1));
     QVERIFY(parameters->cellWidget(0, 2));
@@ -143,10 +144,10 @@ void TestMonteCarloDialog::configurationAndResults()
     QCOMPARE(summary->item(1, 1)->text(), QStringLiteral("2"));
     QCOMPARE(summary->item(6, 1)->text(), QStringLiteral("2"));
     auto *histogram = dialog->findChild<MonteCarloPlotWidget *>(QStringLiteral("monteCarloHistogram"));
-    auto *bars = histogram->chart()->series().front();
-    QCOMPARE(qobject_cast<QBarSeries *>(bars)->count(), 1);
-    QCOMPARE(qobject_cast<QBarSeries *>(bars)->barSets().front()->count(), 1);
-    QCOMPARE(qobject_cast<QBarSeries *>(bars)->barSets().front()->at(0), 10);
+    auto *area = qobject_cast<QAreaSeries *>(histogram->chart()->series().front());
+    QVERIFY(area);
+    QCOMPARE(area->upperSeries()->count(), 2);
+    QCOMPARE(area->upperSeries()->at(0).y(), 10.0);
     auto *box = dialog->findChild<MonteCarloPlotWidget *>(QStringLiteral("monteCarloBoxPlot"));
     const auto *boxSet = qobject_cast<QBoxPlotSeries *>(box->chart()->series().front())->boxSets().front();
     QCOMPARE(boxSet->at(QBoxSet::Median), 2.0);
@@ -161,6 +162,19 @@ void TestMonteCarloDialog::configurationAndResults()
     QVERIFY(simulation->runs().isEmpty());
     QVERIFY(!simulation->lastRun());
     QVERIFY(!dialog->findChild<QLabel *>(QStringLiteral("monteCarloStatus"))->text().contains(QStringLiteral("seed"), Qt::CaseInsensitive));
+    QTimer::singleShot(0, &window, []() {
+        auto *message = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        QVERIFY(message);
+        message->button(QMessageBox::No)->click();
+    });
+    dialog->close();
+    QVERIFY(dialog->isVisible());
+    QCOMPARE(summary->rowCount(), 11);
+    QTimer::singleShot(0, &window, []() {
+        auto *message = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        QVERIFY(message);
+        message->button(QMessageBox::Yes)->click();
+    });
     dialog->close();
     QCOMPARE(summary->rowCount(), 0);
     QCOMPARE(target->count(), 3);
@@ -213,22 +227,31 @@ void TestMonteCarloDialog::plotLabelsAndAxisRanges()
     distribution.finalStatistics = {20, 50.0, 1.0, 0.5, 0.0, 10.0, 45.0, 50.0, 55.0, 60.0, 95.0};
     MonteCarloPlotWidget histogram(MonteCarloPlotWidget::Kind::Histogram);
     histogram.setDistribution(distribution);
-    auto *bars = qobject_cast<QBarSeries *>(histogram.chart()->series().front());
-    auto *categories = qobject_cast<QBarCategoryAxis *>(histogram.chart()->axes(Qt::Horizontal).front());
-    QVERIFY(bars && categories);
-    QCOMPARE(bars->barWidth(), 1.0);
-    QCOMPARE(categories->count(), 20);
-    int visibleLabels = 0;
-    for (const QString &label : categories->categories())
-        visibleLabels += !label.trimmed().isEmpty() ? 1 : 0;
-    QVERIFY(visibleLabels <= 6);
-    QCOMPARE(categories->labelsAngle(), -45);
-    QCOMPARE(categories->categories().front(), QStringLiteral("[0, 4.75)"));
-    auto *set = bars->barSets().front();
-    QMetaObject::invokeMethod(set, "hovered", Q_ARG(bool, true), Q_ARG(int, 0));
+    histogram.resize(1000, 360);
+    histogram.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&histogram));
+    QVERIFY(!histogram.grab().isNull());
+    QCOMPARE(histogram.chart()->series().size(), 20);
+    auto *valueAxis = qobject_cast<QValueAxis *>(histogram.chart()->axes(Qt::Horizontal).front());
+    QVERIFY(valueAxis);
+    QCOMPARE(valueAxis->min(), 0.0);
+    QCOMPARE(valueAxis->max(), 95.0);
+    QCOMPARE(valueAxis->labelFormat(), QStringLiteral("%.2f"));
+    auto *area = qobject_cast<QAreaSeries *>(histogram.chart()->series().front());
+    QVERIFY(area);
+    QMetaObject::invokeMethod(area, "hovered", Q_ARG(QPointF, QPointF()), Q_ARG(bool, true));
     QCOMPARE(histogram.toolTip(), QStringLiteral("[0, 4.75)\nCount: 1"));
-    QMetaObject::invokeMethod(set, "hovered", Q_ARG(bool, false), Q_ARG(int, 0));
+    QMetaObject::invokeMethod(area, "hovered", Q_ARG(QPointF, QPointF()), Q_ARG(bool, false));
     QVERIFY(histogram.toolTip().isEmpty());
+
+    TargetDistribution precise;
+    precise.finalValues = {1.234567};
+    precise.finalStatistics = {1, 1.234567, 0.0, 0.0, 1.234567, 1.234567, 1.234567,
+        1.234567, 1.234567, 1.234567, 1.234567};
+    MonteCarloPlotWidget single(MonteCarloPlotWidget::Kind::Histogram);
+    single.setDistribution(precise);
+    auto *singleAxis = qobject_cast<QValueAxis *>(single.chart()->axes(Qt::Horizontal).front());
+    QCOMPARE(singleAxis->labelFormat(), QStringLiteral("%.2f"));
 
     MonteCarloPlotWidget box(MonteCarloPlotWidget::Kind::BoxPlot);
     box.setDistribution(distribution);
@@ -238,6 +261,17 @@ void TestMonteCarloDialog::plotLabelsAndAxisRanges()
     QVERIFY(axis->max() > distribution.finalStatistics.p95);
     QVERIFY(axis->min() > distribution.finalStatistics.minimum);
     QVERIFY(axis->max() < distribution.finalStatistics.maximum);
+
+    distribution.unit = QStringLiteral("Widget");
+    distribution.timePoints = {{0.0, 20, 50.0, 10.0, 45.0, 50.0, 55.0, 60.0},
+        {1.0, 20, 51.0, 11.0, 46.0, 51.0, 56.0, 61.0}};
+    MonteCarloPlotWidget bands(MonteCarloPlotWidget::Kind::TimeBands);
+    bands.setTimeUnit(QStringLiteral("Month"));
+    bands.setDistribution(distribution);
+    auto *timeAxis = qobject_cast<QValueAxis *>(bands.chart()->axes(Qt::Horizontal).front());
+    auto *bandValueAxis = qobject_cast<QValueAxis *>(bands.chart()->axes(Qt::Vertical).front());
+    QCOMPARE(timeAxis->titleText(), QStringLiteral("Time: month"));
+    QCOMPARE(bandValueAxis->titleText(), QStringLiteral("Widget"));
 }
 
 void TestMonteCarloDialog::multipleTargetsAndHistogramBins()
@@ -272,8 +306,7 @@ void TestMonteCarloDialog::multipleTargetsAndHistogramBins()
     setDistributionParameters(editor, {0.0, 2.0});
     dialog->findChild<QPushButton *>(QStringLiteral("monteCarloStart"))->click();
     auto *histogram = dialog->findChild<MonteCarloPlotWidget *>(QStringLiteral("monteCarloHistogram"));
-    auto *bars = qobject_cast<QBarSeries *>(histogram->chart()->series().front());
-    QVERIFY(bars->barSets().front()->count() > 1);
+    QVERIFY(histogram->chart()->series().size() > 1);
     QCOMPARE(summary->item(0, 1)->text(), QStringLiteral("64"));
     const auto *box = dialog->findChild<MonteCarloPlotWidget *>(QStringLiteral("monteCarloBoxPlot"));
     const auto *boxSet = qobject_cast<QBoxPlotSeries *>(box->chart()->series().front())->boxSets().front();
@@ -324,8 +357,73 @@ void TestMonteCarloDialog::exportResults()
         QVERIFY(contents.contains("rate"));
         QVERIFY(contents.contains("doubled"));
     }
+    QTimer::singleShot(0, &window, []() {
+        auto *message = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        QVERIFY(message);
+        message->button(QMessageBox::Yes)->click();
+    });
     dialog->close();
     QVERIFY(!exportButton->isEnabled());
+}
+
+void TestMonteCarloDialog::settingsUndoAndRoundTrip()
+{
+    MainWindow window;
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto *document = window.findChild<DocumentController *>();
+    auto *simulation = window.findChild<SimulationController *>();
+    createModel(*document);
+    window.findChild<QAction *>(QStringLiteral("monteCarloAction"))->trigger();
+    auto *dialog = window.findChild<MonteCarloDialog *>(QStringLiteral("monteCarloDialog"));
+    auto *parameters = dialog->findChild<QTableWidget *>(QStringLiteral("parametersTable"));
+    auto *kind = qobject_cast<QComboBox *>(parameters->cellWidget(0, 1));
+    auto *editor = qobject_cast<ParameterDistributionEditor *>(parameters->cellWidget(0, 2));
+    auto *sampleCount = dialog->findChild<QSpinBox *>(QStringLiteral("sampleCount"));
+    kind->setCurrentIndex(static_cast<int>(DistributionKind::Uniform));
+    setDistributionParameters(editor, {0.0, 2.0});
+    sampleCount->setValue(12);
+    dialog->findChild<QPushButton *>(QStringLiteral("monteCarloStart"))->click();
+    QCOMPARE(simulation->compilationCount(), quint64(1));
+    const quint64 simulationRevision = document->simulationRevision();
+    const quint64 compilationRevision = document->compilationRevision();
+    QCOMPARE(document->document().monteCarloSettings().sampleCount, 12);
+    QCOMPARE(document->document().monteCarloSettings().parameters.value(QStringLiteral("rate")).kind,
+        DistributionKind::Uniform);
+
+    auto &undo = document->undoStack();
+    undo.undo();
+    QCOMPARE(document->document().monteCarloSettings().sampleCount, 10000);
+    undo.undo();
+    undo.undo();
+    QCOMPARE(document->document().monteCarloSettings().parameters.value(QStringLiteral("rate")).kind,
+        DistributionKind::Fixed);
+    undo.redo();
+    undo.redo();
+    undo.redo();
+    QCOMPARE(document->document().monteCarloSettings().sampleCount, 12);
+    QCOMPARE(document->document().monteCarloSettings().parameters.value(QStringLiteral("rate")).kind,
+        DistributionKind::Uniform);
+    QCOMPARE(document->simulationRevision(), simulationRevision);
+    QCOMPARE(document->compilationRevision(), compilationRevision);
+    QCOMPARE(simulation->compilationCount(), quint64(1));
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("monte-carlo.qds"));
+    QVERIFY(window.saveFile(path));
+    MainWindow reopened;
+    QVERIFY(reopened.openFile(path));
+    reopened.findChild<QAction *>(QStringLiteral("monteCarloAction"))->trigger();
+    auto *loadedDialog = reopened.findChild<MonteCarloDialog *>(QStringLiteral("monteCarloDialog"));
+    QCOMPARE(loadedDialog->findChild<QSpinBox *>(QStringLiteral("sampleCount"))->value(), 12);
+    auto *loadedParameters = loadedDialog->findChild<QTableWidget *>(QStringLiteral("parametersTable"));
+    auto *loadedKind = qobject_cast<QComboBox *>(loadedParameters->cellWidget(0, 1));
+    auto *loadedEditor = qobject_cast<ParameterDistributionEditor *>(loadedParameters->cellWidget(0, 2));
+    QCOMPARE(loadedKind->currentIndex(), static_cast<int>(DistributionKind::Uniform));
+    QCOMPARE(loadedEditor->spec().parameters, (QVector<double> {0.0, 2.0}));
+    QCOMPARE(loadedDialog->findChild<QTableWidget *>(QStringLiteral("monteCarloSummary"))->rowCount(), 0);
+    QVERIFY(reopened.findChild<SimulationController *>()->runs().isEmpty());
 }
 
 void TestMonteCarloDialog::wfinvDistributionEditDoesNotRun()
@@ -369,6 +467,35 @@ void TestMonteCarloDialog::wfinvDistributionEditDoesNotRun()
     QCOMPARE(simulation->compilationCount(), quint64(0));
     QVERIFY(!simulation->isBusy());
     QVERIFY(!dialog->findChild<QProgressDialog *>(QStringLiteral("monteCarloProgress")));
+}
+
+void TestMonteCarloDialog::wfinvProductionHistogram()
+{
+    MainWindow window;
+    QVERIFY(window.openFile(QStringLiteral(QDS_WFINV_MDL_PATH)));
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    window.findChild<QAction *>(QStringLiteral("monteCarloAction"))->trigger();
+    auto *dialog = window.findChild<MonteCarloDialog *>(QStringLiteral("monteCarloDialog"));
+    dialog->findChild<QSpinBox *>(QStringLiteral("sampleCount"))->setValue(1000);
+    dialog->findChild<QPushButton *>(QStringLiteral("monteCarloStart"))->click();
+    auto *target = dialog->findChild<QComboBox *>(QStringLiteral("monteCarloTarget"));
+    target->setCurrentText(QStringLiteral("production"));
+    auto *histogram = dialog->findChild<MonteCarloPlotWidget *>(QStringLiteral("monteCarloHistogram"));
+    QVERIFY(!histogram->chart()->series().isEmpty());
+    auto *valueAxis = qobject_cast<QValueAxis *>(histogram->chart()->axes(Qt::Horizontal).front());
+    QVERIFY(valueAxis && std::isfinite(valueAxis->min()) && std::isfinite(valueAxis->max()));
+    QVERIFY(valueAxis->min() < valueAxis->max());
+    bool visibleBar = false;
+    for (QAbstractSeries *series : histogram->chart()->series()) {
+        const auto *area = qobject_cast<QAreaSeries *>(series);
+        QVERIFY(area && area->upperSeries()->count() == 2);
+        visibleBar = visibleBar || area->upperSeries()->at(0).y() > 0.0;
+        QVERIFY2(area->upperSeries()->at(0).x() < area->upperSeries()->at(1).x(),
+            qPrintable(QStringLiteral("%1 %2").arg(area->upperSeries()->at(0).x(), 0, 'g', 17)
+                .arg(area->upperSeries()->at(1).x(), 0, 'g', 17)));
+    }
+    QVERIFY(visibleBar);
 }
 
 void TestMonteCarloDialog::invalidDistributionAndRepeatedRun()

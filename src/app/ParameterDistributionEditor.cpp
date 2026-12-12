@@ -11,6 +11,7 @@
 #include <QLabel>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <QSignalBlocker>
 
 #include <algorithm>
 
@@ -229,6 +230,15 @@ ParameterDistributionEditor::ParameterDistributionEditor(double currentValue,
     resetSpec();
 }
 
+void ParameterDistributionEditor::setSpec(const DistributionSpec &spec, const QString &lookupName)
+{
+    const QSignalBlocker blocker(m_kind);
+    m_kind->setCurrentIndex(static_cast<int>(spec.kind));
+    m_spec = spec;
+    m_lookupName = lookupName;
+    updateSummary();
+}
+
 QComboBox *ParameterDistributionEditor::takeKindCombo()
 {
     QComboBox *result = m_kind;
@@ -255,6 +265,7 @@ void ParameterDistributionEditor::resetSpec()
         m_spec.lookup = m_lookupDefinitions.front().second;
     }
     updateSummary();
+    emit specChanged();
 }
 
 void ParameterDistributionEditor::editParameters()
@@ -265,6 +276,7 @@ void ParameterDistributionEditor::editParameters()
     m_spec = dialog.spec();
     m_lookupName = dialog.lookupName();
     updateSummary();
+    emit specChanged();
 }
 
 void ParameterDistributionEditor::updateSummary()

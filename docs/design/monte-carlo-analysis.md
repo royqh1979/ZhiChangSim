@@ -6,11 +6,11 @@
 
 在用户假定输入参数服从指定分布的前提下，通过 Monte Carlo 样本估计目标变量的输出分布，回答“结果有多不确定、各种结果可能性多大”，不寻找最优参数。
 
-首版包括：每个常量独立的 Fixed 或随机分布、总样本数、自动种子、可取消的同步执行与进度、最终值统计、直方图、标准箱线图，以及随时间变化的均值和分位数带。默认总样本数 **N=50000**，实际 Run 数为 **N**。本版不执行基准 Run：单点对照没有统计意义，模型含随机函数时单次基准实现更不能代表正常状态。确定性参数扫描仍保留其基准语义。
+首版包括：每个常量独立的 Fixed 或随机分布、总样本数、自动种子、可取消的同步执行与进度、最终值统计、直方图、标准箱线图，以及随时间变化的均值和分位数带。默认总样本数 **N=10000**，实际 Run 数为 **N**。本版不执行基准 Run：单点对照没有统计意义，模型含随机函数时单次基准实现更不能代表正常状态。确定性参数扫描仍保留其基准语义。
 
 N 是整个实验共享的样本行数，不是每个参数各自的采样次数。每一行同时包含所有选中参数的一次取值，未选中的 Literal 保持当前值。矩阵和 Case 仍由现有 Core 生成，不在 UI 另写抽样算法。
 
-非目标：LHS、参数相关性、联合概率、模型内随机种子重复试验、Sobol 指数、自动优化、网格 UI、实验配置持久化、自动提升为命名 Run、Python 内嵌、出版级统计图。实验 Case 不进入 RunCatalog，不改变 lastRun 或现有 Chart 显隐。
+非目标：LHS、参数相关性、联合概率、模型内随机种子重复试验、Sobol 指数、自动优化、网格 UI、目标/结果/种子持久化、自动提升为命名 Run、Python 内嵌、出版级统计图。实验 Case 不进入 RunCatalog，不改变 lastRun 或现有 Chart 显隐。
 
 ## 2. 配置与执行流程
 
@@ -23,7 +23,7 @@ Simulation → **Monte Carlo...** 打开独立模态对话框；对话框显示�
 - Distribution parameters 单元格显示当前参数的文本摘要和一个小型 `...` 编辑按钮，不在表格内嵌整排 SpinBox。点击打开该行的参数对话框，接受才应用、取消保留原值；摘要过长时省略并以 tooltip 显示完整文本。可选截断与分布参数在同一对话框设置，只在需要时显示；Normal 等无界分布可设置上下界，Pareto 可设置上限，Fixed/Uniform/Bounded power law 等不需要额外截断的类型不显示冗余字段。
 - 抽样复用现有 random_functions 与 std 分布协议，不在 UI 另写算法。Pareto Type I 使用 `Xm / U^(1/alpha)`；有界幂律使用区间逆 CDF，alpha=1 时退化为对数均匀分布。Lookup 使用模型内不可变 LookupDefinition 作为经验分布。
 - Results 页顶部使用单一目标 Combo，列出全部无维度 Stock/Variable/Flow，不再使用目标勾选页。默认选择当前 Workbench；没有时选择首个 Stock，否则首个合法变量。执行和导出覆盖全部合法目标，Combo 只控制当前显示目标，切换不重跑。
-- `Sample count` 默认 50000，必须为正整数。种子由执行器自动生成并仅保留在底层结果/测试中，主界面不显示固定种子入口，也不强调复现。
+- `Sample count` 默认 10000，必须为正整数。种子由执行器自动生成并仅保留在底层结果/测试中，主界面不显示固定种子入口，也不强调复现。
 - Start 前只校验并产生 ExperimentSpec，不触发 Run。参数重复定义、空目标、非法分布参数或样本数给出明确提示，不写 Document、不产生 undo。
 
 执行流程：
@@ -95,13 +95,21 @@ Parameters 主 Tab 为参数/样本配置和 Start Simulation，Results 主 Tab 
 - 目标切换不改实验、不重新执行；结果发布时保留当前 Combo 选择，不把目标 Combo 当作结果数据清空。
 - 正常完成或部分 Case 失败后自动切换到 Results 主 Tab；取消、reset、编译失败或无结果时留在 Parameters，不自动切换。
 - **Summary**：当前目标的 count、mean、sample stddev、standard error、min、P05、P25、P50、P75、P95、max；状态区显示成功/失败 Case 数，不显示设计种子或 Run 批次种子。
-- **Histogram**：当前目标最终值直方图。使用确定性的 bin 数（默认 20，可按样本量限制），柱体 `barWidth=1.0` 相邻无间隙；展示计数，所有样本同值时使用单 bin，不制造零宽区间。X 轴最多显示约 6 个代表性 bin 范围并以 -45° 斜排，避免全部省略为 `...`，bin 数据本身不减少；悬停柱体时 tooltip 显示该 bin 的完整边界和计数。
+- **Histogram**：当前目标最终值直方图。使用确定性的 bin 数（默认 20，可按样本量限制），柱体 `barWidth=1.0` 相邻无间隙；展示计数，所有样本同值时使用单 bin，不制造零宽区间。X 轴使用 QValueAxis 的真实数值范围，每个 bin 用 QAreaSeries 绘制相邻矩形，不使用会按字符串排序和省略文字的 QBarCategoryAxis；悬停柱体时 tooltip 显示该 bin 的完整边界和计数。
 - **Box plot**：使用与直方图相同的样本，箱体为 P25–P75、箱内中线为 P50，whiskers 为 P05–P95；Y 轴按 P05–P95 加少量边距，避免极端 Min/Max 把箱体压成不可见细线，Min/Max 仍在 Summary/CSV 保留。不是示意外框或第二套统计口径。
-- **Time bands**：当前目标的均值、P50 和 P05–P95 分位数带，X 为时间；只有有效样本的时间点参与，支持查看实际 count 和诊断。外层 P05–P95、内层 P25–P75、中间 P50 实线和 Mean 虚线，不把分位数带称为置信区间，也不默认使用极值包络。
+- **Time bands**：当前目标的均值、P50 和 P05–P95 分位数带，X 为时间；横轴标题使用仿真 timeUnit（如 `Time: Month`，中文为“时间：月”），纵轴显示目标单位。只有有效样本的时间点参与，支持查看实际 count 和诊断。外层 P05–P95、内层 P25–P75、中间 P50 实线和 Mean 虚线，不把分位数带称为置信区间，也不默认使用极值包络。
 
-结果只读，不自动创建画布 Chart、命名 Run 或修改 Document。配置在本期不写入 QDS。为保持通用执行器及不可变结果语义，对话框打开期间保留完整 Case/Run 和分布样本，不为此引入流式投影或另一套结果表示；关闭对话框时释放实验 Case、完整 Run 与分布结果并清空结果显示，轻量参数配置保留，reset 时同样清空。
+结果只读，不自动创建画布 Chart、命名 Run 或修改 Document。为保持通用执行器及不可变结果语义，对话框打开期间保留完整 Case/Run 和分布样本，不为此引入流式投影或另一套结果表示；关闭对话框时释放实验 Case、完整 Run 与分布结果并清空结果显示，轻量参数配置保留，reset 时同样清空。已有结果时关闭前必须确认结果将被清除，取消关闭则保留结果与对话框；无结果时直接关闭。
 
-### 6.1 CSV 导出
+### 6.1 参数配置持久化
+
+- Document 持有独立 MonteCarloSettings：sampleCount，以及 nameKey→DistributionSpec。保存样本数、每个参数的分布类型/参数/截断和 Lookup 引用，不保存目标 Combo、种子、结果或缓存。
+- 参数编辑与样本数修改通过 DocumentController 形成 undo 命令；该配置不是模型结构，不增加 simulation/compilation revision，不使旧 Plan/Run 失效。
+- QDS version 2 在 simulation 后增加可选 `<monte-carlo>` 节。缺省时使用 Fixed 当前值与 N=10000；老读取器忽略该节，不自动运行。新 Literal 使用默认值，已删除 Literal 的配置拒绝恢复。
+- Lookup 只保存模型内 nameKey 引用，读取后绑定不可变 LookupDefinition，不复制第二份定义。非法分布、未知参数或未知 Lookup 使配置恢复失败并给出明确诊断。
+- 配置保存到 QDS 需要用户正常保存文档；对话框关闭仍只释放结果，XML/CSV 导出不包含实验结果。
+
+### 6.2 CSV 导出
 
 有至少一个已执行 Case 时启用 **Export...**。用户选择一个基准 CSV 文件名，I/O 层在同一目录生成 `<base>-cases.csv`、`<base>-summary.csv`、`<base>-time-bands.csv`；默认基准名为 `monte-carlo.csv`。UI 只负责文件选择、调用和诊断，不在对话框拼接 CSV。
 
@@ -115,7 +123,7 @@ Parameters 主 Tab 为参数/样本配置和 Start Simulation，Results 主 Tab 
 ## 7. 测试
 
 - Core：固定种子矩阵、统计均值/方差/极值/分位数、N=1、同值、插值端点、时间并集、提前终止、NA/非有限、空集合。
-- Controller/UI：默认 N=50000、双主 Tab、目标 Combo、Interactive 列宽与 stretchLastSection、参数对话框接受/取消、非法配置、无基准 Run、单 Case 失败、进度总量、取消、reset 和销毁顺序；使用 WFINV 验证鼠标或 Enter 均不触发非预期 Start。
+- Controller/UI：默认 N=10000、双主 Tab、目标 Combo、Interactive 列宽与 stretchLastSection、参数对话框接受/取消、非法配置、无基准 Run、单 Case 失败、进度总量、取消、reset 和销毁顺序；使用 WFINV 验证鼠标或 Enter 均不触发非预期 Start。
 - 结果：Summary 数值、直方图单/多 bin、分位数带、目标切换不重跑、失败诊断、没有部分分布、没有基准 Run。
 - I/O：三类 CSV 的表头、行数、数值、失败 Case 空值、Unicode/逗号/双引号/换行转义、覆盖写入和打开失败；UI 在无结果时禁用导出，有结果时启用，关闭后再次禁用。
 - 隔离：普通 Run/RunCatalog/Live/Document 修订不被实验改变，实验不改变 lastRun 或现有图例。
@@ -125,6 +133,6 @@ Parameters 主 Tab 为参数/样本配置和 Start Simulation，Results 主 Tab 
 扩展 `profile-experiment` 的 Monte Carlo 场景，使用固定小模型和固定种子：
 
 - 分开记录矩阵、N 个 Case、聚合统计和 UI 通知次数；总量为 N，不执行基准 Run。
-- 覆盖 N=50000，记录总耗时、归一化耗时、分配、进度通知数和 checksum。
+- 保留 N=10000 默认场景与 N=50000 大规模场景，记录总耗时、归一化耗时、分配、进度通知数和 checksum。
 - 审查 Run/时间序列复制、重复排序、无效进度通知和重复分布重建；不根据墙钟直接增加缓存或并发 Runner。
 - profile 前台运行 Release，完成后执行 Release 后 Debug 全量回归。

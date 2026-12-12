@@ -1,9 +1,8 @@
 #include "MonteCarloPlotWidget.h"
 
+#include <core/UnitCatalog.h>
+
 #include <QAreaSeries>
-#include <QBarCategoryAxis>
-#include <QBarSeries>
-#include <QBarSet>
 #include <QBoxPlotSeries>
 #include <QBoxSet>
 #include <QGraphicsLayout>
@@ -11,9 +10,27 @@
 #include <QValueAxis>
 
 #include <algorithm>
+#include <limits>
 
 using namespace qds::core;
 using namespace QtCharts;
+
+namespace {
+
+QString unitDisplayName(const QString &unit)
+{
+    return unit.isEmpty() ? QString() : UnitCatalog::displayName(UnitCatalog::definition(unit).firstKey());
+}
+
+int axisDecimals(double minimum, double maximum, int tickCount)
+{
+    const double interval = std::abs(maximum - minimum) / qMax(1, tickCount - 1);
+    if (!std::isfinite(interval) || interval <= 0.0)
+        return 2;
+    return qBound(0, 2 - static_cast<int>(std::floor(std::log10(interval))), 12);
+}
+
+}
 
 MonteCarloPlotWidget::MonteCarloPlotWidget(Kind kind, QWidget *parent)
     : QChartView(parent)
@@ -32,6 +49,14 @@ MonteCarloPlotWidget::MonteCarloPlotWidget(Kind kind, QWidget *parent)
 void MonteCarloPlotWidget::setDistribution(const TargetDistribution &distribution)
 {
     m_distribution = distribution;
+    rebuild();
+}
+
+void MonteCarloPlotWidget::setTimeUnit(const QString &timeUnit)
+{
+    if (m_timeUnit == timeUnit)
+        return;
+    m_timeUnit = timeUnit;
     rebuild();
 }
 
@@ -71,41 +96,44 @@ void MonteCarloPlotWidget::rebuildHistogram()
         const int bin = width == 0.0 ? 0 : qMin(binCount - 1, static_cast<int>((value - minimum) / width * binCount));
         ++counts[bin];
     }
-    auto *set = new QBarSet(tr("Count"), this);
-    auto *categories = new QBarCategoryAxis(this);
-    QStringList ranges;
-    const int labelStep = qMax(1, (binCount + 4) / 5);
     for (int index = 0; index < binCount; ++index) {
-        *set << counts[index];
         const double left = minimum + width * index / binCount;
         const double right = minimum + width * (index + 1) / binCount;
-        const QString fullRange = index == binCount - 1 ? QStringLiteral("[%1, %2]") : QStringLiteral("[%1, %2)");
-        ranges.push_back(fullRange.arg(left, 0, 'g', 12).arg(right, 0, 'g', 12));
-        if (width == 0.0)
-            categories->append(QString::number(minimum, 'g', 6));
-        else if (index % labelStep == 0 || index == binCount - 1) {
-            const QString format = index == binCount - 1 ? QStringLiteral("[%1, %2]") : QStringLiteral("[%1, %2)");
-            categories->append(format.arg(left, 0, 'g', 4).arg(right, 0, 'g', 4));
-        } else {
-            categories->append(QString(index + 1, QChar(' ')));
-        }
+        const double displayRight = right > left ? right : std::nextafter(left, std::numeric_limits<double>::infinity());
+        auto *upper = new QLineSeries(this);
+        auto *lower = new QLineSeries(this);
+        upper->append(left, counts[index]);
+        upper->append(displayRight, counts[index]);
+        lower->append(left, 0.0);
+        lower->append(displayRight, 0.0);
+        auto *area = new QAreaSeries(upper, lower);
+        area->setColor(QColor(35, 160, 220, 220));
+        area->setBorderColor(QColor(35, 160, 220));
+        const QString range = (index == binCount - 1 ? QStringLiteral("[%1, %2]") : QStringLiteral("[%1, %2)"))
+            .arg(left, 0, 'g', 12).arg(right, 0, 'g', 12);
+        const int count = counts[index];
+        connect(area, &QAreaSeries::hovered, this, [this, range, count](const QPointF &, bool state) {
+            setToolTip(state ? tr("%1\nCount: %2").arg(range).arg(count) : QString());
+        });
+        m_chart->addSeries(area);
     }
-    categories->setLabelsAngle(-45);
-    connect(set, &QBarSet::hovered, this, [this, ranges, counts](bool status, int index) {
-        setToolTip(status && index >= 0 && index < ranges.size()
-            ? tr("%1\nCount: %2").arg(ranges[index]).arg(counts[index]) : QString());
-    });
-    auto *series = new QBarSeries(this);
-    series->setBarWidth(1.0);
-    series->append(set);
-    m_chart->addSeries(series);
-    m_chart->addAxis(categories, Qt::AlignBottom);
-    series->attachAxis(categories);
-    auto *countAxis = new QValueAxis(this);
-    countAxis->setTitleText(tr("Count"));
-    countAxis->setMin(0.0);
-    m_chart->addAxis(countAxis, Qt::AlignLeft);
-    series->attachAxis(countAxis);
+    m_chart->createDefaultAxes();
+    auto *valueAxis = qobject_cast<QValueAxis *>(m_chart->axes(Qt::Horizontal).value(0));
+    if (valueAxis) {
+        const int tickCount = qMin(11, binCount + 1);
+        valueAxis->setTickCount(tickCount);
+        if (minimum == maximum)
+            valueAxis->setRange(minimum - 0.5, maximum + 0.5);
+        else
+            valueAxis->setRange(minimum, maximum);
+        valueAxis->setLabelFormat(QStringLiteral("%.%1f")
+            .arg(axisDecimals(valueAxis->min(), valueAxis->max(), tickCount)));
+    }
+    auto *countAxis = qobject_cast<QValueAxis *>(m_chart->axes(Qt::Vertical).value(0));
+    if (countAxis) {
+        countAxis->setTitleText(tr("Count"));
+        countAxis->setMin(0.0);
+    }
 }
 
 void MonteCarloPlotWidget::rebuildBoxPlot()
@@ -159,4 +187,10 @@ void MonteCarloPlotWidget::rebuildTimeBands()
     m_chart->addSeries(median);
     m_chart->addSeries(mean);
     m_chart->createDefaultAxes();
+    if (auto *timeAxis = qobject_cast<QValueAxis *>(m_chart->axes(Qt::Horizontal).value(0))) {
+        const QString unit = unitDisplayName(m_timeUnit);
+        timeAxis->setTitleText(unit.isEmpty() ? tr("Time") : tr("Time: %1").arg(unit));
+    }
+    if (auto *valueAxis = qobject_cast<QValueAxis *>(m_chart->axes(Qt::Vertical).value(0)))
+        valueAxis->setTitleText(unitDisplayName(m_distribution.unit));
 }

@@ -67,6 +67,8 @@ MonteCarloDialog::MonteCarloDialog(DocumentController *document, SimulationContr
     m_histogram->setObjectName(QStringLiteral("monteCarloHistogram"));
     m_boxPlot->setObjectName(QStringLiteral("monteCarloBoxPlot"));
     m_timeBands->setObjectName(QStringLiteral("monteCarloTimeBands"));
+    if (m_document)
+        m_timeBands->setTimeUnit(m_document->document().simulationSettings().timeUnit());
     for (MonteCarloPlotWidget *plot : {m_histogram, m_boxPlot, m_timeBands})
         plot->setMinimumHeight(120);
     for (QPushButton *button : {startButton, m_export})
@@ -93,7 +95,7 @@ MonteCarloDialog::MonteCarloDialog(DocumentController *document, SimulationContr
     auto *sampleLayout = new QHBoxLayout;
     sampleLayout->addWidget(new QLabel(tr("Sample count:"), this));
     m_sampleCount->setRange(1, 10000000);
-    m_sampleCount->setValue(50000);
+    m_sampleCount->setValue(m_document ? m_document->document().monteCarloSettings().sampleCount : 10000);
     sampleLayout->addWidget(m_sampleCount);
     sampleLayout->addStretch();
     parameterLayout->addLayout(sampleLayout);
@@ -163,6 +165,16 @@ MonteCarloDialog::MonteCarloDialog(DocumentController *document, SimulationContr
         m_parameters->setItem(row, 0, name);
         auto *editor = new ParameterDistributionEditor(element->equation().toDouble(), element->simulationRange(), m_parameters);
         editor->setLookupDefinitions(lookupDefinitions);
+        const auto saved = m_document->document().monteCarloSettings().parameters.constFind(element->nameKey());
+        if (saved != m_document->document().monteCarloSettings().parameters.constEnd()) {
+            QString lookupName;
+            for (const auto &definition : lookupDefinitions) {
+                if (saved->lookup && definition.second == *saved->lookup)
+                    lookupName = definition.first;
+            }
+            editor->setSpec(saved.value(), lookupName);
+        }
+        connect(editor, &ParameterDistributionEditor::specChanged, this, &MonteCarloDialog::persistSettings);
         m_parameters->setCellWidget(row, 1, editor->takeKindCombo());
         m_parameters->setCellWidget(row, 2, editor);
         ++row;
@@ -180,6 +192,7 @@ MonteCarloDialog::MonteCarloDialog(DocumentController *document, SimulationContr
 
     connect(startButton, &QPushButton::clicked, this, &MonteCarloDialog::start);
     connect(m_export, &QPushButton::clicked, this, &MonteCarloDialog::exportResults);
+    connect(m_sampleCount, &QSpinBox::editingFinished, this, &MonteCarloDialog::persistSettings);
     connect(m_target, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &MonteCarloDialog::refreshResult);
     m_export->setEnabled(false);
     m_status->setText(tr("Configure the experiment and start."));
@@ -202,10 +215,25 @@ ExperimentSpec MonteCarloDialog::spec() const
     return result;
 }
 
+void MonteCarloDialog::persistSettings()
+{
+    if (!m_document)
+        return;
+    MonteCarloSettings settings;
+    settings.sampleCount = m_sampleCount->value();
+    for (int row = 0; row < m_parameters->rowCount(); ++row) {
+        const auto *editor = qobject_cast<ParameterDistributionEditor *>(m_parameters->cellWidget(row, 2));
+        if (editor)
+            settings.parameters.insert(m_parameters->item(row, 0)->data(Qt::UserRole).toString(), editor->spec());
+    }
+    m_document->setMonteCarloSettings(settings);
+}
+
 void MonteCarloDialog::start()
 {
     if (!m_simulation)
         return;
+    persistSettings();
     const ExperimentSpec experiment = spec();
     if (experiment.targets.isEmpty()) {
         QMessageBox::warning(this, tr("Monte Carlo simulation"), tr("Select at least one target variable."));
@@ -359,6 +387,13 @@ void MonteCarloDialog::exportResults()
 
 void MonteCarloDialog::reject()
 {
+    if (m_experiment && !m_experiment->cases.isEmpty()) {
+        const QMessageBox::StandardButton answer = QMessageBox::question(this, tr("Close Monte Carlo simulation"),
+            tr("Closing will clear the experiment results. Close anyway?"),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+        if (answer != QMessageBox::Yes)
+            return;
+    }
     if (m_simulation)
         m_simulation->cancel();
     clearResult();
