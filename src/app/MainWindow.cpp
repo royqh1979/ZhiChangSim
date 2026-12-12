@@ -1217,7 +1217,6 @@ void MainWindow::createDockWidgets()
             m_scene->clearSelection();
             item->setSelected(true);
         }
-        m_simulation->setWorkbenchVariable(id);
         if (m_constantsTable)
             m_constantsTable->selectVariable(id);
     });
@@ -1265,8 +1264,8 @@ void MainWindow::createDockWidgets()
     m_resultsDialog->setModal(false);
     m_resultsDialog->setAttribute(Qt::WA_DeleteOnClose, false);
     m_resultsDialog->setSizeGripEnabled(true);
-    m_resultsDialog->resize(1000, 560);
-    m_results = new SimulationResultsWidget(m_simulation, m_resultsDialog);
+    m_resultsDialog->resize(800, 480);
+    m_results = new SimulationResultsWidget(m_simulation, m_controller, m_resultsDialog);
     auto *resultsLayout = new QVBoxLayout(m_resultsDialog);
     resultsLayout->setContentsMargins(0, 0, 0, 0);
     resultsLayout->addWidget(m_results);
@@ -1279,10 +1278,8 @@ void MainWindow::createDockWidgets()
             const auto completed = std::find_if(runs.begin(), runs.end(), [this](const SimulationRun &candidate) {
                 return candidate.id() == m_simulation->lastRunId();
             });
-            if (completed != runs.end() && !m_simulation->isOutdated(*completed)) {
-                m_results->showRun(completed->id());
+            if (completed != runs.end() && !m_simulation->isOutdated(*completed))
                 showSimulationResults(SimulationResultView::Graph);
-            }
         });
     connect(m_simulation, &SimulationController::namedRunsChanged, this, [this]() {
         updateRunNameChoices();
@@ -1390,7 +1387,6 @@ void MainWindow::updateSelectionLinks()
     const auto *item = dynamic_cast<const DiagramItem *>(selection.front());
     if (!item || !dynamic_cast<const qds::core::ModelElement *>(m_controller->document().find(item->id())))
         return;
-    m_simulation->setWorkbenchVariable(item->id());
     if (m_constantsTable)
         m_constantsTable->selectVariable(item->id());
 }
@@ -1563,12 +1559,6 @@ void MainWindow::showSimulationResults(SimulationResultView view)
 {
     if (!m_resultsDialog || !m_results)
         return;
-    const QList<QGraphicsItem *> selection = m_scene->selectedItems();
-    if (selection.size() == 1) {
-        const auto *item = dynamic_cast<const DiagramItem *>(selection.front());
-        if (item && dynamic_cast<const qds::core::ModelElement *>(m_controller->document().find(item->id())))
-            m_simulation->setWorkbenchVariable(item->id());
-    }
     m_resultsDialog->show();
     if (view == SimulationResultView::Graph)
         m_results->showGraph();

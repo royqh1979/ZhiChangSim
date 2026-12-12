@@ -426,6 +426,7 @@ private slots:
     void causalAnalysisDialog();
     void loopAnalysisDialog();
     void resultsDialog();
+    void resultsWithoutRunsAndIndependentSelection();
     void causesStripGraph();
     void runsCompare();
     void resultsAutoOpenCurrentRun();
@@ -4007,10 +4008,11 @@ void TestEditor::modelPanelVariableSelection()
         tree->setCurrentItem(matches.front());
         QApplication::processEvents();
     };
+    simulation->setWorkbenchVariable(output);
     click(rate);
     QCOMPARE(selectionEvents, 1);
     QCOMPARE(constants->currentItem()->data(Qt::UserRole).toULongLong(), static_cast<qulonglong>(rate));
-    QCOMPARE(simulation->workbenchNameKey(), QStringLiteral("rate"));
+    QCOMPARE(simulation->workbenchNameKey(), QStringLiteral("output"));
     QVERIFY(scene->item(rate)->isSelected());
     click(output);
     QCOMPARE(constants->currentItem()->data(Qt::UserRole).toULongLong(), static_cast<qulonglong>(rate));
@@ -4022,7 +4024,7 @@ void TestEditor::modelPanelVariableSelection()
     QVERIFY(view);
     QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier,
         view->mapFromScene(scene->item(rate)->center()));
-    QCOMPARE(simulation->workbenchNameKey(), QStringLiteral("rate"));
+    QCOMPARE(simulation->workbenchNameKey(), QStringLiteral("output"));
     QCOMPARE(constants->currentItem()->data(Qt::UserRole).toULongLong(), static_cast<qulonglong>(rate));
     QVERIFY(scene->item(rate)->isSelected());
     QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier,
@@ -5219,6 +5221,7 @@ void TestEditor::mdlStyleUiSimulation()
         const ModelElement *element = targetController->document().findByName("Total Population");
         QVERIFY(element);
         clickScene(*targetView, targetScene->item(element->id())->center());
+        simulation->setWorkbenchVariable(element->id());
         target.findChild<QComboBox *>(QStringLiteral("runNameCombo"))->setCurrentText(QStringLiteral("UI Run"));
         if (simulation->hasRunName(QStringLiteral("UI Run"))) {
             QTimer::singleShot(0, &target, []() {
@@ -6052,6 +6055,55 @@ void TestEditor::loopAnalysisDialog()
     QCOMPARE(scene->linkHighlightCount(), 0);
 }
 
+void TestEditor::resultsWithoutRunsAndIndependentSelection()
+{
+    MainWindow window;
+    auto *document = window.findChild<DocumentController *>();
+    auto *simulation = window.findChild<SimulationController *>();
+    auto *scene = window.findChild<DiagramScene *>();
+    const EntityId stock = document->createVariable(ElementKind::Stock, QPointF());
+    document->renameElement(stock, QStringLiteral("Population"));
+    document->setInitialEquation(stock, QStringLiteral("100"));
+    const EntityId output = document->createVariable(ElementKind::Variable, QPointF(200.0, 0.0));
+    document->renameElement(output, QStringLiteral("output"));
+    document->setEquation(output, QStringLiteral("Population * 2"));
+    const EntityId constant = document->createVariable(ElementKind::Variable, QPointF(400.0, 0.0));
+    document->renameElement(constant, QStringLiteral("constant"));
+    document->setEquation(constant, QStringLiteral("2"));
+    QVERIFY(simulation->runs().isEmpty());
+
+    auto *dialog = window.findChild<QDialog *>(QStringLiteral("runResultsDialog"));
+    auto *variables = window.findChild<QComboBox *>(QStringLiteral("workbenchVariableCombo"));
+    QVERIFY(dialog && variables);
+    QVERIFY(!window.findChild<QComboBox *>(QStringLiteral("resultsRunCombo")));
+    window.findChild<QAction *>(QStringLiteral("graphAction"))->trigger();
+    QVERIFY(dialog->isVisible());
+    QCOMPARE(dialog->size(), QSize(800, 480));
+    QCOMPARE(variables->currentData().toString(), QStringLiteral("population"));
+    QVERIFY(variables->findData(QStringLiteral("output")) >= 0);
+    QVERIFY(variables->findData(QStringLiteral("constant")) >= 0);
+    variables->setCurrentIndex(variables->findData(QStringLiteral("output")));
+    QCOMPARE(simulation->workbenchNameKey(), QStringLiteral("output"));
+    scene->item(constant)->setSelected(true);
+    QApplication::processEvents();
+    QCOMPARE(simulation->workbenchNameKey(), QStringLiteral("output"));
+    QCOMPARE(variables->currentData().toString(), QStringLiteral("output"));
+    window.findChild<QAction *>(QStringLiteral("tableAction"))->trigger();
+    QCOMPARE(simulation->workbenchNameKey(), QStringLiteral("output"));
+
+    const EntityId later = document->createVariable(ElementKind::Variable, QPointF(600.0, 0.0));
+    document->renameElement(later, QStringLiteral("later"));
+    document->setEquation(later, QStringLiteral("output + 1"));
+    QTRY_VERIFY(variables->findData(QStringLiteral("later")) >= 0);
+    document->replaceDocument(Document());
+    QCOMPARE(simulation->workbenchNameKey(), QString());
+    QTRY_COMPARE(variables->count(), 0);
+    document->createVariable(ElementKind::Stock, QPointF());
+    QTRY_COMPARE(variables->count(), 1);
+    QCOMPARE(simulation->workbenchNameKey(), QStringLiteral("stock1"));
+    QCOMPARE(variables->currentData().toString(), QStringLiteral("stock1"));
+}
+
 void TestEditor::resultsDialog()
 {
     MainWindow window;
@@ -6096,7 +6148,7 @@ void TestEditor::resultsDialog()
     auto *status = window.findChild<QLabel *>(QStringLiteral("runStatusLabel"));
     auto *chart = window.findChild<TimeSeriesChartWidget *>();
     auto *tabs = window.findChild<QTabWidget *>();
-    QVERIFY(variables && runs && datasets && table && tableTitle && status && chart && tabs);
+    QVERIFY(variables && !runs && datasets && table && tableTitle && status && chart && tabs);
     QCOMPARE(table->editTriggers(), QAbstractItemView::NoEditTriggers);
     QVERIFY(!table->automaticRowGrowth());
     QVERIFY(variables->isEditable());
@@ -6117,9 +6169,8 @@ void TestEditor::resultsDialog()
     QCOMPARE(chart->chart()->margins(), QMargins(2, 2, 2, 2));
     QVERIFY(!chart->chart()->legend()->isVisible());
     QCOMPARE(variables->currentData().toString(), QStringLiteral("population"));
-    QCOMPARE(variables->findData(QStringLiteral("constant")), -1);
+    QVERIFY(variables->findData(QStringLiteral("constant")) >= 0);
     QVERIFY(variables->findData(QStringLiteral("birth_rate")) < variables->findData(QStringLiteral("population")));
-    QCOMPARE(runs->currentText(), QStringLiteral("equilib"));
     QCOMPARE(datasets->count(), 1);
     QCOMPARE(datasets->item(0)->checkState(), Qt::Checked);
     QCOMPARE(table->columnCount(), 2);
@@ -6169,7 +6220,8 @@ void TestEditor::resultsDialog()
 
     scene->clearSelection();
     scene->item(auxiliary)->setSelected(true);
-    QCOMPARE(variables->currentData().toString(), QStringLiteral("birth_rate"));
+    QCOMPARE(variables->currentData().toString(), QStringLiteral("population"));
+    variables->setCurrentIndex(variables->findData(QStringLiteral("birth_rate")));
     window.findChild<QAction *>(QStringLiteral("graphAction"))->trigger();
     QCOMPARE(variables->currentData().toString(), QStringLiteral("birth_rate"));
     QCOMPARE(table->horizontalHeaderItem(1)->text(), QStringLiteral("equilib"));
@@ -6179,11 +6231,11 @@ void TestEditor::resultsDialog()
     QCOMPARE(chart->chart()->series().front()->name(), QStringLiteral("equilib"));
     scene->clearSelection();
     scene->item(constant)->setSelected(true);
-    QCOMPARE(simulation->workbenchVariable(), constant);
+    QCOMPARE(simulation->workbenchVariable(), auxiliary);
     window.findChild<QAction *>(QStringLiteral("graphAction"))->trigger();
     QVERIFY(scene->item(constant)->isSelected());
-    QCOMPARE(simulation->workbenchVariable(), constant);
-    QCOMPARE(variables->currentIndex(), -1);
+    QCOMPARE(simulation->workbenchVariable(), auxiliary);
+    QCOMPARE(variables->currentData().toString(), QStringLiteral("birth_rate"));
     scene->clearSelection();
     scene->item(auxiliary)->setSelected(true);
     window.findChild<QAction *>(QStringLiteral("graphAction"))->trigger();
@@ -6209,7 +6261,6 @@ void TestEditor::resultsDialog()
     QTRY_VERIFY(!simulation->isBusy());
     QCOMPARE(datasets->count(), 2);
     QCOMPARE(datasets->item(0)->text(), QStringLiteral("growth"));
-    QCOMPARE(runs->currentText(), QStringLiteral("growth"));
     QCOMPARE(table->columnCount(), 3);
     QCOMPARE(table->horizontalHeaderItem(1)->text(), QStringLiteral("growth"));
     QCOMPARE(table->horizontalHeaderItem(2)->text(), QStringLiteral("equilib"));
@@ -6224,7 +6275,11 @@ void TestEditor::resultsDialog()
     QCOMPARE(datasets->item(0)->icon().pixmap(12, 12).toImage().pixelColor(6, 6), firstSeries->pen().color());
     QCOMPARE(datasets->item(1)->icon().pixmap(12, 12).toImage().pixelColor(6, 6), secondSeries->pen().color());
     controller->renameElement(stock, QStringLiteral("Rabbit Population"));
+    QCOMPARE(variables->currentData().toString(), QStringLiteral("rabbit_population"));
+    QCOMPARE(chart->chart()->series().size(), 0);
+    controller->undoStack().undo();
     simulation->setWorkbenchVariableName(QStringLiteral("population"));
+    QCOMPARE(variables->currentData().toString(), QStringLiteral("population"));
     const RunId unloadedRun = datasets->item(1)->data(Qt::UserRole).toULongLong();
     datasets->item(1)->setCheckState(Qt::Unchecked);
     QVERIFY(!simulation->isRunLoaded(unloadedRun));
@@ -6235,7 +6290,6 @@ void TestEditor::resultsDialog()
     QVERIFY(simulation->setRunLoaded(unloadedRun, true));
     QCOMPARE(simulation->runs().size(), 2);
 
-    runs->setCurrentIndex(1);
     QCOMPARE(variables->currentText(), QStringLiteral("Population"));
     QVERIFY(status->text().contains(QStringLiteral("older model")));
     QCOMPARE(table->item(table->rowCount() - 1, 1)->text(), QStringLiteral("1000"));
@@ -6259,11 +6313,14 @@ void TestEditor::resultsDialog()
     QCOMPARE(chart->chart()->series().size(), 0);
 
     controller->createVariable(ElementKind::Stock, QPointF());
+    QTRY_COMPARE(variables->count(), 1);
+    QCOMPARE(variables->currentData().toString(), QStringLiteral("stock1"));
+    QCOMPARE(simulation->workbenchNameKey(), QStringLiteral("stock1"));
     controller->setInitialEquation(controller->document().findByName("Stock1")->id(), QStringLiteral("10"));
     QVERIFY(simulation->start(QStringLiteral("fallback")));
     QTRY_COMPARE(simulation->status(), SimulationSessionStatus::Completed);
     QTRY_VERIFY(!simulation->isBusy());
-    QCOMPARE(variables->currentData().toString(), QStringLiteral("stock1"));
+    QTRY_COMPARE(variables->currentData().toString(), QStringLiteral("stock1"));
     QCOMPARE(table->rowCount(), simulation->runs().front().times().size());
     QCOMPARE(chart->chart()->series().size(), 1);
 }
@@ -6359,6 +6416,10 @@ void TestEditor::causesStripGraph()
     scene->clearSelection();
     scene->item(births)->setSelected(true);
     window.findChild<QAction *>(QStringLiteral("causesStripAction"))->trigger();
+    QCOMPARE(strip->charts().size(), 4);
+    auto *variables = window.findChild<QComboBox *>(QStringLiteral("workbenchVariableCombo"));
+    QVERIFY(variables);
+    variables->setCurrentIndex(variables->findData(QStringLiteral("births")));
     QTRY_COMPARE(strip->charts().size(), 3);
     charts = strip->charts();
     QCOMPARE(charts[0]->chart()->title(), QStringLiteral("births"));
@@ -6453,9 +6514,10 @@ void TestEditor::resultsAutoOpenCurrentRun()
     auto *simulation = window.findChild<SimulationController *>();
     auto *dock = window.findChild<QDialog *>(QStringLiteral("runResultsDialog"));
     auto *runs = window.findChild<QComboBox *>(QStringLiteral("resultsRunCombo"));
+    auto *datasets = window.findChild<QListWidget *>(QStringLiteral("datasetsList"));
     auto *tabs = window.findChild<QTabWidget *>();
     auto *chart = window.findChild<TimeSeriesChartWidget *>();
-    QVERIFY(controller && simulation && dock && runs && tabs && chart);
+    QVERIFY(controller && simulation && dock && !runs && datasets && tabs && chart);
     const EntityId stock = controller->createVariable(ElementKind::Stock, QPointF());
     controller->setInitialEquation(stock, QStringLiteral("1000"));
 
@@ -6463,7 +6525,7 @@ void TestEditor::resultsAutoOpenCurrentRun()
     QTRY_COMPARE(simulation->status(), SimulationSessionStatus::Completed);
     QTRY_VERIFY(!simulation->isBusy());
     QVERIFY(dock->isVisible());
-    QCOMPARE(runs->currentText(), QStringLiteral("current"));
+    QCOMPARE(datasets->item(0)->text(), QStringLiteral("current"));
     QCOMPARE(tabs->currentWidget(), chart);
 
     dock->hide();
@@ -6471,7 +6533,7 @@ void TestEditor::resultsAutoOpenCurrentRun()
     QTRY_COMPARE(simulation->status(), SimulationSessionStatus::Completed);
     QTRY_VERIFY(!simulation->isBusy());
     QVERIFY(dock->isVisible());
-    QCOMPARE(runs->currentText(), QStringLiteral("unchanged"));
+    QCOMPARE(datasets->item(0)->text(), QStringLiteral("unchanged"));
 
     dock->hide();
     QVERIFY(controller->setSimulationSettings({0.0, 100000.0, 1.0, 1.0}));

@@ -52,6 +52,8 @@ QT_FORCE_STDERR_LOGGING=1 QT_QPA_FONTDIR=C:/Windows/Fonts \
 
 Run results 接入 Live Graph/Data/Causes、左侧临时项和 Compare 后，隐藏结果对话框仍逐次重建，单图串行复测为 906.111 ms、每次 30.204 ms、P95 32.915 ms。改为隐藏期间只记录 deferred Live 更新、可见时持续刷新且 show 时只补一次后，同一轮单图为 502.086 ms、每次 16.736 ms、P95 17.554 ms；Controller 为 23.980 ms、每次 0.799 ms，突发为 36.300 ms。三类场景的启动/发布/重建/编译计数与 checksum 均不变。普通命名 Run 不经过 deferred 路径，避免额外表图重建清除 tooltip。
 
+结果变量改为当前模型列表并移除 Run Combo 后复测：Controller 23.734 ms、每次 0.791 ms，单图 508.231 ms、每次 16.941 ms、P95 19.794 ms，突发 39.859 ms；计数和 checksum 仍不变，隐藏结果对话框没有新增逐次重绘。
+
 ## 热点与冗余审查
 
 - 串行 Controller 每次约 0.75–0.80 ms，单活动 Chart 每次约 21.5–22.0 ms；当前端到端成本主要在 2001 点的 Qt Charts 序列、坐标轴和图例重建，不在积分或 Plan 编译。该结论有无图对照和逐次计数支持，但不是采样 profiler 的 self-time 分解。

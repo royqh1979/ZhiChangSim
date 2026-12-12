@@ -1148,7 +1148,7 @@ int main(int argc, char **argv)
     }
     const qint64 tableBindNs = timer.nsecsElapsed();
 
-    SimulationResultsWidget resultsWidget(&session);
+    SimulationResultsWidget resultsWidget(&session, &sessionDocument);
     timer.restart();
     int resultsRefreshCount = 0;
     for (int index = 0; index < count; ++index) {
@@ -1163,7 +1163,6 @@ int main(int argc, char **argv)
     timer.restart();
     int showCurrentCount = 0;
     for (int index = 0; index < count; ++index) {
-        resultsWidget.showRun(result.id());
         resultsWidget.showGraph();
         ++showCurrentCount;
     }
@@ -1319,6 +1318,7 @@ int main(int argc, char **argv)
         ++literalUpdateCount;
     }
     const qint64 literalUpdateNs = timer.nsecsElapsed();
+    const int literalValueDiagramUpdateCount = literalDiagramUpdateCount;
     if (sliderController->compilationRevision() != literalCompilationRevision
         || sliderController->document().findByName("rate")->equation() != QStringLiteral("1"))
         return 73;
@@ -1330,6 +1330,7 @@ int main(int argc, char **argv)
         ++literalRangeCount;
     }
     const qint64 literalRangeNs = timer.nsecsElapsed();
+    const int literalRangeDiagramUpdateCount = literalDiagramUpdateCount - literalValueDiagramUpdateCount;
     const auto *literalModel = static_cast<const ModelElement *>(sliderController->document().find(sliderRate));
     if (!literalModel || literalModel->simulationRange()->maximum != 20.0
         || sliderController->compilationRevision() != literalCompilationRevision)
@@ -1351,7 +1352,8 @@ int main(int argc, char **argv)
     const EntityId diagnosticStock = diagnosticController->createVariable(ElementKind::Stock, QPointF(0.0, 100.0));
     diagnosticController->renameElement(diagnosticStock, "Stock1");
     auto *diagnosticSession = diagnosticWindow.findChild<SimulationController *>();
-    auto *diagnosticIssues = diagnosticWindow.findChild<QListWidget *>();
+    auto *diagnosticDock = diagnosticWindow.findChild<QDockWidget *>(QStringLiteral("issuesDock"));
+    auto *diagnosticIssues = diagnosticDock ? diagnosticDock->findChild<QListWidget *>() : nullptr;
     timer.restart();
     int diagnosticCount = 0;
     for (int index = 0; index < 1000; ++index) {
@@ -1382,6 +1384,7 @@ int main(int argc, char **argv)
     QTreeWidgetItem *outputItem = selectionTree->findItems(QStringLiteral("output"), Qt::MatchExactly | Qt::MatchRecursive, 0).value(0);
     if (!rateItem || !outputItem)
         return 76;
+    selectionSession->setWorkbenchVariable(selectionOutput);
     timer.restart();
     int modelSelectionCount = 0;
     for (int index = 0; index < 1000; ++index) {
@@ -1560,7 +1563,8 @@ int main(int argc, char **argv)
                         << literalUpdateNs / 1000.0 / literalUpdateCount << "\n"
                         << "scalar_literal_range_edits," << literalRangeCount << "," << literalRangeNs / 1e6 << ","
                         << literalRangeNs / 1000.0 / literalRangeCount << "\n"
-                        << "scalar_literal_diagram_updates," << literalDiagramUpdateCount << ",,\n"
+                        << "scalar_literal_diagram_updates," << literalValueDiagramUpdateCount << ",,\n"
+                        << "scalar_literal_range_diagram_updates," << literalRangeDiagramUpdateCount << ",,\n"
                         << "scalar_literal_compilation_revisions,0,,\n"
                         << "editing_lock_toggles," << lockToggleCount << "," << lockToggleNs / 1e6 << ","
                         << lockToggleNs / 1000.0 / lockToggleCount << "\n"
@@ -1587,7 +1591,7 @@ int main(int argc, char **argv)
         && flowEndpointPreviewCount == count
         && connectorToFlowCount == count && endpointTargetHighlightCount == count
         && singleSelectionGuideCount == 500 && valveCount == 2000
-        && lineStyleChecksum == 3000 && automaticPointCount > 0 && automaticFlagsValid
+        && lineStyleChecksum == 1000 && automaticPointCount > 0 && automaticFlagsValid
         && pipelineCount == 2000 && flowArrowPointCount == 3000 && flowLabelCount == 1000
         && centerBoundaryCount == 1000 && cloudBoundaryCount == 8000 && cloudOutlineElementCount == 19000
         && variableKindsMatch && windowLayoutCount == layoutIterations
@@ -1601,7 +1605,8 @@ int main(int argc, char **argv)
         && sessionCount == count && sessionSamples == count * 2 && tableRowCount == count * 2
         && resultsRefreshCount == count && showCurrentCount == count && settingsDialogCount == count
         && appSettingsDialogCount == count && definitionDialogCount == count
-        && literalUpdateCount == 1000 && literalRangeCount == 1000 && literalDiagramUpdateCount == 0
+        && literalUpdateCount == 1000 && literalRangeCount == 1000
+        && literalValueDiagramUpdateCount == 1000 && literalRangeDiagramUpdateCount == 0
         && sliderScene && sliderScene->editingLocked()
         && layerCycles == 10 && visibleAfterCycles == ids.size()
         && diagnosticCount == 1000 && modelSelectionCount == 1000

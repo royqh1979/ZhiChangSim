@@ -5,9 +5,7 @@
 #include <QPointer>
 #include <QWidget>
 
-#include <optional>
-
-class QComboBox;
+class DocumentController;
 class VariableComboBox;
 class QLabel;
 class QListWidget;
@@ -25,29 +23,30 @@ class SimulationResultsWidget : public QWidget
     Q_OBJECT
 
 public:
-    explicit SimulationResultsWidget(SimulationController *controller, QWidget *parent = nullptr);
+    explicit SimulationResultsWidget(SimulationController *controller, DocumentController *document,
+        QWidget *parent = nullptr);
     void showGraph();
     void showTable();
     void showCausesStrip();
     void showRunsCompare();
-    void showRun(RunId id);
 
 protected:
     void showEvent(QShowEvent *event) override;
 
 private:
     void refreshRuns();
+    void refreshModelVariables();
     void refreshWorkbench();
     void refreshLiveResults();
     void updateLiveDatasetItem(const std::shared_ptr<const SimulationRun> &liveRun);
     void refreshRunColors();
     void refreshTable();
     void refreshCauses(const QVector<SimulationRun> &loadedRuns, const QString &rootNameKey);
-    std::optional<SimulationRun> currentRun() const;
 
     QPointer<SimulationController> m_controller;
+    QPointer<DocumentController> m_document;
+    QVector<qds::core::RunVariableInfo> m_modelVariables;
     VariableComboBox *m_variableCombo;
-    QComboBox *m_runCombo;
     QListWidget *m_datasetsList;
     QLabel *m_runStatusLabel;
     SimulationTableModel *m_tableModel;
@@ -58,7 +57,6 @@ private:
     RunsCompareModel *m_runsCompareModel;
     QTableView *m_runsCompareTable;
     QTabWidget *m_tabs;
-    QSet<RunId> m_knownRuns;
     bool m_liveRefreshPending = false;
     bool m_refreshing = false;
 };
