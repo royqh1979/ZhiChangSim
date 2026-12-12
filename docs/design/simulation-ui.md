@@ -54,10 +54,10 @@
 
 **Workbench Variable**
 
-- 当前分析变量称为 Workbench Variable，与画布多选集合和图表可见变量集合分开保存。
-- 画布单选一个数值 ModelElement 时同步 Workbench 和 Constants 当前变量；无选择、多选、Connector、Cloud、Comment 不改变已有 Workbench，非 Scalar Literal 不改变 Constants 的当前合法项。Graph/Table 和运行成功后的自动打开也沿用当前单选元素。Workbench Variable 的选择不反向同步到画布。Model 面板选择先同步画布单选，再通过同一 `selectionChanged` 边界联动，避免维护两套规则。
-- 工具栏/结果区的 Variable Selection 与 Chart Settings 共用可编辑 VariableComboBox：可下拉选择，也可输入进行大小写不敏感的包含匹配筛选；只有确切列表项才提交，非法未完成输入不误清空 Workbench Variable。控件与画布选择双向同步。
-- 标题栏或紧邻标题的固定区域显示当前 Workbench Variable，修改画布选择、变量改名或文档替换后立即刷新。
+- 当前分析变量称为 Workbench Variable，与画布多选集合、Constants 当前项和图表可见变量集合分开保存。
+- 画布或 Model 面板单选元素只同步画布选择与 Constants 当前 Scalar Literal，不修改 Workbench；打开 Graph/Table/Causes/Compare 也不拾取当前画布元素。调整常量时结果图变量保持不变。Workbench 只由结果对话框自己的 Variable 选择器或显式代码接口设置，且不反向同步画布。
+- 结果区 Variable Selection 与 Chart Settings 共用可编辑 VariableComboBox：可下拉选择，也可输入进行大小写不敏感的包含匹配筛选；只有确切列表项才提交，非法未完成输入不误清空 Workbench Variable。
+- 结果区标题和变量选择器直接显示当前 Workbench Variable，变量改名或文档替换后刷新。
 - Graph/Table 默认分析 Workbench Variable；若尚未设置则使用首个 Stock，再否则使用首个可输出变量。没有可用结果时提示先运行，不隐式启动新 Run。
 - Workbench Variable 只决定当前分析对象；Graph 默认叠加所有已加载 Run。变量下拉框汇总历史 Run 中可用的 Variable，使用公式 AST 排除数值常量，并按 displayName 的本地化顺序排序、以 nameKey 打破并列；后续变量列表仍可加入其他变量。
 
@@ -87,7 +87,7 @@ IO 验收必须逐字段覆盖读写两端，而不是仅依赖 dt：QDS 原文�
 
 主窗口通过 `setCorner()` 将 BottomLeftCorner 分配给 LeftDockWidgetArea、BottomRightCorner 分配给 RightDockWidgetArea；左右 Dock 占据各自侧边的全部高度，底部 Dock 只占据中间剩余宽度。
 
-`Run results` 使用一个非模态 QDialog，不属于 Dock 或 saveState()/restoreState()，也不出现在 View → Panels。当前实现提供 Workbench Variable 与 Run 两个独立选择器、Datasets 勾选列表和 Graph/Data/Causes/Compare 标签；关闭只隐藏并保留控件状态，再次打开复用同一个 SimulationResultsWidget：
+`Run results` 使用一个非模态 QDialog，不属于 Dock 或 saveState()/restoreState()，也不出现在 View → Panels，默认尺寸为 800×480，用户可继续调整。当前实现只提供 Workbench Variable 选择器，不提供 Run Combo；左侧 Datasets 勾选列表和 Graph/Data/Causes/Compare 标签共同管理结果。关闭只隐藏并保留控件状态，再次打开复用同一个 SimulationResultsWidget：
 
 ```text
 Run results
@@ -98,10 +98,10 @@ Run results
 
 - Datasets 同时是 Control Panel 的数据集页面；每个命名 Run 具有独立加载状态。最新运行排在前面，Graph/Table/Causes Strip 默认作用于全部已加载 Run。
 - 已加载 Run、Workbench Variable 和图中其他可见变量是三组不同状态，不得共用一个布尔选择字段。
-- 默认没有 Run 时对话框保持隐藏；运行成功且完成时 Document 的 simulationRevision 与该 Run 一致，则自动显示 Graph、选择 lastRunId 对应的此次 Run，并显示 Completed、样本数和 Run Name。运行期间或完成后模型已修改时只保留过期结果，不自动弹出对话框。文档替换和 Run 列表变化不擅自改变用户显隐；失败/取消运行继续通过状态栏和 Diagnostics 显示，不产生虚假成功图表。
+- 默认没有 Run 时对话框保持隐藏，但用户手动打开后仍可从当前模型选择变量。运行成功且完成时 Document 的 simulationRevision 与该 Run 一致，则自动显示 Graph 和此次已加载结果；不再通过 Run Combo 选择 lastRunId。运行期间或完成后模型已修改时只保留过期结果，不自动弹出对话框。文档替换和 Run 列表变化不擅自改变用户显隐；失败/取消运行继续通过状态栏和 Diagnostics 显示，不产生虚假成功图表。
 - Diagnostics 复用现有模型检查面板或共享诊断视图，不复制诊断存储。
 - 变量列表显示名称、单位、可见勾选状态和 Run 状态，不把名称作为身份。
-- 默认显示 Workbench Variable；仅在它为空时选择首个 Stock。Variable/Flow 可搜索并追加，数值常量不进入下拉框；若 Workbench 是被过滤的数值常量，则保留空当前项且不回退到其他变量。文档 reset 先清空 Runs，再发送 Workbench 通知，禁止用旧 Run 回填名称。变量过多时使用列表虚拟化和延迟搜索，不一次生成图表点对象。
+- Variable 列表直接来自当前模型的全部无维度 Stock/Variable/Flow，包括标量 Literal，不从历史 Run 元数据反推，因此没有 Run 也能选择。默认显示已保存的 Workbench Variable；仅在它为空时选择首个 Stock，没有 Stock 时选择首个可用变量。文档 reset 清空选择，新增、删除和改名只更新模型变量列表，不与画布选择联动。
 - Del/Close 只在结果视图具有焦点时关闭当前输出，不删除数据集，也不删除画布元素。Windows > Close All Output 只关闭输出视图，不清空 Datasets；清空结果需要独立明确操作。
 
 ### 2.4 结构、方程与完整性提示
@@ -208,7 +208,7 @@ QDS 只保存当前 Document，不包含 SimulationRun。当前 Run 只存在于
 
 `SimulationTableModel : QAbstractTableModel` 继续统一计算时间并集、采样缺失和有效数字文本，Data 页使用只读 `SeriesTable` 呈现模型内容，不再建立另一套表格数据语义：
 
-- Data 页在表格上方用独立标题行显示当前 Workbench Variable 的 displayName，与图表标题一致；表格隐藏无业务语义的垂直行号。Data 页显示全部已加载 Run，每个 Run 一列，列名只使用 Run Name；第一列是时间。Run 选择器仅用于当前状态摘要，不限制其他已加载 Run 的数据显示；
+- Data 页在表格上方用独立标题行显示当前 Workbench Variable 的 displayName，与图表标题一致；表格隐藏无业务语义的垂直行号。Data 页显示全部已加载 Run，每个 Run 一列，列名只使用 Run Name；第一列是时间。状态行显示已加载 Run 数量及是否包含旧模型结果，不再提供与全量绘图语义无关的 Run 选择器；
 - 行使用所有已加载 Run::times 的排序并集；没有该时刻采样的单元格为空，不插值、不强行对齐不同 Run 的时间网格；
 - `SeriesTable` 设置 `NoEditTriggers` 并关闭 automaticRowGrowth，不允许编辑、粘贴、插入或删除结果；保留单元格多选、Ctrl+C 和右键 Copy，按 TAB 分隔、LF 分行，可直接粘贴到 Excel。表格获得焦点时在 ShortcutOverride 阶段接管 Copy，优先于 MainWindow 的模型实体复制快捷键；
 - 提供统一有效数字显示，底层 double 不因格式化而改变；后续 CSV 导出失败明确报告，不写部分文件冒充成功。
@@ -231,7 +231,7 @@ QDS 只保存当前 Document，不包含 SimulationRun。当前 Run 只存在于
 - 非法设置、无公式、未定义变量、代数环、不支持的函数分别显示明确原因。
 - 非有限值、时间停滞和 Worker 内部错误终止当前 Run，UI 保持可编辑。
 - Cancel 是正常用户操作，不弹错误框；状态栏显示取消时的实际时间。
-- 无 Stock 的纯公式模型仍可运行并显示 Variable；数值常量不进入结果变量下拉框。
+- 无 Stock 的纯公式模型仍可运行并显示 Variable；结果变量下拉框来自当前模型，包含可选的标量 Literal，不要求已有 Run。
 - 基本数组可以运行，但数组结果 UI 尚未实现，不得把首元素冒充为标量曲线；不支持的 Data、Lookup、随机或状态函数不得显示“运行成功”。
 
 ## 6. 测试与 profile
@@ -244,7 +244,7 @@ QDS 只保存当前 Document，不包含 SimulationRun。当前 Run 只存在于
 - 设置合法提交、非法保留、Cancel 及 undo/redo；
 - 成功、编译失败、运行失败和取消；
 - Run Name 默认值、中文名称、Enter 运行、空名称、同名覆盖确认/取消、失败不覆盖旧结果；
-- 画布与 Variable Selection 双向同步 Workbench Variable，标题栏刷新，多选不与 Workbench 状态混淆；
+- 画布和 Model 面板选择不改变 Workbench，只联动 Constants；结果 Variable Selection 独立修改 Workbench且不反向选择画布，标题刷新，多选不与 Workbench 状态混淆；
 - Graph/Table 对 Workbench Variable 和全部已加载 Run 的展示，恒定值水平线及表格末时刻；
 - Causes Strip 的空结果、Stock 端点原因、Flow 公式原因、常量原因、历史 Run 原因并集、缺少历史序列、根变量排序、时间轴缩放/复位同步及动态图表可见性；
 - Runs Compare 的新旧 Run 表头、数值差、单位、缺失常量空单元格、非 Constant 排除、少于两个已加载 Run 的空表和 Datasets 加载状态切换；

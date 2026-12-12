@@ -60,7 +60,7 @@ cmake --build <RELEASE_BUILD_DIR> --target profile-simulation profile-editor --p
 
 这些数值用于发现表格重建、范围通知和画布代理创建异常，不作为积分性能门槛。Range 的 QDS/MDL 往返、非法值、undo/redo、reset 和只读行为由单元与集成测试验证。
 
-## Diagram 通知分类与 Range 职责复核
+## Diagram 通知分类与 Range 职责复核（历史）
 
 最终两轮 `profile-editor 1000` 均验证 `scalar_literal_diagram_updates=0` 和编译修订不增加。数值更新、Range 编辑的原始结果如下：
 
@@ -72,3 +72,11 @@ cmake --build <RELEASE_BUILD_DIR> --target profile-simulation profile-editor --p
 | scalar_literal_compilation_revisions | 0 次 | 0 次 |
 
 第一轮系统负载较高，第二轮多个未修改场景同步大幅缩短，不据此计算优化比例。调用次数直接证明纯 Literal/Range 更新没有进入 Scene 的 diagramUpdated 刷新路径。无显式 Range 的变量由公式编辑器确认生成 Range 后才显示 Slider；wfinv 真实鼠标测试同时验证手柄移动和 min/max 不变。
+
+## 当前通知语义与夹具修复复测
+
+实时仿真增加画布 Literal 当前数值行后，上述“Literal 更新零 diagramUpdated”不再是有效目标。当前不变量拆分为：1000 次数值更新产生 1000 次 `scalar_literal_diagram_updates`，1000 次 Range 编辑产生 0 次 `scalar_literal_range_diagram_updates`，两者编译修订增量均为 0。模型面板选择保留 Workbench，不再把最后一次树选择当作分析变量。
+
+同时修复三处过期 profile 夹具：诊断列表从 `issuesDock` 内获取，避免误取 Layer 列表；普通 Connector 的 `lineStyleChecksum` 按当前 SolidLine 校验为 1000；ModelPanel 选择循环前显式设置 Workbench=output，并验证 1000 次选择后不变。
+
+前台 `profile-editor 1000` 完整通过：数值更新 584.976 ms、Range 编辑 528.791 ms、ModelPanel 选择 9.3628 ms、Stock 诊断 70.1306 ms；两项 diagram 计数为 1000/0，编译修订为 0。该轮同时通过全部既有综合校验，未放宽其它断言。

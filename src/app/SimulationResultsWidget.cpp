@@ -1,6 +1,7 @@
 #include "SimulationResultsWidget.h"
 
 #include "CausesStripWidget.h"
+#include "DocumentController.h"
 #include "RunsCompareModel.h"
 #include "SeriesTable.h"
 #include "SimulationTableModel.h"
@@ -26,11 +27,48 @@
 
 using qds::core::RunVariableInfo;
 
-SimulationResultsWidget::SimulationResultsWidget(SimulationController *controller, QWidget *parent)
+namespace {
+
+QVector<RunVariableInfo> modelVariables(DocumentController *document)
+{
+    QVector<RunVariableInfo> variables;
+    if (!document)
+        return variables;
+    for (const qds::core::ModelElement &element : document->document().model().elements()) {
+        if ((element.kind() != qds::core::ElementKind::Stock && element.kind() != qds::core::ElementKind::Variable
+                && element.kind() != qds::core::ElementKind::Flow) || !element.dimensions().isEmpty())
+            continue;
+        variables.push_back(RunVariableInfo(element.displayName(), element.nameKey(), element.unit(), element.kind(),
+            document->document().isScalarLiteralVariable(element.id())));
+    }
+    std::sort(variables.begin(), variables.end(), [](const RunVariableInfo &left, const RunVariableInfo &right) {
+        const int order = QString::localeAwareCompare(left.displayName(), right.displayName());
+        return order != 0 ? order < 0 : left.nameKey() < right.nameKey();
+    });
+    return variables;
+}
+
+bool sameVariables(const QVector<RunVariableInfo> &left, const QVector<RunVariableInfo> &right)
+{
+    if (left.size() != right.size())
+        return false;
+    for (int index = 0; index < left.size(); ++index) {
+        if (left[index].displayName() != right[index].displayName()
+            || left[index].nameKey() != right[index].nameKey() || left[index].unit() != right[index].unit()
+            || left[index].kind() != right[index].kind() || left[index].isLiteral() != right[index].isLiteral())
+            return false;
+    }
+    return true;
+}
+
+}
+
+SimulationResultsWidget::SimulationResultsWidget(SimulationController *controller, DocumentController *document,
+    QWidget *parent)
     : QWidget(parent)
     , m_controller(controller)
+    , m_document(document)
     , m_variableCombo(new VariableComboBox(this))
-    , m_runCombo(new QComboBox(this))
     , m_datasetsList(new QListWidget(this))
     , m_runStatusLabel(new QLabel(this))
     , m_tableModel(new SimulationTableModel(this))
@@ -43,7 +81,6 @@ SimulationResultsWidget::SimulationResultsWidget(SimulationController *controlle
     , m_tabs(new QTabWidget(this))
 {
     m_variableCombo->setObjectName(QStringLiteral("workbenchVariableCombo"));
-    m_runCombo->setObjectName(QStringLiteral("resultsRunCombo"));
     m_datasetsList->setObjectName(QStringLiteral("datasetsList"));
     m_runStatusLabel->setObjectName(QStringLiteral("runStatusLabel"));
     m_chart->setObjectName(QStringLiteral("resultsChart"));
@@ -54,8 +91,6 @@ SimulationResultsWidget::SimulationResultsWidget(SimulationController *controlle
     auto *controls = new QHBoxLayout;
     controls->addWidget(new QLabel(tr("Variable:"), this));
     controls->addWidget(m_variableCombo, 1);
-    controls->addWidget(new QLabel(tr("Run:"), this));
-    controls->addWidget(m_runCombo, 1);
     layout->addLayout(controls);
     layout->addWidget(m_runStatusLabel);
 
@@ -92,10 +127,8 @@ SimulationResultsWidget::SimulationResultsWidget(SimulationController *controlle
     connect(m_controller, &SimulationController::liveRunReady, this, &SimulationResultsWidget::refreshLiveResults);
     connect(m_controller, &SimulationController::workbenchVariableChanged, this, &SimulationResultsWidget::refreshWorkbench);
     connect(m_controller, &QObject::destroyed, this, &SimulationResultsWidget::refreshRuns);
-    connect(m_runCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this]() {
-        if (!m_refreshing)
-            refreshWorkbench();
-    });
+    connect(m_document, &DocumentController::documentChanged, this, &SimulationResultsWidget::refreshModelVariables);
+    connect(m_document, &QObject::destroyed, this, &SimulationResultsWidget::refreshModelVariables);
     connect(m_variableCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this]() {
         if (!m_refreshing && m_controller) {
             const std::optional<QString> selected = m_variableCombo->selectedNameKey();
@@ -107,6 +140,7 @@ SimulationResultsWidget::SimulationResultsWidget(SimulationController *controlle
         if (!m_refreshing && m_controller && item->data(Qt::UserRole).toULongLong() != 0)
             m_controller->setRunLoaded(item->data(Qt::UserRole).toULongLong(), item->checkState() == Qt::Checked);
     });
+    m_modelVariables = modelVariables(document);
     refreshRuns();
 }
 
@@ -149,50 +183,31 @@ void SimulationResultsWidget::refreshLiveResults()
     refreshWorkbench();
 }
 
-void SimulationResultsWidget::showRun(RunId id)
-{
-    const int index = m_runCombo->findData(id);
-    if (index >= 0)
-        m_runCombo->setCurrentIndex(index);
-}
-
 void SimulationResultsWidget::refreshRuns()
 {
     if (m_refreshing)
         return;
     m_refreshing = true;
-    if (!m_controller) {
-        m_runCombo->clear();
-        m_datasetsList->clear();
-        m_knownRuns.clear();
-        m_refreshing = false;
-        refreshWorkbench();
-        return;
-    }
-    const RunId selected = m_runCombo->currentData().toULongLong();
-    m_runCombo->clear();
     m_datasetsList->clear();
-    int selectedIndex = -1;
-    int firstLoadedIndex = -1;
-    bool hasNewRun = false;
-    for (const SimulationRun &run : m_controller->runs()) {
-        hasNewRun = hasNewRun || !m_knownRuns.contains(run.id());
-        m_runCombo->addItem(run.name(), run.id());
-        if (run.id() == selected)
-            selectedIndex = m_runCombo->count() - 1;
-        if (firstLoadedIndex < 0 && m_controller->isRunLoaded(run.id()))
-            firstLoadedIndex = m_runCombo->count() - 1;
-        auto *item = new QListWidgetItem(run.name() + (m_controller->isOutdated(run) ? tr(" (older model)") : QString()), m_datasetsList);
-        item->setData(Qt::UserRole, run.id());
-        item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
-        item->setCheckState(m_controller->isRunLoaded(run.id()) ? Qt::Checked : Qt::Unchecked);
+    if (m_controller) {
+        for (const SimulationRun &run : m_controller->runs()) {
+            auto *item = new QListWidgetItem(run.name() + (m_controller->isOutdated(run) ? tr(" (older model)") : QString()), m_datasetsList);
+            item->setData(Qt::UserRole, run.id());
+            item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+            item->setCheckState(m_controller->isRunLoaded(run.id()) ? Qt::Checked : Qt::Unchecked);
+        }
     }
-    m_runCombo->setCurrentIndex(!hasNewRun && selectedIndex >= 0 ? selectedIndex : firstLoadedIndex);
     m_runStatusLabel->clear();
-    m_knownRuns.clear();
-    for (const SimulationRun &run : m_controller->runs())
-        m_knownRuns.insert(run.id());
     m_refreshing = false;
+    refreshWorkbench();
+}
+
+void SimulationResultsWidget::refreshModelVariables()
+{
+    const QVector<RunVariableInfo> variables = modelVariables(m_document);
+    if (sameVariables(m_modelVariables, variables))
+        return;
+    m_modelVariables = variables;
     refreshWorkbench();
 }
 
@@ -224,81 +239,53 @@ void SimulationResultsWidget::refreshWorkbench()
     if (m_refreshing)
         return;
     m_refreshing = true;
-    const std::optional<SimulationRun> run = currentRun();
+    const QVector<RunVariableInfo> variables = modelVariables(m_document);
+    if (!sameVariables(m_modelVariables, variables))
+        m_modelVariables = variables;
     const std::shared_ptr<const SimulationRun> liveRun = m_controller && m_controller->liveSimulationEnabled()
         ? m_controller->liveRun() : nullptr;
     updateLiveDatasetItem(liveRun);
+    const QString workbenchName = m_controller ? m_controller->workbenchNameKey() : QString();
     m_variableCombo->clear();
-    if (!run && !liveRun) {
-        m_tableModel->clear();
-        m_tableTitle->setText(tr("No variable selected"));
-        m_chart->setRuns({}, QString());
-        m_causesStrip->setRuns({}, QString());
-        m_runsCompareModel->clear();
-        m_runStatusLabel->setText(tr("No completed runs"));
-        refreshTable();
-        m_refreshing = false;
-        return;
-    }
-
-    QVector<RunVariableInfo> availableVariables;
-    QSet<QString> seenNames;
-    for (const SimulationRun &candidate : m_controller->runs()) {
-        for (const RunVariableInfo &variable : candidate.variables()) {
-            if (!variable.isLiteral() && !seenNames.contains(variable.nameKey())) {
-                seenNames.insert(variable.nameKey());
-                availableVariables.push_back(variable);
-            }
-        }
-    }
-    if (liveRun) {
-        for (const RunVariableInfo &variable : liveRun->variables()) {
-            if (!variable.isLiteral() && !seenNames.contains(variable.nameKey())) {
-                seenNames.insert(variable.nameKey());
-                availableVariables.push_back(variable);
-            }
-        }
-    }
-    std::sort(availableVariables.begin(), availableVariables.end(), [](const RunVariableInfo &left, const RunVariableInfo &right) {
-        const int displayOrder = QString::localeAwareCompare(left.displayName(), right.displayName());
-        return displayOrder != 0 ? displayOrder < 0 : left.nameKey() < right.nameKey();
-    });
     int selectedIndex = -1;
-    for (const RunVariableInfo &variable : availableVariables) {
+    for (const RunVariableInfo &variable : m_modelVariables) {
         m_variableCombo->addItem(variable.displayName(), variable.nameKey());
         m_variableCombo->setItemData(m_variableCombo->count() - 1, static_cast<int>(variable.kind()), Qt::UserRole + 1);
-        if (variable.nameKey() == m_controller->workbenchNameKey())
+        if (variable.nameKey() == workbenchName)
             selectedIndex = m_variableCombo->count() - 1;
-        if (selectedIndex < 0 && m_controller->workbenchNameKey().isEmpty()
-            && variable.kind() == qds::core::ElementKind::Stock)
+        if (selectedIndex < 0 && workbenchName.isEmpty() && variable.kind() == qds::core::ElementKind::Stock)
             selectedIndex = m_variableCombo->count() - 1;
     }
-    if (selectedIndex < 0 && m_controller->workbenchNameKey().isEmpty() && m_variableCombo->count() > 0)
+    if (selectedIndex < 0 && workbenchName.isEmpty() && m_variableCombo->count() > 0)
         selectedIndex = 0;
     m_variableCombo->setCurrentIndex(selectedIndex);
     m_tableTitle->setText(selectedIndex >= 0 ? m_variableCombo->currentText() : tr("No variable selected"));
-    const QString nameKey = selectedIndex >= 0
-        ? m_variableCombo->currentData().toString()
-        : m_controller->workbenchNameKey();
-    if (selectedIndex >= 0 && m_controller->workbenchNameKey() != nameKey)
+    const QString nameKey = selectedIndex >= 0 ? m_variableCombo->currentData().toString() : workbenchName;
+    if (m_controller && selectedIndex >= 0 && workbenchName != nameKey)
         m_controller->setWorkbenchVariableName(nameKey);
+
     QVector<SimulationRun> loadedRuns;
-    for (const SimulationRun &candidate : m_controller->runs()) {
-        if (m_controller->isRunLoaded(candidate.id()))
-            loadedRuns.push_back(candidate);
+    if (m_controller) {
+        for (const SimulationRun &candidate : m_controller->runs()) {
+            if (m_controller->isRunLoaded(candidate.id()))
+                loadedRuns.push_back(candidate);
+        }
     }
-    const QVector<SimulationRun> displayedRuns = liveRun
-        ? QVector<SimulationRun> {*liveRun} : loadedRuns;
+    const QVector<SimulationRun> displayedRuns = liveRun ? QVector<SimulationRun> {*liveRun} : loadedRuns;
     if (selectedIndex >= 0)
         m_tableModel->setRuns(displayedRuns, nameKey);
     else
         m_tableModel->clear();
     if (liveRun) {
         m_runStatusLabel->setText(tr("Live — %1 samples").arg(liveRun->times().size()));
-    } else if (run) {
-        m_runStatusLabel->setText(tr("%1 — %2 samples%3")
-            .arg(run->name()).arg(run->times().size())
-            .arg(m_controller->isOutdated(*run) ? tr(", older model") : QString()));
+    } else if (loadedRuns.isEmpty()) {
+        m_runStatusLabel->setText(tr("No completed runs"));
+    } else {
+        bool older = false;
+        for (const SimulationRun &run : loadedRuns)
+            older = older || m_controller->isOutdated(run);
+        m_runStatusLabel->setText(tr("%1 loaded runs%2").arg(loadedRuns.size())
+            .arg(older ? tr(", older model") : QString()));
     }
     m_chart->setRuns(displayedRuns, nameKey);
     refreshRunColors();
@@ -356,17 +343,5 @@ void SimulationResultsWidget::refreshRunColors()
 void SimulationResultsWidget::refreshCauses(const QVector<SimulationRun> &loadedRuns, const QString &rootNameKey)
 {
     m_causesStrip->setRuns(loadedRuns, rootNameKey);
-}
-
-std::optional<SimulationRun> SimulationResultsWidget::currentRun() const
-{
-    if (!m_controller)
-        return std::nullopt;
-    const RunId id = m_runCombo->currentData().toULongLong();
-    const auto &runs = m_controller->runs();
-    const auto found = std::find_if(runs.begin(), runs.end(), [id](const SimulationRun &run) {
-        return run.id() == id;
-    });
-    return found == runs.end() ? std::nullopt : std::optional<SimulationRun>(*found);
 }
 

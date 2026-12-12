@@ -64,7 +64,7 @@ Simulation 菜单/工具栏新增 checkable QAction `Live simulation`（objectNa
 ## 4. 结果呈现
 
 - Chart 画布对象：实时曲线作为各 Chart 图例中的独立 `Live` 项叠加在该图已选命名 Run 之上，使用固定区分色与虚线样式；每次 `liveRunReady` 整体替换上一条实时曲线。每张 Chart 是否显示 Live 独立设置，缩放/平移状态不因实时更新而复位。Live 中可通过既有 Chart Settings 改变量、类型或样式；这些纯 Chart 修改不推进 simulationRevision、不启动额外 Worker，而是用当前 Live Run 立即重绘。
-- Run results 对话框：当前 Live Run 可用时，Graph、Data 和 Causes Strip 统一显示这个临时单 Run，状态行标识 Live；会话关闭恢复局部选择的命名 Run。隐藏的结果对话框不为每次 Live 更新重建图表和表格，重新显示时一次性同步当前状态；只有可见对话框持续实时刷新。左侧 Run 列表把 Live 置顶为始终勾选、不可取消勾选的临时项，但不改变 Loaded、不进入 Run Combo 或 RunCatalog。Runs Compare 将 Live 作为 newer、最新已加载命名 Run 作为 older，Difference 为 Live − 命名 Run；关闭 Live 后移除该项并恢复命名 Run 比较。
+- Run results 对话框：当前 Live Run 可用时，Graph、Data 和 Causes Strip 统一显示这个临时单 Run，状态行标识 Live；会话关闭恢复局部选择的命名 Run。隐藏的结果对话框不为每次 Live 更新重建图表和表格，重新显示时一次性同步当前状态；只有可见对话框持续实时刷新。左侧 Run 列表把 Live 置顶为始终勾选、不可取消勾选的临时项，但不改变 Loaded、不进入 RunCatalog。Runs Compare 将 Live 作为 newer、最新已加载命名 Run 作为 older，Difference 为 Live − 命名 Run；关闭 Live 后移除该项并恢复命名 Run 比较。
 - **Run 输入值悬停提示**：Chart 图例与 Run 管理器条目悬停时，tooltip 列出该 Run 的**全部**标量 Literal 输入值（名称 + 数值，HTML 富文本）；与当前文档值不同的项用区分色高亮（palette 新增颜色），基准是当前文档值、随拖动实时变化，回答“这条曲线和我现在的取值差在哪”。列表过长时超出部分省略并显示总数。命名 Run、快照和实时 Run 都适用同一 tooltip 规则；Live 只在 Chart 图例出现，不进入 Run 管理器。
 - 会话关闭、文档替换或编译失败时移除实时曲线；编译失败沿用现有 `compilationFailed` 诊断通道，不弹额外错误框。
 

@@ -716,7 +716,7 @@ void TestSimulationController::documentAndControllerDestruction()
     QVERIFY(controller->start("lifetime"));
     waitCompleted(*controller);
     const SimulationRun historical = controller->runs().front();
-    auto *results = new SimulationResultsWidget(controller);
+    auto *results = new SimulationResultsWidget(controller, document);
     SimulationTableModel independentTable;
     independentTable.setRuns(controller->runs(), QStringLiteral("stock"));
     QCOMPARE(independentTable.rowCount(), 3);
@@ -728,7 +728,7 @@ void TestSimulationController::documentAndControllerDestruction()
     QVERIFY(documentGuard.isNull());
     QCOMPARE(controller->status(), SimulationSessionStatus::Idle);
     QVERIFY(controller->isOutdated(historical));
-    QCOMPARE(results->findChild<QComboBox *>(QStringLiteral("resultsRunCombo"))->count(), 0);
+    QCOMPARE(results->findChild<QComboBox *>(QStringLiteral("workbenchVariableCombo"))->count(), 0);
     QCOMPARE(independentTable.rowCount(), 3);
     QCOMPARE(independentTable.data(independentTable.index(2, 1)).toString(), QStringLiteral("2"));
     QVERIFY(!controller->start("missing-document"));
@@ -740,18 +740,18 @@ void TestSimulationController::documentAndControllerDestruction()
     QVERIFY(controllerGuard.isNull());
     QCOMPARE(statusChanges.count(), 0);
     QCOMPARE(namedRunsChanges.count(), 0);
-    QCOMPARE(results->findChild<QComboBox *>(QStringLiteral("resultsRunCombo"))->count(), 0);
+    QCOMPARE(results->findChild<QComboBox *>(QStringLiteral("workbenchVariableCombo"))->count(), 0);
     delete results;
 
     auto *remainingDocument = new DocumentController;
     auto *shortLivedController = new SimulationController(remainingDocument);
-    auto *remainingResults = new SimulationResultsWidget(shortLivedController);
+    auto *remainingResults = new SimulationResultsWidget(shortLivedController, remainingDocument);
     QSignalSpy shortStatusChanges(shortLivedController, &SimulationController::statusChanged);
     QSignalSpy shortNamedRunsChanges(shortLivedController, &SimulationController::namedRunsChanged);
     delete shortLivedController;
     QCOMPARE(shortStatusChanges.count(), 0);
     QCOMPARE(shortNamedRunsChanges.count(), 0);
-    QCOMPARE(remainingResults->findChild<QComboBox *>(QStringLiteral("resultsRunCombo"))->count(), 0);
+    QCOMPARE(remainingResults->findChild<QComboBox *>(QStringLiteral("workbenchVariableCombo"))->count(), 0);
     delete remainingResults;
     delete remainingDocument;
 }
