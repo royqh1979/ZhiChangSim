@@ -86,6 +86,26 @@ void TimeSeriesChartWidget::updateRuns(const QVector<SimulationRun> &runs, const
     rebuildRuns(runs, nameKeys, true);
 }
 
+void TimeSeriesChartWidget::applyRunPresentation(const SimulationController *controller)
+{
+    if (!controller)
+        return;
+    for (QtCharts::QAbstractSeries *abstract : m_chart->series()) {
+        const RunPresentation presentation = controller->runPresentation(abstract->property("runId").toULongLong());
+        if (auto *line = qobject_cast<QtCharts::QLineSeries *>(abstract)) {
+            QPen pen = line->pen();
+            if (presentation.color.isValid())
+                pen.setColor(presentation.color);
+            pen.setWidth(2);
+            pen.setStyle(presentation.lineStyle);
+            line->setPen(pen);
+        } else if (auto *scatter = qobject_cast<QtCharts::QScatterSeries *>(abstract)) {
+            if (presentation.color.isValid())
+                scatter->setColor(presentation.color);
+        }
+    }
+}
+
 void TimeSeriesChartWidget::rebuildRuns(const QVector<SimulationRun> &runs,
     const QVector<QString> &nameKeys, bool preserveView)
 {

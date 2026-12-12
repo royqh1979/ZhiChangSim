@@ -205,14 +205,14 @@ Simulation → **Manage Runs...** 和 Chart 图例区的 Manage Runs 按钮打�
 
 - Chart 是 View 私有的持久 ViewElement，参与 EntityId、Layer、选择、移动、尺寸、复制、删除、undo/redo 和 QDS。Core 只保存不依赖 Qt Charts 的 ChartDefinition；不保存 QChart、QWidget、QGraphicsItem、Run 指针或结果矩阵。
 - Chart 绑定使用 Run 查询的单个可空 nameKey；Graph 和 Causes Strip 共用该绑定。模型改名通过同一 Document 命令更新绑定，模型删除后保留无法解析的历史绑定，不静默改绑同名新变量。
-- 每张 Chart 的应用会话保存 visibleRunIds 和首次载入记录，寿命超过活动 Scene；这些选择、Run 颜色和临时缩放首版不写入 QDS。
+- 每张 Chart 的应用会话保存 visibleRunIds 和首次载入记录，寿命超过活动 Scene；这些选择和临时缩放不写入 QDS。RunPresentation 由 SimulationController 的 RunCatalogEntry 持有，同样不持久化。
 - 图例列出 Loaded 且含当前可绘制绑定的 Run。首次 Loaded 默认加入各 Chart 可见集合；Unload 保留选择，重新 Loaded 恢复；Delete 或同名覆盖的新 RunId 不继承旧选择。
 - 图例使用独立 Flow Layout，而非 Qt Charts 默认 QLegend。每项含勾选框、颜色块和名称，按可用宽度自动换行；图例区最多约三行，超出后只显示竖向滚动条。勾选只修改本 Chart，不反写 Loaded 或影响其它结果视图。
-- Run 颜色按 RunId 在同一会话内跨 Chart 一致；改名只刷新文字。tooltip 列出全部 Scalar Literal 输入并突出与当前 Document 不同的值。
+- RunPresentation 按 RunId 在同一会话内跨 Run results 与 Chart 一致，32 个预设颜色先用于实线、再以虚线形成第二组 32 个组合，超过后继续生成不冲突颜色；改名只刷新文字。tooltip 列出全部 Scalar Literal 输入并突出与当前 Document 不同的值。
 - 图例区只显示 Run 条目，不含 Runs/Manage Runs header；模态管理器继续从 Simulation 菜单打开。所有 Run 隐藏时保留 Chart 和条目并显示明确空状态，不自动重新勾选。
 - 独立 Canvas Chart 主入口在活动 View 创建 Chart；Graph 主入口继续打开分析结果界面。普通 Run 成功继续自动显示当前 Graph 结果，但不自动创建 Chart。Graph、Table、Causes Strip 和 Runs Compare 暂按现有结构保留，后续迁移为非模态对话框，不新增画布 Chart 式图例。
 - TimeSeriesChartWidget 继续隔离官方 Qt Charts；Scene 通过受控 Item/代理承载 Graph 或 Causes Strip。标题属于 ChartItem 外框并可拖动，右键统一管理变量、类型和 Layer。Layer Locked 禁止持久对象编辑；全局 Lock model 禁止几何和模型编辑，但允许 Chart Settings 与 Run 勾选、图例滚动、曲线交互等分析操作。
-- Live 后续作为图例独立临时项；参数实验 Case 仍由其结果对话框管理，只有显式提升后才成为普通命名 Run。
+- Live 作为图例独立临时项固定置首，与已勾选命名 Run 同时显示；命名序列先添加、Live 最后添加并覆盖其它曲线。参数实验 Case 仍由其结果对话框管理，只有显式提升后才成为普通命名 Run。
 
 ## 8. Slider Group 与交互模拟
 
@@ -245,7 +245,7 @@ QDS 完整保存有序 View、ViewId/名称、逐 View ViewDefinition、用户 L
 
 旧单视图 QDS 在 I/O 边界一次性升级为一个 Default View；当前 hideLevel/exactLevel 的升级仍遵循 Layer 设计。运行时不得同时保留单 Diagram 与多 View 两套可写路径。
 
-Run 文件仍位于伴生目录，不嵌入 QDS。RunCatalog、Loaded 状态、Run 颜色、首版逐 Chart RunId 可见集合和 Live Run 不进入 QDS。View/Chart 的持久配置与会话数据不得混合序列化。
+Run 文件仍位于伴生目录，不嵌入 QDS。RunCatalog、Loaded 状态、RunPresentation、逐 Chart RunId 可见集合和 Live Run 不进入 QDS。View/Chart 的持久配置与会话数据不得混合序列化。
 
 ### 10.2 MDL / XMILE
 

@@ -42,6 +42,7 @@ private slots:
     void overwriteRenameAndDelete();
     void overwriteFailurePreservesOld();
     void refreshAndReloadFailure();
+    void presentationLifecycle();
     void directorySwitchAndReset();
     void editDuringRunMarksOutdated();
 };
@@ -55,6 +56,8 @@ void TestRunCatalog::memoryRunAndPersistence()
     QCOMPARE(simulation.runEntries().size(), 1);
     const RunId id = simulation.lastRunId();
     QVERIFY(id != 0);
+    const RunPresentation initialPresentation = simulation.runPresentation(id);
+    QVERIFY(initialPresentation.color.isValid());
     QVERIFY(simulation.runEntries().front().filePath.isEmpty());
     QString error;
     QVERIFY(!simulation.setRunLoaded(id, false, &error));
@@ -74,7 +77,19 @@ void TestRunCatalog::memoryRunAndPersistence()
     QVERIFY(simulation.isRunLoaded(id));
     QCOMPARE(simulation.runEntries().front().id, id);
     QCOMPARE(simulation.runEntries().front().revisionStatus, RunRevisionStatus::Unknown);
+    QCOMPARE(simulation.runPresentation(id).color, initialPresentation.color);
+    QCOMPARE(simulation.runPresentation(id).lineStyle, initialPresentation.lineStyle);
     QCOMPARE(simulation.runs().front().series(QStringLiteral("stock")), (QVector<double> {0.0, 1.0, 2.0}));
+
+    SimulationController discovered(&document);
+    discovered.configureDocument(modelPath, false, {});
+    QCOMPARE(discovered.runEntries().size(), 1);
+    const RunId discoveredId = discovered.runEntries().front().id;
+    QVERIFY(discovered.runPresentation(discoveredId).color.isValid());
+    const RunPresentation discoveredPresentation = discovered.runPresentation(discoveredId);
+    discovered.refreshRuns();
+    QCOMPARE(discovered.runPresentation(discoveredId).color, discoveredPresentation.color);
+    QCOMPARE(discovered.runPresentation(discoveredId).lineStyle, discoveredPresentation.lineStyle);
 }
 
 void TestRunCatalog::overwriteRenameAndDelete()
@@ -172,6 +187,49 @@ void TestRunCatalog::refreshAndReloadFailure()
     const auto removed = simulation.deleteRuns({id});
     QVERIFY(removed.front().success);
     QVERIFY(simulation.runEntries().isEmpty());
+}
+
+void TestRunCatalog::presentationLifecycle()
+{
+    DocumentController document;
+    createModel(document);
+    SimulationController simulation(&document);
+    QSet<QString> presentations;
+    QSet<QRgb> colors;
+    const auto key = [](const RunPresentation &presentation) {
+        return presentation.color.name(QColor::HexArgb) + QLatin1Char('/') + QString::number(presentation.lineStyle);
+    };
+    for (int index = 1; index <= 65; ++index) {
+        runAndWait(simulation, QStringLiteral("Run%1").arg(index));
+        const RunPresentation presentation = simulation.runPresentation(simulation.lastRunId());
+        QVERIFY(presentation.color.isValid());
+        QVERIFY(!presentations.contains(key(presentation)));
+        presentations.insert(key(presentation));
+        if (index <= 32) {
+            QCOMPARE(presentation.lineStyle, Qt::SolidLine);
+            QVERIFY(!colors.contains(presentation.color.rgb()));
+            colors.insert(presentation.color.rgb());
+        } else if (index <= 64) {
+            QCOMPARE(presentation.lineStyle, Qt::DashLine);
+            QCOMPARE(presentation.color, simulation.runPresentation(index - 32).color);
+        } else {
+            QVERIFY(!colors.contains(presentation.color.rgb()));
+        }
+    }
+    QCOMPARE(colors.size(), 32);
+    QCOMPARE(presentations.size(), 65);
+    QVERIFY(!presentations.contains(key(simulation.runPresentation(0))));
+
+    const RunPresentation original = simulation.runPresentation(1);
+    QVERIFY(simulation.renameRun(1, QStringLiteral("First Renamed")));
+    QCOMPARE(simulation.runPresentation(1).color, original.color);
+    QCOMPARE(simulation.runPresentation(1).lineStyle, original.lineStyle);
+    simulation.refreshRuns();
+    QCOMPARE(simulation.runPresentation(1).color, original.color);
+    runAndWait(simulation, QStringLiteral("First Renamed"), true);
+    const RunId replacement = simulation.lastRunId();
+    QVERIFY(replacement != 1);
+    QVERIFY(!presentations.contains(key(simulation.runPresentation(replacement))));
 }
 
 void TestRunCatalog::directorySwitchAndReset()

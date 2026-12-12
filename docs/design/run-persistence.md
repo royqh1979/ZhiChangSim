@@ -34,6 +34,7 @@ SimulationController 持有有序 `RunCatalogEntry` 集合，删除平行 `m_run
 ```text
 RunCatalogEntry
   RunId                  会话身份，稳定且不复用
+  presentation           非持久颜色和线型，创建/发现时分配且现有组合不重复
   displayName            当前目录显示名
   filePath               无文件 Run 为空
   Loaded                 是否已读入会话
@@ -45,6 +46,8 @@ RunCatalogEntry
 ```
 
 - Discovered、Loaded 都获得 RunId；加载不改 RunId。跨会话重新扫描允许分配新 RunId。
+- `presentation` 是 Run 会话身份的固有展示属性，由 SimulationController 在普通 Run 完成、快照创建和目录发现时立即分配，不由 MainWindow 或图表按显示顺序补充分配。前 32 个预设颜色用于实线，第二组 32 个复用这些颜色但用于虚线，共 64 种组合；超过后继续生成新颜色，任何现有 `(color,lineStyle)` 组合不得重复。改名、Load/Unload/Reload、Refresh 和 View 切换保持不变；覆盖的新 RunId 重新分配，Delete 移除。Live 使用独立固定展示，不占命名 Run 分配序列。
+- presentation 不写入 `.qdsrun`、QDS、Core SimulationRun 或 undo，也不随目录文件持久化；跨会话重新发现时按新会话分配。所有结果图和 Canvas Chart 只通过 SimulationController 查询，不保留第二份 Run→颜色/线型目录。
 - 新完成的本会话 Run 保存 `modelRevision`，后续按 DocumentController 修订判断 Current/Outdated。
 - `.qdsrun` 虽保存原 modelRevision，也不据此伪造跨会话一致性。外部文件加载后 `revisionStatus=Unknown`，界面明确显示 External/Unknown，不冒充 Current，也不声称一定是旧结果。
 - Unload 释放 `run` 数据，保留 RunId、文件名、显示名和诊断；Reload 复用 RunId。

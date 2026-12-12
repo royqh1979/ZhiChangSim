@@ -19,6 +19,7 @@
 #include <QGraphicsProxyWidget>
 #include <QImage>
 #include <QLabel>
+#include <QLayout>
 #include <QLineSeries>
 #include <QListWidget>
 #include <QPainter>
@@ -364,9 +365,20 @@ void TestLiveSimulation::mainWindowActionsAndTable()
     snapshotAction->trigger();
     QCOMPARE(simulation->runEntries().size(), 1);
     QCOMPARE(simulation->runEntries().front().displayName, QStringLiteral("Snapshot1"));
+    const RunId snapshot = simulation->runEntries().front().id;
     QCOMPARE(table->horizontalHeaderItem(1)->text(), QStringLiteral("Live"));
     QVERIFY(runStatus->text().contains(QStringLiteral("Live")));
-    QCOMPARE(resultsChart->chart()->series().front()->property("runId").toULongLong(), qulonglong(0));
+    QCOMPARE(resultsChart->chart()->series().size(), 2);
+    QCOMPARE(resultsChart->chart()->series().front()->property("runId").toULongLong(),
+        static_cast<qulonglong>(snapshot));
+    QCOMPARE(resultsChart->chart()->series().back()->property("runId").toULongLong(), qulonglong(0));
+    auto *snapshotLine = qobject_cast<QtCharts::QLineSeries *>(resultsChart->chart()->series().front());
+    resultLine = qobject_cast<QtCharts::QLineSeries *>(resultsChart->chart()->series().back());
+    QVERIFY(snapshotLine && resultLine);
+    QCOMPARE(snapshotLine->pen().color(), simulation->runPresentation(snapshot).color);
+    QCOMPARE(snapshotLine->pen().style(), simulation->runPresentation(snapshot).lineStyle);
+    QCOMPARE(resultLine->pen().color(), simulation->runPresentation(0).color);
+    QCOMPARE(resultLine->pen().style(), simulation->runPresentation(0).lineStyle);
     QCOMPARE(datasets->count(), 2);
     QCOMPARE(datasets->item(0)->text(), QStringLiteral("Live"));
     QCOMPARE(datasets->item(0)->checkState(), Qt::Checked);
@@ -376,7 +388,7 @@ void TestLiveSimulation::mainWindowActionsAndTable()
     document->setScalarLiteralValue(ids.rate, 4.0);
     QTRY_VERIFY(simulation->liveRun()->scalarLiteralValue(QStringLiteral("rate")).value_or(0.0) == 4.0);
     QTRY_VERIFY(table->item(0, 1) && table->item(0, 1)->text() == QStringLiteral("4"));
-    QTRY_VERIFY(qobject_cast<QtCharts::QLineSeries *>(resultsChart->chart()->series().front())->points().last().y() == 4.0);
+    QTRY_VERIFY(qobject_cast<QtCharts::QLineSeries *>(resultsChart->chart()->series().back())->points().last().y() == 4.0);
     QCOMPARE(simulation->runEntries().front().run->series(QStringLiteral("output")).first(), 2.0);
     window.findChild<QAction *>(QStringLiteral("runsCompareAction"))->trigger();
     auto *compareView = resultsDialog->findChild<QTableView *>(QStringLiteral("runsCompareTable"));
@@ -442,7 +454,8 @@ void TestLiveSimulation::canvasLiveVisibilityAndViewport()
     QVERIFY(firstLive->isChecked() && secondLive->isChecked());
     QCOMPARE(firstLive->toolTip(), liveLegendItem(charts[1])->toolTip());
     QVERIFY(firstLive->toolTip().contains(QStringLiteral("rate = 2")));
-    QCOMPARE(liveSeries(charts[0])->pen().style(), Qt::DashLine);
+    QCOMPARE(liveSeries(charts[0])->pen().style(), simulation->runPresentation(0).lineStyle);
+    QCOMPARE(liveSeries(charts[0])->pen().color(), simulation->runPresentation(0).color);
     QCOMPARE(liveSeries(charts[0])->pen().color(), liveSeries(charts[1])->pen().color());
 
     firstLive->setChecked(false);
@@ -470,6 +483,15 @@ void TestLiveSimulation::canvasLiveVisibilityAndViewport()
     QVERIFY(liveLegendItem(charts[1]) && liveLegendItem(charts[1])->isChecked());
     QCOMPARE(charts[0]->chart()->chart()->series().size(), 1);
     QCOMPARE(charts[1]->chart()->chart()->series().size(), 2);
+    QCOMPARE(charts[1]->chart()->chart()->series().back()->property("runId").toULongLong(), qulonglong(0));
+    auto *legendContents = charts[1]->findChild<QWidget *>(QStringLiteral("chartRunLegendContents"));
+    QVERIFY(legendContents);
+    QLayout *legendLayout = legendContents->layout();
+    QVERIFY(legendLayout && legendLayout->count() == 2);
+    QWidget *firstLegend = legendLayout->itemAt(0)->widget();
+    QVERIFY(firstLegend);
+    QCOMPARE(firstLegend->objectName(), QStringLiteral("chartLiveLegendItem"));
+    QCOMPARE(firstLegend->property("runId").toULongLong(), qulonglong(0));
 
     const ViewId emptyView = document->createView(QStringLiteral("Empty"));
     QVERIFY(emptyView != 0);

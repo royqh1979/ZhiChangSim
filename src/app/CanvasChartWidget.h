@@ -3,7 +3,6 @@
 #include "SimulationController.h"
 #include <core/Document.h>
 
-#include <QColor>
 #include <QHash>
 #include <QPointer>
 #include <QSet>
@@ -27,7 +26,7 @@ public:
 
     void setControllers(SimulationController *simulation, DocumentController *document);
     void setDefinition(const qds::core::ChartDefinition::Data &data);
-    void setRunSelection(const QSet<qds::core::RunId> &visibleRunIds, const QHash<qds::core::RunId, QColor> &colors);
+    void setRunSelection(const QSet<qds::core::RunId> &visibleRunIds);
     void setLiveRun(const std::shared_ptr<const qds::core::SimulationRun> &run, bool visible);
     TimeSeriesChartWidget *chart() const { return m_chart; }
     CausesStripWidget *causesStrip() const { return m_causesStrip; }
@@ -51,14 +50,13 @@ private:
     QString runToolTip(const qds::core::SimulationRun &run) const;
     QCheckBox *createLegendItem(const qds::core::SimulationRun &run, bool live);
     bool supportsRun(const qds::core::SimulationRun &run) const;
-    void applyRunColors();
+    void applyRunPresentations();
     void installContextMenuFilter(QWidget *widget);
 
     QPointer<SimulationController> m_simulation;
     QPointer<DocumentController> m_document;
     qds::core::ChartDefinition::Data m_definition;
     QSet<qds::core::RunId> m_visibleRunIds;
-    QHash<qds::core::RunId, QColor> m_colors;
     QStackedWidget *m_chartStack;
     TimeSeriesChartWidget *m_chart;
     CausesStripWidget *m_causesStrip;

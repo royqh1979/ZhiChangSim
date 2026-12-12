@@ -15,6 +15,7 @@
 #include <QThread>
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 using namespace qds::core;
@@ -66,6 +67,39 @@ public:
 };
 
 namespace {
+
+const QVector<QColor> &runColorPalette()
+{
+    static const QVector<QColor> palette {
+        QColor(35, 120, 210), QColor(220, 80, 60), QColor(40, 150, 90), QColor(160, 90, 180),
+        QColor(230, 150, 30), QColor(40, 160, 180), QColor(190, 80, 130), QColor(100, 110, 120),
+        QColor(50, 90, 160), QColor(200, 60, 90), QColor(30, 130, 110), QColor(120, 70, 160),
+        QColor(210, 120, 40), QColor(30, 110, 150), QColor(150, 70, 110), QColor(80, 100, 130),
+        QColor(0, 150, 200), QColor(240, 100, 50), QColor(100, 170, 60), QColor(180, 100, 200),
+        QColor(200, 180, 40), QColor(40, 180, 140), QColor(220, 100, 160), QColor(110, 130, 150),
+        QColor(70, 130, 230), QColor(230, 90, 80), QColor(60, 170, 110), QColor(190, 120, 210),
+        QColor(240, 170, 50), QColor(60, 180, 200), QColor(210, 110, 170), QColor(130, 140, 160)
+    };
+    return palette;
+}
+
+RunPresentation liveRunPresentation()
+{
+    return {QColor(205, 55, 115), Qt::DashLine};
+}
+
+quint64 runPresentationKey(const RunPresentation &presentation)
+{
+    return (quint64(presentation.color.rgb()) << 32) | quint32(presentation.lineStyle);
+}
+
+RunPresentation generatedRunPresentation(quint64 serial)
+{
+    const qreal hue = std::fmod(serial * 0.6180339887498949, 1.0);
+    const qreal saturation = 0.58 + 0.08 * (serial % 4);
+    const qreal value = 0.76 + 0.06 * ((serial / 4) % 4);
+    return {QColor::fromHsvF(hue, saturation, value), serial % 2 == 0 ? Qt::SolidLine : Qt::DashLine};
+}
 
 SimulationLiteralValues currentScalarLiteralValues(const Document &document)
 {
@@ -578,6 +612,39 @@ QVector<SimulationRun> SimulationController::runs() const
     return result;
 }
 
+RunPresentation SimulationController::runPresentation(RunId id) const
+{
+    if (id == 0)
+        return liveRunPresentation();
+    const int index = entryIndex(id);
+    return index >= 0 ? m_entries[index].presentation : RunPresentation {};
+}
+
+RunPresentation SimulationController::allocateRunPresentation() const
+{
+    QSet<quint64> usedPresentations;
+    QSet<QRgb> usedColors;
+    for (const RunCatalogEntry &entry : m_entries) {
+        usedPresentations.insert(runPresentationKey(entry.presentation));
+        usedColors.insert(entry.presentation.color.rgb());
+    }
+    usedPresentations.insert(runPresentationKey(liveRunPresentation()));
+    usedColors.insert(liveRunPresentation().color.rgb());
+    const QVector<QColor> &palette = runColorPalette();
+    for (int index = 0; index < palette.size() * 2; ++index) {
+        const RunPresentation candidate {palette[index % palette.size()],
+            index < palette.size() ? Qt::SolidLine : Qt::DashLine};
+        if (!usedPresentations.contains(runPresentationKey(candidate)))
+            return candidate;
+    }
+    for (quint64 serial = 0;; ++serial) {
+        const RunPresentation candidate = generatedRunPresentation(serial);
+        if (!usedColors.contains(candidate.color.rgb())
+            && !usedPresentations.contains(runPresentationKey(candidate)))
+            return candidate;
+    }
+}
+
 bool SimulationController::hasRunName(const QString &name) const
 {
     return nameIndex(name) >= 0;
@@ -615,6 +682,7 @@ RunId SimulationController::takeSnapshot()
     ++m_nextRunId;
     RunCatalogEntry entry;
     entry.id = id;
+    entry.presentation = allocateRunPresentation();
     entry.displayName = name;
     entry.filePath = path;
     entry.loaded = true;
@@ -829,6 +897,7 @@ void SimulationController::refreshRuns()
         if (index < 0) {
             RunCatalogEntry entry;
             entry.id = m_nextRunId++;
+            entry.presentation = allocateRunPresentation();
             entry.displayName = file.suggestedName;
             entry.filePath = path;
             entry.contentHash = file.contentHash;
@@ -1017,6 +1086,7 @@ void SimulationController::workerFinished(std::shared_ptr<const SimulationRun> r
         }
         RunCatalogEntry entry;
         entry.id = named.id();
+        entry.presentation = allocateRunPresentation();
         entry.displayName = named.name();
         entry.filePath = path;
         entry.loaded = true;

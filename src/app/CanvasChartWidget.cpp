@@ -5,30 +5,18 @@
 #include "RunFlowLayout.h"
 #include "TimeSeriesChartWidget.h"
 
-#include <QChart>
 #include <QCheckBox>
 #include <QContextMenuEvent>
 #include <QLabel>
-#include <QLineSeries>
 #include <QPixmap>
 #include <QScrollArea>
 #include <QScrollBar>
-#include <QScatterSeries>
 #include <QStackedWidget>
 #include <QVBoxLayout>
 
 using qds::core::ModelElement;
 using qds::core::RunId;
 using qds::core::SimulationRun;
-
-namespace {
-
-QColor liveRunColor()
-{
-    return QColor(205, 55, 115);
-}
-
-}
 
 CanvasChartWidget::CanvasChartWidget(QWidget *parent)
     : QWidget(parent)
@@ -50,6 +38,7 @@ CanvasChartWidget::CanvasChartWidget(QWidget *parent)
     m_chart->setVariableTitleVisible(false);
     m_chart->setEmptyAxesVisible(true);
     m_chartStack->setObjectName(QStringLiteral("canvasChartStack"));
+    m_chartStack->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     m_chartStack->addWidget(m_chart);
     m_chartStack->addWidget(m_causesStrip);
     m_legendScroll->setObjectName(QStringLiteral("chartRunLegendScroll"));
@@ -106,10 +95,9 @@ void CanvasChartWidget::setDefinition(const qds::core::ChartDefinition::Data &da
     refreshRuns();
 }
 
-void CanvasChartWidget::setRunSelection(const QSet<RunId> &visibleRunIds, const QHash<RunId, QColor> &colors)
+void CanvasChartWidget::setRunSelection(const QSet<RunId> &visibleRunIds)
 {
     m_visibleRunIds = visibleRunIds;
-    m_colors = colors;
     refreshRuns();
 }
 
@@ -186,7 +174,7 @@ QCheckBox *CanvasChartWidget::createLegendItem(const SimulationRun &run, bool li
     item->setText(item->fontMetrics().elidedText(run.name(), Qt::ElideRight, 140));
     item->setToolTip(runToolTip(run));
     item->setChecked(live ? m_liveVisible : m_visibleRunIds.contains(run.id()));
-    const QColor color = live ? liveRunColor() : m_colors.value(run.id());
+    const QColor color = m_simulation ? m_simulation->runPresentation(run.id()).color : QColor();
     if (color.isValid()) {
         QPixmap swatch(12, 12);
         swatch.fill(color);
@@ -222,6 +210,11 @@ void CanvasChartWidget::refreshRuns(bool preserveView)
     const QVector<SimulationRun> loadedRuns = m_simulation->runs();
     QVector<SimulationRun> selectedRuns;
     int eligibleCount = 0;
+    QCheckBox *liveItem = nullptr;
+    if (m_liveRun && supportsRun(*m_liveRun)) {
+        ++eligibleCount;
+        liveItem = createLegendItem(*m_liveRun, true);
+    }
     for (const SimulationRun &run : loadedRuns) {
         if (!supportsRun(run))
             continue;
@@ -230,12 +223,8 @@ void CanvasChartWidget::refreshRuns(bool preserveView)
         if (item->isChecked())
             selectedRuns.push_back(run);
     }
-    if (m_liveRun && supportsRun(*m_liveRun)) {
-        ++eligibleCount;
-        QCheckBox *item = createLegendItem(*m_liveRun, true);
-        if (item->isChecked())
-            selectedRuns.push_back(*m_liveRun);
-    }
+    if (liveItem && liveItem->isChecked())
+        selectedRuns.push_back(*m_liveRun);
     if (eligibleCount == 0) {
         m_legendStatus->setText(m_definition.variableNameKey.isEmpty() ? tr("Select a variable to plot")
                                                                       : tr("No loaded runs for this chart"));
@@ -258,35 +247,17 @@ void CanvasChartWidget::refreshRuns(bool preserveView)
         else
             m_chart->setRuns(selectedRuns, m_definition.variableNameKey);
     }
-    applyRunColors();
+    applyRunPresentations();
     ++m_seriesRebuildCount;
     updateLegendHeight();
 }
 
-void CanvasChartWidget::applyRunColors()
+void CanvasChartWidget::applyRunPresentations()
 {
-    QVector<TimeSeriesChartWidget *> charts;
     if (m_definition.type == qds::core::ChartDefinition::Type::CausesStrip)
-        charts = m_causesStrip->charts();
+        m_causesStrip->applyRunPresentation(m_simulation);
     else
-        charts.push_back(m_chart);
-    for (TimeSeriesChartWidget *chart : charts) {
-        for (QtCharts::QAbstractSeries *abstract : chart->chart()->series()) {
-            const bool live = abstract->property("runId").toULongLong() == 0;
-            const QColor color = live ? liveRunColor() : m_colors.value(abstract->property("runId").toULongLong());
-            if (auto *line = qobject_cast<QtCharts::QLineSeries *>(abstract)) {
-                QPen pen = line->pen();
-                if (color.isValid())
-                    pen.setColor(color);
-                pen.setWidth(2);
-                pen.setStyle(live ? Qt::DashLine : Qt::SolidLine);
-                line->setPen(pen);
-            } else if (auto *scatter = qobject_cast<QtCharts::QScatterSeries *>(abstract)) {
-                if (color.isValid())
-                    scatter->setColor(color);
-            }
-        }
-    }
+        m_chart->applyRunPresentation(m_simulation);
 }
 
 void CanvasChartWidget::resizeEvent(QResizeEvent *event)

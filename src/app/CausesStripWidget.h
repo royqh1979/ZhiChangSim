@@ -19,6 +19,7 @@ public:
     void updateRuns(const QVector<SimulationRun> &runs, const QString &rootNameKey);
     void setSeriesStyle(qds::core::ChartDefinition::SeriesStyle style);
     void setEmptyMessage(const QString &message);
+    void applyRunPresentation(const SimulationController *controller);
     const QVector<TimeSeriesChartWidget *> &charts() const { return m_charts; }
     void synchronizeTimeRange(TimeSeriesChartWidget *source, double minimum, double maximum);
 

@@ -4,6 +4,7 @@
 #include <core/experiment/Experiment.h>
 #include <core/sensitivity/Sensitivity.h>
 
+#include <QColor>
 #include <QObject>
 #include <QHash>
 #include <QPointer>
@@ -28,8 +29,14 @@ enum class RunRevisionStatus {
     Unknown
 };
 
+struct RunPresentation {
+    QColor color;
+    Qt::PenStyle lineStyle = Qt::SolidLine;
+};
+
 struct RunCatalogEntry {
     RunId id = 0;
+    RunPresentation presentation;
     QString displayName;
     QString filePath;
     bool loaded = false;
@@ -83,6 +90,7 @@ public:
     quint64 compilationCount() const { return m_compilationCount; }
     QVector<SimulationRun> runs() const;
     const QVector<RunCatalogEntry> &runEntries() const { return m_entries; }
+    RunPresentation runPresentation(RunId id) const;
     std::shared_ptr<const qds::core::SimulationRun> lastRun() const { return m_lastRun; }
     const QString &lastRunName() const { return m_lastRunName; }
     RunId lastRunId() const { return m_lastRunId; }
@@ -132,6 +140,7 @@ private:
     void workerThreadFinished(quint64 generation);
     int entryIndex(RunId id) const;
     int nameIndex(const QString &name) const;
+    RunPresentation allocateRunPresentation() const;
     QString updateResultsDirectory(const QString &modelFileName, bool customDirectory, const QString &directory) const;
     bool loadEntry(RunCatalogEntry &entry, QString *errorMessage);
     bool persistMemoryRuns();

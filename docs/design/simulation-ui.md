@@ -96,7 +96,7 @@ Run results
 └─ 右：Charts / Data / Diagnostics 三个标签页
 ```
 
-- Datasets 同时是 Control Panel 的数据集页面；每个命名 Run 具有独立加载状态。最新运行排在前面，Graph/Table/Causes Strip 默认作用于全部已加载 Run。
+- Datasets 同时是 Control Panel 的数据集页面；每个命名 Run 具有独立加载状态。最新运行排在前面，Graph/Table/Causes Strip 默认作用于全部已加载 Run。Live 存在时固定位于 Datasets 首行且不可取消，并与全部已勾选命名 Run 同时显示，不得替换命名 Run 集合；Graph/Causes 的命名序列先添加、Live 最后添加，使 Live 可以覆盖其它曲线。
 - 已加载 Run、Workbench Variable 和图中其他可见变量是三组不同状态，不得共用一个布尔选择字段。
 - 默认没有 Run 时对话框保持隐藏，但用户手动打开后仍可从当前模型选择变量。运行成功且完成时 Document 的 simulationRevision 与该 Run 一致，则自动显示 Graph 和此次已加载结果；不再通过 Run Combo 选择 lastRunId。运行期间或完成后模型已修改时只保留过期结果，不自动弹出对话框。文档替换和 Run 列表变化不擅自改变用户显隐；失败/取消运行继续通过状态栏和 Diagnostics 显示，不产生虚假成功图表。
 - Diagnostics 复用现有模型检查面板或共享诊断视图，不复制诊断存储。
@@ -195,7 +195,7 @@ QDS 只保存当前 Document，不包含 SimulationRun。当前 Run 只存在于
 首批交互：
 
 - Workbench Variable 及其他选中变量按各自 `(time,value)` 样本叠加，并默认叠加全部已加载 Run；序列名称使用 Run Name，内部用 RunId 区分。各序列不需要插入其他 Run 的采样点，只共享实际时间/数值显示范围；
-- 不在每张图中重复显示图例。Datasets 的每个 Run 以实心方格显示对应折线颜色，颜色直接从当前图表序列读取；勾选状态继续控制该 Run 是否加载和参与全部结果视图；
+- 不在每张图中重复显示图例。Datasets 的每个 Run 以色块显示对应 RunPresentation 颜色，Live 固定置首；所有图表序列统一通过 SimulationController 应用同一 RunPresentation 颜色和线型，与 Canvas Chart 完全一致，不再由 Qt Charts 默认配色。勾选状态继续控制该 Run 是否加载和参与全部结果视图；
 - 缩放、拖动和恢复全范围；
 - 光标最近样本提示，显示时间、变量名和值；
 - 坐标轴使用实际时间范围与数值范围，不假定等间隔显示文本标签；常量结果应显示为准确的水平线，例如 Population=1000，不能因自动坐标范围显得波动；

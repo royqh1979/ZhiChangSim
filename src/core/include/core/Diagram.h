@@ -231,8 +231,8 @@ public:
         SeriesStyle seriesStyle = SeriesStyle::Line;
         QString variableNameKey;
         QString title;
-        double width = 480.0;
-        double height = 360.0;
+        double width = 480.0 * 5.0 / 7.0;
+        double height = 360.0 * 5.0 / 7.0;
         std::optional<AxisRange> timeRange;
         std::optional<AxisRange> valueRange;
 
