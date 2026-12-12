@@ -7,11 +7,8 @@
 #include <QPair>
 #include <QWidget>
 
-class QCheckBox;
 class QComboBox;
-class QHBoxLayout;
 class QLabel;
-class NumericSpinBox;
 
 class ParameterDistributionEditor : public QWidget
 {
@@ -21,31 +18,21 @@ public:
     explicit ParameterDistributionEditor(double currentValue,
         const std::optional<qds::core::SimulationRange> &range = std::nullopt, QWidget *parent = nullptr);
 
-    qds::core::DistributionSpec spec() const;
+    qds::core::DistributionSpec spec() const { return m_spec; }
     QComboBox *takeKindCombo();
     void setLookupDefinitions(const QVector<QPair<QString, qds::core::LookupDefinition>> &definitions);
 
 private:
-    struct Field {
-        QLabel *label = nullptr;
-        NumericSpinBox *editor = nullptr;
-    };
-
-    void rebuildFields();
-    void addField(const QString &name, double value);
-    void addLookupField();
     qds::core::DistributionKind kind() const { return static_cast<qds::core::DistributionKind>(m_kind->currentIndex()); }
+    void resetSpec();
+    void editParameters();
+    void updateSummary();
 
     double m_currentValue;
     qds::core::SimulationRange m_range;
     QComboBox *m_kind;
-    QHBoxLayout *m_fieldsLayout;
-    QVector<Field> m_fields;
-    QComboBox *m_lookup;
+    QLabel *m_summary;
+    qds::core::DistributionSpec m_spec;
+    QString m_lookupName;
     QVector<QPair<QString, qds::core::LookupDefinition>> m_lookupDefinitions;
-    QCheckBox *m_truncate;
-    QLabel *m_truncateMinimumLabel;
-    QLabel *m_truncateMaximumLabel;
-    NumericSpinBox *m_truncateMinimum;
-    NumericSpinBox *m_truncateMaximum;
 };

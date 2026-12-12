@@ -33,6 +33,15 @@ if(QDS_PROFILE_EXPERIMENT_TIMING)
 endif()
 add_dependencies(all-profile-targets profile-experiment)
 
+add_executable(profile-monte-carlo-model
+    MonteCarloModelProfile.cpp
+)
+target_link_libraries(profile-monte-carlo-model PRIVATE QDS::IO Qt5::Core)
+target_compile_definitions(profile-monte-carlo-model PRIVATE
+    QDS_WFINV_MDL_PATH="${CMAKE_SOURCE_DIR}/tests/data/wfinv.mdl"
+)
+add_dependencies(all-profile-targets profile-monte-carlo-model)
+
 add_executable(profile-dependency-analysis
     DependencyAnalysisProfile.cpp
 )

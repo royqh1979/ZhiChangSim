@@ -73,13 +73,30 @@ void MonteCarloPlotWidget::rebuildHistogram()
     }
     auto *set = new QBarSet(tr("Count"), this);
     auto *categories = new QBarCategoryAxis(this);
+    QStringList ranges;
+    const int labelStep = qMax(1, (binCount + 4) / 5);
     for (int index = 0; index < binCount; ++index) {
         *set << counts[index];
         const double left = minimum + width * index / binCount;
         const double right = minimum + width * (index + 1) / binCount;
-        categories->append(QStringLiteral("%1–%2").arg(left, 0, 'g', 4).arg(right, 0, 'g', 4));
+        const QString fullRange = index == binCount - 1 ? QStringLiteral("[%1, %2]") : QStringLiteral("[%1, %2)");
+        ranges.push_back(fullRange.arg(left, 0, 'g', 12).arg(right, 0, 'g', 12));
+        if (width == 0.0)
+            categories->append(QString::number(minimum, 'g', 6));
+        else if (index % labelStep == 0 || index == binCount - 1) {
+            const QString format = index == binCount - 1 ? QStringLiteral("[%1, %2]") : QStringLiteral("[%1, %2)");
+            categories->append(format.arg(left, 0, 'g', 4).arg(right, 0, 'g', 4));
+        } else {
+            categories->append(QString(index + 1, QChar(' ')));
+        }
     }
+    categories->setLabelsAngle(-45);
+    connect(set, &QBarSet::hovered, this, [this, ranges, counts](bool status, int index) {
+        setToolTip(status && index >= 0 && index < ranges.size()
+            ? tr("%1\nCount: %2").arg(ranges[index]).arg(counts[index]) : QString());
+    });
     auto *series = new QBarSeries(this);
+    series->setBarWidth(1.0);
     series->append(set);
     m_chart->addSeries(series);
     m_chart->addAxis(categories, Qt::AlignBottom);
@@ -103,8 +120,9 @@ void MonteCarloPlotWidget::rebuildBoxPlot()
     m_chart->createDefaultAxes();
     auto *valueAxis = qobject_cast<QValueAxis *>(m_chart->axes(Qt::Vertical).value(0));
     if (valueAxis) {
-        const double margin = std::max(1.0, (stats.maximum - stats.minimum) * 0.05);
-        valueAxis->setRange(stats.minimum - margin, stats.maximum + margin);
+        const double margin = stats.p05 == stats.p95 ? std::max(1.0, std::abs(stats.p50) * 0.01)
+            : (stats.p95 - stats.p05) * 0.05;
+        valueAxis->setRange(stats.p05 - margin, stats.p95 + margin);
         valueAxis->setTitleText(m_distribution.unit);
     }
 }

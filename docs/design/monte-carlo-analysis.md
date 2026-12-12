@@ -14,12 +14,15 @@ N 是整个实验共享的样本行数，不是每个参数各自的采样次数
 
 ## 2. 配置与执行流程
 
-Simulation → **Monte Carlo...** 打开独立模态对话框；对话框显示期间不能操作其它应用窗口：
+Simulation → **Monte Carlo...** 打开独立模态对话框；对话框显示期间不能操作其它应用窗口。默认尺寸为 760×520，只包含 **Parameters** 和 **Results** 两个主 Tab：
 
+- Parameters 页包含全参数表、Sample count 和右下方的 **Start Simulation（开始模拟）**，不放无效的 Cancel。参数表三列均使用 Interactive 允许手动调宽，并启用 stretchLastSection 让 Distribution parameters 默认吸收剩余空间。
+- Start Simulation 不是默认按钮，对话框内按钮均禁用 autoDefault；在分布 Combo 中按 Enter 只确认当前选择，不得启动实验或关闭对话框。只有显式点击 Start Simulation 才执行。Start 按钮在构造时创建，不保存执行状态或冗余标志。
+- 两个主页面根布局的 contentsMargins 和 spacing 均为 6px。Results 页的目标 Combo 占用剩余宽度，Export... 紧跟其右；底部按钮区只保留 Close。
 - 参数表直接列出全部 Scalar Literal，每行同时显示分布类型和全部字段，不需要先选中变量。默认全部为 Fixed 当前值；每行可独立改为 Uniform、Normal、Lognormal、Exponential、Gamma、Weibull、Beta、Triangular、Pareto、Bounded power law、Binomial、Negative binomial、Poisson 或 Lookup (custom)。参数字段按行内类型变化，不使用含义模糊的 A/B/C 列。
-- 可选截断与分布参数合并在同一单元格，只在需要时显示；不预留独立截断列。Normal 等无界分布可设置上下界，Pareto 可设置上限，Fixed/Uniform/Bounded power law 等不需要额外截断的类型不显示冗余字段。
+- Distribution parameters 单元格显示当前参数的文本摘要和一个小型 `...` 编辑按钮，不在表格内嵌整排 SpinBox。点击打开该行的参数对话框，接受才应用、取消保留原值；摘要过长时省略并以 tooltip 显示完整文本。可选截断与分布参数在同一对话框设置，只在需要时显示；Normal 等无界分布可设置上下界，Pareto 可设置上限，Fixed/Uniform/Bounded power law 等不需要额外截断的类型不显示冗余字段。
 - 抽样复用现有 random_functions 与 std 分布协议，不在 UI 另写算法。Pareto Type I 使用 `Xm / U^(1/alpha)`；有界幂律使用区间逆 CDF，alpha=1 时退化为对数均匀分布。Lookup 使用模型内不可变 LookupDefinition 作为经验分布。
-- 目标表列出无维度 Stock/Variable/Flow，可勾选一个或多个目标。默认选择当前 Workbench；没有时选择首个 Stock，否则首个合法变量。
+- Results 页顶部使用单一目标 Combo，列出全部无维度 Stock/Variable/Flow，不再使用目标勾选页。默认选择当前 Workbench；没有时选择首个 Stock，否则首个合法变量。执行和导出覆盖全部合法目标，Combo 只控制当前显示目标，切换不重跑。
 - `Sample count` 默认 50000，必须为正整数。种子由执行器自动生成并仅保留在底层结果/测试中，主界面不显示固定种子入口，也不强调复现。
 - Start 前只校验并产生 ExperimentSpec，不触发 Run。参数重复定义、空目标、非法分布参数或样本数给出明确提示，不写 Document、不产生 undo。
 
@@ -33,7 +36,7 @@ ExperimentSpec
   → 一次性发布不可变结果
 ```
 
-使用 UI 线程同步循环和现有 Plan/generation/原子取消，不创建 Worker/QThread。每个 Run 后调用一次 `QCoreApplication::processEvents()` 更新标准 QProgressDialog 并处理取消。开始新实验前不得与普通 Run、Sensitivity 或其它实验并发；Live 按既有抢占规则处理。processEvents 中的 reset、重复 Start 和关闭由 generation 与 QPointer 防护，过期结果不发布。取消或 reset 时不发布部分矩阵或部分分布。单个 Case 失败保留诊断并继续其它 Case；聚合只使用 Completed Case，并在界面明确成功/失败数量和总体失败状态，不把失败当零值。
+使用 UI 线程同步循环和现有 Plan/generation/原子取消，不创建 Worker/QThread。每个 Run 后调用一次 `QCoreApplication::processEvents()` 更新局部 QProgressDialog 并处理取消。开始新实验前不得与普通 Run、Sensitivity 或其它实验并发；Live 按既有抢占规则处理。modal 进度窗阻止用户再次操作 Start，不另设对话框 m_busy 或按钮启停状态；Controller 的 busy/generation 是执行冲突的唯一权威，QPointer 与当前可见性防止关闭/销毁后发布结果。取消或 reset 时不发布部分矩阵或部分分布。单个 Case 失败保留诊断并继续其它 Case；聚合只使用 Completed Case，并在界面明确成功/失败数量和总体失败状态，不把失败当零值。
 
 ## 3. 参数分布描述与抽样
 
@@ -47,12 +50,12 @@ ExperimentSpec
 
 ## 4. 进度与生命周期
 
-进度以 Run 为确定总量：N 个 Case。同步执行循环报告已完成 Run 和总 Run 数；独立模态 QProgressDialog 显示 determinate 进度及 Case 计数。进度对话框只在执行期间显示，取消、完成或失败时自动关闭，不需要额外确认继续。
+进度以 Run 为确定总量：N 个 Case。同步执行循环报告已完成 Run 和总 Run 数。QProgressDialog 必须是 start 处理函数内的局部栈对象，以当前对话框为 parent，在执行前创建并显示，由局部连接更新 determinate 进度和 Case 计数；标准 QProgressBar 在进度条中央显示 `%p%`，Case 计数显示在上方标签，不自绘百分比；runExperimentSync 返回、取消或失败离开作用域时直接析构，不作为 MonteCarloDialog 长命成员，不在对话框构造时提前创建。进度对话框不需要额外确认继续。Start 按钮只用于显式启动，不承担进度窗生命周期。
 
 - 样本阶段每完成一个 Run 增加一次，首个样本完成时为 1/N；聚合期间保持 N/N，发布时完成并关闭进度对话框。
 - 每次完成一个 Run 更新一次 QProgressDialog，循环同时检查协作取消；最后完成通知必须发送。
 - 进度通知只更新显示，不发布部分结果。Cancel 关闭进度对话框、清空结果区并显示 Cancelled 状态，Completed/Failed 才替换为结果或诊断。
-- Document reset、重复 Start、关闭对话框、Controller/Document 不同销毁顺序均沿用 generation；过期进度和结果不得修改新一代会话或已关闭对话框。
+- Document reset、关闭对话框、Controller/Document 不同销毁顺序沿用 Controller generation 和 QPointer；过期进度和结果不得修改新一代会话或已关闭对话框。Start 使用构造期局部控件，不作为成员保存，也不复制 Controller 的执行状态。
 
 ## 5. 独立分布投影
 
@@ -82,15 +85,18 @@ TargetDistribution
 - 分位数按排序样本线性插值，端点和 N=1 明确定义；样本标准差使用 N-1，N=1 时为 0。
 - 最终值取各 Run 的最后一个有效样本。最终值或时间为 NA/非有限时，该目标统计明确失败并给诊断，不静默跳过样本。
 - 时间点取所有成功 Run 的时间并集；只有该时刻存在有效值时才计入。每个时间点保存 count，不能把提前终止的 Case 当成持续样本。分位数带只表示样本分位数，不是模型置信区间或预测区间。
+- 结果投影按目标 lazy 计算并缓存：结果发布时仅分析 Combo 当前目标，切换目标时首次分析一次，重复切换直接读缓存；失败目标及其诊断同样缓存。单目标内部仍计算完整时间带，不改变精确统计口径。
+- Export 使用同一缓存补齐全部执行目标后再写 CSV；新实验、reset 和关闭对话框清空缓存。首次显示不得预先计算所有目标。
 
 ## 6. 结果界面
 
-对话框上部为参数/目标/样本配置和 Start/Cancel/进度，下部为结果区：
+Parameters 主 Tab 为参数/样本配置和 Start Simulation，Results 主 Tab 为目标 Combo、Export... 和结果区，执行期间显示一次性局部进度对话框：
 
-- 目标切换不改实验、不重新执行。
+- 目标切换不改实验、不重新执行；结果发布时保留当前 Combo 选择，不把目标 Combo 当作结果数据清空。
+- 正常完成或部分 Case 失败后自动切换到 Results 主 Tab；取消、reset、编译失败或无结果时留在 Parameters，不自动切换。
 - **Summary**：当前目标的 count、mean、sample stddev、standard error、min、P05、P25、P50、P75、P95、max；状态区显示成功/失败 Case 数，不显示设计种子或 Run 批次种子。
-- **Histogram**：当前目标最终值直方图。使用确定性的 bin 数（默认 20，可按样本量限制），展示计数；所有样本同值时使用单 bin，不制造零宽区间。
-- **Box plot**：使用与直方图相同的样本，箱体为 P25–P75、箱内中线为 P50，whiskers 为 P05–P95；不是示意外框或第二套统计口径。
+- **Histogram**：当前目标最终值直方图。使用确定性的 bin 数（默认 20，可按样本量限制），柱体 `barWidth=1.0` 相邻无间隙；展示计数，所有样本同值时使用单 bin，不制造零宽区间。X 轴最多显示约 6 个代表性 bin 范围并以 -45° 斜排，避免全部省略为 `...`，bin 数据本身不减少；悬停柱体时 tooltip 显示该 bin 的完整边界和计数。
+- **Box plot**：使用与直方图相同的样本，箱体为 P25–P75、箱内中线为 P50，whiskers 为 P05–P95；Y 轴按 P05–P95 加少量边距，避免极端 Min/Max 把箱体压成不可见细线，Min/Max 仍在 Summary/CSV 保留。不是示意外框或第二套统计口径。
 - **Time bands**：当前目标的均值、P50 和 P05–P95 分位数带，X 为时间；只有有效样本的时间点参与，支持查看实际 count 和诊断。外层 P05–P95、内层 P25–P75、中间 P50 实线和 Mean 虚线，不把分位数带称为置信区间，也不默认使用极值包络。
 
 结果只读，不自动创建画布 Chart、命名 Run 或修改 Document。配置在本期不写入 QDS。为保持通用执行器及不可变结果语义，对话框打开期间保留完整 Case/Run 和分布样本，不为此引入流式投影或另一套结果表示；关闭对话框时释放实验 Case、完整 Run 与分布结果并清空结果显示，轻量参数配置保留，reset 时同样清空。
@@ -109,7 +115,7 @@ TargetDistribution
 ## 7. 测试
 
 - Core：固定种子矩阵、统计均值/方差/极值/分位数、N=1、同值、插值端点、时间并集、提前终止、NA/非有限、空集合。
-- Controller/UI：默认 N=50000、参数与目标勾选、非法配置、无基准 Run、单 Case 失败、进度总量与节流、取消、重复 Start、reset 和销毁顺序。
+- Controller/UI：默认 N=50000、双主 Tab、目标 Combo、Interactive 列宽与 stretchLastSection、参数对话框接受/取消、非法配置、无基准 Run、单 Case 失败、进度总量、取消、reset 和销毁顺序；使用 WFINV 验证鼠标或 Enter 均不触发非预期 Start。
 - 结果：Summary 数值、直方图单/多 bin、分位数带、目标切换不重跑、失败诊断、没有部分分布、没有基准 Run。
 - I/O：三类 CSV 的表头、行数、数值、失败 Case 空值、Unicode/逗号/双引号/换行转义、覆盖写入和打开失败；UI 在无结果时禁用导出，有结果时启用，关闭后再次禁用。
 - 隔离：普通 Run/RunCatalog/Live/Document 修订不被实验改变，实验不改变 lastRun 或现有图例。

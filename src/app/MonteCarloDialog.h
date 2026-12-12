@@ -4,14 +4,13 @@
 #include <core/experiment/Experiment.h>
 
 #include <QDialog>
+#include <QHash>
 #include <QPointer>
 
 class DocumentController;
 class MonteCarloPlotWidget;
 class QComboBox;
 class QLabel;
-class QListWidget;
-class QProgressDialog;
 class QPushButton;
 class QSpinBox;
 class QTabWidget;
@@ -25,7 +24,6 @@ class MonteCarloDialog : public QDialog
 public:
     MonteCarloDialog(DocumentController *document, SimulationController *simulation, QWidget *parent = nullptr);
 
-    void updateProgress(int completedRuns, int totalRuns);
     void showResult(const std::shared_ptr<const qds::core::ExperimentResult> &result);
 
 protected:
@@ -38,17 +36,15 @@ private:
     void exportResults();
     void refreshResult();
     void refreshSummary();
-    qds::core::TargetDistribution currentTarget() const;
+    qds::core::TargetDistribution currentTarget();
+    qds::core::DistributionResult analysisForTarget(const QString &nameKey);
 
     QPointer<DocumentController> m_document;
     QPointer<SimulationController> m_simulation;
     QTableWidget *m_parameters;
-    QListWidget *m_targets;
     QSpinBox *m_sampleCount;
-    QPushButton *m_start;
-    QPushButton *m_cancel;
+    QTabWidget *m_pages;
     QPushButton *m_export;
-    QProgressDialog *m_progress;
     QLabel *m_status;
     QComboBox *m_target;
     QTableWidget *m_summary;
@@ -57,7 +53,5 @@ private:
     MonteCarloPlotWidget *m_timeBands;
     std::shared_ptr<const qds::core::ExperimentResult> m_experiment;
     qds::core::ExperimentSpec m_experimentSpec;
-    qds::core::DistributionResult m_distribution;
-    quint64 m_presentationGeneration = 0;
-    bool m_busy = false;
+    QHash<QString, qds::core::DistributionResult> m_distributionCache;
 };

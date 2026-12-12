@@ -1587,11 +1587,8 @@ void MainWindow::showMonteCarlo()
 {
     if (m_simulation->isBusy())
         return;
-    if (!m_monteCarloDialog) {
+    if (!m_monteCarloDialog)
         m_monteCarloDialog = new MonteCarloDialog(m_controller, m_simulation, this);
-        connect(m_simulation, &SimulationController::experimentProgress,
-            m_monteCarloDialog, &MonteCarloDialog::updateProgress);
-    }
     m_monteCarloDialog->show();
     m_monteCarloDialog->raise();
     m_monteCarloDialog->activateWindow();
