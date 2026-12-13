@@ -16,6 +16,7 @@
 #include <QFile>
 #include <QHeaderView>
 #include <QFileDialog>
+#include <QGraphicsTextItem>
 #include <QLineSeries>
 #include <QListView>
 #include <QMessageBox>
@@ -231,7 +232,8 @@ void TestMonteCarloDialog::plotLabelsAndAxisRanges()
     histogram.show();
     QVERIFY(QTest::qWaitForWindowExposed(&histogram));
     QVERIFY(!histogram.grab().isNull());
-    QCOMPARE(histogram.chart()->series().size(), 20);
+    QCOMPARE(histogram.chart()->series().size(), 1);
+    QCOMPARE(histogram.chart()->axes(Qt::Vertical).size(), 1);
     auto *valueAxis = qobject_cast<QValueAxis *>(histogram.chart()->axes(Qt::Horizontal).front());
     QVERIFY(valueAxis);
     QCOMPARE(valueAxis->min(), 0.0);
@@ -239,6 +241,13 @@ void TestMonteCarloDialog::plotLabelsAndAxisRanges()
     QCOMPARE(valueAxis->labelFormat(), QStringLiteral("%.2f"));
     auto *area = qobject_cast<QAreaSeries *>(histogram.chart()->series().front());
     QVERIFY(area);
+    QCOMPARE(area->upperSeries()->count(), 40);
+    for (QGraphicsItem *item : histogram.scene()->items()) {
+        if (auto *text = dynamic_cast<QGraphicsTextItem *>(item)) {
+            QVERIFY(text->toPlainText() != QStringLiteral("..."));
+            QVERIFY(text->toPlainText() != QStringLiteral("C..."));
+        }
+    }
     QMetaObject::invokeMethod(area, "hovered", Q_ARG(QPointF, QPointF()), Q_ARG(bool, true));
     QCOMPARE(histogram.toolTip(), QStringLiteral("[0, 4.75)\nCount: 1"));
     QMetaObject::invokeMethod(area, "hovered", Q_ARG(QPointF, QPointF()), Q_ARG(bool, false));
@@ -306,7 +315,8 @@ void TestMonteCarloDialog::multipleTargetsAndHistogramBins()
     setDistributionParameters(editor, {0.0, 2.0});
     dialog->findChild<QPushButton *>(QStringLiteral("monteCarloStart"))->click();
     auto *histogram = dialog->findChild<MonteCarloPlotWidget *>(QStringLiteral("monteCarloHistogram"));
-    QVERIFY(histogram->chart()->series().size() > 1);
+    QCOMPARE(histogram->chart()->series().size(), 1);
+    QCOMPARE(qobject_cast<QAreaSeries *>(histogram->chart()->series().front())->upperSeries()->count(), 40);
     QCOMPARE(summary->item(0, 1)->text(), QStringLiteral("64"));
     const auto *box = dialog->findChild<MonteCarloPlotWidget *>(QStringLiteral("monteCarloBoxPlot"));
     const auto *boxSet = qobject_cast<QBoxPlotSeries *>(box->chart()->series().front())->boxSets().front();

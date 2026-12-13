@@ -96,27 +96,34 @@ void MonteCarloPlotWidget::rebuildHistogram()
         const int bin = width == 0.0 ? 0 : qMin(binCount - 1, static_cast<int>((value - minimum) / width * binCount));
         ++counts[bin];
     }
+    auto *upper = new QLineSeries(this);
+    auto *lower = new QLineSeries(this);
     for (int index = 0; index < binCount; ++index) {
         const double left = minimum + width * index / binCount;
         const double right = minimum + width * (index + 1) / binCount;
         const double displayRight = right > left ? right : std::nextafter(left, std::numeric_limits<double>::infinity());
-        auto *upper = new QLineSeries(this);
-        auto *lower = new QLineSeries(this);
         upper->append(left, counts[index]);
         upper->append(displayRight, counts[index]);
         lower->append(left, 0.0);
         lower->append(displayRight, 0.0);
-        auto *area = new QAreaSeries(upper, lower);
-        area->setColor(QColor(35, 160, 220, 220));
-        area->setBorderColor(QColor(35, 160, 220));
+    }
+    auto *area = new QAreaSeries(upper, lower);
+    area->setColor(QColor(35, 160, 220, 220));
+    area->setBorderColor(QColor(35, 160, 220));
+    connect(area, &QAreaSeries::hovered, this, [this, minimum, width, binCount, counts](const QPointF &point, bool state) {
+        if (!state) {
+            setToolTip(QString());
+            return;
+        }
+        const int index = width == 0.0 ? 0
+            : qBound(0, static_cast<int>((point.x() - minimum) / width * binCount), binCount - 1);
+        const double left = minimum + width * index / binCount;
+        const double right = minimum + width * (index + 1) / binCount;
         const QString range = (index == binCount - 1 ? QStringLiteral("[%1, %2]") : QStringLiteral("[%1, %2)"))
             .arg(left, 0, 'g', 12).arg(right, 0, 'g', 12);
-        const int count = counts[index];
-        connect(area, &QAreaSeries::hovered, this, [this, range, count](const QPointF &, bool state) {
-            setToolTip(state ? tr("%1\nCount: %2").arg(range).arg(count) : QString());
-        });
-        m_chart->addSeries(area);
-    }
+        setToolTip(tr("%1\nCount: %2").arg(range).arg(counts[index]));
+    });
+    m_chart->addSeries(area);
     m_chart->createDefaultAxes();
     auto *valueAxis = qobject_cast<QValueAxis *>(m_chart->axes(Qt::Horizontal).value(0));
     if (valueAxis) {

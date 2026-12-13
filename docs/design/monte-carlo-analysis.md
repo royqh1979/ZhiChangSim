@@ -95,7 +95,7 @@ Parameters 主 Tab 为参数/样本配置和 Start Simulation，Results 主 Tab 
 - 目标切换不改实验、不重新执行；结果发布时保留当前 Combo 选择，不把目标 Combo 当作结果数据清空。
 - 正常完成或部分 Case 失败后自动切换到 Results 主 Tab；取消、reset、编译失败或无结果时留在 Parameters，不自动切换。
 - **Summary**：当前目标的 count、mean、sample stddev、standard error、min、P05、P25、P50、P75、P95、max；状态区显示成功/失败 Case 数，不显示设计种子或 Run 批次种子。
-- **Histogram**：当前目标最终值直方图。使用确定性的 bin 数（默认 20，可按样本量限制），柱体 `barWidth=1.0` 相邻无间隙；展示计数，所有样本同值时使用单 bin，不制造零宽区间。X 轴使用 QValueAxis 的真实数值范围，每个 bin 用 QAreaSeries 绘制相邻矩形，不使用会按字符串排序和省略文字的 QBarCategoryAxis；悬停柱体时 tooltip 显示该 bin 的完整边界和计数。
+- **Histogram**：当前目标最终值直方图。使用确定性的 bin 数（默认 20，可按样本量限制），柱体 `barWidth=1.0` 相邻无间隙；展示计数，所有样本同值时使用单 bin，不制造零宽区间。X 轴使用 QValueAxis 的真实数值范围，不使用会按字符串排序和省略文字的 QBarCategoryAxis。全部 bin 共用单个阶梯状 QAreaSeries，不为每个 bin 建立独立 Series，避免 Qt Charts 为共享轴生成重复/省略装饰文本；悬停时按实际 x 坐标反查 bin，tooltip 显示该 bin 的完整边界和计数。
 - **Box plot**：使用与直方图相同的样本，箱体为 P25–P75、箱内中线为 P50，whiskers 为 P05–P95；Y 轴按 P05–P95 加少量边距，避免极端 Min/Max 把箱体压成不可见细线，Min/Max 仍在 Summary/CSV 保留。不是示意外框或第二套统计口径。
 - **Time bands**：当前目标的均值、P50 和 P05–P95 分位数带，X 为时间；横轴标题使用仿真 timeUnit（如 `Time: Month`，中文为“时间：月”），纵轴显示目标单位。只有有效样本的时间点参与，支持查看实际 count 和诊断。外层 P05–P95、内层 P25–P75、中间 P50 实线和 Mean 虚线，不把分位数带称为置信区间，也不默认使用极值包络。
 
