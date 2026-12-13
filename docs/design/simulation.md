@@ -128,8 +128,12 @@ SimulationPlan                    自持有展开执行模型的不可变执行�
 └─ stockBindings：Stock ↔ 流入/流出 StateSlot
 
 SimulationRunner
-├─ const SimulationPlan &          Plan 自包含全部执行数据
-└─ SimulationState                当前时间、状态和取消标志
+└─ SimulationExecution           Core 私有；一次普通 Run 的完整可变执行状态
+
+InteractiveSimulationSession     交互功能目标；见 interactive-simulation.md
+├─ SimulationExecution           独立当前执行状态
+├─ InteractiveEditLog            唯一权威恢复依据
+└─ bounded checkpoints           有界派生缓存；第二阶段实现，可全部淘汰
 
 SimulationRun                     一次运行的完整不可变记录
 ├─ RunId / runName / modelRevision
@@ -182,6 +186,17 @@ Lock 本身不改变编译语义；只要结构缓存键不变，字面量编辑
 ### 5.3 验收边界
 
 同一结构至少验证：修改标量字面量后第二次 Run 不调用完整编译且使用新值；Stock 初值、Euler/RK4 和取消/重置保持正确；非字面量编辑仍重新编译；旧 Run 的值和元数据不变。性能对照同时记录完整编译调用次数和 Run 耗时，不能只以 Lock 状态推断命中缓存。
+
+### 5.4 共享执行状态机与交互恢复边界
+
+交互式仿真目标要求将现有 `SimulationRunner::run()` 的局部执行状态提取为 Core 私有 `SimulationExecution`，其初始化、当前点求值与采样、单个实际 DT 推进是唯一实现。普通 Runner 和 `InteractiveSimulationSession` 分别拥有独立 Execution；普通 Runner 只保留一次性 `run()`，不增加公开单步/多步、Backward 或 Checkpoint 接口，也不引入通用公共 `SimulationSession`。
+
+- Execution 拥有 EvaluationContext、ValueArena、当前/阶段变量值、全部状态函数运行期数据、随机流、时间/步序号和当前输出历史；Plan 继续不可变并由调用方保证寿命。
+- 普通 Run 不捕获 Checkpoint。交互单步/多步只是 `InteractiveSimulationSession` 的操作及验证方式，不是普通仿真的新运行模式。
+- 交互编辑日志保存初始 Literal、实际随机种子、当前步序号和有序当前值输入，是恢复唯一权威。Backward 必须支持从初始状态完整日志重放，重放后未结束的路径继续执行到 stopTime，结果与原路径逐点一致。
+- 第二阶段必须实现有界 Checkpoint 缓存。缓存保存完整续算状态和已应用日志位置，只缩短日志重放后缀；全部缓存淘汰不影响正确性。Checkpoint 不绑定输出采样，不进入普通 Run、QDS、Snapshot 或公开接口。
+- `currentResult()` 按值发布只读投影，不公开 Execution 或 Checkpoint 内部指针。恢复先在临时 Execution 上完成，成功后才替换当前分支。
+- 具体对象、分支规则和验收矩阵见 [交互式仿真设计](interactive-simulation.md) 与 [共享执行状态重构计划](../history/2026-12-13-simulation-execution-state.md)。
 
 ## 6. 编译与执行顺序
 
@@ -329,7 +344,7 @@ Runner 的 ExecutionStatus 区分 NotStarted、Running、Completed、Cancelled �
 - 实际步数、保存点数、状态数和结果校验和；
 - 可选峰值内存及结果内存估算。
 
-优化前必须保留正确性校验和与同场景基线。不得通过减少保存点、跳过公式或把失败运行计入吞吐量改善数据。标量 Literal 的完整编译次数、复用耗时和 Lock/Slider 更新场景见 [Literal 与 Plan 复用 Profile](../profile/literal-plan-reuse.md)。
+优化前必须保留正确性校验和与同场景基线。不得通过减少保存点、跳过公式或把失败运行计入吞吐量改善数据。标量 Literal 的完整编译次数、复用耗时和 Lock/Slider 更新场景见 [Literal 与 Plan 复用 Profile](../profile/literal-plan-reuse.md)。共享执行状态机修改前后的普通 Run 基线及完整日志重放测量见 [共享执行状态与日志恢复 Profile](../profile/simulation-execution-state.md)。
 
 ## 12. 分阶段实施
 

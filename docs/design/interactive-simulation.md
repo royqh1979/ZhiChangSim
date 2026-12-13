@@ -1,6 +1,6 @@
 # 交互式仿真设计
 
-状态：已定稿，待实施。
+状态：第一阶段设计已评审并进入实施；第二阶段有界 Checkpoint 尚未实施。重构边界与验收见 [仿真共享执行状态与日志恢复重构计划](../history/2026-12-13-simulation-execution-state.md)。
 
 ## 1. 定位与既有功能边界
 
@@ -39,48 +39,54 @@
 - 步数为正整数，默认 1；每一步使用当前 SimulationSettings 的 `dt`，不是 `saveInterval`。
 - Forward 连续执行 N 个实际积分步；Forward to End 执行剩余全部实际积分步，最后不足一个 dt 的区间沿用现有短步长规则，恰好停在 stopTime。长任务可取消，不因按钮不同改变积分语义。
 - 到 stopTime 后禁止 Forward 但不结束会话，仍可 Backward、改值和形成新分支；到 initialTime 后禁止 Backward。
-- Backward 恢复 N 个实际积分步之前的完整检查点；输出采样间隔只决定历史输出点，不决定检查点密度。
+- Backward 以 N 个实际积分步之前的状态为目标，从初始状态完整重放日志，或从最近 Checkpoint 重放日志后缀；输出采样间隔只决定历史输出点，不决定恢复语义或 Checkpoint 密度。
 - 启动时执行一次初始化并显示 initialTime 状态，不自动执行 Forward。
-- 失败步骤不推进时间，保留最后一个有效检查点供修改或回退。
+- 失败步骤不推进时间，保留最后一个有效执行状态供修改或回退；当前权威日志仍对应最后一个成功分支。
 
-## 4. Backward 的权威语义
+## 4. Backward 的权威语义：日志重放与有界缓存
 
-**Backward 是恢复仿真状态，不是浏览历史曲线。**
+**Backward 是重建仿真状态，不是浏览历史曲线。**
 
-Core 会话持有不可变 Plan、当前可变状态、输出历史以及逐实际步检查点。每个检查点至少包含：
+交互会话持有不可变 Plan、当前私有执行状态、输出历史、有序编辑日志和有界 Checkpoint 缓存。**编辑日志是当前分支的唯一权威恢复依据；Checkpoint 只是加速缓存。**删除全部 Checkpoint 后，仍必须能够从初始状态完整重放到任意目标步。
 
-- 当前时间、实际步索引和输出历史长度；
-- Stock/Variable/Flow 当前值，包括用户刚输入的状态；
-- Delay、CachedValue、IntegratedState、Queue、Conveyor、Depreciation/IRR、Simultaneous/FindZero 等全部运行期状态；
-- 随机流状态。
+### 4.1 完整日志重放
 
-Plan 不复制，检查点只保存可变状态。检查点不能仅保存 `SimulationRun` 时间序列，因为该序列不足以继续正确仿真。
-
-规则：
-
-1. 启动初始化后建立首个检查点，每个成功 Forward 步后建立新检查点。
-2. Backward 恢复目标检查点，并立即截断该点之后的检查点、输出历史和编辑日志，行为与 undo/redo 后建立新分支一致，无需用户先手动清除历史或输入值。
-3. 修改当前值后若继续前进，也从当前检查点形成新分支；原未来不再保留。已经显式保存的历史结果不随当前日志截断而改变。
-4. 没有独立的 Redo 时间线。未修改时重新 Forward 必须依靠恢复的状态得到相同结果，而不是回放旧曲线。
-5. 检查点只在当前内存会话中保存，关闭会话、reset 或结构性模型变化时释放；编辑日志可以单独持久化。
-
-### 4.1 编辑日志与重放恢复
-
-会话同时维护有序 **InteractiveEditLog**，记录用户输入而不是内部状态快照：
+会话维护以下权威输入：
 
 ```text
 InteractiveEditLog
 ├─ initialLiteralValues
-├─ randomSeed
+├─ randomSeed                  实际使用的种子，而非未解析的 optional 输入
 ├─ currentStepIndex
 └─ entries：stepIndex + sequence + nameKey + previousValue + newValue
 ```
 
-- 编辑日志是当前分析结果的一部分，可在结果界面按步序号和元素查看修改前后值；它不是模型公式或 Document 编辑历史，不要求默认写入 QDS。
-- stepIndex 使用实际积分步序号，sequence 保证同一步多次编辑的顺序；只记录用户动作，不记录每次 Forward 的完整状态。
-- 恢复时从 initialTime 初始化，按日志重放到 currentStepIndex，在对应步写入手动输入，再继续普通公式求值，重建与保存时相同的分支和检查点。不是只把最后一次输入套到当前状态上。
-- 编辑日志可在用户选择保存结果时随结果文件保存，默认只保留在会话内；打开已保存记录时由用户显式选择 Resume 才重放，不自动执行。模型结构修订不匹配时标记 Outdated，不静默重放到新结构。
-- 重放成本随步数增长，不能把日志恢复伪装成零成本状态加载。持久化兼容性与算法版本变化必须显式报告，不保证跨不同仿真语义版本得到相同结果。
+- stepIndex 使用实际积分步序号，sequence 保证同一步多次编辑的顺序；只记录用户输入，不记录每次 Forward/Backward 动作。
+- 完整重放从 initialTime 重新初始化，按普通单步推进到目标步，并在对应步通过同一 `setCurrentValue()` 通道按顺序应用日志。输出采样同步重建，不是只把最后一次输入套到当前状态。
+- 未显式指定种子时会话仍须保存实际生成的种子，保证重放使用相同随机流。
+- Backward 先在临时执行对象中完成整个恢复过程，成功后才替换当前分支；取消或失败不得破坏原分支。
+- Backward 后立即截断目标之后的编辑日志、输出历史和 Checkpoint。没有独立 Redo 时间线，重新 Forward 依靠公式和日志状态计算，不回放旧曲线。
+- 重放成本随目标步数增长，不能把日志恢复伪装成零成本状态加载。持久化时若模型结构修订不匹配，必须标记 Outdated，不静默重放到新结构；算法版本变化也不保证得到相同结果。
+
+### 4.2 Checkpoint 缓存
+
+Checkpoint 是最终功能必须实现的第二阶段能力，不是可以无限推迟的可选项。每个 Checkpoint 至少包含：
+
+- 当前时间、实际步序号和已应用编辑日志位置；
+- 当前变量值和输出历史；
+- Delay、CachedValue、IntegratedState、Queue、Conveyor、Depreciation/IRR、Simultaneous/FindZero 等全部运行期状态及其运行期 Plan；
+- 随机流状态。
+
+恢复时使用目标之前最近的兼容 Checkpoint，再重放其后的日志后缀；没有可用 Checkpoint 时使用完整日志重放。已应用日志位置用于避免同一步输入被重复应用或漏掉。两种路径必须得到相同结果。
+
+规则：
+
+1. Checkpoint 只在当前交互会话内保存，不进入普通 Run、QDS、Snapshot 或公开接口；Plan 不复制。
+2. Checkpoint 与输出采样解耦。采样只决定结果展示点，不决定缓存密度。
+3. Checkpoint 数量和内存有界，捕获位置由实际步数、状态规模或估算内存等确定性指标决定，不以墙钟时间改变测试路径。
+4. 恢复缓存后仍按权威日志重放后缀；缓存全部淘汰时退回完整重放，不影响正确性。
+5. 形成新分支时删除目标之后的缓存；旧缓存不得恢复已经截断的未来。
+6. 会话关闭、reset 或结构性模型变化时释放全部缓存；日志可按既有规则另行保存。
 
 ## 5. Core 会话接口与现有 Runner 的关系
 
@@ -98,11 +104,12 @@ InteractiveSimulationSession
 └─ reset()
 ```
 
-- 现有 `SimulationRunner::run()` 的初始化、求值、积分、短步长、随机流和诊断逻辑应提取为共享执行状态机，交互会话与完整 Run 调用同一实现，不复制积分算法。
-- 会话使用自己的可变执行状态，绝不修改共享 Plan；普通 Run 的不可变结果协议不变。
-- `currentResult()` 只提供当前分支历史、当前值和编辑日志的只读投影，后续推进不得改写已发布投影；活动结果不进入 RunCatalog。
+- `SimulationRunner::run()` 的初始化、求值、积分、短步长、随机流和诊断逻辑提取为 **Core 私有 `SimulationExecution`**。普通 Runner 与交互会话各持有独立 Execution，调用同一初始化和单实际步推进实现，不复制积分算法。
+- `SimulationExecution` 不进入公开头文件；普通 Runner 不增加公开单步、多步、Backward 或 Checkpoint 接口，也不新增独立通用 `SimulationSession` 公共类型。
+- 会话使用自己的可变执行状态，绝不修改共享 Plan；普通 Run 不捕获 Checkpoint，不可变结果协议不变。
+- `currentResult()` 只提供当前分支历史、当前值和编辑日志的只读值投影，后续推进不得改写已发布投影；活动结果不进入 RunCatalog。
 - 结构/公式/端点/数组布局变化必须重建会话；纯手动输入不触发重新编译。
-- Live 的 Literal latest-wins 重算不能直接充当本会话实现，因为 Backward 需要内部状态和随机流恢复。
+- Live 的 Literal latest-wins 重算不能直接充当本会话实现，因为交互 Backward 需要按实际随机种子和有序输入重建完整续算状态。
 
 ## 6. 界面与结果呈现
 
@@ -136,23 +143,23 @@ InteractiveSimulationSession
 
 ## 7. 生命周期与错误处理
 
-- 文档 reset、结构性修改、Controller 销毁和退出会话都会释放检查点及手动输入日志。
-- 已发布的历史视图保持不可变；当前检查点只能在调用栈内访问，不把内部状态裸指针交给 Widget 或长命 Lambda。
+- 文档 reset、结构性修改、Controller 销毁和退出会话都会释放当前 Execution、Checkpoint 缓存及手动输入日志。
+- 已发布的历史视图保持不可变；Execution 和 Checkpoint 内部状态只能在 Core 调用栈内访问，不把裸指针交给 Widget 或长命 Lambda。
 - 非交互元素编辑、非法数值、越界步进、会话冲突和未初始化调用均返回明确诊断且不改变状态。
 - 普通 Run、Live、Sensitivity、Monte Carlo 的既有行为与持久化协议不变。
 
 ## 8. 验收测试
 
-- 初始化不自动推进；N 步 Forward/Backward、Forward to End、起止边界和最后短步长正确。
+- 初始化不自动推进；N 步 Forward/Backward、Forward to End、起止边界和最后短步长正确。一次 Forward N、连续 Forward 1 和不规则分组均与直接 Run 逐输出点一致；这只是交互等价性验证，不增加普通增量运行功能。
 - Stock 输入改变后续积分；Variable/Flow 输入在当前分支有效，下一步自动恢复普通公式求值并正确影响下游，不需要 Clear override。
-- Backward 后 Delay、CachedValue、随机流和其它状态函数与原始路径一致；修改后形成不同分支，不回放旧结果。
-- 普通模型 Euler/RK4 与完整 Run 在相同输入下逐输出点一致。
+- 每个恢复算例从初始状态完整重放日志，逐点比较时间、标量、数组、当前值、步序号和诊断；未到 stopTime 时原路径与重放路径继续到终点并再次比较，验证 Delay、CachedValue、随机流和其它隐藏续算状态。
+- Backward 后截断日志并形成新分支；新分支再次从初始状态完整重放，结果必须与当前分支一致。Checkpoint 阶段另验证无缓存完整重放与最近 Checkpoint 加日志后缀重放完全一致。
 - Run results 的 Graph、只读 Data、Results 和 Edit history 与当前分支一致；两个专用 Tab 仅活动时显示，关闭对话框不停止会话。
 - 活动 Interactive 图例置顶且最后绘制，停止后移除；到 stopTime 才能 Take snapshot，SnapshotN 可参与普通 Run 比较但不能恢复仿真过程。
 - 画布输入与 Results Tab 输入同步，活动会话禁止全部 Document 修改；Take snapshot 只在 stopTime 可用，停止时当前分支未 Snapshot 必须提示，取消或保存失败不得结束会话。
 - 非交互元素、非法值、空会话和会话冲突不改变状态；reset 与不同销毁顺序安全。
-- interactive 属性的 QDS/undo 正确；编辑日志在结果中可查，选择保存时包含初始 Literal、随机种子、当前步序号和同步有序输入，重放后与原路径一致，模型修订不匹配时不静默恢复。
-- Profile 覆盖大量检查点的推进/回退、状态复制、内存规模和典型 Delay/数组模型，不能只记录总墙钟。
+- interactive 属性的 QDS/undo 正确；编辑日志在结果中可查，选择保存时包含初始 Literal、实际随机种子、当前步序号和同步有序输入，重放后与原路径一致，模型修订不匹配时不静默恢复。
+- 普通 Run 修改前后运行同场景 profile；交互 profile 直接测完整日志重放及必要分配/复制热点，不设置 Back 1 步数梯度。Checkpoint 阶段另测缓存捕获、后缀重放、内存及与纯日志路径的一致性。
 
 ## 9. 本期非目标
 
