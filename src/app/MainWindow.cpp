@@ -1,5 +1,6 @@
 #include "MainWindow.h"
 
+#include "AboutDialog.h"
 #include "AppSettings.h"
 #include "AppVersion.h"
 #include "AppearanceSettingsPage.h"
@@ -1265,6 +1266,14 @@ void MainWindow::createActions()
     toolsMenu->addAction(settingsAction);
     connect(settingsAction, &QAction::triggered, this, &MainWindow::openAppSettings);
 
+    QMenu *helpMenu = menuBar()->addMenu(tr("&Help"));
+    helpMenu->setObjectName(QStringLiteral("helpMenu"));
+    QAction *aboutAction = new QAction(tr("About ZhiChangSim..."), this);
+    aboutAction->setObjectName(QStringLiteral("aboutAction"));
+    aboutAction->setMenuRole(QAction::AboutRole);
+    helpMenu->addAction(aboutAction);
+    connect(aboutAction, &QAction::triggered, this, &MainWindow::showAbout);
+
     QMenu *modelMenu = new QMenu(tr("&Model"), this);
     QAction *checkModel = new QAction(tr("Check Model"), this);
     checkModel->setObjectName(QStringLiteral("checkModelAction"));
@@ -1901,6 +1910,12 @@ void MainWindow::openAppSettings()
     auto *session = new SessionSettingsPage;
     connect(session, &SessionSettingsPage::autoSaveChanged, this, &MainWindow::setAutoSaveEnabled);
     dialog.addPage(session);
+    dialog.exec();
+}
+
+void MainWindow::showAbout()
+{
+    AboutDialog dialog(this);
     dialog.exec();
 }
 

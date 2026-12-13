@@ -4,6 +4,8 @@ if(WIN32)
 endif()
 
 add_library(qds-editor STATIC
+    AboutDialog.cpp
+    AboutDialog.h
     AppVersion.h.in
     AppSettings.cpp
     AppSettings.h
