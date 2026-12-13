@@ -3,6 +3,7 @@
 ## Unreleased
 
 - 新增 `docs/website/` 中英文静态官方网站：浅色高科技响应式布局，展示真实编辑与 Live/Run 折线图截图，支持桌面/移动导航、语言切换和 reduced-motion，无外部资源依赖。
+- 修复 Monte Carlo 对话框确认关闭后再次打开仍停留 Results 的问题；关闭清理后重设 Parameters，取消关闭继续保留当前结果页。
 - 修复 Monte Carlo 直方图按 bin 创建多个 Area Series 导致的 Count/C... 和省略文本重复绘制；改为单阶梯 Series，保持数值轴、无间隙柱体和逐 bin tooltip 不变。
 - Model 面板外边距及搜索框与模型列表间距统一收紧为 5px，与 Layer 面板一致，不再依赖平台默认布局留白。
 - MDL 导入兼容整个方程右侧的 `GAME(expression)`：普通仿真按 expression 计算，并无维度 Variable/Flow/Stock 自动标记为 interactive；支持 `GAME(INTEG(...))`，嵌套、嵌入式、数组和 Data GAME 明确拒绝。GAME 属性经 QDS 持久化，可直接用于交互式仿真。
