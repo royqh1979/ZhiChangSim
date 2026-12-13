@@ -117,6 +117,7 @@ private:
     void refreshLiveCanvasCharts();
     void refreshInteractiveCanvas();
     void updateInteractiveControls();
+    void ensureInteractiveToolBarRow();
     void refreshCanvasCharts(qds::core::EntityId target = 0);
     void showSimulationResults(SimulationResultView view);
     void showAutomaticSimulationResults();
@@ -191,7 +192,6 @@ private:
     QAction *m_interactiveForwardEndAction = nullptr;
     QSpinBox *m_interactiveSteps = nullptr;
     QLabel *m_interactiveStepLabel = nullptr;
-    QLabel *m_interactiveTimeLabel = nullptr;
     bool m_editingLockedBeforeInteractive = false;
     QAction *m_snapshotAction = nullptr;
     QAction *m_simulationSettingsAction = nullptr;

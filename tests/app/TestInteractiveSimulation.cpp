@@ -1,5 +1,6 @@
 #include "DefinitionEditorDialogs.h"
 #include "DiagramItems.h"
+#include "DiagramPalette.h"
 #include "DiagramScene.h"
 #include "DiagramView.h"
 #include "DocumentController.h"
@@ -12,9 +13,12 @@
 #include <QCheckBox>
 #include <QDialog>
 #include <QGraphicsProxyWidget>
+#include <QImage>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPainter>
 #include <QSpinBox>
+#include <QStyleOptionGraphicsItem>
 #include <QTableWidget>
 #include <QTabWidget>
 #include <QToolBar>
@@ -77,6 +81,26 @@ ScalarLiteralSlider *activeSlider(DiagramScene *scene)
     return nullptr;
 }
 
+int colorPixelCount(VariableItem &item, const QColor &color)
+{
+    const QRectF bounds = item.boundingRect();
+    QImage image(qMax(1, qCeil(bounds.width() * 2.0)), qMax(1, qCeil(bounds.height() * 2.0)),
+        QImage::Format_ARGB32);
+    image.fill(Qt::white);
+    QPainter painter(&image);
+    painter.scale(2.0, 2.0);
+    painter.translate(-bounds.topLeft());
+    QStyleOptionGraphicsItem option;
+    item.paint(&painter, &option, nullptr);
+    painter.end();
+    int count = 0;
+    for (int y = 0; y < image.height(); ++y) {
+        for (int x = 0; x < image.width(); ++x)
+            count += image.pixelColor(x, y) == color ? 1 : 0;
+    }
+    return count;
+}
+
 class TestInteractiveSimulationUi : public QObject
 {
     Q_OBJECT
@@ -85,6 +109,7 @@ private slots:
     void sessionToolbarCanvasAndResults();
     void canvasTextboxCommitAndCancel();
     void automaticResultsForRunsAndLive();
+    void wfinvStepBoundary();
 };
 
 void TestInteractiveSimulationUi::sessionToolbarCanvasAndResults()
@@ -117,16 +142,47 @@ void TestInteractiveSimulationUi::sessionToolbarCanvasAndResults()
     auto *toolBar = window.findChild<QToolBar *>("interactiveSimulationToolBar");
     QVERIFY(action && toolBar);
     QVERIFY(!toolBar->isVisible());
+    auto *stockItem = dynamic_cast<VariableItem *>(scene->item(ids.stock));
+    auto *flowItem = dynamic_cast<FlowItem *>(scene->item(ids.flow));
+    auto *rateItem = dynamic_cast<VariableItem *>(scene->item(ids.rate));
+    QVERIFY(stockItem && flowItem && rateItem);
+    const QRectF stockLabel = stockItem->labelRect();
+    const QRectF flowLabel = flowItem->labelRect();
+    const QRectF rateLabel = rateItem->labelRect();
+    QVERIFY(colorPixelCount(*rateItem, diagram_palette::InputLiteralColor) > 0);
+    const QByteArray savedLayout = window.saveState();
+    window.restoreState(savedLayout);
     action->trigger();
     QTRY_VERIFY(simulation->interactiveSimulationEnabled());
     QTRY_VERIFY(toolBar->isVisible());
-    auto *stockItem = dynamic_cast<VariableItem *>(scene->item(ids.stock));
-    auto *flowItem = dynamic_cast<FlowItem *>(scene->item(ids.flow));
+    QTRY_VERIFY(toolBar->width() >= toolBar->sizeHint().width());
+    QVERIFY(!toolBar->isFloating());
+    QCOMPARE(window.toolBarArea(toolBar), Qt::TopToolBarArea);
+    QVERIFY(!action->icon().isNull());
+    auto *forwardEnd = window.findChild<QAction *>("interactiveForwardEndAction");
+    QVERIFY(forwardEnd && !forwardEnd->icon().isNull());
+    QVERIFY(forwardEnd->icon().cacheKey() != window.findChild<QAction *>("runAction")->icon().cacheKey());
+    const QList<QAction *> toolBarActions = toolBar->actions();
+    int stepsAction = -1;
+    for (int index = 0; index < toolBarActions.size(); ++index) {
+        if (toolBar->widgetForAction(toolBarActions[index]) == window.findChild<QSpinBox *>("interactiveStepCount"))
+            stepsAction = index;
+    }
+    QCOMPARE(toolBarActions.indexOf(window.findChild<QAction *>("interactiveBackwardAction")) + 1,
+        toolBarActions.indexOf(window.findChild<QAction *>("interactiveForwardAction")));
+    QCOMPARE(toolBarActions.indexOf(window.findChild<QAction *>("interactiveForwardAction")) + 1, stepsAction);
+    QCOMPARE(stepsAction + 1, toolBarActions.indexOf(forwardEnd));
+    QCOMPARE(stockItem->labelRect(), stockLabel);
+    QCOMPARE(flowItem->labelRect(), flowLabel);
+    QCOMPARE(rateItem->labelRect(), rateLabel);
+    QCOMPARE(rateItem->currentDisplayValue(), std::optional<double>(1.0));
+    QCOMPARE(colorPixelCount(*rateItem, diagram_palette::InputLiteralColor), 0);
+    QVERIFY(colorPixelCount(*rateItem, diagram_palette::EntityTextColor) > 0);
     QVERIFY(stockItem && flowItem);
     QCOMPARE(stockItem->currentDisplayValue(), std::optional<double>(1.0));
     QCOMPARE(flowItem->simulationValue(), std::optional<double>(1.0));
     QVERIFY(stockItem->isInteractive());
-    QCOMPARE(window.findChild<QLabel *>("interactiveCurrentStep")->text(), QStringLiteral("Step 0 / 2"));
+    QCOMPARE(window.findChild<QLabel *>("interactiveCurrentStep")->text(), QStringLiteral("0 / 2"));
     QVERIFY(simulation->runEntries().isEmpty());
     auto *tabs = window.findChild<QTabWidget *>("resultsTabs");
     auto *results = window.findChild<QTableWidget *>("interactiveResultsTable");
@@ -253,6 +309,31 @@ void TestInteractiveSimulationUi::automaticResultsForRunsAndLive()
     QTRY_VERIFY(liveDialog->isVisible());
     QVERIFY(!liveDialog->frameGeometry().intersects(sliderRect));
     liveWindow.findChild<QAction *>("liveSimulationAction")->trigger();
+}
+
+void TestInteractiveSimulationUi::wfinvStepBoundary()
+{
+    MainWindow window;
+    QVERIFY(window.openFile(QStringLiteral(QDS_WFINV_MDL_PATH)));
+    auto *documents = window.findChild<DocumentController *>();
+    auto *simulation = window.findChild<SimulationController *>();
+    window.findChild<QAction *>("interactiveSimulationAction")->trigger();
+    QVERIFY(simulation->interactiveSimulationEnabled());
+    const EntityId sales = documents->document().findByName("sales")->id();
+    const EntityId inventory = documents->document().findByName("Inventory")->id();
+    const EntityId workforce = documents->document().findByName("Workforce")->id();
+    QVERIFY(simulation->advanceInteractive(79));
+    QCOMPARE(simulation->interactiveCurrentStep(), quint64(79));
+    QCOMPARE(simulation->interactiveCurrentTime(), 19.75);
+    QCOMPARE(simulation->interactiveCurrentValue(sales), std::optional<double>(100.0));
+    QCOMPARE(simulation->interactiveCurrentValue(inventory), std::optional<double>(300.0));
+    QCOMPARE(simulation->interactiveCurrentValue(workforce), std::optional<double>(100.0));
+    QVERIFY(simulation->advanceInteractive(1));
+    QCOMPARE(simulation->interactiveCurrentStep(), quint64(80));
+    QCOMPARE(simulation->interactiveCurrentTime(), 20.0);
+    QCOMPARE(simulation->interactiveCurrentValue(sales), std::optional<double>(150.0));
+    QCOMPARE(simulation->interactiveCurrentValue(inventory), std::optional<double>(300.0));
+    QCOMPARE(simulation->interactiveCurrentValue(workforce), std::optional<double>(100.0));
 }
 
 } // namespace

@@ -1060,7 +1060,7 @@ void MainWindow::createActions()
     m_liveSimulationAction = new QAction(actionIcon("live-simulation"), tr("Live simulation"), this);
     m_liveSimulationAction->setObjectName(QStringLiteral("liveSimulationAction"));
     m_liveSimulationAction->setCheckable(true);
-    m_interactiveSimulationAction = new QAction(actionIcon("run"), tr("Interactive simulation"), this);
+    m_interactiveSimulationAction = new QAction(actionIcon("interactive-simulation"), tr("Interactive simulation"), this);
     m_interactiveSimulationAction->setObjectName(QStringLiteral("interactiveSimulationAction"));
     m_interactiveSimulationAction->setCheckable(true);
     m_snapshotAction = new QAction(actionIcon("snapshot"), tr("Take snapshot"), this);
@@ -1107,13 +1107,14 @@ void MainWindow::createActions()
              m_interactiveSimulationAction, m_sensitivityAction, m_monteCarloAction, graphAction, tableAction, causesStripAction, runsCompareAction,
              m_simulationSettingsAction})
         simulationToolBar->addAction(action);
+    addToolBarBreak(Qt::TopToolBarArea);
     m_interactiveToolBar = addToolBar(tr("Interactive Simulation"));
     m_interactiveToolBar->setObjectName(QStringLiteral("interactiveSimulationToolBar"));
     m_interactiveBackwardAction = new QAction(actionIcon("undo"), tr("Backward"), this);
     m_interactiveBackwardAction->setObjectName(QStringLiteral("interactiveBackwardAction"));
     m_interactiveForwardAction = new QAction(actionIcon("redo"), tr("Forward"), this);
     m_interactiveForwardAction->setObjectName(QStringLiteral("interactiveForwardAction"));
-    m_interactiveForwardEndAction = new QAction(actionIcon("run"), tr("Forward to End"), this);
+    m_interactiveForwardEndAction = new QAction(actionIcon("forward-end"), tr("Forward to End"), this);
     m_interactiveForwardEndAction->setObjectName(QStringLiteral("interactiveForwardEndAction"));
     m_interactiveSteps = new QSpinBox(m_interactiveToolBar);
     m_interactiveSteps->setObjectName(QStringLiteral("interactiveStepCount"));
@@ -1121,14 +1122,11 @@ void MainWindow::createActions()
     m_interactiveSteps->setValue(1);
     m_interactiveStepLabel = new QLabel(m_interactiveToolBar);
     m_interactiveStepLabel->setObjectName(QStringLiteral("interactiveCurrentStep"));
-    m_interactiveTimeLabel = new QLabel(m_interactiveToolBar);
-    m_interactiveTimeLabel->setObjectName(QStringLiteral("interactiveCurrentTime"));
     m_interactiveToolBar->addAction(m_interactiveBackwardAction);
     m_interactiveToolBar->addAction(m_interactiveForwardAction);
-    m_interactiveToolBar->addAction(m_interactiveForwardEndAction);
     m_interactiveToolBar->addWidget(m_interactiveSteps);
+    m_interactiveToolBar->addAction(m_interactiveForwardEndAction);
     m_interactiveToolBar->addWidget(m_interactiveStepLabel);
-    m_interactiveToolBar->addWidget(m_interactiveTimeLabel);
     m_interactiveToolBar->addAction(m_snapshotAction);
     m_interactiveToolBar->hide();
     connect(m_interactiveBackwardAction, &QAction::triggered, this, [this]() {
@@ -1181,6 +1179,8 @@ void MainWindow::createActions()
             setEditingLocked(m_editingLockedBeforeInteractive);
         }
         m_interactiveSimulationAction->setChecked(enabled);
+        if (enabled)
+            ensureInteractiveToolBarRow();
         m_interactiveToolBar->setVisible(enabled);
         m_interactiveToolBar->toggleViewAction()->setEnabled(enabled);
         updateSimulationControls();
@@ -1463,6 +1463,7 @@ void MainWindow::restoreWindowLayout()
     QSettings settings;
     restoreGeometry(settings.value(QStringLiteral("mainWindow/geometry")).toByteArray());
     restoreState(settings.value(QStringLiteral("mainWindow/state")).toByteArray());
+    ensureInteractiveToolBarRow();
     if (m_interactiveToolBar && (!m_simulation || !m_simulation->interactiveSimulationEnabled()))
         m_interactiveToolBar->hide();
 }
@@ -1626,6 +1627,14 @@ void MainWindow::refreshInteractiveCanvas()
     m_scene->setInteractiveSimulationValues(active, values, interactiveIds);
 }
 
+void MainWindow::ensureInteractiveToolBarRow()
+{
+    if (!m_interactiveToolBar)
+        return;
+    removeToolBarBreak(m_interactiveToolBar);
+    insertToolBarBreak(m_interactiveToolBar);
+}
+
 void MainWindow::updateInteractiveControls()
 {
     const bool active = m_simulation && m_simulation->interactiveSimulationEnabled();
@@ -1638,13 +1647,7 @@ void MainWindow::updateInteractiveControls()
     if (m_interactiveForwardEndAction)
         m_interactiveForwardEndAction->setEnabled(active && current < total);
     if (m_interactiveStepLabel)
-        m_interactiveStepLabel->setText(tr("Step %1 / %2").arg(current).arg(total));
-    if (m_interactiveTimeLabel) {
-        const QString unit = active ? m_controller->document().simulationSettings().timeUnit() : QString();
-        m_interactiveTimeLabel->setText(unit.isEmpty()
-            ? tr("Time %1").arg(m_simulation ? m_simulation->interactiveCurrentTime() : 0.0)
-            : tr("Time %1 %2").arg(m_simulation->interactiveCurrentTime()).arg(unit));
-    }
+        m_interactiveStepLabel->setText(tr("%1 / %2").arg(current).arg(total));
 }
 
 void MainWindow::refreshCanvasCharts(qds::core::EntityId target)

@@ -139,7 +139,7 @@ InteractiveSimulationSession
 
 ## 6. 界面与结果呈现
 
-复用现有非模态 **Run results** 与画布 Graph，不另做 modal 对话框或子菜单。新增独立 **Interactive Simulation 工具栏**，对象名 `interactiveSimulationToolBar`，默认隐藏。主 Simulation 菜单和主 Simulation 工具栏在 Take snapshot 后、Sensitivity to all... 前提供同一个 checkable **Interactive simulation** 动作；启动会话后显示专用工具栏，退出/reset/关闭文档后隐藏。Run results 不自动弹出，也不重复放置步进控制。
+复用现有非模态 **Run results** 与画布 Graph，不另做 modal 对话框或子菜单。新增独立 **Interactive Simulation 工具栏**，对象名 `interactiveSimulationToolBar`，使用独立 `interactive-simulation.svg` 图标，默认隐藏并固定从主 Simulation 工具栏之后的新一行开始，避免与主工具栏分占宽度。主 Simulation 菜单和主 Simulation 工具栏在 Take snapshot 后、Sensitivity to all... 前提供同一个 checkable **Interactive simulation** 动作；启动会话后显示专用工具栏，退出/reset/关闭文档后隐藏。Run results 不自动弹出，也不重复放置步进控制。
 
 现有 **Simulation settings** 对话框增加独立的 **Interactive Simulation** 页，位于 Integration Method 后、Random 前。首版只包含 `Checkpoint interval (steps)` 整数输入，默认 1024，范围 0–10,000,000，0 显示为 Disabled。这里使用实际积分步而不是 SAVEPER 采样点；数量和内存预算不暴露为用户设置。
 
@@ -149,9 +149,9 @@ InteractiveSimulationSession
 
 - 启动只初始化，不自动 Forward；Live 与 Interactive 互斥，普通 Run、Sensitivity 和 Monte Carlo 不得并发。
 - 活动会话禁止所有 Document 修改，包括 Literal Slider、公式、仿真设置和 interactive 属性；手动输入只写会话状态，退出后恢复普通编辑。
-- Interactive Simulation 工具栏包含 Backward、Forward、Forward to End、步数 SpinBox、`Step current / total`、当前时间以及复用的 Take snapshot 动作；无效边界动作禁用，长任务可取消。Take snapshot 仅在当前时间等于 stopTime 时可用。步数默认 1，总积分步数按起止时间和 DT 计算并包含最后短步，初始显示 `Step 0 / total`，每次 Forward/Backward 后同步刷新；当前时间和总步数均为只读标签。工具栏只在会话活动时可见，不能通过 View → Toolbars 在无会话时单独打开。
-- 进入会话后，当前 View 的全部无维度 Stock/Variable/Flow 都直接在画布元素上持续显示当前值，不要求选中，也不只显示 interactive 元素；初始化、Forward、Backward 和手动设值后同步刷新。当前值由 Item 文本绘制，不为每个元素创建长期 QWidget/Proxy。数组不以首元素伪装标量当前值。
-- interactive 元素使用独立强调色和小标记与非交互元素区分，Stock 可同时强调边框；不得覆盖 Scalar Literal 已有的名称颜色语义。可交互、选中、正在编辑是三种不同视觉状态，颜色不是唯一区分通道。
+- Interactive Simulation 工具栏按 Backward、Forward、步数 SpinBox、Forward to End、`current / total`、Take snapshot 的顺序紧凑排列。Forward to End 使用独立 `forward-end.svg`，不复用 Run 图标。无效边界动作禁用，长任务可取消。Take snapshot 仅在当前时间等于 stopTime 时可用。步数默认 1，总积分步数按起止时间和 DT 计算并包含最后短步，初始显示 `0 / total`，每次 Forward/Backward 后同步刷新；工具栏不重复显示当前时间或时间单位。工具栏只在会话活动时可见，不能通过 View → Toolbars 在无会话时单独打开。必须在创建、窗口布局恢复以及每次启动时确保它位于主工具栏之后的新行，不能只依赖创建时的一次 addToolBarBreak。
+- 进入会话后，当前 View 的全部无维度 Stock/Variable/Flow 都直接在画布元素上持续显示当前值，不要求选中，也不只显示 interactive 元素；初始化、Forward、Backward 和手动设值后同步刷新。数值使用与名称相同的字号，不缩小；显示数值不得扩大或改变原元素轮廓，非 Literal 的附加值可绘制在轮廓外侧，Literal 保持既有双行轮廓。当前值由 Item 文本绘制，不为每个元素创建长期 QWidget/Proxy。数组不以首元素伪装标量当前值。
+- interactive 元素使用独立强调色和小标记与非交互元素区分，Stock 可同时强调边框；活动会话中所有非 interactive 元素（包括 Scalar Literal）统一使用普通实体文字颜色，不再使用输入 Literal 专用色。非会话 Live 的 Literal 颜色语义保持不变，Literal 当前值同样不缩小字号。可交互、选中、正在编辑是三种不同视觉状态，颜色不是唯一区分通道。
 - 点击当前值后，interactive 元素使用就地 Textbox 精确编辑。Enter 校验并提交一次 `setCurrentValue()`，Escape 或编辑焦点丢失取消并恢复原值；非有限值、非交互元素和数组拒绝，不在每次按键时写编辑日志。
 - Scalar Literal 的辅助 Slider 输入是后续可选增强，当前实现使用 Textbox。后续 Slider 只能用于已经存在显式 Simulation Range 的 Literal，不为 Stock、Flow 或普通 Variable 伪造 min/max；拖动期间只维护待提交显示，不推进会话，释放或键盘编辑完成时通过同一 `setCurrentValue()` 提交一次，一次操作只产生一条有序手动输入。
 - Results Tab 的 Current value 与画布 Textbox 使用同一会话输入通道，不保存平行当前值。非交互元素的当前值只读。

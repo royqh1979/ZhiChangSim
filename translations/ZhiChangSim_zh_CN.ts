@@ -733,7 +733,7 @@ Use the existing model element?</source>
         <translation>从模型删除...</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="2133"/>
+        <location filename="../src/app/DiagramScene.cpp" line="2138"/>
         <source>The name cannot be empty or duplicate another variable.</source>
         <translation>名称不能为空或与其他变量重名。</translation>
     </message>
@@ -1703,7 +1703,7 @@ Use the existing model element?</source>
     </message>
     <message>
         <location filename="../src/app/MainWindow.cpp" line="1063"/>
-        <location filename="../src/app/MainWindow.cpp" line="1162"/>
+        <location filename="../src/app/MainWindow.cpp" line="1160"/>
         <source>Interactive simulation</source>
         <translation>交互式仿真</translation>
     </message>
@@ -1744,9 +1744,14 @@ Use the existing model element?</source>
     </message>
     <message>
         <location filename="../src/app/MainWindow.cpp" line="1094"/>
-        <location filename="../src/app/MainWindow.cpp" line="1763"/>
+        <location filename="../src/app/MainWindow.cpp" line="1768"/>
         <source>Simulation settings</source>
         <translation>模拟设置</translation>
+    </message>
+    <message>
+        <location filename="../src/app/MainWindow.cpp" line="1650"/>
+        <source>%1 / %2</source>
+        <translation>%1 / %2</translation>
     </message>
     <message>
         <source>View Level</source>
@@ -1778,7 +1783,7 @@ Use the existing model element?</source>
         <translation>单位检查</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1477"/>
+        <location filename="../src/app/MainWindow.cpp" line="1480"/>
         <source>Zoom: %1%</source>
         <translation>缩放：%1%</translation>
     </message>
@@ -1787,13 +1792,13 @@ Use the existing model element?</source>
         <translation type="vanished">层级：%1</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2081"/>
+        <location filename="../src/app/MainWindow.cpp" line="2086"/>
         <source>All supported models (*.qds *.xmile *.xml *.mdl);;QDS documents (*.qds);;XMILE models (*.xmile *.xml);;Vensim models (*.mdl);;All files (*)</source>
         <translation>所有支持的模型 (*.qds *.xmile *.xml *.mdl);;QDS 文档 (*.qds);;XMILE 模型 (*.xmile *.xml);;Vensim 模型 (*.mdl);;所有文件 (*)</translation>
     </message>
     <message>
         <location filename="../src/app/MainWindow.cpp" line="816"/>
-        <location filename="../src/app/MainWindow.cpp" line="2001"/>
+        <location filename="../src/app/MainWindow.cpp" line="2006"/>
         <source>Lock model</source>
         <translation>锁定模型</translation>
     </message>
@@ -1803,27 +1808,27 @@ Use the existing model element?</source>
         <translation>滑块面板</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1110"/>
+        <location filename="../src/app/MainWindow.cpp" line="1111"/>
         <source>Interactive Simulation</source>
         <translation>交互式仿真</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1112"/>
+        <location filename="../src/app/MainWindow.cpp" line="1113"/>
         <source>Backward</source>
         <translation>后退</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1114"/>
+        <location filename="../src/app/MainWindow.cpp" line="1115"/>
         <source>Forward</source>
         <translation>前进</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1116"/>
+        <location filename="../src/app/MainWindow.cpp" line="1117"/>
         <source>Forward to End</source>
         <translation>前进到结束时间</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1163"/>
+        <location filename="../src/app/MainWindow.cpp" line="1161"/>
         <source>Create a snapshot of the current branch before stopping?</source>
         <translation>停止前是否为当前分支创建快照？</translation>
     </message>
@@ -1933,12 +1938,12 @@ Use the existing model element?</source>
         <translation type="vanished">光标: %1, %2  视口: %3, %4  缩放: %5%</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1659"/>
+        <location filename="../src/app/MainWindow.cpp" line="1664"/>
         <source>Overwrite run</source>
         <translation>覆盖运行</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1660"/>
+        <location filename="../src/app/MainWindow.cpp" line="1665"/>
         <source>Run &apos;%1&apos; already exists. Overwrite its dataset?</source>
         <translation>运行 &apos;%1&apos; 已存在。是否覆盖其数据集？</translation>
     </message>
@@ -1947,12 +1952,12 @@ Use the existing model element?</source>
         <translation type="vanished">%1: %2</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2059"/>
+        <location filename="../src/app/MainWindow.cpp" line="2064"/>
         <source>Simulation compilation failed</source>
         <translation>模拟编译失败</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2079"/>
+        <location filename="../src/app/MainWindow.cpp" line="2084"/>
         <source>Open model</source>
         <translation>打开模型</translation>
     </message>
@@ -1961,39 +1966,39 @@ Use the existing model element?</source>
         <translation type="vanished">QDS 文档 (*.qds);;XMILE 模型 (*.xmile *.xml);;所有文件 (*)</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2095"/>
+        <location filename="../src/app/MainWindow.cpp" line="2100"/>
         <source>Save QDS document</source>
         <translation>保存 QDS 文档</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2097"/>
+        <location filename="../src/app/MainWindow.cpp" line="2102"/>
         <source>QDS documents (*.qds);;All files (*)</source>
         <translation>QDS 文档 (*.qds);;所有文件 (*)</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2109"/>
+        <location filename="../src/app/MainWindow.cpp" line="2114"/>
         <source>Export XMILE model</source>
         <translation>导出 XMILE 模型</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2111"/>
+        <location filename="../src/app/MainWindow.cpp" line="2116"/>
         <source>XMILE models (*.xmile);;All files (*)</source>
         <translation>XMILE 模型 (*.xmile);;所有文件 (*)</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2118"/>
-        <location filename="../src/app/MainWindow.cpp" line="2149"/>
+        <location filename="../src/app/MainWindow.cpp" line="2123"/>
+        <location filename="../src/app/MainWindow.cpp" line="2154"/>
         <source>Export failed</source>
         <translation>导出失败</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2121"/>
-        <location filename="../src/app/MainWindow.cpp" line="2152"/>
+        <location filename="../src/app/MainWindow.cpp" line="2126"/>
+        <location filename="../src/app/MainWindow.cpp" line="2157"/>
         <source>Exported %1</source>
         <translation>已导出 %1</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2124"/>
+        <location filename="../src/app/MainWindow.cpp" line="2129"/>
         <source>Export XMILE</source>
         <translation>导出 XMILE</translation>
     </message>
@@ -2002,22 +2007,22 @@ Use the existing model element?</source>
         <translation type="vanished">画布图表属于特定视图，不包含在 XMILE 导出中。</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2136"/>
+        <location filename="../src/app/MainWindow.cpp" line="2141"/>
         <source>Export PNG image</source>
         <translation>导出 PNG 图像</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2138"/>
+        <location filename="../src/app/MainWindow.cpp" line="2143"/>
         <source>PNG images (*.png);;All files (*)</source>
         <translation>PNG 图像 (*.png);;所有文件 (*)</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2149"/>
+        <location filename="../src/app/MainWindow.cpp" line="2154"/>
         <source>Could not write the PNG image.</source>
         <translation>无法写入 PNG 图像。</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2160"/>
+        <location filename="../src/app/MainWindow.cpp" line="2165"/>
         <source>Select one or more elements to copy as PNG</source>
         <translation>请选择一个或多个元素以复制为 PNG</translation>
     </message>
@@ -2034,43 +2039,40 @@ Use the existing model element?</source>
         <translation type="vanished">已将 PNG 图像复制到剪贴板</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2170"/>
+        <location filename="../src/app/MainWindow.cpp" line="2175"/>
         <source>Save failed</source>
         <translation>保存失败</translation>
     </message>
     <message>
         <location filename="../src/app/MainWindow.cpp" line="1210"/>
-        <location filename="../src/app/MainWindow.cpp" line="2180"/>
+        <location filename="../src/app/MainWindow.cpp" line="2185"/>
         <source>Saved %1</source>
         <translation>已保存 %1</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1639"/>
         <source>Step %1 / %2</source>
-        <translation>步数 %1 / %2</translation>
+        <translation type="vanished">步数 %1 / %2</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1643"/>
         <source>Time %1</source>
-        <translation>时间 %1</translation>
+        <translation type="vanished">时间 %1</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1644"/>
         <source>Time %1 %2</source>
-        <translation>时间 %1 %2</translation>
+        <translation type="vanished">时间 %1 %2</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2125"/>
+        <location filename="../src/app/MainWindow.cpp" line="2130"/>
         <source>Canvas charts and slider groups are view-specific and are not included in the XMILE export.</source>
         <translation>画布图表和滑块面板属于特定视图，不包含在 XMILE 导出中。</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2190"/>
+        <location filename="../src/app/MainWindow.cpp" line="2195"/>
         <source>Unsaved changes</source>
         <translation>未保存的修改</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2191"/>
+        <location filename="../src/app/MainWindow.cpp" line="2196"/>
         <source>The current model has been modified. Save it?</source>
         <translation>当前模型已修改，是否保存？</translation>
     </message>
@@ -2079,27 +2081,27 @@ Use the existing model element?</source>
         <translation type="vanished">未命名.qds</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2203"/>
+        <location filename="../src/app/MainWindow.cpp" line="2208"/>
         <source>%1[*] - ZhiChangSim</source>
         <translation>%1[*] - 知常仿真</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2210"/>
+        <location filename="../src/app/MainWindow.cpp" line="2215"/>
         <source>Untitled %1</source>
         <translation>未命名 %1</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2227"/>
+        <location filename="../src/app/MainWindow.cpp" line="2232"/>
         <source>Drag to move, rubber-band to select, Delete to remove</source>
         <translation>拖动以移动，框选以选择，按 Delete 删除</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2230"/>
+        <location filename="../src/app/MainWindow.cpp" line="2235"/>
         <source>Click on the canvas to create a stock</source>
         <translation>单击画布以创建存量</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2233"/>
+        <location filename="../src/app/MainWindow.cpp" line="2238"/>
         <source>Drag from a stock, cloud, or blank point to create a flow</source>
         <translation>从存量、云团或空白位置拖动以创建流量</translation>
     </message>
@@ -2116,52 +2118,52 @@ Use the existing model element?</source>
         <translation type="vanished">单击画布以创建数据</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2239"/>
+        <location filename="../src/app/MainWindow.cpp" line="2244"/>
         <source>Click on the canvas to create a source/sink cloud</source>
         <translation>单击画布以创建源/汇云团</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2242"/>
+        <location filename="../src/app/MainWindow.cpp" line="2247"/>
         <source>Click on the canvas to create a comment</source>
         <translation>单击画布以创建注释</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2245"/>
+        <location filename="../src/app/MainWindow.cpp" line="2250"/>
         <source>Click on the canvas to create a loop identifier</source>
         <translation>点击画布创建环标记</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2248"/>
+        <location filename="../src/app/MainWindow.cpp" line="2253"/>
         <source>Click on the canvas to create a chart</source>
         <translation>点击画布以创建图表</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2251"/>
+        <location filename="../src/app/MainWindow.cpp" line="2256"/>
         <source>Click on the canvas to create a slider group</source>
         <translation>点击画布以创建滑块面板</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2254"/>
+        <location filename="../src/app/MainWindow.cpp" line="2259"/>
         <source>Drag from source to target to create an arrow; right-click to cancel</source>
         <translation>从源对象拖到目标对象以创建连接线；右键取消</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2292"/>
+        <location filename="../src/app/MainWindow.cpp" line="2297"/>
         <source>Auto-save failed: %1</source>
         <translation>自动保存失败：%1</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2303"/>
+        <location filename="../src/app/MainWindow.cpp" line="2308"/>
         <source>Restore model</source>
         <translation>恢复模型</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2303"/>
+        <location filename="../src/app/MainWindow.cpp" line="2308"/>
         <source>An auto-saved copy from the previous session was found. Restore it?</source>
         <translation>发现上次会话的自动保存副本，是否恢复？</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2310"/>
+        <location filename="../src/app/MainWindow.cpp" line="2315"/>
         <source>Restore failed</source>
         <translation>恢复失败</translation>
     </message>
@@ -2357,7 +2359,7 @@ Use the existing model element?</source>
         <translation type="vanished">显示层级：%1</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2001"/>
+        <location filename="../src/app/MainWindow.cpp" line="2006"/>
         <source>Unlock model</source>
         <translation>解锁模型</translation>
     </message>
@@ -2366,7 +2368,7 @@ Use the existing model element?</source>
         <translation type="vanished">QDS 文档 (*.qds);;XMILE 模型 (*.xmile *.xml);;Vensim 模型 (*.mdl);;所有文件 (*)</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2236"/>
+        <location filename="../src/app/MainWindow.cpp" line="2241"/>
         <source>Click on the canvas to create a variable</source>
         <translation>在画布上单击以创建变量</translation>
     </message>
@@ -3398,7 +3400,7 @@ Count: %2</source>
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1770"/>
+        <location filename="../src/app/MainWindow.cpp" line="1775"/>
         <source>Edit simulation settings</source>
         <translation>编辑模拟设置</translation>
     </message>
@@ -3557,75 +3559,75 @@ Count: %2</source>
         <translation>数组历史的维度不一致。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="686"/>
+        <location filename="../src/io/src/RunFile.cpp" line="720"/>
         <source>Could not create the Run file directory.</source>
         <translation>无法创建 Run 文件目录。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="691"/>
+        <location filename="../src/io/src/RunFile.cpp" line="725"/>
         <source>Could not open the Run file for writing: %1</source>
         <translation>无法打开 Run 文件进行写入：%1</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="695"/>
+        <location filename="../src/io/src/RunFile.cpp" line="729"/>
         <source>Could not write the Run file: %1</source>
         <translation>无法写入 Run 文件：%1</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="705"/>
+        <location filename="../src/io/src/RunFile.cpp" line="739"/>
         <source>Could not open the Run file: %1</source>
         <translation>无法打开 Run 文件：%1</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="720"/>
+        <location filename="../src/io/src/RunFile.cpp" line="754"/>
         <source>The Run metadata is invalid.</source>
         <translation>Run 元数据无效。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="726"/>
+        <location filename="../src/io/src/RunFile.cpp" line="760"/>
         <source>The Run CSV data is invalid.</source>
         <translation>Run 的 CSV 数据无效。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="731"/>
-        <location filename="../src/io/src/RunFile.cpp" line="776"/>
+        <location filename="../src/io/src/RunFile.cpp" line="765"/>
+        <location filename="../src/io/src/RunFile.cpp" line="810"/>
         <source>The Run CSV columns do not match the metadata.</source>
         <translation>Run 的 CSV 列与元数据不匹配。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="738"/>
+        <location filename="../src/io/src/RunFile.cpp" line="772"/>
         <source>The Run Time column is invalid.</source>
         <translation>Run 的 Time 列无效。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="749"/>
+        <location filename="../src/io/src/RunFile.cpp" line="783"/>
         <source>The Run scalar column mapping is invalid.</source>
         <translation>Run 的标量列映射无效。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="758"/>
-        <location filename="../src/io/src/RunFile.cpp" line="763"/>
-        <location filename="../src/io/src/RunFile.cpp" line="768"/>
+        <location filename="../src/io/src/RunFile.cpp" line="792"/>
+        <location filename="../src/io/src/RunFile.cpp" line="797"/>
+        <location filename="../src/io/src/RunFile.cpp" line="802"/>
         <source>The Run array column mapping is invalid.</source>
         <translation>Run 的数组列映射无效。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="786"/>
+        <location filename="../src/io/src/RunFile.cpp" line="820"/>
         <source>The Run CSV data contains an invalid number.</source>
         <translation>Run 的 CSV 数据包含无效数值。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="806"/>
+        <location filename="../src/io/src/RunFile.cpp" line="840"/>
         <source>The Run data is inconsistent.</source>
         <translation>Run 数据不一致。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="817"/>
+        <location filename="../src/io/src/RunFile.cpp" line="851"/>
         <source>The Run directory path is not a directory.</source>
         <translation>Run 目录路径不是目录。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="829"/>
+        <location filename="../src/io/src/RunFile.cpp" line="863"/>
         <source>The Run file name is not a valid encoded Run name.</source>
         <translation>Run 文件名不是有效的编码 Run 名称。</translation>
     </message>
@@ -4046,65 +4048,65 @@ Count: %2</source>
         <translation>已存在同名运行。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="935"/>
+        <location filename="../src/app/SimulationController.cpp" line="937"/>
         <source>The memory-only Run has no file to reload.</source>
         <translation>仅内存的 Run 没有可重新载入的文件。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="979"/>
+        <location filename="../src/app/SimulationController.cpp" line="981"/>
         <source>A memory-only Run cannot be unloaded. Save the document first.</source>
         <translation>仅内存的 Run 不能卸载。请先保存文档。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1022"/>
+        <location filename="../src/app/SimulationController.cpp" line="1024"/>
         <source>The Run name is empty or already in use.</source>
         <translation>Run 名称为空或已被使用。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1032"/>
+        <location filename="../src/app/SimulationController.cpp" line="1034"/>
         <source>The target Run file already exists.</source>
         <translation>目标 Run 文件已存在。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1037"/>
+        <location filename="../src/app/SimulationController.cpp" line="1039"/>
         <source>Could not rename the Run file.</source>
         <translation>无法重命名 Run 文件。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1067"/>
+        <location filename="../src/app/SimulationController.cpp" line="1069"/>
         <source>Could not delete the Run file: %1</source>
         <translation>无法删除 Run 文件：%1</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1133"/>
+        <location filename="../src/app/SimulationController.cpp" line="1135"/>
         <source>External change</source>
         <translation>外部修改</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1150"/>
-        <location filename="../src/app/SimulationController.cpp" line="1158"/>
+        <location filename="../src/app/SimulationController.cpp" line="1152"/>
+        <location filename="../src/app/SimulationController.cpp" line="1160"/>
         <source>Missing file</source>
         <translation>文件缺失</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1193"/>
+        <location filename="../src/app/SimulationController.cpp" line="1195"/>
         <source>A Run file with this name already exists.</source>
         <translation>已存在同名 Run 文件。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="887"/>
-        <location filename="../src/app/SimulationController.cpp" line="1199"/>
-        <location filename="../src/app/SimulationController.cpp" line="1294"/>
+        <location filename="../src/app/SimulationController.cpp" line="889"/>
+        <location filename="../src/app/SimulationController.cpp" line="1201"/>
+        <location filename="../src/app/SimulationController.cpp" line="1296"/>
         <source>Could not create the Run directory.</source>
         <translation>无法创建 Run 目录。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1222"/>
+        <location filename="../src/app/SimulationController.cpp" line="1224"/>
         <source>Select a custom Run directory.</source>
         <translation>请选择自定义 Run 目录。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1291"/>
+        <location filename="../src/app/SimulationController.cpp" line="1293"/>
         <source>A different Run file already uses this name.</source>
         <translation>另一个 Run 文件已使用此名称。</translation>
     </message>
