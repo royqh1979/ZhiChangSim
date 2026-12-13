@@ -289,10 +289,11 @@ void TestLiveSimulation::cancelAndContinueLiveSession()
     QCOMPARE(controller.status(), SimulationSessionStatus::Cancelled);
     QVERIFY(controller.liveSimulationEnabled());
     QVERIFY(!controller.liveRun());
+    QVERIFY(document.setSimulationSettings({0.0, 2.0, 1.0, 1.0}));
     document.setScalarLiteralValue(ids.rate, 3.0);
     waitLive(controller);
     QCOMPARE(controller.liveRun()->series(QStringLiteral("output")).last(), 3.0);
-    QCOMPARE(controller.compilationCount(), quint64(1));
+    QCOMPARE(controller.compilationCount(), quint64(2));
     QVERIFY(controller.setLiveSimulationEnabled(false));
 }
 
