@@ -1396,6 +1396,19 @@ void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
 void DiagramScene::mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event)
 {
     finishInlineEdit(true);
+    if (m_simulationValuesActive && event->button() == Qt::LeftButton) {
+        auto *item = dynamic_cast<DiagramItem *>(itemAt(event->scenePos(), QTransform()));
+        bool inValue = false;
+        if (auto *variable = dynamic_cast<VariableItem *>(item))
+            inValue = variable->valueRect().contains(variable->mapFromScene(event->scenePos()));
+        else if (auto *flow = dynamic_cast<FlowItem *>(item))
+            inValue = flow->valueRect().contains(flow->mapFromScene(event->scenePos()));
+        if (item && inValue && m_interactiveIds.contains(item->id())) {
+            beginInteractiveValueEdit(item);
+            event->accept();
+            return;
+        }
+    }
     if (!m_controller || m_editingLocked) {
         QGraphicsScene::mouseDoubleClickEvent(event);
         return;
@@ -1470,6 +1483,96 @@ void DiagramScene::rebuildActiveView()
     refreshVisibility();
     updateSceneRect();
     syncLiteralEditor();
+}
+
+void DiagramScene::setInteractiveSimulationValues(bool active, const QHash<EntityId, double> &values,
+    const QSet<EntityId> &interactiveIds)
+{
+    if (m_interactiveValueEditor)
+        finishInteractiveValueEdit(false);
+    m_simulationValuesActive = active;
+    m_simulationValues = values;
+    m_interactiveIds = interactiveIds;
+    for (DiagramItem *item : m_items)
+        updateItemSimulationValue(item);
+}
+
+void DiagramScene::updateItemSimulationValue(DiagramItem *item)
+{
+    if (!item)
+        return;
+    const EntityId id = item->id();
+    const std::optional<double> value = m_simulationValuesActive && m_simulationValues.contains(id)
+        ? std::optional<double>(m_simulationValues.value(id)) : std::nullopt;
+    const bool interactive = m_simulationValuesActive && m_interactiveIds.contains(id);
+    if (auto *variable = dynamic_cast<VariableItem *>(item)) {
+        if (variable->setSimulationValue(value, m_simulationValuesActive, interactive))
+            updateDependentRoutes(id);
+    } else if (auto *flow = dynamic_cast<FlowItem *>(item)) {
+        if (flow->setSimulationValue(value, m_simulationValuesActive, interactive))
+            updateDependentRoutes(id);
+    }
+}
+
+void DiagramScene::beginInteractiveValueEdit(DiagramItem *item)
+{
+    if (!m_simulationValuesActive || !item || !m_interactiveIds.contains(item->id()))
+        return;
+    std::optional<double> value;
+    QRectF valueRect;
+    if (auto *variable = dynamic_cast<VariableItem *>(item)) {
+        value = variable->currentDisplayValue();
+        valueRect = variable->valueRect();
+    } else if (auto *flow = dynamic_cast<FlowItem *>(item)) {
+        value = flow->simulationValue();
+        valueRect = flow->valueRect();
+    }
+    if (!value || valueRect.isEmpty())
+        return;
+    finishInteractiveValueEdit(false);
+    const QRectF editorRect = item->mapToScene(valueRect).boundingRect().adjusted(-2.0, -2.0, 2.0, 2.0);
+    auto *proxy = new QGraphicsProxyWidget;
+    auto *editor = new QLineEdit;
+    editor->setObjectName(QStringLiteral("interactiveValueEditor"));
+    editor->setText(QString::number(*value, 'g', 15));
+    editor->resize(qMax(120, editorRect.size().toSize().width()), qMax(26, editorRect.size().toSize().height()));
+    proxy->setWidget(editor);
+    proxy->setPos(editorRect.topLeft());
+    proxy->setZValue(40.0);
+    addItem(proxy);
+    m_interactiveValueEditor = proxy;
+    m_interactiveValueEditId = item->id();
+    m_interactiveValueReturnPressed = false;
+    connect(editor, &QLineEdit::returnPressed, this, [this]() {
+        m_interactiveValueReturnPressed = true;
+    });
+    connect(editor, &QLineEdit::editingFinished, this, [this]() {
+        finishInteractiveValueEdit(m_interactiveValueReturnPressed);
+    });
+    editor->installEventFilter(this);
+    editor->setFocus(Qt::MouseFocusReason);
+    editor->selectAll();
+}
+
+void DiagramScene::finishInteractiveValueEdit(bool commit)
+{
+    if (!m_interactiveValueEditor) {
+        m_interactiveValueEditId = 0;
+        m_interactiveValueReturnPressed = false;
+        return;
+    }
+    QGraphicsProxyWidget *proxy = m_interactiveValueEditor;
+    m_interactiveValueEditor.clear();
+    auto *editor = qobject_cast<QLineEdit *>(proxy->widget());
+    const EntityId id = m_interactiveValueEditId;
+    m_interactiveValueEditId = 0;
+    m_interactiveValueReturnPressed = false;
+    bool valid = false;
+    const double value = editor ? editor->text().toDouble(&valid) : 0.0;
+    valid = valid && std::isfinite(value);
+    delete proxy;
+    if (commit && valid)
+        emit interactiveValueEdited(id, value);
 }
 
 void DiagramScene::applyChangeNotification(const ChangeNotification &notification)
@@ -1668,6 +1771,7 @@ DiagramItem *DiagramScene::createCanvasItem(EntityId id)
         item->setFlag(QGraphicsItem::ItemIsMovable, !m_editingLocked);
     addItem(item);
     m_items.insert(id, item);
+    updateItemSimulationValue(item);
     assignItemLayer(item);
     if (!dynamic_cast<RoutedItem *>(item)) {
         m_obstacles.upsert(id, item->sceneBoundingRect().adjusted(-12.0, -12.0, 12.0, 12.0));
@@ -1966,6 +2070,12 @@ void DiagramScene::cancelEndpointPreview()
 
 bool DiagramScene::eventFilter(QObject *watched, QEvent *event)
 {
+    if (m_interactiveValueEditor && watched == m_interactiveValueEditor->widget()) {
+        if (event->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(event)->key() == Qt::Key_Escape) {
+            finishInteractiveValueEdit(false);
+            return true;
+        }
+    }
     if (m_inlineEditor && watched == m_inlineEditor->widget()
         && event->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(event)->key() == Qt::Key_Escape) {
         finishInlineEdit(false);

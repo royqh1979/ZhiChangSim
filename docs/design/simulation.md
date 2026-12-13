@@ -142,7 +142,8 @@ SimulationRun                     一次运行的完整不可变记录
 ├─ nameKey/StateSlot → 标量时间序列 / ArrayValue 时间序列（与 Plan 变量布局一致）
 ├─ 完成/取消/失败状态与诊断
 ├─ RunVariableInfo：displayName、nameKey、unit、kind
-└─ causes：nameKey → 直接原因 nameKey 列表
+├─ causes：nameKey → 直接原因 nameKey 列表
+└─ interactiveEditLog：Interactive Snapshot 的有序当前值输入；普通 Run 为空
 ```
 
 约束：

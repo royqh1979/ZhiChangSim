@@ -372,6 +372,16 @@ QByteArray metadataXml(const SimulationRun &run, const QVector<VariableColumns> 
         writer.writeAttribute(QStringLiteral("value"), number(*value));
     }
     writer.writeEndElement();
+    writer.writeStartElement(QStringLiteral("interactive-log"));
+    for (const InteractiveEditEntry &entry : run.interactiveEditLog()) {
+        writer.writeEmptyElement(QStringLiteral("entry"));
+        writer.writeAttribute(QStringLiteral("step"), QString::number(entry.stepIndex));
+        writer.writeAttribute(QStringLiteral("sequence"), QString::number(entry.sequence));
+        writer.writeAttribute(QStringLiteral("name"), entry.nameKey);
+        writer.writeAttribute(QStringLiteral("previous"), number(entry.previousValue));
+        writer.writeAttribute(QStringLiteral("new"), number(entry.newValue));
+    }
+    writer.writeEndElement();
     writer.writeStartElement(QStringLiteral("issues"));
     for (const ModelIssue &issue : run.issues()) {
         writer.writeStartElement(QStringLiteral("issue"));
@@ -578,6 +588,30 @@ bool parseMetadata(const QByteArray &xml, SimulationRunData &data, QStringList &
                 if (!valid || !value || isMissingValue(*value))
                     return false;
                 data.scalarLiteralValues.insert(reader.attributes().value(QStringLiteral("name")).toString(), *value);
+                reader.skipCurrentElement();
+            }
+        } else if (reader.name() == QStringLiteral("interactive-log")) {
+            while (reader.readNext() != QXmlStreamReader::Invalid) {
+                if (reader.isEndElement() && reader.name() == QStringLiteral("interactive-log"))
+                    break;
+                if (!reader.isStartElement() || reader.name() != QStringLiteral("entry"))
+                    continue;
+                const QXmlStreamAttributes attributes = reader.attributes();
+                bool stepOk = false;
+                bool sequenceOk = false;
+                bool previousOk = false;
+                bool newOk = false;
+                InteractiveEditEntry entry;
+                entry.stepIndex = attributes.value(QStringLiteral("step")).toULongLong(&stepOk);
+                entry.sequence = attributes.value(QStringLiteral("sequence")).toULongLong(&sequenceOk);
+                entry.nameKey = attributes.value(QStringLiteral("name")).toString();
+                const auto previous = parseNumber(attributes.value(QStringLiteral("previous")).toString(), previousOk);
+                const auto value = parseNumber(attributes.value(QStringLiteral("new")).toString(), newOk);
+                if (!stepOk || !sequenceOk || !previous || !value || !previousOk || !newOk)
+                    return false;
+                entry.previousValue = *previous;
+                entry.newValue = *value;
+                data.interactiveEditLog.push_back(std::move(entry));
                 reader.skipCurrentElement();
             }
         } else if (reader.name() == QStringLiteral("issues")) {

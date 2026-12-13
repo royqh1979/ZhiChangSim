@@ -21,6 +21,7 @@ SimulationRun sampleRun(const QString &name = QStringLiteral("Baseline"))
     data.endTime = 2.0;
     data.causes = {{QStringLiteral("rate,\"odd\""), {QStringLiteral("input")}}};
     data.scalarLiteralValues = {{QStringLiteral("rate,\"odd\""), 0.25}};
+    data.interactiveEditLog = {{1, 0, QStringLiteral("rate,\"odd\""), 0.25, 0.5}};
     data.issues = {{QStringLiteral("input"), IssueSeverity::Warning, QStringLiteral("Test warning"),
         QStringLiteral("test-warning"), {1, 3}, QStringLiteral("Input")}};
     SimulationRunVariableData scalar;
@@ -92,6 +93,9 @@ void TestRunFile::completeRoundTrip()
     QVERIFY(loaded->isArraySeries(QStringLiteral("array")));
     QCOMPARE(loaded->causes(QStringLiteral("rate,\"odd\"")), (QVector<QString> {QStringLiteral("input")}));
     QCOMPARE(loaded->scalarLiteralValue(QStringLiteral("rate,\"odd\"")), std::optional<double>(0.25));
+    QCOMPARE(loaded->interactiveEditLog().size(), 1);
+    QCOMPARE(loaded->interactiveEditLog().front().stepIndex, quint64(1));
+    QCOMPARE(loaded->interactiveEditLog().front().newValue, 0.5);
     QCOMPARE(loaded->issues().size(), 1);
     QCOMPARE(loaded->issues().front().message, QStringLiteral("Test warning"));
     QCOMPARE(loaded->issues().front().span.begin, 1);

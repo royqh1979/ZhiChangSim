@@ -1,6 +1,6 @@
 # 模拟器界面设计
 
-交互式手动步进、完整状态回退和运行时 Manual Override 见 [交互式仿真设计](interactive-simulation.md)（待评审）；本文现有 Live/Run 会话不替代该语义。
+交互式手动步进、完整状态回退和运行时当前值输入见 [交互式仿真设计](interactive-simulation.md)；本文现有 Live/Run 会话不替代该语义。
 
 ## 1. 范围与当前基础
 

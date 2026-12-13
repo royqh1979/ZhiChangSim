@@ -24,6 +24,12 @@ add_executable(profile-interactive-simulation
 target_link_libraries(profile-interactive-simulation PRIVATE QDS::Core Qt5::Core)
 add_dependencies(all-profile-targets profile-interactive-simulation)
 
+add_executable(profile-interactive-canvas
+    InteractiveCanvasProfile.cpp
+)
+target_link_libraries(profile-interactive-canvas PRIVATE QDS::Editor Qt5::Widgets)
+add_dependencies(all-profile-targets profile-interactive-canvas)
+
 add_executable(profile-execution-state
     ExecutionStateProfile.cpp
 )

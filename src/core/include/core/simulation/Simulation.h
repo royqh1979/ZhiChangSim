@@ -142,6 +142,8 @@ enum class SimulationRunStatus {
     Failed
 };
 
+struct InteractiveEditEntry;
+
 struct SimulationRunVariableData {
     QString displayName;
     QString nameKey;
@@ -165,6 +167,7 @@ struct SimulationRunData {
     QVector<ModelIssue> issues;
     std::optional<double> endTime;
     QHash<QString, double> scalarLiteralValues;
+    QVector<InteractiveEditEntry> interactiveEditLog;
 };
 
 class SimulationRun
@@ -177,6 +180,7 @@ public:
     QVector<QString> causes(const QString &nameKey) const;
     static std::optional<SimulationRun> fromData(SimulationRunData data);
     SimulationRun withMetadata(SimulationRunMetadata metadata) const;
+    SimulationRun withInteractiveEditLog(QVector<InteractiveEditEntry> entries) const;
 
     SimulationRunStatus status() const { return m_status; }
     const SimulationSettings &settings() const { return m_settings; }
@@ -187,6 +191,7 @@ public:
     QVector<ArrayValue> arraySeries(const QString &nameKey) const;
     bool isArraySeries(const QString &nameKey) const;
     std::optional<double> scalarLiteralValue(const QString &nameKey) const;
+    const QVector<InteractiveEditEntry> &interactiveEditLog() const { return m_interactiveEditLog; }
 
 private:
     friend class SimulationRunner;
@@ -214,6 +219,7 @@ private:
     QVector<ModelIssue> m_issues;
     std::optional<double> m_endTime;
     QHash<QString, double> m_scalarLiteralValues;
+    QVector<InteractiveEditEntry> m_interactiveEditLog;
 };
 
 #ifdef QDS_PROFILE_SIMULATION_TIMING

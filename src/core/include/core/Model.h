@@ -79,6 +79,7 @@ public:
     const QString &comment() const { return m_comment; }
     const std::optional<LookupDefinition> &lookup() const { return m_lookup; }
     const std::optional<SimulationRange> &simulationRange() const { return m_simulationRange; }
+    bool isInteractive() const { return m_interactive; }
 
 protected:
     ModelElement(EntityId id, ElementKind kind)
@@ -120,6 +121,7 @@ private:
     void setComment(QString comment) { m_comment = std::move(comment); }
     void setLookup(std::optional<LookupDefinition> lookup) { m_lookup = std::move(lookup); }
     void setSimulationRange(std::optional<SimulationRange> range) { m_simulationRange = range; }
+    void setInteractive(bool interactive) { m_interactive = interactive; }
 
     QVector<ArrayElementEquation> elementEquationData() const
     {
@@ -138,6 +140,7 @@ private:
     QString m_comment;
     std::optional<LookupDefinition> m_lookup;
     std::optional<SimulationRange> m_simulationRange;
+    bool m_interactive = false;
 };
 
 class Stock final : public ModelElement

@@ -68,6 +68,9 @@ public:
     std::optional<double> literalValue() const { return m_literalValue; }
     QRectF labelRect() const override;
     QRectF valueRect() const;
+    std::optional<double> currentDisplayValue() const;
+    bool setSimulationValue(std::optional<double> value, bool active, bool interactive);
+    bool isInteractive() const { return m_simulationActive && m_interactive; }
     QPointF boundaryPointToward(const QPointF &target) const override;
     void refresh(const qds::core::ModelElement &variable, const QPointF &position);
 
@@ -78,6 +81,9 @@ private:
     QString m_name;
     qds::core::ElementKind m_kind;
     std::optional<double> m_literalValue;
+    std::optional<double> m_simulationValue;
+    bool m_simulationActive = false;
+    bool m_interactive = false;
 };
 
 class ViewObjectItem : public DiagramItem
@@ -198,6 +204,10 @@ public:
     QRectF boundingRect() const override;
     QPainterPath shape() const override;
     QRectF labelRect() const override;
+    QRectF valueRect() const;
+    std::optional<double> simulationValue() const { return m_simulationValue; }
+    bool setSimulationValue(std::optional<double> value, bool active, bool interactive);
+    bool isInteractive() const { return m_simulationActive && m_interactive; }
     void paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWidget *widget) override;
     qds::core::EntityId id() const override { return m_id; }
     QPointF center() const override;
@@ -211,6 +221,9 @@ public:
 private:
     qds::core::EntityId m_id;
     QString m_name;
+    std::optional<double> m_simulationValue;
+    bool m_simulationActive = false;
+    bool m_interactive = false;
 };
 
 class ControlPointHandle : public QGraphicsObject

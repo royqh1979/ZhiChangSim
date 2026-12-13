@@ -8,6 +8,7 @@
 #include <io/MdlFile.h>
 
 #include <QAbstractItemView>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFile>
@@ -147,6 +148,7 @@ ModelElementEditorDialog::ModelElementEditorDialog(DocumentController *controlle
     , m_flows(new QLineEdit(this))
     , m_unit(new QLineEdit(this))
     , m_comment(new QLineEdit(this))
+    , m_interactive(new QCheckBox(tr("Allow interactive current-value editing"), this))
     , m_minimum(new NumericSpinBox(this))
     , m_maximum(new NumericSpinBox(this))
     , m_step(new NumericSpinBox(this))
@@ -175,12 +177,14 @@ ModelElementEditorDialog::ModelElementEditorDialog(DocumentController *controlle
     m_flows->setObjectName(QStringLiteral("flowsEdit"));
     m_unit->setObjectName(QStringLiteral("unitEdit"));
     m_comment->setObjectName(QStringLiteral("commentEdit"));
+    m_interactive->setObjectName(QStringLiteral("interactiveElement"));
     m_dataMode->setObjectName(QStringLiteral("dataMode"));
     m_dataTabs->setObjectName(QStringLiteral("dataTabs"));
     m_dataEquation->setObjectName(QStringLiteral("dataEquation"));
     m_lookupKind->setObjectName(QStringLiteral("lookupKind"));
 
     const ModelElement *model = m_controller ? dynamic_cast<const ModelElement *>(m_controller->document().find(id)) : nullptr;
+    m_interactive->setChecked(model && model->isInteractive());
     if (model)
         m_originalKind = model->kind();
     const bool switchable = m_originalKind == ElementKind::Variable || m_originalKind == ElementKind::Data
@@ -230,6 +234,7 @@ ModelElementEditorDialog::ModelElementEditorDialog(DocumentController *controlle
     formulaForm->addRow(flowsLabel, m_flows);
     formulaForm->addRow(tr("Unit"), m_unit);
     formulaForm->addRow(tr("Comment"), m_comment);
+    formulaForm->addRow(m_interactive);
     auto *formulaPage = new QWidget(this);
     auto *formulaLayout = new QVBoxLayout(formulaPage);
     formulaLayout->addLayout(formulaForm, 1);
@@ -453,6 +458,10 @@ void ModelElementEditorDialog::updateRangeAvailability()
     const bool available = currentKind() == ElementKind::Variable && model && model->dimensions().isEmpty()
         && isNumericLiteralFormula(analyzeFormula(m_equation->text()));
     m_formulaTabs->setTabEnabled(1, available);
+    const bool interactiveAvailable = model && model->dimensions().isEmpty()
+        && (currentKind() == ElementKind::Stock || currentKind() == ElementKind::Variable
+            || currentKind() == ElementKind::Flow);
+    m_interactive->setEnabled(!m_readOnly && interactiveAvailable);
     for (NumericSpinBox *spin : {m_minimum, m_maximum, m_step})
         spin->setEnabled(!m_readOnly && available);
 }
@@ -564,6 +573,9 @@ void ModelElementEditorDialog::accept()
     target.kind = currentKind();
     target.unit = m_unit->text();
     target.comment = m_comment->text();
+    target.interactive = m_interactive->isChecked() && target.dimensions.isEmpty()
+        && (target.kind == ElementKind::Stock || target.kind == ElementKind::Variable
+            || target.kind == ElementKind::Flow);
 
     if (target.kind == ElementKind::Variable || target.kind == ElementKind::Stock || target.kind == ElementKind::Flow) {
         if (target.kind == ElementKind::Stock) {

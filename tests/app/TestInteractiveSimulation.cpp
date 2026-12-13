@@ -1,0 +1,346 @@
+#include "DefinitionEditorDialogs.h"
+#include "DiagramItems.h"
+#include "DiagramPalette.h"
+#include "DiagramScene.h"
+#include "DiagramView.h"
+#include "DocumentController.h"
+#include "MainWindow.h"
+#include "SimulationController.h"
+#include "ScalarLiteralSlider.h"
+
+#include <QAction>
+#include <QApplication>
+#include <QCheckBox>
+#include <QDialog>
+#include <QGraphicsProxyWidget>
+#include <QImage>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPainter>
+#include <QSpinBox>
+#include <QStyleOptionGraphicsItem>
+#include <QTableWidget>
+#include <QTabWidget>
+#include <QToolBar>
+#include <QtTest>
+
+using namespace qds::core;
+
+namespace {
+
+struct ModelIds {
+    EntityId stock = 0;
+    EntityId flow = 0;
+    EntityId rate = 0;
+};
+
+ModelIds createModel(MainWindow &window)
+{
+    auto *document = window.findChild<DocumentController *>();
+    ModelIds ids;
+    ids.stock = document->createVariable(ElementKind::Stock, QPointF(0.0, 0.0));
+    const EntityId cloud = document->createCloud(QPointF(-150.0, 0.0));
+    ids.flow = document->createFlow(cloud, ids.stock);
+    ids.rate = document->createVariable(ElementKind::Variable, QPointF(0.0, -150.0));
+    document->renameElement(ids.stock, "stock");
+    document->renameElement(ids.flow, "growth");
+    document->renameElement(ids.rate, "rate");
+    document->setInitialEquation(ids.stock, "1");
+    document->setEquation(ids.flow, "stock * rate");
+    document->setEquation(ids.rate, "1");
+    document->setSimulationSettings({0.0, 2.0, 1.0, 1.0});
+    return ids;
+}
+
+void setInteractive(DocumentController *document, EntityId id, bool interactive)
+{
+    ElementSnapshot snapshot = *document->document().capture(id);
+    snapshot.interactive = interactive;
+    QVERIFY(document->applyDefinition(snapshot));
+}
+
+QLineEdit *interactiveValueEditor(DiagramScene *scene)
+{
+    for (QGraphicsItem *item : scene->items()) {
+        auto *proxy = qgraphicsitem_cast<QGraphicsProxyWidget *>(item);
+        auto *editor = proxy ? qobject_cast<QLineEdit *>(proxy->widget()) : nullptr;
+        if (editor && editor->objectName() == QStringLiteral("interactiveValueEditor"))
+            return editor;
+    }
+    return nullptr;
+}
+
+ScalarLiteralSlider *activeSlider(DiagramScene *scene)
+{
+    for (QWidget *widget : QApplication::allWidgets()) {
+        auto *slider = qobject_cast<ScalarLiteralSlider *>(widget);
+        QGraphicsProxyWidget *proxy = slider ? slider->graphicsProxyWidget() : nullptr;
+        if (slider && proxy && proxy->scene() == scene && slider->isVisible())
+            return slider;
+    }
+    return nullptr;
+}
+
+int colorPixelCount(VariableItem &item, const QColor &color)
+{
+    const QRectF bounds = item.boundingRect();
+    QImage image(qMax(1, qCeil(bounds.width() * 2.0)), qMax(1, qCeil(bounds.height() * 2.0)),
+        QImage::Format_ARGB32);
+    image.fill(Qt::white);
+    QPainter painter(&image);
+    painter.scale(2.0, 2.0);
+    painter.translate(-bounds.topLeft());
+    QStyleOptionGraphicsItem option;
+    item.paint(&painter, &option, nullptr);
+    painter.end();
+    int count = 0;
+    for (int y = 0; y < image.height(); ++y) {
+        for (int x = 0; x < image.width(); ++x)
+            count += image.pixelColor(x, y) == color ? 1 : 0;
+    }
+    return count;
+}
+
+class TestInteractiveSimulationUi : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void sessionToolbarCanvasAndResults();
+    void canvasTextboxCommitAndCancel();
+    void automaticResultsForRunsAndLive();
+    void wfinvStepBoundary();
+};
+
+void TestInteractiveSimulationUi::sessionToolbarCanvasAndResults()
+{
+    MainWindow window;
+    window.resize(1000, 700);
+    window.show();
+    auto *documents = window.findChild<DocumentController *>();
+    auto *simulation = window.findChild<SimulationController *>();
+    auto *scene = window.findChild<DiagramScene *>();
+    const ModelIds ids = createModel(window);
+    const quint64 simulationRevision = documents->simulationRevision();
+    const quint64 compilationRevision = documents->compilationRevision();
+    setInteractive(documents, ids.flow, true);
+    ModelElementEditorDialog definition(documents, ids.stock);
+    auto *interactive = definition.findChild<QCheckBox *>("interactiveElement");
+    QVERIFY(interactive);
+    interactive->setChecked(true);
+    definition.accept();
+    QVERIFY(documents->document().findByName("stock")->isInteractive());
+    QCOMPARE(definition.result(), QDialog::Accepted);
+    QCOMPARE(documents->simulationRevision(), simulationRevision);
+    QCOMPARE(documents->compilationRevision(), compilationRevision);
+    documents->undoStack().undo();
+    QVERIFY(!documents->document().findByName("stock")->isInteractive());
+    documents->undoStack().redo();
+    QVERIFY(documents->document().findByName("stock")->isInteractive());
+
+    auto *action = window.findChild<QAction *>("interactiveSimulationAction");
+    auto *toolBar = window.findChild<QToolBar *>("interactiveSimulationToolBar");
+    QVERIFY(action && toolBar);
+    QVERIFY(!toolBar->isVisible());
+    auto *stockItem = dynamic_cast<VariableItem *>(scene->item(ids.stock));
+    auto *flowItem = dynamic_cast<FlowItem *>(scene->item(ids.flow));
+    auto *rateItem = dynamic_cast<VariableItem *>(scene->item(ids.rate));
+    QVERIFY(stockItem && flowItem && rateItem);
+    const QRectF stockLabel = stockItem->labelRect();
+    const QRectF flowLabel = flowItem->labelRect();
+    const QRectF rateLabel = rateItem->labelRect();
+    QVERIFY(colorPixelCount(*rateItem, diagram_palette::InputLiteralColor) > 0);
+    const QByteArray savedLayout = window.saveState();
+    window.restoreState(savedLayout);
+    action->trigger();
+    QTRY_VERIFY(simulation->interactiveSimulationEnabled());
+    QTRY_VERIFY(toolBar->isVisible());
+    QTRY_VERIFY(toolBar->width() >= toolBar->sizeHint().width());
+    QVERIFY(!toolBar->isFloating());
+    QCOMPARE(window.toolBarArea(toolBar), Qt::TopToolBarArea);
+    QVERIFY(!action->icon().isNull());
+    auto *forwardEnd = window.findChild<QAction *>("interactiveForwardEndAction");
+    QVERIFY(forwardEnd && !forwardEnd->icon().isNull());
+    QVERIFY(forwardEnd->icon().cacheKey() != window.findChild<QAction *>("runAction")->icon().cacheKey());
+    const QList<QAction *> toolBarActions = toolBar->actions();
+    int stepsAction = -1;
+    for (int index = 0; index < toolBarActions.size(); ++index) {
+        if (toolBar->widgetForAction(toolBarActions[index]) == window.findChild<QSpinBox *>("interactiveStepCount"))
+            stepsAction = index;
+    }
+    QCOMPARE(toolBarActions.indexOf(window.findChild<QAction *>("interactiveBackwardAction")) + 1,
+        toolBarActions.indexOf(window.findChild<QAction *>("interactiveForwardAction")));
+    QCOMPARE(toolBarActions.indexOf(window.findChild<QAction *>("interactiveForwardAction")) + 1, stepsAction);
+    QCOMPARE(stepsAction + 1, toolBarActions.indexOf(forwardEnd));
+    QCOMPARE(stockItem->labelRect(), stockLabel);
+    QCOMPARE(flowItem->labelRect(), flowLabel);
+    QCOMPARE(rateItem->labelRect(), rateLabel);
+    QCOMPARE(rateItem->currentDisplayValue(), std::optional<double>(1.0));
+    QCOMPARE(colorPixelCount(*rateItem, diagram_palette::InputLiteralColor), 0);
+    QVERIFY(colorPixelCount(*rateItem, diagram_palette::EntityTextColor) > 0);
+    QVERIFY(stockItem && flowItem);
+    QCOMPARE(stockItem->currentDisplayValue(), std::optional<double>(1.0));
+    QCOMPARE(flowItem->simulationValue(), std::optional<double>(1.0));
+    QVERIFY(stockItem->isInteractive());
+    QCOMPARE(window.findChild<QLabel *>("interactiveCurrentStep")->text(), QStringLiteral("0 / 2"));
+    QVERIFY(simulation->runEntries().isEmpty());
+    auto *tabs = window.findChild<QTabWidget *>("resultsTabs");
+    auto *results = window.findChild<QTableWidget *>("interactiveResultsTable");
+    auto *history = window.findChild<QTableWidget *>("interactiveEditHistoryTable");
+    QVERIFY(tabs && results && history);
+    QVERIFY(tabs->indexOf(results) >= 0);
+    QVERIFY(tabs->indexOf(history) >= 0);
+    QVERIFY(!simulation->start("blocked"));
+    QVERIFY(!simulation->setLiveSimulationEnabled(true));
+
+    window.findChild<QAction *>("interactiveForwardAction")->trigger();
+    QCOMPARE(simulation->interactiveCurrentStep(), quint64(1));
+    QCOMPARE(stockItem->currentDisplayValue(), std::optional<double>(2.0));
+    QVERIFY(!simulation->setInteractiveCurrentValue(ids.stock, 10.0));
+    QCOMPARE(stockItem->currentDisplayValue(), std::optional<double>(10.0));
+    QCOMPARE(simulation->interactiveEditLog().size(), 1);
+    window.findChild<QAction *>("interactiveForwardAction")->trigger();
+    QCOMPARE(stockItem->currentDisplayValue(), std::optional<double>(20.0));
+    window.findChild<QAction *>("interactiveBackwardAction")->trigger();
+    QCOMPARE(stockItem->currentDisplayValue(), std::optional<double>(10.0));
+    action->trigger();
+    QTRY_VERIFY(!simulation->interactiveSimulationEnabled());
+    QTRY_VERIFY(!toolBar->isVisible());
+    QVERIFY(!stockItem->currentDisplayValue());
+    QVERIFY(tabs->indexOf(results) < 0);
+    QVERIFY(tabs->indexOf(history) < 0);
+
+    action->trigger();
+    QVERIFY(!simulation->setInteractiveCurrentValue(ids.stock, 5.0));
+    window.findChild<QAction *>("interactiveForwardEndAction")->trigger();
+    QCOMPARE(simulation->interactiveCurrentStep(), quint64(2));
+    window.findChild<QAction *>("snapshotAction")->trigger();
+    QCOMPARE(simulation->runEntries().size(), 1);
+    QCOMPARE(simulation->runEntries().front().displayName, QStringLiteral("Snapshot1"));
+    QCOMPARE(simulation->runEntries().front().run->interactiveEditLog().size(), 1);
+    QVERIFY(simulation->interactiveBranchSnapshotted());
+    action->trigger();
+    QTRY_VERIFY(!simulation->interactiveSimulationEnabled());
+}
+
+void TestInteractiveSimulationUi::canvasTextboxCommitAndCancel()
+{
+    MainWindow window;
+    window.resize(1000, 700);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto *documents = window.findChild<DocumentController *>();
+    auto *simulation = window.findChild<SimulationController *>();
+    auto *scene = window.findChild<DiagramScene *>();
+    auto *view = window.findChild<DiagramView *>();
+    const ModelIds ids = createModel(window);
+    setInteractive(documents, ids.stock, true);
+    window.findChild<QAction *>("interactiveSimulationAction")->trigger();
+    auto *item = dynamic_cast<VariableItem *>(scene->item(ids.stock));
+    view->centerOn(item);
+    QApplication::processEvents();
+    const QPoint point = view->mapFromScene(item->mapToScene(item->valueRect().center()));
+    QTest::mouseDClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, point);
+    QTRY_VERIFY(interactiveValueEditor(scene));
+    auto *editor = interactiveValueEditor(scene);
+    editor->setText("10");
+    QTest::keyClick(editor, Qt::Key_Return);
+    QCOMPARE(simulation->interactiveCurrentValue(ids.stock), std::optional<double>(10.0));
+    QCOMPARE(simulation->interactiveEditLog().size(), 1);
+    QCOMPARE(static_cast<const Stock *>(documents->document().findByName("stock"))->initialEquation(), QStringLiteral("1"));
+
+    QTest::mouseDClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, point);
+    QTRY_VERIFY(interactiveValueEditor(scene));
+    editor = interactiveValueEditor(scene);
+    editor->setText("20");
+    QTest::keyClick(editor, Qt::Key_Escape);
+    QCOMPARE(simulation->interactiveCurrentValue(ids.stock), std::optional<double>(10.0));
+    QCOMPARE(simulation->interactiveEditLog().size(), 1);
+    simulation->reset();
+    QTRY_VERIFY(!simulation->interactiveSimulationEnabled());
+    QTRY_VERIFY(!window.findChild<QToolBar *>("interactiveSimulationToolBar")->isVisible());
+}
+
+void TestInteractiveSimulationUi::automaticResultsForRunsAndLive()
+{
+    MainWindow window;
+    window.show();
+    auto *documents = window.findChild<DocumentController *>();
+    auto *simulation = window.findChild<SimulationController *>();
+    createModel(window);
+    auto *dialog = window.findChild<QDialog *>("runResultsDialog");
+    QVERIFY(dialog);
+    QVERIFY(simulation->start("run1"));
+    QTRY_VERIFY(!simulation->isBusy());
+    QTRY_VERIFY(dialog->isVisible());
+    dialog->hide();
+    QVERIFY(simulation->start("run2"));
+    QTRY_VERIFY(!simulation->isBusy());
+    QTRY_VERIFY(dialog->isVisible());
+
+    dialog->hide();
+    ChartDefinition::Data chart;
+    chart.type = ChartDefinition::Type::Graph;
+    documents->createChart(chart, QPointF(400.0, 0.0));
+    QVERIFY(simulation->start("run3"));
+    QTRY_VERIFY(!simulation->isBusy());
+    QVERIFY(!dialog->isVisible());
+
+    MainWindow liveWindow;
+    liveWindow.show();
+    auto *liveDocuments = liveWindow.findChild<DocumentController *>();
+    auto *liveSimulation = liveWindow.findChild<SimulationController *>();
+    const ModelIds ids = createModel(liveWindow);
+    auto *liveDialog = liveWindow.findChild<QDialog *>("runResultsDialog");
+    liveDialog->resize(600, 300);
+    liveWindow.findChild<QAction *>("liveSimulationAction")->trigger();
+    QTRY_VERIFY(!liveSimulation->isBusy());
+    QTRY_VERIFY(liveDialog->isVisible());
+    liveDialog->hide();
+    auto *liveScene = liveWindow.findChild<DiagramScene *>();
+    liveScene->clearSelection();
+    liveScene->item(ids.rate)->setSelected(true);
+    QApplication::processEvents();
+    ScalarLiteralSlider *slider = activeSlider(liveScene);
+    QVERIFY(slider);
+    const QRect sliderRect(slider->mapToGlobal(QPoint(0, 0)), slider->size());
+    liveDocuments->setScalarLiteralValue(ids.rate, 3.0);
+    QTRY_VERIFY(!liveSimulation->isBusy());
+    QTRY_VERIFY(liveDialog->isVisible());
+    QVERIFY(!liveDialog->frameGeometry().intersects(sliderRect));
+    liveWindow.findChild<QAction *>("liveSimulationAction")->trigger();
+}
+
+void TestInteractiveSimulationUi::wfinvStepBoundary()
+{
+    MainWindow window;
+    QVERIFY(window.openFile(QStringLiteral(QDS_WFINV_MDL_PATH)));
+    auto *documents = window.findChild<DocumentController *>();
+    auto *simulation = window.findChild<SimulationController *>();
+    window.findChild<QAction *>("interactiveSimulationAction")->trigger();
+    QVERIFY(simulation->interactiveSimulationEnabled());
+    const EntityId sales = documents->document().findByName("sales")->id();
+    const EntityId inventory = documents->document().findByName("Inventory")->id();
+    const EntityId workforce = documents->document().findByName("Workforce")->id();
+    QVERIFY(simulation->advanceInteractive(79));
+    QCOMPARE(simulation->interactiveCurrentStep(), quint64(79));
+    QCOMPARE(simulation->interactiveCurrentTime(), 19.75);
+    QCOMPARE(simulation->interactiveCurrentValue(sales), std::optional<double>(100.0));
+    QCOMPARE(simulation->interactiveCurrentValue(inventory), std::optional<double>(300.0));
+    QCOMPARE(simulation->interactiveCurrentValue(workforce), std::optional<double>(100.0));
+    QVERIFY(simulation->advanceInteractive(1));
+    QCOMPARE(simulation->interactiveCurrentStep(), quint64(80));
+    QCOMPARE(simulation->interactiveCurrentTime(), 20.0);
+    QCOMPARE(simulation->interactiveCurrentValue(sales), std::optional<double>(150.0));
+    QCOMPARE(simulation->interactiveCurrentValue(inventory), std::optional<double>(300.0));
+    QCOMPARE(simulation->interactiveCurrentValue(workforce), std::optional<double>(100.0));
+}
+
+} // namespace
+
+QObject *createTestInteractiveSimulationUi()
+{
+    return new TestInteractiveSimulationUi;
+}
+
+#include "TestInteractiveSimulation.moc"

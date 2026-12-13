@@ -366,11 +366,11 @@ void TestLiveSimulation::mainWindowActionsAndTable()
 
     auto *resultsDialog = window.findChild<QDialog *>(QStringLiteral("runResultsDialog"));
     auto *resultsChart = resultsDialog->findChild<TimeSeriesChartWidget *>(QStringLiteral("resultsChart"));
-    QVERIFY(resultsDialog && !resultsDialog->isVisible());
-    QVERIFY(resultsChart && resultsChart->chart()->series().isEmpty());
+    QVERIFY(resultsDialog && resultsDialog->isVisible());
+    QVERIFY(resultsChart);
+    QTRY_COMPARE(resultsChart->chart()->series().size(), 1);
     window.findChild<QAction *>(QStringLiteral("graphAction"))->trigger();
     QVERIFY(resultsDialog->isVisible());
-    QTRY_COMPARE(resultsChart->chart()->series().size(), 1);
     QCOMPARE(resultsChart->chart()->series().front()->property("runId").toULongLong(), qulonglong(0));
     auto *resultLine = qobject_cast<QtCharts::QLineSeries *>(resultsChart->chart()->series().front());
     QVERIFY(resultLine);

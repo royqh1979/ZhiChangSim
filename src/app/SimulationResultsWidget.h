@@ -11,6 +11,7 @@ class QLabel;
 class QListWidget;
 class QListWidgetItem;
 class QTableView;
+class QTableWidget;
 class QTabWidget;
 class CausesStripWidget;
 class RunsCompareModel;
@@ -41,6 +42,7 @@ private:
     void updateLiveDatasetItem(const std::shared_ptr<const SimulationRun> &liveRun);
     void refreshRunColors();
     void refreshTable();
+    void refreshInteractiveResults();
     void refreshCauses(const QVector<SimulationRun> &loadedRuns, const QString &rootNameKey);
 
     QPointer<SimulationController> m_controller;
@@ -57,6 +59,8 @@ private:
     RunsCompareModel *m_runsCompareModel;
     QTableView *m_runsCompareTable;
     QTabWidget *m_tabs;
+    QTableWidget *m_interactiveResults;
+    QTableWidget *m_editHistory;
     bool m_liveRefreshPending = false;
     bool m_refreshing = false;
 };

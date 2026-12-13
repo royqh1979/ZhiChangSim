@@ -1195,6 +1195,7 @@ std::optional<ElementSnapshot> Document::capture(EntityId id) const
         data.comment = model->comment();
         data.lookup = model->lookup();
         data.simulationRange = model->simulationRange();
+        data.interactive = model->isInteractive();
         if (const auto *dataVariable = dynamic_cast<const DataVariable *>(model)) {
             data.dataInterpolation = dataVariable->interpolationMode();
             data.rawSeries = dataVariable->rawSeries();
@@ -1291,6 +1292,8 @@ std::unique_ptr<DocumentElement> Document::makeElement(const ElementSnapshot &da
         model->setComment(data.comment);
         model->setLookup(data.lookup);
         model->setSimulationRange(data.simulationRange);
+        model->setInteractive(data.interactive && data.dimensions.isEmpty()
+            && (data.kind == ElementKind::Stock || data.kind == ElementKind::Variable || data.kind == ElementKind::Flow));
         if (auto *stock = dynamic_cast<Stock *>(element.get()))
             stock->setInitialEquation(makeFormula(data.initialEquation));
         if (auto *dataVariable = dynamic_cast<DataVariable *>(element.get())) {
@@ -1389,6 +1392,8 @@ bool Document::apply(const ElementSnapshot &data)
         model->setComment(data.comment);
         model->setLookup(data.lookup);
         model->setSimulationRange(data.simulationRange);
+        model->setInteractive(data.interactive && data.dimensions.isEmpty()
+            && (data.kind == ElementKind::Stock || data.kind == ElementKind::Variable || data.kind == ElementKind::Flow));
         if (auto *stock = dynamic_cast<Stock *>(element))
             stock->setInitialEquation(makeFormula(data.initialEquation));
         if (auto *dataVariable = dynamic_cast<DataVariable *>(element)) {

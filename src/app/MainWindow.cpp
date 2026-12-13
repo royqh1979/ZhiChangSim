@@ -23,6 +23,8 @@
 #include "SimulationRandomPage.h"
 #include "SimulationResultsPage.h"
 #include "RunManagerDialog.h"
+#include "ScalarLiteralSlider.h"
+#include "SliderGroupWidget.h"
 #include "SimulationTimeBoundsPage.h"
 #include "SensitivityDialog.h"
 #include "SessionSettingsPage.h"
@@ -45,6 +47,8 @@
 #include <QDropEvent>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QGraphicsProxyWidget>
+#include <QGuiApplication>
 #include <QIcon>
 #include <QImage>
 #include <QInputDialog>
@@ -57,6 +61,7 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QScrollBar>
+#include <QScreen>
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QStandardPaths>
@@ -71,8 +76,16 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <limits>
 
 namespace {
+
+QPoint clampedDialogPosition(QPoint point, const QRect &available, int right, int bottom)
+{
+    point.setX(qBound(available.left(), point.x(), right));
+    point.setY(qBound(available.top(), point.y(), bottom));
+    return point;
+}
 
 ClipboardData clipboard;
 
@@ -258,6 +271,11 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_scene, &DiagramScene::formulaEditorRequested, this, &MainWindow::editFormula);
     connect(m_scene, &DiagramScene::displayPropertiesRequested, this, &MainWindow::editDisplayProperties);
     connect(m_scene, &DiagramScene::editingLockRequested, this, &MainWindow::setEditingLocked);
+    connect(m_scene, &DiagramScene::interactiveValueEdited, this, [this](qds::core::EntityId id, double value) {
+        const auto issue = m_simulation->setInteractiveCurrentValue(id, value);
+        if (issue)
+            statusBar()->showMessage(issue->message, 5000);
+    });
     connect(m_scene, &QGraphicsScene::selectionChanged, this, &MainWindow::updateEditingControls);
 
     QSettings settings;
@@ -1042,6 +1060,9 @@ void MainWindow::createActions()
     m_liveSimulationAction = new QAction(actionIcon("live-simulation"), tr("Live simulation"), this);
     m_liveSimulationAction->setObjectName(QStringLiteral("liveSimulationAction"));
     m_liveSimulationAction->setCheckable(true);
+    m_interactiveSimulationAction = new QAction(actionIcon("interactive-simulation"), tr("Interactive simulation"), this);
+    m_interactiveSimulationAction->setObjectName(QStringLiteral("interactiveSimulationAction"));
+    m_interactiveSimulationAction->setCheckable(true);
     m_snapshotAction = new QAction(actionIcon("snapshot"), tr("Take snapshot"), this);
     m_snapshotAction->setObjectName(QStringLiteral("snapshotAction"));
     m_snapshotAction->setEnabled(false);
@@ -1079,23 +1100,96 @@ void MainWindow::createActions()
         dialog.exec();
     });
     for (QAction *action : {m_runAction, m_cancelAction, m_liveSimulationAction, m_snapshotAction,
-             m_sensitivityAction, m_monteCarloAction, graphAction, tableAction, causesStripAction, runsCompareAction,
+             m_interactiveSimulationAction, m_sensitivityAction, m_monteCarloAction, graphAction, tableAction, causesStripAction, runsCompareAction,
              m_manageRunsAction, m_simulationSettingsAction, m_lockAction})
         simulationMenu->addAction(action);
     for (QAction *action : {m_runAction, m_liveSimulationAction, m_cancelAction, m_snapshotAction,
-             m_sensitivityAction, m_monteCarloAction, graphAction, tableAction, causesStripAction, runsCompareAction,
+             m_interactiveSimulationAction, m_sensitivityAction, m_monteCarloAction, graphAction, tableAction, causesStripAction, runsCompareAction,
              m_simulationSettingsAction})
         simulationToolBar->addAction(action);
+    addToolBarBreak(Qt::TopToolBarArea);
+    m_interactiveToolBar = addToolBar(tr("Interactive Simulation"));
+    m_interactiveToolBar->setObjectName(QStringLiteral("interactiveSimulationToolBar"));
+    m_interactiveBackwardAction = new QAction(actionIcon("undo"), tr("Backward"), this);
+    m_interactiveBackwardAction->setObjectName(QStringLiteral("interactiveBackwardAction"));
+    m_interactiveForwardAction = new QAction(actionIcon("redo"), tr("Forward"), this);
+    m_interactiveForwardAction->setObjectName(QStringLiteral("interactiveForwardAction"));
+    m_interactiveForwardEndAction = new QAction(actionIcon("forward-end"), tr("Forward to End"), this);
+    m_interactiveForwardEndAction->setObjectName(QStringLiteral("interactiveForwardEndAction"));
+    m_interactiveSteps = new QSpinBox(m_interactiveToolBar);
+    m_interactiveSteps->setObjectName(QStringLiteral("interactiveStepCount"));
+    m_interactiveSteps->setRange(1, 1000000);
+    m_interactiveSteps->setValue(1);
+    m_interactiveStepLabel = new QLabel(m_interactiveToolBar);
+    m_interactiveStepLabel->setObjectName(QStringLiteral("interactiveCurrentStep"));
+    m_interactiveToolBar->addAction(m_interactiveBackwardAction);
+    m_interactiveToolBar->addAction(m_interactiveForwardAction);
+    m_interactiveToolBar->addWidget(m_interactiveSteps);
+    m_interactiveToolBar->addAction(m_interactiveForwardEndAction);
+    m_interactiveToolBar->addWidget(m_interactiveStepLabel);
+    m_interactiveToolBar->addAction(m_snapshotAction);
+    m_interactiveToolBar->hide();
+    connect(m_interactiveBackwardAction, &QAction::triggered, this, [this]() {
+        m_simulation->rewindInteractive(m_interactiveSteps->value());
+    });
+    connect(m_interactiveForwardAction, &QAction::triggered, this, [this]() {
+        m_simulation->advanceInteractive(m_interactiveSteps->value());
+    });
+    connect(m_interactiveForwardEndAction, &QAction::triggered, this, [this]() {
+        m_simulation->advanceInteractive(m_simulation->interactiveTotalSteps() - m_simulation->interactiveCurrentStep());
+    });
     connect(m_runAction, &QAction::triggered, this, &MainWindow::runSimulation);
     connect(m_runName->lineEdit(), &QLineEdit::returnPressed, this, &MainWindow::runSimulation);
     connect(m_cancelAction, &QAction::triggered, this, [this]() {
         if (m_simulation->liveSimulationEnabled())
             m_simulation->setLiveSimulationEnabled(false);
+        if (m_simulation->interactiveSimulationEnabled())
+            m_simulation->setInteractiveSimulationEnabled(false);
         m_simulation->cancel();
     });
     connect(m_liveSimulationAction, &QAction::toggled, this, [this](bool enabled) {
         m_simulation->setLiveSimulationEnabled(enabled);
+        m_liveSimulationAction->setChecked(m_simulation->liveSimulationEnabled());
     });
+    connect(m_interactiveSimulationAction, &QAction::toggled, this, [this](bool enabled) {
+        if (enabled) {
+            m_editingLockedBeforeInteractive = m_editingLocked;
+        } else if (m_simulation->interactiveSimulationEnabled()
+            && m_simulation->interactiveCurrentStep() == m_simulation->interactiveTotalSteps()
+            && !m_simulation->interactiveBranchSnapshotted()) {
+            const QMessageBox::StandardButton choice = QMessageBox::question(this, tr("Interactive simulation"),
+                tr("Create a snapshot of the current branch before stopping?"),
+                QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel, QMessageBox::Yes);
+            if (choice == QMessageBox::Cancel) {
+                m_interactiveSimulationAction->setChecked(true);
+                return;
+            }
+            if (choice == QMessageBox::Yes && m_simulation->takeSnapshot() == 0) {
+                m_interactiveSimulationAction->setChecked(true);
+                return;
+            }
+        }
+        if (!m_simulation->setInteractiveSimulationEnabled(enabled))
+            m_interactiveSimulationAction->setChecked(m_simulation->interactiveSimulationEnabled());
+    });
+    connect(m_simulation, &SimulationController::interactiveSimulationChanged, this, [this](bool enabled) {
+        if (enabled) {
+            setEditingLocked(true);
+        } else if (!m_simulation->liveSimulationEnabled() && !m_simulation->isBusy()) {
+            setEditingLocked(m_editingLockedBeforeInteractive);
+        }
+        m_interactiveSimulationAction->setChecked(enabled);
+        if (enabled)
+            ensureInteractiveToolBarRow();
+        m_interactiveToolBar->setVisible(enabled);
+        m_interactiveToolBar->toggleViewAction()->setEnabled(enabled);
+        updateSimulationControls();
+    });
+    connect(m_simulation, &SimulationController::interactiveRunReady, this,
+        [this](const std::shared_ptr<const qds::core::SimulationRun> &) {
+            refreshInteractiveCanvas();
+            updateInteractiveControls();
+        });
     connect(m_simulation, &SimulationController::liveSimulationChanged, this, [this](bool enabled) {
         if (enabled)
             setEditingLocked(true);
@@ -1103,9 +1197,11 @@ void MainWindow::createActions()
         updateSimulationControls();
     });
     connect(m_simulation, &SimulationController::liveRunReady, this,
-        [this](const std::shared_ptr<const qds::core::SimulationRun> &) {
+        [this](const std::shared_ptr<const qds::core::SimulationRun> &run) {
             refreshLiveCanvasCharts();
             updateSimulationControls();
+            if (run && run->status() == qds::core::SimulationRunStatus::Completed)
+                showAutomaticSimulationResults();
         });
     connect(m_snapshotAction, &QAction::triggered, this, [this]() {
         const qds::core::RunId id = m_simulation->takeSnapshot();
@@ -1276,7 +1372,7 @@ void MainWindow::createDockWidgets()
                 return candidate.id() == m_simulation->lastRunId();
             });
             if (completed != runs.end() && !m_simulation->isOutdated(*completed))
-                showSimulationResults(SimulationResultView::Graph);
+                showAutomaticSimulationResults();
         });
     connect(m_simulation, &SimulationController::namedRunsChanged, this, [this]() {
         updateRunNameChoices();
@@ -1367,6 +1463,9 @@ void MainWindow::restoreWindowLayout()
     QSettings settings;
     restoreGeometry(settings.value(QStringLiteral("mainWindow/geometry")).toByteArray());
     restoreState(settings.value(QStringLiteral("mainWindow/state")).toByteArray());
+    ensureInteractiveToolBarRow();
+    if (m_interactiveToolBar && (!m_simulation || !m_simulation->interactiveSimulationEnabled()))
+        m_interactiveToolBar->hide();
 }
 
 void MainWindow::saveWindowLayout()
@@ -1506,6 +1605,51 @@ void MainWindow::refreshLiveCanvasCharts()
     }
 }
 
+void MainWindow::refreshInteractiveCanvas()
+{
+    QHash<qds::core::EntityId, double> values;
+    QSet<qds::core::EntityId> interactiveIds;
+    const bool active = m_simulation && m_simulation->interactiveSimulationEnabled();
+    if (active) {
+        for (const qds::core::ModelElement &element : m_controller->document().model().elements()) {
+            if (!element.dimensions().isEmpty()
+                || (element.kind() != qds::core::ElementKind::Stock
+                    && element.kind() != qds::core::ElementKind::Variable
+                    && element.kind() != qds::core::ElementKind::Flow))
+                continue;
+            const std::optional<double> value = m_simulation->interactiveCurrentValue(element.id());
+            if (value)
+                values.insert(element.id(), *value);
+            if (element.isInteractive())
+                interactiveIds.insert(element.id());
+        }
+    }
+    m_scene->setInteractiveSimulationValues(active, values, interactiveIds);
+}
+
+void MainWindow::ensureInteractiveToolBarRow()
+{
+    if (!m_interactiveToolBar)
+        return;
+    removeToolBarBreak(m_interactiveToolBar);
+    insertToolBarBreak(m_interactiveToolBar);
+}
+
+void MainWindow::updateInteractiveControls()
+{
+    const bool active = m_simulation && m_simulation->interactiveSimulationEnabled();
+    const quint64 current = m_simulation ? m_simulation->interactiveCurrentStep() : 0;
+    const quint64 total = m_simulation ? m_simulation->interactiveTotalSteps() : 0;
+    if (m_interactiveBackwardAction)
+        m_interactiveBackwardAction->setEnabled(active && current > 0);
+    if (m_interactiveForwardAction)
+        m_interactiveForwardAction->setEnabled(active && current < total);
+    if (m_interactiveForwardEndAction)
+        m_interactiveForwardEndAction->setEnabled(active && current < total);
+    if (m_interactiveStepLabel)
+        m_interactiveStepLabel->setText(tr("%1 / %2").arg(current).arg(total));
+}
+
 void MainWindow::refreshCanvasCharts(qds::core::EntityId target)
 {
     reconcileChartSessions();
@@ -1524,6 +1668,79 @@ void MainWindow::runSimulation()
     }
     m_simulation->start(name, overwrite,
         m_fileName.isEmpty() ? QString() : QFileInfo(m_fileName).absolutePath());
+}
+
+bool MainWindow::currentViewHasGraph() const
+{
+    if (!m_controller)
+        return false;
+    for (const qds::core::DocumentElement *element
+        : m_controller->document().view(m_controller->activeViewId()).projectedElements()) {
+        if (element->kind() != qds::core::ElementKind::Chart)
+            continue;
+        const auto *chart = static_cast<const qds::core::ChartDefinition *>(element);
+        if (chart->data().type == qds::core::ChartDefinition::Type::Graph)
+            return true;
+    }
+    return false;
+}
+
+void MainWindow::positionResultsDialogAvoidingSliders()
+{
+    if (!m_resultsDialog || !m_view)
+        return;
+    QVector<QRect> obstacles;
+    const QWidgetList widgets = QApplication::allWidgets();
+    for (QWidget *widget : widgets) {
+        if (!qobject_cast<ScalarLiteralSlider *>(widget) && !qobject_cast<SliderGroupWidget *>(widget))
+            continue;
+        QGraphicsProxyWidget *proxy = widget->graphicsProxyWidget();
+        if (!proxy || proxy->scene() != m_scene || !widget->isVisible())
+            continue;
+        obstacles.push_back(QRect(widget->mapToGlobal(QPoint(0, 0)), widget->size()));
+    }
+    QScreen *screen = QGuiApplication::screenAt(m_view->mapToGlobal(m_view->rect().center()));
+    if (!screen)
+        screen = QGuiApplication::primaryScreen();
+    if (!screen)
+        return;
+    const QRect available = screen->availableGeometry();
+    const QSize dialogSize = m_resultsDialog->size().boundedTo(available.size());
+    const int right = available.right() - dialogSize.width() + 1;
+    const int bottom = available.bottom() - dialogSize.height() + 1;
+    QVector<QPoint> candidates {clampedDialogPosition(m_resultsDialog->pos(), available, right, bottom),
+        clampedDialogPosition(QPoint(right, available.top()), available, right, bottom),
+        clampedDialogPosition(QPoint(available.left(), available.top()), available, right, bottom),
+        clampedDialogPosition(QPoint(right, bottom), available, right, bottom),
+        clampedDialogPosition(QPoint(available.left(), bottom), available, right, bottom)};
+    QPoint best = candidates.first();
+    qint64 bestOverlap = std::numeric_limits<qint64>::max();
+    for (const QPoint &candidate : candidates) {
+        const QRect rectangle(candidate, dialogSize);
+        qint64 overlap = 0;
+        for (const QRect &obstacle : obstacles) {
+            const QRect intersection = rectangle.intersected(obstacle);
+            overlap += static_cast<qint64>(intersection.width()) * intersection.height();
+        }
+        if (overlap < bestOverlap) {
+            bestOverlap = overlap;
+            best = candidate;
+        }
+        if (overlap == 0)
+            break;
+    }
+    m_resultsDialog->resize(dialogSize);
+    m_resultsDialog->move(best);
+}
+
+void MainWindow::showAutomaticSimulationResults()
+{
+    if (!m_resultsDialog || currentViewHasGraph())
+        return;
+    const bool hidden = !m_resultsDialog->isVisible();
+    if (hidden)
+        positionResultsDialogAvoidingSliders();
+    showSimulationResults(SimulationResultView::Graph);
 }
 
 void MainWindow::showSimulationResults(SimulationResultView view)
@@ -1714,23 +1931,34 @@ void MainWindow::applyAppearanceSettings(const AppearanceSettings &settings)
 void MainWindow::updateSimulationControls()
 {
     const bool busy = m_simulation->isBusy();
+    const bool interactive = m_simulation->interactiveSimulationEnabled();
     if (m_runAction)
-        m_runAction->setEnabled(!busy);
+        m_runAction->setEnabled(!busy && !interactive);
     if (m_cancelAction)
-        m_cancelAction->setEnabled(busy || m_simulation->liveSimulationEnabled());
-    if (m_snapshotAction)
-        m_snapshotAction->setEnabled(m_simulation->liveSimulationEnabled() && m_simulation->liveRun()
-            && m_simulation->liveRun()->status() == qds::core::SimulationRunStatus::Completed);
+        m_cancelAction->setEnabled(busy || m_simulation->liveSimulationEnabled() || interactive);
+    if (m_liveSimulationAction)
+        m_liveSimulationAction->setEnabled(!interactive && (!busy || m_simulation->liveSimulationEnabled()));
+    if (m_interactiveSimulationAction)
+        m_interactiveSimulationAction->setEnabled(!busy && !m_simulation->liveSimulationEnabled());
+    if (m_snapshotAction) {
+        const bool liveSnapshot = m_simulation->liveSimulationEnabled() && m_simulation->liveRun()
+            && m_simulation->liveRun()->status() == qds::core::SimulationRunStatus::Completed;
+        const bool interactiveSnapshot = interactive && m_simulation->interactiveTotalSteps()
+            == m_simulation->interactiveCurrentStep();
+        m_snapshotAction->setEnabled(liveSnapshot || interactiveSnapshot);
+    }
     if (m_sensitivityAction)
-        m_sensitivityAction->setEnabled(!busy && hasSensitivitySelection(*m_scene, m_controller->document()));
+        m_sensitivityAction->setEnabled(!busy && !interactive && hasSensitivitySelection(*m_scene, m_controller->document()));
     if (m_monteCarloAction)
-        m_monteCarloAction->setEnabled(!busy);
+        m_monteCarloAction->setEnabled(!busy && !interactive);
+    updateInteractiveControls();
     updateEditingControls();
 }
 
 void MainWindow::setEditingLocked(bool locked)
 {
-    if (!locked && (m_simulation->isBusy() || m_simulation->liveSimulationEnabled())) {
+    if (!locked && (m_simulation->isBusy() || m_simulation->liveSimulationEnabled()
+            || m_simulation->interactiveSimulationEnabled())) {
         updateEditingControls();
         return;
     }

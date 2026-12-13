@@ -2,10 +2,12 @@
 
 ## Unreleased
 
+- 新增交互式仿真界面：无维度 Stock/Variable/Flow 可持久标记为 interactive；主 Simulation 菜单/工具栏提供带独立图标的开关，专用步进工具栏默认隐藏并随会话在新一行显示，提供 Backward/Forward/Forward to End、相邻步数输入、当前步/总步数和独立前进到结束图标。画布在不扩大原元素轮廓的情况下以同字号持续显示全部标量当前值，以颜色和标记区分可交互元素，非交互常量使用普通实体颜色，支持就地 Textbox 精确输入；Run results 显示活动分支及 Results/Edit history 页，终点可保存含编辑日志的 Snapshot。
+- 普通 Run 和每个成功 Live 结果在当前 View 没有 Graph 画布对象时自动打开 Run results，即使用户此前关闭也会重新打开；自动位置避开活动 Slider。Interactive 因画布直接显示当前值而不自动弹出结果对话框。
 - 交互式仿真执行核心新增有界 Checkpoint：恢复时从最近求值前快照重放日志后缀，支持完整状态函数、随机流、分支截断、缓存淘汰和禁用后的完整重放。Simulation Settings 新增 Interactive Simulation 页，Checkpoint 间隔默认 1024 个实际积分步，可设为 0 禁用；配置支持 QDS 与 undo/redo，不改变普通 Run 或编译失效语义。
 - QDS 对 Simulation、Interactive Simulation、Monte Carlo 和 Results 配置始终完整写出当前字段，不再因等于默认值而省略；旧文件缺失字段仍按原默认值读取。
 - 新增 Monte Carlo 分布计算：每个常量可独立固定或选择 Uniform/Normal/Lognormal/Exponential/Gamma/Weibull/Beta/Triangular/Pareto/Bounded power law/Binomial/Negative binomial/Poisson/Lookup 分布，默认总计 10000 个样本，不执行基准 Run；提供可取消的执行进度、Summary、Histogram、标准箱线图和带时间/目标单位标注的 P05–P95/P25–P75 时间分位数带。模态结果对话框采用紧凑 Parameters/Results 双 Tab、目标 Combo 和参数摘要/行级编辑对话框，支持手动调整列宽；样本数与各参数分布/截断/Lookup 引用支持 undo/redo 和 QDS 持久化，不保存目标、种子或结果；关闭时释放结果，支持导出 Case 宽表、目标摘要和时间带三个 CSV。结果按目标 lazy 计算并缓存，完成后自动切换 Results；直方图使用真实数值 X 轴、无间隙矩形和完整范围 tooltip，箱线图按 P05–P95 显示以避免离群值压缩箱体；有结果时关闭对话框需确认。
-- Simulation 工具栏顺序调整为 Run/Live simulation/Cancel/Take snapshot；Live 开启期间 Cancel 始终可用，点击会结束 Live 会话并取消在途 Worker，普通命名 Run 的取消行为不变。
+- Simulation 工具栏顺序调整为 Run/Live simulation/Cancel/Take snapshot/Interactive simulation；Live 开启期间 Cancel 始终可用，点击会结束 Live 会话并取消在途 Worker，普通命名 Run 的取消行为不变。
 - 新增持久 Slider Group 画布面板：绘图工具栏在 Canvas Chart 后提供创建按钮，复用预览、点击放置和连续创建；每个 View 可创建多个面板，通过右键设置对话框勾选要显示的 Scalar Literal。面板采用无标题的两行紧凑控件（变量名/当前值与 Slider），无滚动条，外边距 4px、行距 2px；Slider 使用水平调值光标，只有 Slider 改值，变量名、数值、边框和空白均可拖动面板。支持多实例同步、八向缩放、公共 Layer/View/复制/删除菜单、QDS 和 undo/redo，Layer Locked 禁止编辑，全局 Lock 仍允许改值。Constants Dock 已移除。
 - Run 会话统一持有非持久 RunPresentation：32 种预设颜色先用于实线，再以虚线提供第二组 32 种组合，超过后继续生成不冲突颜色；Run results 与 Canvas Chart 的颜色和线型一致。Live 与已勾选 Run 同时显示，Live 图例置首且曲线最后绘制。新建 Canvas Chart 默认长宽缩至原尺寸的 5/7。
 - 标量 Literal 的 Simulation Range 统一自动维护：MDL 导入或公式编辑时缺少 Range 则按当前值创建，新值仍在范围内则保留、超出则重新生成，不再是标量 Literal 时删除失效 Range；Slider 切换常量不会再导致 min/max 漂移。
@@ -16,7 +18,7 @@
 - Canvas Chart 使用与分析 Graph 不同的独立图标，创建按钮位于绘图工具栏 Loop 后，不进入 Simulation 菜单。
 - Canvas Chart 改为 Loop 后的持续创建工具：激活后移动显示半透明预览，点击画布才放置；图背景使用不透明 Base 色。Remove from View 与 Delete from Model 使用不同图标。
 - Run results 已改为非模态 RunResultsDialog，保留 Graph/Data/Causes/Compare 标签及 Run 控件，不再出现在 Panels；运行成功仍自动显示当前 Graph，关闭对话框只隐藏并保留状态。
-- Simulation 菜单固定为 Run/Cancel/Live simulation/Take snapshot/全参数敏感性分析/Graph/Table/Causes Strip/Runs Compare/Manage Runs/Simulation Settings/Lock model；Canvas Chart 仅保留在绘图工具栏，中文统一使用“敏感性分析”。
+- Simulation 菜单固定为 Run/Cancel/Live simulation/Take snapshot/Interactive simulation/全参数敏感性分析/Graph/Table/Causes Strip/Runs Compare/Manage Runs/Simulation Settings/Lock model；Canvas Chart 仅保留在绘图工具栏，中文统一使用“敏感性分析”。Interactive Simulation 使用独立的默认隐藏工具栏。
 - Graph X 轴按 Run 或当前仿真设置确定时间范围，空图也显示正确起止时间；收紧图区右侧及图例下方边距。任何被接受的正常关闭（包括 Discard）都会删除异常恢复自动副本，Cancel 或保存失败仍保留。
 - 分析结果 Variable 与 Chart Settings 共用可编辑、包含匹配筛选的变量 ComboBox；Data 页改为只读 SeriesTable，禁止编辑结果但支持多选和 TAB 复制到 Excel。无保存布局时 Model/Layer 面板默认位于右上/右下。
 - 新增命名 Run 持久化与模态管理器：每个 Run 自动保存为独立 `.qdsrun`（metadata.xml + series.csv），完整保留设置、Literal 输入、变量元数据、Causes、诊断以及标量/数组历史；Simulation → Manage Runs... 支持独立勾选载入、多选卸载/重载/删除、重命名、刷新和逐条错误摘要。打开文档只发现伴生目录中的 Run，显式载入后供现有 Graph/Table/Causes Strip/Runs Compare 使用；外部修改不会静默替换已载入结果。Simulation Settings 新增 Results 页，可配置模型伴生目录或自定义目录，未保存文档的内存 Run 会在保存后补写。
