@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#04070d">
+    <meta name="description" content="知常仿真是一款开源系统动力学工作区，支持交互建模、实时仿真、蒙特卡洛分布计算与因果分析。">
+    <title>知常仿真 — 交互式系统动力学</title>
+    <link rel="alternate" hreflang="en" href="./index.html">
+    <link rel="alternate" hreflang="zh-CN" href="./zh-CN.html">
+    <link rel="stylesheet" href="./styles.css">
+    <script src="./script.js" defer></script>
+</head>
+<body>
+    <a class="skip-link" href="#main">跳到主要内容</a>
+    <header class="site-header">
+        <nav class="nav container" aria-label="主导航">
+            <a class="brand" href="#top" aria-label="知常仿真首页">
+                <svg class="brand-mark" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+                    <path d="M31.7 12.3A14 14 0 0 0 8 16.5M8.3 27.7A14 14 0 0 0 32 23.5" stroke="#4de8d2" stroke-width="2" stroke-linecap="round"/>
+                    <path d="m27.8 10.8 4.2 1.6-1.3 4.2M12.2 29.2 8 27.6l1.3-4.2" stroke="#4de8d2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    <rect x="12" y="16" width="7" height="8" rx="1.5" stroke="#65a9ff" stroke-width="1.6"/>
+                    <circle cx="27" cy="20" r="4" stroke="#a58bfa" stroke-width="1.6"/>
+                    <path d="M19 20h4" stroke="#eef6ff" stroke-width="1.6"/>
+                </svg>
+                <span>
+                    <span class="brand-name">知常仿真</span>
+                    <span class="brand-subtitle">ZHICHANGSIM</span>
+                </span>
+            </a>
+            <button class="nav-toggle" type="button" aria-label="展开或收起导航" aria-expanded="false" aria-controls="nav-links">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                </svg>
+            </button>
+            <div class="nav-links" id="nav-links">
+                <a href="#capabilities">功能</a>
+                <a href="#workflow">分析流程</a>
+                <a href="#interoperability">开放格式</a>
+                <a class="language-link" href="./index.html" lang="en" hreflang="en">English</a>
+                <a class="nav-github" href="https://github.com/royqh1979/ZhiChangSim" target="_blank" rel="noopener noreferrer">
+                    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .8a11.4 11.4 0 0 0-3.6 22.2c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.8-1.3-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.2 1.2a11.2 11.2 0 0 1 5.8 0C17.1 4 18.1 4.3 18.1 4.3c.7 1.7.3 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A11.4 11.4 0 0 0 12 .8Z"/></svg>
+                    GitHub
+                </a>
+            </div>
+        </nav>
+    </header>
+
+    <main id="main">
+        <section class="hero" id="top">
+            <div class="container hero-layout">
+                <div class="hero-copy">
+                    <div class="eyebrow"><span class="status-dot"></span>开源系统动力学工作区</div>
+                    <h1>理解系统结构。<span>看见变化发生。</span></h1>
+                    <p class="hero-lead">建立结构、检验假设、观察行为。知常仿真把交互式仿真、严谨实验与因果分析连接在同一个即时响应的工作区中。</p>
+                    <div class="hero-actions">
+                        <a class="button button-primary" href="https://github.com/royqh1979/ZhiChangSim" target="_blank" rel="noopener noreferrer">
+                            在 GitHub 上探索
+                            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </a>
+                        <a class="button button-secondary" href="#capabilities">了解功能</a>
+                    </div>
+                    <ul class="hero-proof" aria-label="技术特点">
+                        <li>C++17 + Qt</li>
+                        <li>Euler / RK4</li>
+                        <li>GPL v3</li>
+                    </ul>
+                </div>
+
+                <div class="hero-visual">
+                    <div class="carousel" data-carousel role="region" aria-roledescription="carousel" aria-label="产品功能截图" tabindex="0">
+                        <div class="carousel-viewport">
+                <figure class="carousel-slide" data-slide role="group" aria-roledescription="slide" aria-label="1 / 5">
+                    <div class="simulation-window">
+                        <div class="window-bar"><span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>模型编辑</span><span class="window-live">01 / 05</span></div>
+                        <img class="app-screenshot" src="./assets/editor-zh-CN.png" width="1280" height="800" alt="知常仿真模型编辑器与 WFINV 存量流量图">
+                    </div>
+                    <figcaption><strong>模型工作区</strong><span>建立并组织存量流量结构。</span></figcaption>
+                </figure>
+                <figure class="carousel-slide" data-slide role="group" aria-roledescription="slide" aria-label="2 / 5" hidden>
+                    <div class="simulation-window">
+                        <div class="window-bar"><span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>实时仿真</span><span class="window-live">02 / 05</span></div>
+                        <img class="app-screenshot" src="./assets/live-zh-CN.png" width="1280" height="800" alt="Workforce 基准 Run 与 Live 实时折线图">
+                    </div>
+                    <figcaption><strong>Live 实时仿真</strong><span>比较最新 Live 结果与命名 Run。</span></figcaption>
+                </figure>
+                <figure class="carousel-slide" data-slide role="group" aria-roledescription="slide" aria-label="3 / 5" hidden>
+                    <div class="simulation-window">
+                        <div class="window-bar"><span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>多 RUN 对比</span><span class="window-live">03 / 05</span></div>
+                        <img class="app-screenshot" src="./assets/runs-zh-CN.png" width="1280" height="800" alt="两个持久 Run 的对齐时间序列数据表">
+                    </div>
+                    <figcaption><strong>多 Run 对比</strong><span>在对齐数据表中检查持久 Run。</span></figcaption>
+                </figure>
+                <figure class="carousel-slide" data-slide role="group" aria-roledescription="slide" aria-label="4 / 5" hidden>
+                    <div class="simulation-window">
+                        <div class="window-bar"><span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>蒙特卡洛</span><span class="window-live">04 / 05</span></div>
+                        <img class="app-screenshot" src="./assets/monte-carlo-zh-CN.png" width="1280" height="800" alt="2000 个成功样本的 Workforce 蒙特卡洛直方图">
+                    </div>
+                    <figcaption><strong>蒙特卡洛</strong><span>通过真实分布结果探索参数不确定性。</span></figcaption>
+                </figure>
+                <figure class="carousel-slide" data-slide role="group" aria-roledescription="slide" aria-label="5 / 5" hidden>
+                    <div class="simulation-window">
+                        <div class="window-bar"><span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>交互式仿真</span><span class="window-live">05 / 05</span></div>
+                        <img class="app-screenshot" src="./assets/interactive-zh-CN.png" width="1280" height="800" alt="交互式仿真第 80 步与画布当前值">
+                    </div>
+                    <figcaption><strong>交互式步进</strong><span>推进时间并直接检查画布当前值。</span></figcaption>
+                </figure>
+                        </div>
+                        <div class="carousel-controls">
+                            <button class="carousel-arrow" type="button" data-prev aria-label="上一张截图"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m15 5-7 7 7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                            <div class="carousel-dots" role="group" aria-label="选择截图"><button class="carousel-dot is-active" type="button" data-slide-to="0" aria-label="显示第1张截图" aria-current="true"></button>
+<button class="carousel-dot" type="button" data-slide-to="1" aria-label="显示第2张截图" aria-current="false"></button>
+<button class="carousel-dot" type="button" data-slide-to="2" aria-label="显示第3张截图" aria-current="false"></button>
+<button class="carousel-dot" type="button" data-slide-to="3" aria-label="显示第4张截图" aria-current="false"></button>
+<button class="carousel-dot" type="button" data-slide-to="4" aria-label="显示第5张截图" aria-current="false"></button></div>
+                            <span class="carousel-count" aria-live="polite"><span data-current>1</span> / 5</span>
+                            <button class="carousel-arrow" type="button" data-next aria-label="下一张截图"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 5 7 7-7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <div class="signal-strip" aria-label="分析流程概览">
+            <div class="container signal-grid">
+                <div class="signal-item">
+                    <span class="signal-index">01</span>
+                    <span><span class="signal-title">建立系统结构</span><span class="signal-description">存量、流量、反馈与方程</span></span>
+                </div>
+                <div class="signal-item">
+                    <span class="signal-index">02</span>
+                    <span><span class="signal-title">探索系统行为</span><span class="signal-description">实时输入、交互步进与实验</span></span>
+                </div>
+                <div class="signal-item">
+                    <span class="signal-index">03</span>
+                    <span><span class="signal-title">解释分析结果</span><span class="signal-description">Run、分布、原因与反馈环</span></span>
+                </div>
+            </div>
+        </div>
+
+        <section class="section" id="capabilities">
+            <div class="container">
+                <div class="section-heading">
+                    <div>
+                        <div class="section-kicker">一个连贯的分析工作区</div>
+                        <h2>从“如果这样？”到“原来如此。”</h2>
+                    </div>
+                    <p class="section-intro">在结构、行为与证据之间自由往返，不打断思考。每项分析都与正在建立的模型保持连接。</p>
+                </div>
+                <div class="feature-grid">
+                    <article class="feature-card feature-card-wide">
+                        <span class="feature-number">01</span>
+                        <h3>为交互而设计</h3>
+                        <p>直接在画布上调整标量 Stock、Flow 和 Variable，手动前进或后退时间，检查修改历史，并把一次完整探索保存为 Snapshot。</p>
+                        <div class="mini-sliders" aria-hidden="true">
+                            <div class="mini-slider-row"><label>招聘速率</label><span class="mini-track" style="--value: 64%"></span><output>12.5</output></div>
+                            <div class="mini-slider-row"><label>调整时间</label><span class="mini-track" style="--value: 38%"></span><output>0.8</output></div>
+                        </div>
+                    </article>
+                    <article class="feature-card feature-card-narrow">
+                        <span class="feature-number">02</span>
+                        <h3>实时仿真</h3>
+                        <p>拖动 Slider，让最新结果跟上思考。命名 Run 与 Live 曲线同时呈现，随时比较，也可以立即保存快照。</p>
+                    </article>
+                    <article class="feature-card feature-card-narrow">
+                        <span class="feature-number">03</span>
+                        <h3>蒙特卡洛分布计算</h3>
+                        <p>为每个参数指定分布，查看统计摘要、直方图、箱线图和时间分位数带，并将样本与统计结果导出为 CSV。</p>
+                        <div class="distribution" aria-hidden="true">
+                            <i style="--h: 12%"></i><i style="--h: 22%"></i><i style="--h: 40%"></i><i style="--h: 66%"></i><i style="--h: 88%"></i><i style="--h: 100%"></i><i style="--h: 82%"></i><i style="--h: 57%"></i><i style="--h: 32%"></i><i style="--h: 16%"></i>
+                        </div>
+                    </article>
+                    <article class="feature-card feature-card-wide">
+                        <span class="feature-number">04</span>
+                        <h3>证据始终可追溯</h3>
+                        <p>在共享图表和数据表中比较持久命名 Run。画布 Chart、独立 Run 颜色、输入提示与完整历史，让每个结论都能回到产生它的输入。</p>
+                    </article>
+                    <article class="feature-card">
+                        <span class="feature-number">05</span>
+                        <h3>理解因果机制</h3>
+                        <p>追踪原因与用途、检查因果链、识别反馈环并验证单位，无需离开模型。</p>
+                    </article>
+                    <article class="feature-card">
+                        <span class="feature-number">06</span>
+                        <h3>组织多个视角</h3>
+                        <p>使用独立 View、Layer、Chart 和 Slider Group，同时承载存量流量图与因果回路图。</p>
+                    </article>
+                    <article class="feature-card">
+                        <span class="feature-number">07</span>
+                        <h3>完整计算引擎</h3>
+                        <p>支持标量与数组模型、Euler/RK4 积分、丰富内置函数、外部数据、延迟、队列和 Lookup。</p>
+                    </article>
+                </div>
+            </div>
+        </section>
+
+        <section class="section workflow-section" id="workflow">
+            <div class="container workflow-layout">
+                <div class="workflow-copy">
+                    <div class="section-kicker">持续循环的分析过程</div>
+                    <h2>模型不是黑箱。</h2>
+                    <p class="section-intro">结构、输入、结果与解释始终处于同一个循环中。自由探索，同时保留每个答案的来龙去脉。</p>
+                </div>
+                <ol class="workflow-steps">
+                    <li class="workflow-step">
+                        <span class="step-index">01</span>
+                        <div><h3>描述系统</h3><p>创建模型元素、连接反馈、定义方程，并组织多个视图。</p></div>
+                    </li>
+                    <li class="workflow-step">
+                        <span class="step-index">02</span>
+                        <div><h3>检验假设</h3><p>实时改变输入、手动推进交互会话，或采样参数的不确定性。</p></div>
+                    </li>
+                    <li class="workflow-step">
+                        <span class="step-index">03</span>
+                        <div><h3>比较发生的变化</h3><p>检查曲线、数据表、分布与持久 Run 历史。</p></div>
+                    </li>
+                    <li class="workflow-step">
+                        <span class="step-index">04</span>
+                        <div><h3>回到作用机制</h3><p>沿着因果链与反馈环，找到产生行为的系统结构。</p></div>
+                    </li>
+                </ol>
+            </div>
+        </section>
+
+        <section class="section" id="interoperability">
+            <div class="container interop-layout">
+                <div class="interop-copy">
+                    <div class="section-kicker">开放格式，长期可用</div>
+                    <h2>模型始终属于你。</h2>
+                    <p class="section-intro">原生文档保存完整工作区，开放交换格式帮助模型在工具之间流动。知常仿真不是模型的封闭终点。</p>
+                    <ul class="format-list">
+                        <li><strong>QDS</strong><span>在一个原生文档中保存模型、布局、视图和工作区</span></li>
+                        <li><strong>XMILE</strong><span>以未压缩 XML 导入和导出，连接其它系统动力学工具</span></li>
+                        <li><strong>MDL</strong><span>导入 Vensim 模型，包括方程、Sketch 和 GAME 输入</span></li>
+                        <li><strong>CSV</strong><span>输出持久 Run 数据、实验样本与统计结果</span></li>
+                    </ul>
+                </div>
+                <div class="file-visual" aria-label="原生模型文档结构示意图">
+                    <div class="file-header"><span>model.qds</span><span>NATIVE DOCUMENT</span></div>
+                    <ul class="file-tree">
+                        <li><span>document.xml</span><small>模型 + 工作区</small></li>
+                        <li><span>├─ model / equations</span><small>语义</small></li>
+                        <li><span>├─ views / layers</span><small>布局</small></li>
+                        <li><span>├─ charts / sliders</span><small>探索</small></li>
+                        <li><span>└─ simulation settings</span><small>执行</small></li>
+                        <li><span class="file-accent">runs / analysis → CSV</span><small>开放输出</small></li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+
+        <section class="section open-section">
+            <div class="container">
+                <div class="open-panel">
+                    <div class="section-kicker">自由检查，自由扩展</div>
+                    <h2>从构造开始保持开放。</h2>
+                    <p>知常仿真使用 C++ 与 Qt 构建，以 GPL v3 发布。阅读引擎、检查模型格式、运行测试，或参与塑造下一项能力。</p>
+                    <div class="hero-actions">
+                        <a class="button button-primary" href="https://github.com/royqh1979/ZhiChangSim" target="_blank" rel="noopener noreferrer">
+                            在 GitHub 查看源码
+                            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </a>
+                        <a class="button button-secondary" href="https://github.com/royqh1979/ZhiChangSim/blob/master/LICENSE" target="_blank" rel="noopener noreferrer">阅读许可证</a>
+                    </div>
+                    <div class="license-note">C++17 · Qt 5 Widgets · GNU GPL v3</div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <div class="footer-top">
+                <div>
+                    <a class="brand" href="#top" aria-label="返回顶部">
+                        <svg class="brand-mark" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+                            <path d="M31.7 12.3A14 14 0 0 0 8 16.5M8.3 27.7A14 14 0 0 0 32 23.5" stroke="#4de8d2" stroke-width="2" stroke-linecap="round"/>
+                            <path d="m27.8 10.8 4.2 1.6-1.3 4.2M12.2 29.2 8 27.6l1.3-4.2" stroke="#4de8d2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                            <rect x="12" y="16" width="7" height="8" rx="1.5" stroke="#65a9ff" stroke-width="1.6"/>
+                            <circle cx="27" cy="20" r="4" stroke="#a58bfa" stroke-width="1.6"/>
+                            <path d="M19 20h4" stroke="#eef6ff" stroke-width="1.6"/>
+                        </svg>
+                        <span><span class="brand-name">知常仿真</span><span class="brand-subtitle">ZHICHANGSIM</span></span>
+                    </a>
+                    <p class="footer-tagline">在作用于系统之前，先理解其中持续的规律。</p>
+                </div>
+                <div class="footer-links">
+                    <a href="https://github.com/royqh1979/ZhiChangSim" target="_blank" rel="noopener noreferrer">源码</a>
+                    <a href="https://github.com/royqh1979/ZhiChangSim/releases" target="_blank" rel="noopener noreferrer">发布</a>
+                    <a href="https://github.com/royqh1979/ZhiChangSim/issues" target="_blank" rel="noopener noreferrer">问题反馈</a>
+                    <a href="./index.html" lang="en" hreflang="en">English</a>
+                </div>
+            </div>
+            <div class="footer-bottom">
+                <span>© <span data-year>2026</span> ZhiChangSim contributors</span>
+                <span>结构 → 行为 → 理解</span>
+            </div>
+        </div>
+    </footer>
+</body>
+</html>
