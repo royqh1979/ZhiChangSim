@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 修复 Qt 5.15.2/Linux 构建中 `QVector<SimulationRun>::prepend` 触发私有默认构造的问题，保持 Run 不可变约束和结果顺序不变。
 - 新增 Help → About ZhiChangSim 模态对话框，复用统一应用版本元数据，展示 Qt 运行时版本、项目主页与只读 GPL v3 说明，支持 Close、Escape 和窗口关闭。
 - 应用基础版本设为 1.0.0，Git 构建自动附加提交数构建号；主窗口标题显示完整版本，Windows 可执行文件写入一致的 FileVersion/ProductVersion，后续 About 对话框复用同一版本元数据。
 - Simulation Settings 与 App Settings 的每个配置控件均新增静态 tooltip，说明用途、默认值、关键约束和生效时机，中文界面同步提供翻译。
