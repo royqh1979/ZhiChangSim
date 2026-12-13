@@ -1,6 +1,47 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(ZhiChangSim VERSION 0.1.0 LANGUAGES CXX)
+project(ZhiChangSim VERSION 1.0.0 LANGUAGES CXX)
+
+set(QDS_VERSION_BUILD "")
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git")
+    find_package(Git QUIET)
+    if(GIT_FOUND)
+        execute_process(
+            COMMAND "${GIT_EXECUTABLE}" rev-list HEAD --count
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+            RESULT_VARIABLE QDS_GIT_VERSION_RESULT
+            OUTPUT_VARIABLE QDS_GIT_VERSION_OUTPUT
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+            ERROR_QUIET)
+        if(QDS_GIT_VERSION_RESULT EQUAL 0)
+            set(QDS_VERSION_BUILD "${QDS_GIT_VERSION_OUTPUT}")
+        endif()
+    endif()
+endif()
+
+if(QDS_VERSION_BUILD MATCHES "^[0-9]+$")
+    set(QDS_APPLICATION_VERSION "${PROJECT_VERSION}.${QDS_VERSION_BUILD}")
+    set(QDS_WINDOWS_VERSION_BUILD "${QDS_VERSION_BUILD}")
+else()
+    set(QDS_APPLICATION_VERSION "${PROJECT_VERSION}")
+    set(QDS_WINDOWS_VERSION_BUILD 0)
+endif()
+
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git/HEAD")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/.git/HEAD")
+    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/.git/HEAD" QDS_GIT_HEAD_CONTENT)
+    string(STRIP "${QDS_GIT_HEAD_CONTENT}" QDS_GIT_HEAD_CONTENT)
+    if(QDS_GIT_HEAD_CONTENT MATCHES "^ref: (.+)$"
+            AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git/${CMAKE_MATCH_1}")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+            "${CMAKE_CURRENT_SOURCE_DIR}/.git/${CMAKE_MATCH_1}")
+    endif()
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git/packed-refs")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+            "${CMAKE_CURRENT_SOURCE_DIR}/.git/packed-refs")
+    endif()
+endif()
 
 option(QDS_ENABLE_XMILE_CORPUS_TESTS "Validate all SDXorg XMILE models during testing" OFF)
 option(QDS_PROFILE_EXPERIMENT_TIMING "Instrument experiment matrix, run and summary phases" OFF)

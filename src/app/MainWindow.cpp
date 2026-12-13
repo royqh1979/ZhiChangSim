@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 
 #include "AppSettings.h"
+#include "AppVersion.h"
 #include "AppearanceSettingsPage.h"
 #include "CanvasChartWidget.h"
 #include "ChartItem.h"
@@ -2205,7 +2206,7 @@ void MainWindow::setCurrentFile(const QString &fileName, const QString &document
 {
     m_fileName = fileName;
     m_documentTitle = fileName.isEmpty() ? documentTitle : QFileInfo(fileName).completeBaseName();
-    setWindowTitle(tr("%1[*] - ZhiChangSim").arg(m_documentTitle));
+    setWindowTitle(tr("%1[*] - ZhiChangSim %2").arg(m_documentTitle, QStringLiteral(QDS_APPLICATION_VERSION)));
     setWindowModified(false);
 }
 

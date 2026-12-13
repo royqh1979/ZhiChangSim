@@ -1,4 +1,10 @@
+configure_file(AppVersion.h.in AppVersion.h @ONLY)
+if(WIN32)
+    configure_file(resources/windows_version.rc.in ZhiChangSim.rc @ONLY)
+endif()
+
 add_library(qds-editor STATIC
+    AppVersion.h.in
     AppSettings.cpp
     AppSettings.h
     AppearanceSettingsPage.cpp
@@ -118,7 +124,7 @@ qt5_add_resources(QDS_I18N_RCC ${QDS_I18N_QRC})
 set_property(SOURCE ${QDS_I18N_RCC} PROPERTY OBJECT_DEPENDS ${QDS_QM_FILES})
 target_sources(qds-editor PRIVATE ${QDS_I18N_RCC})
 
-target_include_directories(qds-editor PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(qds-editor PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(qds-editor
     PUBLIC
         QDS::Core
@@ -129,5 +135,8 @@ target_link_libraries(qds-editor
 )
 
 add_executable(zhichangsim WIN32 MACOSX_BUNDLE main.cpp)
+if(WIN32)
+    target_sources(zhichangsim PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/ZhiChangSim.rc")
+endif()
 set_target_properties(zhichangsim PROPERTIES OUTPUT_NAME "ZhiChangSim")
 target_link_libraries(zhichangsim PRIVATE QDS::Editor)

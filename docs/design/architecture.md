@@ -22,6 +22,7 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [Model 定义入口与独立编辑器](model-definition-editors.md)：模拟定义分类、Lookup/Data 编辑、Macro 签名级更新与撤销、Data 原子写回及原始标量序列。
 - [UI 对象生命周期与指针规则](object-lifetime.md)：Qt 父子所有权、长期 QPointer 引用、Scene/Worker 析构通知及结果数据寿命。
 - [应用设置与通用设置对话框](app-settings.md)：图标目录页面注册、Appearance 值对象、QSettings 持久化、字体与彩色 SVG 图标即时应用及语言重启边界。
+- [应用版本号](application-version.md)：CMake 单一基础版本、Git 提交数构建号、应用标题与 Windows 文件属性；About 复用同一份版本元数据。
 - [Vensim、XMILE 与本程序概念对应](vensim-xmile-mapping.md)：元素、Rate、Arrow、Cloud、Comment 的语义和重构边界。
 - [Vensim MDL 导入设计](vensim-mdl.md)：记录解析、多方程归并、名称引用转换、Sketch 映射及兼容边界。
 - [公式分析器设计](formula-analysis.md)：Formula 用户/内部表示、标量 AST、Pratt Parser、符号解析、依赖图、诊断及分阶段实施。

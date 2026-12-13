@@ -1,4 +1,5 @@
 #include "AppSettings.h"
+#include "AppVersion.h"
 #include "AppearanceSettingsPage.h"
 #include "DefinitionEditorDialogs.h"
 #include "DiagramItems.h"
@@ -412,6 +413,7 @@ private slots:
     void fileDropOpen();
     void mdlOpenAndDrop();
     void documentTitlesAndSaveNames();
+    void applicationVersion();
     void pngExportAndClipboard();
     void workspaceRestore();
     void simulationControls();
@@ -4896,11 +4898,25 @@ void TestEditor::mdlOpenAndDrop()
     QCOMPARE(scene->findElements(QStringLiteral("Teacup Temperature")).size(), std::size_t(1));
 }
 
+void TestEditor::applicationVersion()
+{
+    const QString version = QStringLiteral(QDS_APPLICATION_VERSION);
+    const QRegularExpression versionPattern(QStringLiteral("^1\\.0\\.0(?:\\.[0-9]+)?$"));
+    QVERIFY(versionPattern.match(version).hasMatch());
+
+    MainWindow window;
+    QVERIFY(window.windowTitle().endsWith(QStringLiteral("ZhiChangSim ") + version));
+    auto *documents = window.findChild<DocumentController *>();
+    QVERIFY(documents);
+    documents->createVariable(ElementKind::Variable, QPointF());
+    QVERIFY(window.isWindowModified());
+}
+
 void TestEditor::documentTitlesAndSaveNames()
 {
     MainWindow first;
     MainWindow second;
-    QVERIFY(first.windowTitle().endsWith(QStringLiteral("ZhiChangSim")));
+    QVERIFY(first.windowTitle().endsWith(QStringLiteral("ZhiChangSim ") + QStringLiteral(QDS_APPLICATION_VERSION)));
     const QRegularExpression pattern(QStringLiteral("^Untitled (\\d+)\\[\\*\\]"));
     const QRegularExpressionMatch firstMatch = pattern.match(first.windowTitle());
     const QRegularExpressionMatch secondMatch = pattern.match(second.windowTitle());
