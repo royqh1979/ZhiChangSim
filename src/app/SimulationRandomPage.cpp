@@ -16,6 +16,8 @@ SimulationRandomPage::SimulationRandomPage(DocumentController *controller, QWidg
     setObjectName(QStringLiteral("randomPage"));
     m_fixedSeed->setObjectName(QStringLiteral("fixedNoiseSeed"));
     m_noiseSeed->setObjectName(QStringLiteral("noiseSeed"));
+    m_fixedSeed->setToolTip(tr("Use the specified seed for random functions so runs are reproducible. Default: disabled; each run uses a time-based seed."));
+    m_noiseSeed->setToolTip(tr("Seed used by random functions when a fixed seed is enabled. Default: 0. Allowed range: 0 to 2147483647."));
     m_noiseSeed->setRange(0, 2147483647);
     auto *form = new QFormLayout;
     form->addRow(m_fixedSeed);

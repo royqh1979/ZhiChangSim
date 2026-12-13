@@ -63,6 +63,12 @@ SimulationTimeBoundsPage::SimulationTimeBoundsPage(DocumentController *controlle
     setObjectName(QStringLiteral("timeBoundsPage"));
     m_savePerTimeStep->setObjectName(QStringLiteral("savePerTimeStep"));
     m_timeUnit->setObjectName(QStringLiteral("timeUnit"));
+    m_timeUnit->setToolTip(tr("Unit label for simulation time in results. Default: empty. This changes only the label, not numerical values."));
+    m_initialTime->setToolTip(tr("Simulation start time. Default: 0. Must not be later than the stop time."));
+    m_finalTime->setToolTip(tr("Simulation stop time. Default: 100. Must not be earlier than the start time."));
+    m_timeStep->setToolTip(tr("Integration step (DT). Default: 0.25. Must be positive; the final integration step may be shorter to reach the stop time exactly."));
+    m_savePerTimeStep->setToolTip(tr("Save one result sample per integration step. Default: disabled. When enabled, SAVEPER is forced to equal TIME STEP."));
+    m_savePeriod->setToolTip(tr("Interval between saved result samples. Default: TIME STEP. Must be a positive integer multiple of TIME STEP."));
     m_timeUnit->setEditable(true);
     m_timeUnit->addItems({QString(), QStringLiteral("Second"), QStringLiteral("Minute"), QStringLiteral("Hour"),
         QStringLiteral("Day"), QStringLiteral("Month"), QStringLiteral("Year")});

@@ -13,6 +13,7 @@ SimulationInteractivePage::SimulationInteractivePage(DocumentController *control
 {
     setObjectName(QStringLiteral("interactiveSimulationPage"));
     m_checkpointInterval->setObjectName(QStringLiteral("checkpointInterval"));
+    m_checkpointInterval->setToolTip(tr("Number of integration steps between interactive-simulation checkpoints. Default: 1024. Set to 0 to disable checkpoints. This affects Back performance and memory use, not simulation results."));
     m_checkpointInterval->setRange(0, static_cast<int>(qds::core::InteractiveSimulationSettings::maximumCheckpointInterval));
     m_checkpointInterval->setSpecialValueText(tr("Disabled"));
     auto *form = new QFormLayout;

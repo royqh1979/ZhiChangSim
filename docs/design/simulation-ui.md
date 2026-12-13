@@ -83,7 +83,9 @@ Apply 或 OK 时一次性构造不可变 SimulationSettings 并由 DocumentContr
 
 Random 是独立设置页，位于 Time Bounds、Integration Method、Interactive Simulation 之后。页面包含 `Use fixed random seed` 复选框和标签为 `RANDOM SEED` 的非负整数输入框；仅勾选时启用输入。未勾选保存 nullopt，勾选保存当前整数，当前有效范围为 0–2147483647。页面 Apply/OK 只更新 noiseSeed 并保留其它全部 SimulationSettings，复用通用 dirty、切换页提示和 undo 宏。
 
-Interactive Simulation 页编辑独立的 Document `InteractiveSimulationSettings`，不修改数值 SimulationSettings。Checkpoint interval 默认 1024 个实际积分步，0 表示禁用，范围 0–10,000,000；QDS 始终显式写入 `<interactive-simulation checkpoint-interval="...">`，包括默认值，旧文件缺失时使用 1024，MDL/XMILE 不保存。该配置只改变恢复缓存路径，不推进 simulation/compilation revision，不使 Plan/Run 过期。后续统一为设置对话框每个配置项补 tooltip，本轮不实施。
+Interactive Simulation 页编辑独立的 Document `InteractiveSimulationSettings`，不修改数值 SimulationSettings。Checkpoint interval 默认 1024 个实际积分步，0 表示禁用，范围 0–10,000,000；QDS 始终显式写入 `<interactive-simulation checkpoint-interval="...">`，包括默认值，旧文件缺失时使用 1024，MDL/XMILE 不保存。该配置只改变恢复缓存路径，不推进 simulation/compilation revision，不使 Plan/Run 过期。
+
+Simulation Settings 与 App Settings 的每个配置控件均提供 tooltip，说明用途、默认值和必要约束；语言/字体等生效时机以及目录相对路径规则必须明确。Tooltip 是静态英文 `tr()` 文案，中文只维护 TS，不在鼠标悬停时重新计算或读取 Document。浏览按钮等已有说明保持非空。专项测试逐页枚举配置控件并断言 tooltip 非空。
 
 IO 验收必须逐字段覆盖读写两端，而不是仅依赖 dt：QDS 原文属性为 start、stop、dt、save-interval、save-per-time-step、method、time-unit 和可选 noise-seed；XMILE 原文为 start、stop、dt、method/time_units，SAVEPER 由 XMILE 当前限制明确处理。MDL 分别验证 INITIAL TIME、FINAL TIME、TIME STEP、SAVEPER、time unit 和 NOISE SEED。每种格式均比较完整 SimulationSettings；未设置 noiseSeed 时 QDS 不得出现 noise-seed 属性。
 

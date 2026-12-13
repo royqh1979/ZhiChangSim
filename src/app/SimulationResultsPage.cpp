@@ -24,6 +24,9 @@ SimulationResultsPage::SimulationResultsPage(SimulationController *controller, Q
     m_custom->setObjectName(QStringLiteral("customResultsDirectory"));
     m_directory->setObjectName(QStringLiteral("resultsDirectoryEdit"));
     m_browse->setObjectName(QStringLiteral("browseResultsDirectory"));
+    m_companion->setToolTip(tr("Store Run files beside the saved model in a directory named <model-file-base>.runs. This is the default."));
+    m_custom->setToolTip(tr("Store Run files in the directory below instead of the model companion directory. Default: disabled."));
+    m_directory->setToolTip(tr("Custom Run directory. Relative paths are resolved from the directory containing the saved model."));
     m_browse->setText(QStringLiteral("..."));
     m_browse->setToolTip(tr("Browse for a Run directory"));
     auto *path = new QHBoxLayout;
