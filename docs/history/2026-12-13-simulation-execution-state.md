@@ -2,7 +2,7 @@
 
 创建时间：2026-12-13 09:06:48 +0800
 
-状态：第一阶段设计已评审，正在实施共享执行状态机、Core 交互会话与纯日志重放；第二阶段有界 Checkpoint 尚未实施。
+状态：第一阶段功能、等价性测试、K1 生命周期修复、同场景 profile 和双构建回归均已完成，等待用户审核；第二阶段有界 Checkpoint 尚未实施。
 
 ## 1. 背景与问题证据
 
@@ -171,3 +171,52 @@ Checkpoint 的记录位置必须包含已应用日志数量，避免恢复后重
 4. 自我审核旧单体执行路径是否已消除、是否存在平行算法或绕过权威状态的通道。
 5. 第一阶段停止等待用户审核；不自动提交、合并、推送，也不自动进入 Checkpoint 阶段。
 6. Checkpoint 阶段完成后重复等价性、profile 和双构建门禁，再停止等待审核。
+
+## 7. 第一阶段实施、复制证据与 KISS 审查
+
+### 7.1 已完成实现
+
+- 提交 `841102e Add interactive simulation execution state`。
+- 私有 `SimulationExecution` 拥有单次执行状态；普通 Runner 和交互会话共用初始化、当前点求值、Euler/RK4 和状态提交实现。
+- `InteractiveSimulationSession` 支持初始化、单步/多步 Forward、Backward、当前标量输入、日志重放、失败恢复和 reset。
+- 当前步输入使用显式 `QHash<StateSlot,double>` 参数，从 Session 日志提取并传到 RK 阶段；求值 Environment 不持有该输入，也不把它误作日志。
+- 本轮手动元素跳过自身公式并重算下游/K1；下一 DT 普通变量恢复公式，Literal 从 Run 初始输入恢复。
+- 数据驱动测试覆盖 28 个模型/积分方法组合的直接 Run、一次多步、连续单步、不规则分组、完整日志重放及重放后继续到终点；另有本轮输入、分支、失败/取消、边界和结果值语义测试，共 63 项专项断言场景。
+- Release 与 Debug 全量 CTest 均为 52/52 通过。
+
+### 7.2 普通 Run 性能与复制证据
+
+修改前后普通 Run checksum、样本数和 Literal 编译次数一致，但独立交替 A/B 仍有部分场景约 3–8% 回退，性能门禁未通过。
+
+`profile-execution-state` 对 Euler、RK4、Lookup、Macro、framework_1/5 逐次比较分配：两边 allocations/run 和 bytes/run 完全一致，没有发现额外堆复制或深拷贝。单次 Literal COW、结果返回引用计数等即使可以清理，也不能解释逐步回退。
+
+gprof 中基线 Runner self-time 为 0.19 s，当前外层相关函数合计同为 0.19 s；evaluateScheduled 为 0.10 s 对 0.09 s。插桩自身约占 70%，没有证据支持“空 manual 判断”或“成员函数调用本身”是根因。详细原始比较见 [共享执行状态与日志恢复 Profile](../profile/simulation-execution-state.md)。
+
+### 7.3 KISS 审查结论
+
+当前合理且应保留的边界：
+
+- 只有一个初始化、求值和积分算法实现，没有普通/交互平行引擎。
+- Plan 不可变；Execution 拥有可变状态；Session 日志是恢复权威；Checkpoint 尚未提前混入。
+- 当前步输入是显式 step 参数，不属于 Environment，也不进入普通 Run。
+- `currentResult()` 和 `editLog()` 按值发布，不泄漏内部指针。
+
+应在下一次结构修改前整体评审的简化项，不做零散性能补丁：
+
+1. `SimulationExecution::initialize(cancelled, evaluate)` 的布尔模式可去掉：初始化只建立状态，普通 Runner、Session 初始化和重放分别显式调用当前点求值，使处理顺序一目了然。
+2. 重放循环目前 `inputsAtStep()` 与 `applyEntries()` 分别扫描日志。两者应合并为一个“提取并应用当前步输入”的成员函数，返回当前步 Slot 输入表；这是实际重复遍历，但与普通 Run 回退无关。
+3. Execution 的 Literal 输入当前按值保存，普通 `execute()` 返回成员 Run 也存在值返回路径；应通过统一所有权审查决定是否使用调用栈内 const 引用和移动返回。这些至多影响每次 Run 边界，不能宣称能解决每步 8% 回退。
+4. Session 的 `currentStepIndex` 与 Execution 步序号不是无条件重复：前者表示最后有效日志分支，失败时后者可能已进入失败步骤。只有证明失败回滚后两者始终一致，才能进一步合并，不能为减少字段破坏失败恢复。
+5. 每次带手动输入的 Forward 采用完整日志重建，结构简单但成本随历史增长。第二阶段有界 Checkpoint 是既定解决方案，不在第一阶段临时加入采样点缓存或特殊路径。
+
+在性能根因未证实前，不再加入空输入特判、强制 inline、平行普通执行器或另一套积分路径。若继续性能工作，应先取得指令级热块证据；若用户接受当前小幅回退，也必须明确记录为接受的权衡，而不是宣称门禁通过。
+
+### 7.4 性能根因闭环与 K1 原地填充
+
+继续执行 RDTSC 分阶段对照后，差异集中在 Rates 而非积分主体。调用计数显示：每 600 万个当前点，Delay/Conveyor/Integrated 三组 K1 共产生 1800 万次“临时结果→持久成员”移动赋值，并额外产生约 1800 万次 QVector<double> 析构；热路径 optional 移动赋值同为约 1800 万次。堆分配次数和字节数不变，因此根因是临时结果生命周期和引用计数操作，不是深拷贝。
+
+三个 Rates 函数统一改为重置并填充调用方结果对象，K1 复用持久存储，K2/K3/K4 使用同一接口。没有新增空状态特判、强制 inline 或平行执行器。
+
+修复后 QVector<double> 析构从 202,144,026 降至 184,126,026，基线为 184,102,026；optional 热路径移动赋值降至 6000 次。Euler Rates 从约 64–70M cycles 降至 41.9M，低于基线约 50M。普通 Release 交替 A/B 不再出现原先约 8% 的稳定回退，全部样本数、checksum 和 Literal 编译次数保持一致。
+
+最终 Release、Debug 全量 CTest 均为 52/52 通过，完整日志重放 profile 的一致性断言通过。第一阶段在提交 `841102e` 之后保留上述性能修复和分析文档，等待用户审核，不自动提交或进入 Checkpoint 阶段。

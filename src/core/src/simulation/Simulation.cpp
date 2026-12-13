@@ -1037,12 +1037,13 @@ bool hasDelayRates(const QVector<DelayPlan> &plans, DelayRateStage stage)
     });
 }
 
-DelayRateResult delayRates(const QVector<DelayPlan> &plans, DelayState &state, DelayRateStage stage)
+void delayRates(const QVector<DelayPlan> &plans, DelayState &state, DelayRateStage stage, DelayRateResult &result)
 {
     QDS_DELAY_PROFILE(qds_delay_profile::Phase::Rates);
-    DelayRateResult result;
+    result.values.clear();
+    result.issue.reset();
     if (!hasDelayRates(plans, stage))
-        return result;
+        return;
     result.values.resize(state.levels.size());
     for (const DelayPlan &plan : plans) {
         if (!hasDifferentialState(plan.kind) || (plan.discrete && stage == DelayRateStage::Intermediate))
@@ -1057,7 +1058,7 @@ DelayRateResult delayRates(const QVector<DelayPlan> &plans, DelayState &state, D
             const double currentTime = state.currentTimes[slot];
             if (!std::isfinite(currentTime) || currentTime <= 0.0) {
                 result.issue = SimulationIssue {0, IssueSeverity::Error, "Delay time must be positive", "invalid-delay-time", {}};
-                return result;
+                return;
             }
             if (plan.kind == DelayKind::Material && plan.discrete && stage == DelayRateStage::ActualStep) {
                 for (int level = order - 1; level > 0; --level) {
@@ -1080,7 +1081,6 @@ DelayRateResult delayRates(const QVector<DelayPlan> &plans, DelayState &state, D
             }
         }
     }
-    return result;
 }
 
 void advanceContinuousDelayStages(const QVector<DelayPlan> &plans, DelayState &state,
@@ -1099,9 +1099,10 @@ void advanceContinuousDelayStages(const QVector<DelayPlan> &plans, DelayState &s
     }
 }
 
-ConveyorRateResult conveyorRates(const QVector<ConveyorStatePlan> &plans, const ConveyorRunState &state)
+void conveyorRates(const QVector<ConveyorStatePlan> &plans, const ConveyorRunState &state, ConveyorRateResult &result)
 {
-    ConveyorRateResult result;
+    result.values.clear();
+    result.issue.reset();
     result.values.fill(0.0, state.levels.size());
     for (const ConveyorStatePlan &plan : plans) {
         for (std::size_t flat = 0; flat < plan.count; ++flat) {
@@ -1116,7 +1117,7 @@ ConveyorRateResult conveyorRates(const QVector<ConveyorStatePlan> &plans, const 
             if (!std::isfinite(time) || time <= 0.0 || !std::isfinite(leak) || leak < 0.0) {
                 result.issue = SimulationIssue {plan.owner, IssueSeverity::Error, "Invalid conveyor time or leakage",
                     "invalid-conveyor-time", {}};
-                return result;
+                return;
             }
             double inflow = state.inputs[last];
             for (int level = 0; level < order; ++level) {
@@ -1127,7 +1128,6 @@ ConveyorRateResult conveyorRates(const QVector<ConveyorStatePlan> &plans, const 
             }
         }
     }
-    return result;
 }
 
 void advanceConveyors(const QVector<ConveyorStatePlan> &plans, ConveyorRunState &state,
@@ -2186,10 +2186,11 @@ std::optional<SimulationIssue> advanceQueues(const SimulationFormulaEnvironment 
     return std::nullopt;
 }
 
-IntegratedRateResult integratedRates(const SimulationFormulaEnvironment &runtime,
-    const QVector<IntegratedStatePlan> &integratedStatePlans)
+void integratedRates(const SimulationFormulaEnvironment &runtime,
+    const QVector<IntegratedStatePlan> &integratedStatePlans, IntegratedRateResult &result)
 {
-    IntegratedRateResult result;
+    result.values.clear();
+    result.issue.reset();
     EvaluationContext &context = runtime.evaluation;
     const std::size_t count = integratedStatePlans.isEmpty() ? 0
         : integratedStatePlans.back().base + integratedStatePlans.back().count;
@@ -2200,7 +2201,7 @@ IntegratedRateResult integratedRates(const SimulationFormulaEnvironment &runtime
         if (!element) {
             result.issue = SimulationIssue {plan.owner, IssueSeverity::Error,
                 "Integrated state variable no longer exists", "missing-simulation-variable", {}};
-            return result;
+            return;
         }
         const auto layout = runtime.arrayLayouts.constFind(plan.owner);
         if (indices.size() != plan.dimensions.size())
@@ -2220,13 +2221,13 @@ IntegratedRateResult integratedRates(const SimulationFormulaEnvironment &runtime
                 const auto value = evaluatedScalar(evaluated, plan.dimensions, indices, plan.owner, issue);
                 if (!value) {
                     result.issue = userModelIssue(runtime.model, issue);
-                    return result;
+                    return;
                 }
                 rate = *value;
                 if (!std::isfinite(rate) || isMissingValue(rate)) {
                     result.issue = userModelIssue(runtime.model, SimulationIssue {plan.owner, IssueSeverity::Error,
                         "Invalid integrated state rate", "simulation-evaluation", plan.call->span()});
-                    return result;
+                    return;
                 }
             } else {
                 rate = (context.integratedStateInputs->at(slot) - context.integratedStateValues->at(slot))
@@ -2236,7 +2237,6 @@ IntegratedRateResult integratedRates(const SimulationFormulaEnvironment &runtime
             advanceIndices(indices, plan.shape);
         }
     }
-    return result;
 }
 
 template <typename RateFor>
@@ -4428,17 +4428,17 @@ bool SimulationExecution::evaluateCurrentPoint(const SimulationStepInputs *stepI
     std::optional<SimulationProfileTimer> ratesTimer;
     ratesTimer.emplace(SimulationProfilePhase::Rates);
 #endif
-    delayK1 = delayRates(delayPlans, delayState, DelayRateStage::ActualStep);
+    delayRates(delayPlans, delayState, DelayRateStage::ActualStep, delayK1);
     if (delayK1.issue) {
         failEvaluation(*delayK1.issue);
         return false;
     }
-    conveyorK1 = conveyorRates(conveyorPlans, conveyorState);
+    conveyorRates(conveyorPlans, conveyorState, conveyorK1);
     if (conveyorK1.issue) {
         failEvaluation(*conveyorK1.issue);
         return false;
     }
-    integratedK1 = integratedRates(formulaEnvironment, integratedStatePlans);
+    integratedRates(formulaEnvironment, integratedStatePlans, integratedK1);
     if (integratedK1.issue) {
         failEvaluation(*integratedK1.issue);
         return false;
@@ -4542,13 +4542,16 @@ bool SimulationExecution::integrateCurrentStep(const SimulationStepInputs *stepI
                     planData(m_plan).m_evaluationTasks, currentTime + timeStep / 2.0, timeStep, stage, stageDelays,
                     stageIntegrated, stageQueues, stageConveyors, evaluationTime, true, stepInputs))
                 return failEvaluation(*issue);
-                    DelayRateResult delayK2 = delayRates(delayPlans, stageDelays, DelayRateStage::Intermediate);
+            DelayRateResult delayK2;
+            delayRates(delayPlans, stageDelays, DelayRateStage::Intermediate, delayK2);
             if (delayK2.issue)
                 return failEvaluation(*delayK2.issue);
-            const ConveyorRateResult conveyorRateK2 = conveyorRates(conveyorPlans, stageConveyors);
+            ConveyorRateResult conveyorRateK2;
+            conveyorRates(conveyorPlans, stageConveyors, conveyorRateK2);
             if (conveyorRateK2.issue)
                 return failEvaluation(*conveyorRateK2.issue);
-            const IntegratedRateResult integratedK2 = integratedRates(formulaEnvironment, integratedStatePlans);
+            IntegratedRateResult integratedK2;
+            integratedRates(formulaEnvironment, integratedStatePlans, integratedK2);
             if (integratedK2.issue)
                 return failEvaluation(*integratedK2.issue);
             const NetRateResult k2 = netRates(planData(m_plan).m_stockFlows, stage);
@@ -4568,13 +4571,16 @@ bool SimulationExecution::integrateCurrentStep(const SimulationStepInputs *stepI
                     planData(m_plan).m_evaluationTasks, currentTime + timeStep / 2.0, timeStep, stage, stageDelays,
                     stageIntegrated, stageQueues, stageConveyors, evaluationTime, true, stepInputs))
                 return failEvaluation(*issue);
-                    DelayRateResult delayK3 = delayRates(delayPlans, stageDelays, DelayRateStage::Intermediate);
+            DelayRateResult delayK3;
+            delayRates(delayPlans, stageDelays, DelayRateStage::Intermediate, delayK3);
             if (delayK3.issue)
                 return failEvaluation(*delayK3.issue);
-            const ConveyorRateResult conveyorRateK3 = conveyorRates(conveyorPlans, stageConveyors);
+            ConveyorRateResult conveyorRateK3;
+            conveyorRates(conveyorPlans, stageConveyors, conveyorRateK3);
             if (conveyorRateK3.issue)
                 return failEvaluation(*conveyorRateK3.issue);
-            const IntegratedRateResult integratedK3 = integratedRates(formulaEnvironment, integratedStatePlans);
+            IntegratedRateResult integratedK3;
+            integratedRates(formulaEnvironment, integratedStatePlans, integratedK3);
             if (integratedK3.issue)
                 return failEvaluation(*integratedK3.issue);
             const NetRateResult k3 = netRates(planData(m_plan).m_stockFlows, stage);
@@ -4594,13 +4600,16 @@ bool SimulationExecution::integrateCurrentStep(const SimulationStepInputs *stepI
                     planData(m_plan).m_evaluationTasks, currentTime + timeStep, timeStep, stage, stageDelays,
                     stageIntegrated, stageQueues, stageConveyors, evaluationTime, true, stepInputs))
                 return failEvaluation(*issue);
-                    DelayRateResult delayK4 = delayRates(delayPlans, stageDelays, DelayRateStage::Intermediate);
+            DelayRateResult delayK4;
+            delayRates(delayPlans, stageDelays, DelayRateStage::Intermediate, delayK4);
             if (delayK4.issue)
                 return failEvaluation(*delayK4.issue);
-            const ConveyorRateResult conveyorRateK4 = conveyorRates(conveyorPlans, stageConveyors);
+            ConveyorRateResult conveyorRateK4;
+            conveyorRates(conveyorPlans, stageConveyors, conveyorRateK4);
             if (conveyorRateK4.issue)
                 return failEvaluation(*conveyorRateK4.issue);
-            const IntegratedRateResult integratedK4 = integratedRates(formulaEnvironment, integratedStatePlans);
+            IntegratedRateResult integratedK4;
+            integratedRates(formulaEnvironment, integratedStatePlans, integratedK4);
             if (integratedK4.issue)
                 return failEvaluation(*integratedK4.issue);
             const NetRateResult k4 = netRates(planData(m_plan).m_stockFlows, stage);

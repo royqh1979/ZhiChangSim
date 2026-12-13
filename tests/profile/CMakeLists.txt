@@ -24,6 +24,12 @@ add_executable(profile-interactive-simulation
 target_link_libraries(profile-interactive-simulation PRIVATE QDS::Core Qt5::Core)
 add_dependencies(all-profile-targets profile-interactive-simulation)
 
+add_executable(profile-execution-state
+    ExecutionStateProfile.cpp
+)
+target_link_libraries(profile-execution-state PRIVATE QDS::Core Qt5::Core)
+add_dependencies(all-profile-targets profile-execution-state)
+
 add_executable(profile-sensitivity
     SensitivityProfile.cpp
 )

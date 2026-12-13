@@ -24,6 +24,7 @@ cmake --build <RELEASE_BUILD_DIR> --target all-profile-targets --parallel
 <RELEASE_BUILD_DIR>/tests/profile/profile-formula.exe 1000
 <RELEASE_BUILD_DIR>/tests/profile/profile-simulation.exe 1000
 <RELEASE_BUILD_DIR>/tests/profile/profile-interactive-simulation.exe 100
+<RELEASE_BUILD_DIR>/tests/profile/profile-execution-state.exe 1000 1000
 <RELEASE_BUILD_DIR>/tests/profile/profile-sensitivity.exe 10 1000 8 1
 <RELEASE_BUILD_DIR>/tests/profile/profile-sensitivity.exe 10 1000 8 4
 <RELEASE_BUILD_DIR>/tests/profile/profile-experiment.exe 5 1000 8 4
