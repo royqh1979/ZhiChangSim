@@ -1283,7 +1283,9 @@ struct FindZeroRunState {
     FindZeroWork work;
 };
 
-struct SimulationFormulaRuntime {
+using SimulationStepInputs = QHash<StateSlot, double>;
+
+struct SimulationFormulaEnvironment {
     const ExpandedModel &model;
     const std::unordered_map<EntityId, CompiledElementFormula> &formulas;
     const QVector<EntityId> &outputOrder;
@@ -1346,7 +1348,7 @@ void copyVariableState(const VariableState &source, VariableState &target)
 #endif
 }
 
-std::optional<SimulationIssue> evaluateVariable(const SimulationFormulaRuntime &runtime,
+std::optional<SimulationIssue> evaluateVariable(const SimulationFormulaEnvironment &runtime,
     StateSlot stateSlot, VariableState &target)
 {
     const EntityId id = runtime.outputOrder[stateSlot];
@@ -1441,6 +1443,14 @@ std::optional<SimulationIssue> evaluateVariable(const SimulationFormulaRuntime &
     return std::nullopt;
 }
 
+std::optional<SimulationIssue> evaluateVariableWithStepInputs(const SimulationFormulaEnvironment &runtime,
+    StateSlot stateSlot, VariableState &target, const SimulationStepInputs *stepInputs)
+{
+    if (stepInputs && stepInputs->contains(stateSlot))
+        return std::nullopt;
+    return evaluateVariable(runtime, stateSlot, target);
+}
+
 class SimultaneousContextGuard
 {
 public:
@@ -1465,9 +1475,9 @@ private:
     int m_group;
 };
 
-std::optional<SimulationIssue> solveSimultaneousGroup(const SimulationFormulaRuntime &runtime,
+std::optional<SimulationIssue> solveSimultaneousGroup(const SimulationFormulaEnvironment &runtime,
     SimulationExecutionContext &resolved, std::size_t groupIndex, VariableState &target, double time,
-    bool restorePreviousTime)
+    bool restorePreviousTime, const SimulationStepInputs *stepInputs = nullptr)
 {
     if (!resolved.simultaneousGroups || !resolved.simultaneous || groupIndex >= resolved.simultaneousGroups->size()
         || groupIndex >= static_cast<std::size_t>(resolved.simultaneous->size()))
@@ -1537,7 +1547,7 @@ std::optional<SimulationIssue> solveSimultaneousGroup(const SimulationFormulaRun
                     return SimulationIssue {plan.owner, IssueSeverity::Error, "Invalid SIMULTANEOUS group task",
                         "simulation-evaluation", {}};
                 ++qds_simultaneous_profile::evaluations;
-                if (const auto issue = evaluateVariable(runtime, task.variable, target))
+                if (const auto issue = evaluateVariableWithStepInputs(runtime, task.variable, target, stepInputs))
                     return issue;
             }
         }
@@ -1589,11 +1599,12 @@ private:
 };
 
 struct FindZeroResidualContext {
-    const SimulationFormulaRuntime *runtime = nullptr;
+    const SimulationFormulaEnvironment *runtime = nullptr;
     VariableState *target = nullptr;
     const FindZeroGroupPlan *plan = nullptr;
     const QVector<SimulationTask> *tasks = nullptr;
     const ArrayLayout *layout = nullptr;
+    const SimulationStepInputs *stepInputs = nullptr;
 };
 
 std::optional<SimulationIssue> evaluateFindZeroResidual(void *opaque, const QVector<double> &x, QVector<double> &residual)
@@ -1630,7 +1641,7 @@ std::optional<SimulationIssue> evaluateFindZeroResidual(void *opaque, const QVec
         if (task.kind != SimulationTaskKind::EvaluateVariable)
             return SimulationIssue {plan.owner, IssueSeverity::Error, "Invalid FIND ZERO residual task",
                 "simulation-evaluation", {}};
-        if (const auto issue = evaluateVariable(*context.runtime, task.variable, *context.target))
+        if (const auto issue = evaluateVariableWithStepInputs(*context.runtime, task.variable, *context.target, context.stepInputs))
             return issue;
     }
     const Value &residualValue = context.target->value(plan.residualSlot);
@@ -1705,8 +1716,9 @@ bool finiteFindZeroValues(const QVector<double> &values, bool nonzero)
     return true;
 }
 
-std::optional<SimulationIssue> solveFindZeroGroup(const SimulationFormulaRuntime &runtime,
-    SimulationExecutionContext &resolved, std::size_t groupIndex, VariableState &target, bool restorePreviousTime)
+std::optional<SimulationIssue> solveFindZeroGroup(const SimulationFormulaEnvironment &runtime,
+    SimulationExecutionContext &resolved, std::size_t groupIndex, VariableState &target, bool restorePreviousTime,
+    const SimulationStepInputs *stepInputs = nullptr)
 {
     if (!resolved.findZeroGroups || !resolved.findZero || groupIndex >= resolved.findZeroGroups->size()
         || groupIndex >= static_cast<std::size_t>(resolved.findZero->size()))
@@ -1775,7 +1787,7 @@ std::optional<SimulationIssue> solveFindZeroGroup(const SimulationFormulaRuntime
                 ++qds_find_zero_profile::previousTimeRestores;
         }
     }
-    FindZeroResidualContext residualContext {&runtime, &target, &plan, &tasks, layout};
+    FindZeroResidualContext residualContext {&runtime, &target, &plan, &tasks, layout, stepInputs};
     ++qds_find_zero_profile::solves;
     FindZeroNumericResult numeric;
     {
@@ -1813,11 +1825,12 @@ std::optional<SimulationIssue> sampleDataValues(const EvaluationContext &context
     return std::nullopt;
 }
 
-std::optional<SimulationIssue> evaluateScheduled(const SimulationFormulaRuntime &runtime,
+std::optional<SimulationIssue> evaluateScheduled(const SimulationFormulaEnvironment &runtime,
     SimulationExecutionContext &resolved, QVector<DelayPlan> &delayPlans,
     QVector<ConveyorStatePlan> &conveyorPlans, const QVector<SimulationTask> &tasks,
     double time, double timeStep, VariableState &target, DelayState &delays, IntegratedStateState &integrated,
-    QueueRunState &queues, ConveyorRunState &conveyors, double &evaluationTime, bool restorePreviousTime = false)
+    QueueRunState &queues, ConveyorRunState &conveyors, double &evaluationTime, bool restorePreviousTime = false,
+    const SimulationStepInputs *stepInputs = nullptr)
 {
     QDS_DELAY_PROFILE(qds_delay_profile::Phase::Scheduled);
     EvaluationContext &context = runtime.evaluation;
@@ -1838,25 +1851,32 @@ std::optional<SimulationIssue> evaluateScheduled(const SimulationFormulaRuntime 
     for (const SimulationTask &task : tasks) {
         if (task.kind == SimulationTaskKind::EvaluateVariable) {
             context.combinedDelayState = -1;
+            if (stepInputs && stepInputs->contains(task.variable))
+                continue;
             if (const auto issue = evaluateVariable(runtime, task.variable, target))
                 return issue;
             continue;
         }
         if (task.kind == SimulationTaskKind::EvaluateAndSampleDelay) {
             context.combinedDelayState = static_cast<int>(task.delay);
+            if (stepInputs && stepInputs->contains(task.variable))
+                continue;
             if (const auto issue = evaluateVariable(runtime, task.variable, target))
                 return issue;
             continue;
         }
         if (task.kind == SimulationTaskKind::SolveSimultaneous) {
             context.combinedDelayState = -1;
-            if (const auto issue = solveSimultaneousGroup(runtime, resolved, task.group, target, time, restorePreviousTime))
+            if (const auto issue = solveSimultaneousGroup(runtime, resolved, task.group, target, time, restorePreviousTime, stepInputs))
                 return issue;
             continue;
         }
         if (task.kind == SimulationTaskKind::SolveFindZero) {
             context.combinedDelayState = -1;
-            if (const auto issue = solveFindZeroGroup(runtime, resolved, task.group, target, restorePreviousTime))
+            if (task.group < resolved.findZeroGroups->size() && stepInputs
+                && stepInputs->contains((*resolved.findZeroGroups)[task.group].ownerSlot))
+                continue;
+            if (const auto issue = solveFindZeroGroup(runtime, resolved, task.group, target, restorePreviousTime, stepInputs))
                 return issue;
             continue;
         }
@@ -1864,6 +1884,8 @@ std::optional<SimulationIssue> evaluateScheduled(const SimulationFormulaRuntime 
             if (task.delay >= conveyorPlans.size())
                 return SimulationIssue {0, IssueSeverity::Error, "Invalid conveyor sampling task", "simulation-evaluation", {}};
             ConveyorStatePlan &plan = conveyorPlans[task.delay];
+            if (stepInputs && stepInputs->contains(plan.ownerSlot))
+                continue;
             const EntityId id = plan.owner;
             const ExpandedVariable *element = runtime.model.find(id);
             if (!element || !plan.call)
@@ -1887,6 +1909,8 @@ std::optional<SimulationIssue> evaluateScheduled(const SimulationFormulaRuntime 
         if (task.delay >= delayPlans.size())
             return SimulationIssue {0, IssueSeverity::Error, "Invalid delay sampling task", "simulation-evaluation", {}};
         DelayPlan &plan = delayPlans[task.delay];
+        if (stepInputs && stepInputs->contains(plan.ownerSlot))
+            continue;
         const EntityId id = plan.owner;
         const ExpandedVariable *element = runtime.model.find(id);
         if (!element || !plan.call)
@@ -1922,7 +1946,7 @@ std::optional<SimulationIssue> forEachCachedValueInFormula(const CompiledFormula
 }
 
 template <typename Action>
-std::optional<SimulationIssue> forEachCachedValueCall(const SimulationFormulaRuntime &runtime,
+std::optional<SimulationIssue> forEachCachedValueCall(const SimulationFormulaEnvironment &runtime,
     const QVector<StateSlot> &order, CachedValueKind kind, const Action &action)
 {
     EvaluationContext &context = runtime.evaluation;
@@ -1963,7 +1987,7 @@ std::optional<SimulationIssue> forEachCachedValueCall(const SimulationFormulaRun
     return std::nullopt;
 }
 
-std::optional<SimulationIssue> initializeRemainingInitialCalls(const SimulationFormulaRuntime &runtime,
+std::optional<SimulationIssue> initializeRemainingInitialCalls(const SimulationFormulaEnvironment &runtime,
     const QVector<StateSlot> &order)
 {
     return forEachCachedValueCall(runtime, order, CachedValueKind::Initial,
@@ -1978,7 +2002,7 @@ std::optional<SimulationIssue> initializeRemainingInitialCalls(const SimulationF
         });
 }
 
-std::optional<SimulationIssue> advancePreviousValues(const SimulationFormulaRuntime &runtime,
+std::optional<SimulationIssue> advancePreviousValues(const SimulationFormulaEnvironment &runtime,
     const QVector<StateSlot> &order)
 {
     return forEachCachedValueCall(runtime, order, CachedValueKind::Previous,
@@ -2008,7 +2032,7 @@ std::optional<SimulationIssue> advancePreviousValues(const SimulationFormulaRunt
         });
 }
 
-std::optional<SimulationIssue> advanceIrrs(const SimulationFormulaRuntime &runtime,
+std::optional<SimulationIssue> advanceIrrs(const SimulationFormulaEnvironment &runtime,
     const QVector<IrrPlan> &plans, QVector<IrrState> &states, double time, double timeStep)
 {
     for (int index = 0; index < plans.size(); ++index) {
@@ -2026,7 +2050,7 @@ std::optional<SimulationIssue> advanceIrrs(const SimulationFormulaRuntime &runti
     return std::nullopt;
 }
 
-std::optional<SimulationIssue> advanceDepreciations(const SimulationFormulaRuntime &runtime,
+std::optional<SimulationIssue> advanceDepreciations(const SimulationFormulaEnvironment &runtime,
     const QVector<DepreciationPlan> &plans, QVector<DepreciationState> &states, double time, double timeStep)
 {
     for (int index = 0; index < plans.size(); ++index) {
@@ -2044,7 +2068,7 @@ std::optional<SimulationIssue> advanceDepreciations(const SimulationFormulaRunti
     return std::nullopt;
 }
 
-std::optional<SimulationIssue> advanceNetPresentValues(const SimulationFormulaRuntime &runtime,
+std::optional<SimulationIssue> advanceNetPresentValues(const SimulationFormulaEnvironment &runtime,
     const QVector<IntegratedStatePlan> &integratedStatePlans, IntegratedStateState &state, double actualDt)
 {
     EvaluationContext &context = runtime.evaluation;
@@ -2083,7 +2107,7 @@ std::optional<SimulationIssue> advanceNetPresentValues(const SimulationFormulaRu
     return std::nullopt;
 }
 
-std::optional<SimulationIssue> advanceQueues(const SimulationFormulaRuntime &runtime,
+std::optional<SimulationIssue> advanceQueues(const SimulationFormulaEnvironment &runtime,
     QVector<QueueStatePlan> &queuePlans, QueueRunState &queues, double actualDt)
 {
     EvaluationContext &context = runtime.evaluation;
@@ -2162,7 +2186,7 @@ std::optional<SimulationIssue> advanceQueues(const SimulationFormulaRuntime &run
     return std::nullopt;
 }
 
-IntegratedRateResult integratedRates(const SimulationFormulaRuntime &runtime,
+IntegratedRateResult integratedRates(const SimulationFormulaEnvironment &runtime,
     const QVector<IntegratedStatePlan> &integratedStatePlans)
 {
     IntegratedRateResult result;
@@ -3988,6 +4012,93 @@ SimulationLiteralValues sourceScalarLiteralValues(const SimulationPlan &plan)
 
 } // namespace
 
+class SimulationExecution
+{
+public:
+    SimulationExecution(const SimulationPlan &plan, SimulationLiteralValues literalValues,
+        std::optional<quint32> randomSeedOverride)
+        : m_plan(plan)
+        , m_literalValues(std::move(literalValues))
+        , m_randomSeedOverride(randomSeedOverride)
+        , values {&context.valueArena, 0}
+        , resolved {planData(plan).m_model, context, &values, &delayState}
+        , formulaEnvironment {planData(plan).m_model, planData(plan).m_formulas, planData(plan).m_outputOrder,
+            planData(plan).m_arrayLayouts, planData(plan).m_assignmentTargets, context}
+    {
+    }
+
+    SimulationRun execute(const SimulationRunner::Cancellation &cancelled);
+    bool initialize(const SimulationRunner::Cancellation &cancelled, bool evaluate = true);
+    bool advanceOneStep(const SimulationRunner::Cancellation &cancelled,
+        const SimulationStepInputs *stepInputs = nullptr);
+    bool evaluateCurrentPoint(const SimulationStepInputs *stepInputs = nullptr);
+    bool integrateCurrentStep(const SimulationStepInputs *stepInputs = nullptr);
+    void restoreLiteralInputs(const SimulationStepInputs *stepInputs);
+    void resume();
+
+    SimulationRun interactiveResult() const;
+    std::optional<double> currentScalarValue(const QString &nameKey) const;
+    bool setCurrentScalarValue(const QString &nameKey, double value);
+    bool initialized() const { return m_status != ExecutionStatus::NotStarted; }
+    bool running() const { return m_status == ExecutionStatus::Running; }
+    double time() const { return currentTime; }
+    quint64 steps() const { return stepIndex; }
+
+    bool stopWithIssue(SimulationRunStatus status, EntityId id, QString message, QString code,
+        SourceSpan span, double currentTime);
+    bool failEvaluation(const SimulationIssue &issue);
+
+private:
+    enum class ExecutionStatus {
+        NotStarted,
+        Running,
+        Completed,
+        Cancelled,
+        Failed
+    };
+
+    const SimulationPlan &m_plan;
+    SimulationLiteralValues m_literalValues;
+    std::optional<quint32> m_randomSeedOverride;
+    SimulationRunner::Cancellation cancelled;
+    SimulationRun run;
+    EvaluationContext context;
+    VariableState values;
+    DelayState delayState;
+    CachedValueState cachedValueState;
+    IntegratedStateState integratedState;
+    QVector<double> arrayShiftOutputs;
+    ConveyorRunState conveyorState;
+    QueueRunState queueState;
+    QVector<DelayPlan> delayPlans;
+    QVector<ConveyorStatePlan> conveyorPlans;
+    QVector<QueueStatePlan> queuePlans;
+    QVector<ArrayShiftPlan> arrayShiftPlans;
+    QVector<CachedValuePlan> cachedValuePlans;
+    QVector<IntegratedStatePlan> integratedStatePlans;
+    QVector<DepreciationPlan> depreciationPlans;
+    QVector<DepreciationState> depreciationState;
+    QVector<IrrPlan> irrPlans;
+    QVector<IrrState> irrState;
+    QVector<SimultaneousRunState> simultaneousState;
+    QVector<FindZeroRunState> findZeroState;
+    SimulationExecutionContext resolved;
+    SimulationFormulaEnvironment formulaEnvironment;
+    DelayRateResult delayK1;
+    ConveyorRateResult conveyorK1;
+    IntegratedRateResult integratedK1;
+    ExecutionStatus m_status = ExecutionStatus::NotStarted;
+    double currentTime = 0.0;
+    double evaluationTime = 0.0;
+    double timeStep = 0.0;
+    double remaining = 0.0;
+    double nextSave = 0.0;
+    double timeTolerance = 0.0;
+    quint64 stepIndex = 0;
+    bool firstPoint = true;
+    bool hasIntegratedValues = false;
+};
+
 SimulationRunner::SimulationRunner(const SimulationPlan &plan)
     : SimulationRunner(plan, sourceScalarLiteralValues(plan))
 {
@@ -4001,34 +4112,60 @@ SimulationRunner::SimulationRunner(const SimulationPlan &plan, SimulationLiteral
 {
 }
 
-SimulationRun SimulationRunner::stopWithIssue(SimulationRun run, SimulationRunStatus status, EntityId id,
-    QString message, QString code, SourceSpan span, double currentTime) const
+bool SimulationExecution::stopWithIssue(SimulationRunStatus status, EntityId id, QString message,
+    QString code, SourceSpan span, double currentTime)
 {
+    m_status = status == SimulationRunStatus::Cancelled ? ExecutionStatus::Cancelled : ExecutionStatus::Failed;
     run.m_status = status;
     run.m_endTime = currentTime;
     run.m_issues.push_back(publicModelIssue(planData(m_plan).m_model, userModelIssue(planData(m_plan).m_model,
         {id, status == SimulationRunStatus::Cancelled ? IssueSeverity::Warning : IssueSeverity::Error,
             std::move(message), std::move(code), span})));
-    return run;
+    return false;
 }
 
-SimulationRun SimulationRunner::failEvaluation(SimulationRun run, const SimulationIssue &issue, double evaluationTime) const
+bool SimulationExecution::failEvaluation(const SimulationIssue &issue)
 {
-    run.m_status = issue.code == QStringLiteral("simulation-cancelled")
-        ? SimulationRunStatus::Cancelled : SimulationRunStatus::Failed;
+    const bool cancellation = issue.code == QStringLiteral("simulation-cancelled");
+    m_status = cancellation ? ExecutionStatus::Cancelled : ExecutionStatus::Failed;
+    run.m_status = cancellation ? SimulationRunStatus::Cancelled : SimulationRunStatus::Failed;
     run.m_endTime = evaluationTime;
     run.m_issues.push_back(publicModelIssue(planData(m_plan).m_model, issue));
-    return run;
+    return false;
 }
 
 SimulationRun SimulationRunner::run(const Cancellation &cancelled)
 {
+    SimulationExecution execution(m_plan, m_literalValues, m_randomSeedOverride);
+    return execution.execute(cancelled);
+}
+
+SimulationRun SimulationExecution::execute(const SimulationRunner::Cancellation &cancelled)
+{
 #ifdef QDS_PROFILE_SIMULATION_TIMING
     SimulationProfileTimer runTimer(SimulationProfilePhase::Run);
+#endif
+    if (!initialize(cancelled))
+        return run;
+    while (m_status == ExecutionStatus::Running) {
+        if (!integrateCurrentStep())
+            break;
+        if (!evaluateCurrentPoint())
+            break;
+    }
+    return run;
+}
+
+bool SimulationExecution::initialize(const SimulationRunner::Cancellation &inputCancelled, bool evaluate)
+{
+    cancelled = inputCancelled;
+    context.cancelled = &cancelled;
+#ifdef QDS_PROFILE_SIMULATION_TIMING
     std::optional<SimulationProfileTimer> setupTimer;
     setupTimer.emplace(SimulationProfilePhase::Setup);
 #endif
-    SimulationRun run;
+    m_status = ExecutionStatus::Running;
+    run = SimulationRun {};
     run.m_settings = m_plan.settings();
     run.m_histories.resize(planData(m_plan).m_outputOrder.size());
     for (const EntityId id : planData(m_plan).m_outputOrder) {
@@ -4041,14 +4178,14 @@ SimulationRun SimulationRunner::run(const Cancellation &cancelled)
         }
     }
 
-    EvaluationContext context;
     if (!context.valueArena.configureGlobals(planData(m_plan).m_outputOrder.size(), 3)) {
+        m_status = ExecutionStatus::Failed;
         run.m_status = SimulationRunStatus::Failed;
         run.m_issues.push_back({QString(), IssueSeverity::Error, "Cannot allocate simulation value storage",
             "simulation-value-allocation", {}});
-        return run;
+        return false;
     }
-    VariableState values {&context.valueArena, context.valueArena.globalBase(0)};
+    values.base = context.valueArena.globalBase(0);
 #ifdef QT_DEBUG
     values.initialized.fill(false, planData(m_plan).m_outputOrder.size());
 #endif
@@ -4057,8 +4194,9 @@ SimulationRun SimulationRunner::run(const Cancellation &cancelled)
         const auto literal = element ? m_literalValues.constFind(element->nameKey()) : m_literalValues.constEnd();
         if (!element || literal == m_literalValues.constEnd() || !std::isfinite(literal.value())) {
             const SourceSpan span = element && element->formula().root() ? element->formula().root()->span() : SourceSpan {};
-            return stopWithIssue(std::move(run), SimulationRunStatus::Failed, id,
+            stopWithIssue(SimulationRunStatus::Failed, id,
                 "Scalar literal value is missing or not finite", "invalid-scalar-literal", span, m_plan.settings().initialTime());
+            return false;
         }
         const StateSlot slot = planData(m_plan).m_stateSlots.value(id);
         values.value(slot) = literal.value();
@@ -4067,18 +4205,14 @@ SimulationRun SimulationRunner::run(const Cancellation &cancelled)
         values.initialized[slot] = true;
 #endif
     }
-    DelayState delayState;
-    CachedValueState cachedValueState;
     cachedValueState.values.resize(planData(m_plan).m_cachedValueSlots);
     cachedValueState.initialized.fill(false, planData(m_plan).m_cachedValueSlots);
-    IntegratedStateState integratedState;
     integratedState.values.resize(planData(m_plan).m_integratedStateSlots);
     integratedState.inputs.resize(planData(m_plan).m_integratedStateSlots);
     integratedState.averageTimes.resize(planData(m_plan).m_integratedStateSlots);
     integratedState.discountFactors.resize(planData(m_plan).m_integratedStateSlots);
     integratedState.initialized.fill(false, planData(m_plan).m_integratedStateSlots);
-    QVector<double> arrayShiftOutputs(planData(m_plan).m_arrayShiftSlots, 0.0);
-    ConveyorRunState conveyorState;
+    arrayShiftOutputs.fill(0.0, planData(m_plan).m_arrayShiftSlots);
     conveyorState.levels.resize(planData(m_plan).m_conveyorSlots);
     conveyorState.inputs.resize(planData(m_plan).m_conveyorSlots);
     conveyorState.times.resize(planData(m_plan).m_conveyorSlots);
@@ -4086,7 +4220,6 @@ SimulationRun SimulationRunner::run(const Cancellation &cancelled)
     conveyorState.orders.fill(0, planData(m_plan).m_conveyorSlots);
     conveyorState.initialized.fill(false, planData(m_plan).m_conveyorSlots);
     conveyorState.touched.fill(false, planData(m_plan).m_conveyorSlots);
-    QueueRunState queueState;
     queueState.contents.resize(planData(m_plan).m_queueSlots);
     queueState.totals.resize(planData(m_plan).m_queueSlots);
     queueState.batches.resize(planData(m_plan).m_queueSlots);
@@ -4101,18 +4234,18 @@ SimulationRun SimulationRunner::run(const Cancellation &cancelled)
     delayState.outputValid.fill(false, planData(m_plan).m_delaySlots);
     delayState.orders.fill(0, planData(m_plan).m_delaySlots);
     delayState.pointers.fill(0, planData(m_plan).m_delaySlots);
-    QVector<DelayPlan> delayPlans = planData(m_plan).m_delays;
-    QVector<ConveyorStatePlan> conveyorPlans = planData(m_plan).m_conveyors;
-    QVector<QueueStatePlan> queuePlans = planData(m_plan).m_queues;
-    QVector<ArrayShiftPlan> arrayShiftPlans = planData(m_plan).m_arrayShifts;
-    QVector<CachedValuePlan> cachedValuePlans = planData(m_plan).m_cachedValues;
-    QVector<IntegratedStatePlan> integratedStatePlans = planData(m_plan).m_integratedStates;
-    QVector<DepreciationPlan> depreciationPlans = planData(m_plan).m_depreciations;
-    QVector<DepreciationState> depreciationState(planData(m_plan).m_depreciations.size());
-    QVector<IrrPlan> irrPlans = planData(m_plan).m_irrs;
-    QVector<IrrState> irrState(planData(m_plan).m_irrs.size());
-    QVector<SimultaneousRunState> simultaneousState(planData(m_plan).m_simultaneousGroups.size());
-    QVector<FindZeroRunState> findZeroState(planData(m_plan).m_findZeroGroups.size());
+    delayPlans = planData(m_plan).m_delays;
+    conveyorPlans = planData(m_plan).m_conveyors;
+    queuePlans = planData(m_plan).m_queues;
+    arrayShiftPlans = planData(m_plan).m_arrayShifts;
+    cachedValuePlans = planData(m_plan).m_cachedValues;
+    integratedStatePlans = planData(m_plan).m_integratedStates;
+    depreciationPlans = planData(m_plan).m_depreciations;
+    depreciationState.resize(planData(m_plan).m_depreciations.size());
+    irrPlans = planData(m_plan).m_irrs;
+    irrState.resize(planData(m_plan).m_irrs.size());
+    simultaneousState.resize(planData(m_plan).m_simultaneousGroups.size());
+    findZeroState.resize(planData(m_plan).m_findZeroGroups.size());
     if (m_plan.settings().integrationMethod() == IntegrationMethod::RungeKutta4) {
         for (int index = 0; index < planData(m_plan).m_simultaneousGroups.size(); ++index)
             simultaneousState[index].previousTime.resize(planData(m_plan).m_simultaneousGroups[index].observed.size());
@@ -4136,8 +4269,8 @@ SimulationRun SimulationRunner::run(const Cancellation &cancelled)
                 delayState.orders[plan.base + element] = plan.order;
         }
     }
-    double currentTime = m_plan.settings().initialTime();
-    double evaluationTime = currentTime;
+    currentTime = m_plan.settings().initialTime();
+    evaluationTime = currentTime;
     if (m_randomSeedOverride)
         context.randomStreams.setDefaultSeed(*m_randomSeedOverride);
     else if (planData(m_plan).m_noiseSeed)
@@ -4146,14 +4279,11 @@ SimulationRun SimulationRunner::run(const Cancellation &cancelled)
     context.finalTime = m_plan.settings().finalTime();
     context.inputTime = currentTime;
     context.inputDt = m_plan.settings().timeStep();
-    SimulationExecutionContext resolved {planData(m_plan).m_model, context, &values, &delayState};
     resolved.simultaneousGroups = &planData(m_plan).m_simultaneousGroups;
     resolved.simultaneous = &simultaneousState;
     resolved.findZeroGroups = &planData(m_plan).m_findZeroGroups;
     resolved.findZero = &findZeroState;
     resolved.issues = &run.m_issues;
-    SimulationFormulaRuntime formulaRuntime {planData(m_plan).m_model, planData(m_plan).m_formulas, planData(m_plan).m_outputOrder,
-        planData(m_plan).m_arrayLayouts, planData(m_plan).m_assignmentTargets, context};
     context.delayPlans = &delayPlans;
     context.delayLevels = &resolved.delays->levels;
     context.delayInputs = &resolved.delays->inputs;
@@ -4193,7 +4323,7 @@ SimulationRun SimulationRunner::run(const Cancellation &cancelled)
     context.queueTotals = &queueState.totals;
     context.delayBatchStates = &queueState.batches;
     context.queueInitialized = &queueState.initialized;
-    context.readDimension = [&resolved](const QString &name) {
+    context.readDimension = [this](const QString &name) {
         return resolved.document.findDimension(name);
     };
     context.dataPlans = &planData(m_plan).m_data;
@@ -4204,7 +4334,7 @@ SimulationRun SimulationRunner::run(const Cancellation &cancelled)
         return sampleData(plan.series, plan.interpolationMode, time);
     };
     context.cancelled = &cancelled;
-    context.readState = [&resolved](StateSlot slot) -> std::optional<Value> {
+    context.readState = [this](StateSlot slot) -> std::optional<Value> {
         if (slot >= resolved.target->arena->globalCount())
             return std::nullopt;
 #ifdef QT_DEBUG
@@ -4212,7 +4342,7 @@ SimulationRun SimulationRunner::run(const Cancellation &cancelled)
 #endif
         return resolved.target->value(slot);
     };
-    context.writeStateSlot = [&resolved](StateSlot slot) -> Value * {
+    context.writeStateSlot = [this](StateSlot slot) -> Value * {
         if (slot >= resolved.target->arena->globalCount())
             return nullptr;
 #ifdef QT_DEBUG
@@ -4220,104 +4350,144 @@ SimulationRun SimulationRunner::run(const Cancellation &cancelled)
 #endif
         return &resolved.target->value(slot);
     };
-    if (cancelled && cancelled())
-        return stopWithIssue(std::move(run), SimulationRunStatus::Cancelled, 0, "Simulation cancelled", "simulation-cancelled", {}, currentTime);
+    if (cancelled && cancelled()) {
+        stopWithIssue(SimulationRunStatus::Cancelled, 0, "Simulation cancelled", "simulation-cancelled", {}, currentTime);
+        return false;
+    }
 #ifdef QDS_PROFILE_SIMULATION_TIMING
     setupTimer.reset();
     {
         SimulationProfileTimer initializationTimer(SimulationProfilePhase::Initialization);
 #endif
     context.initialization = true;
-    std::optional<SimulationIssue> initializationIssue = evaluateScheduled(formulaRuntime, resolved, delayPlans, conveyorPlans,
+    std::optional<SimulationIssue> initializationIssue = evaluateScheduled(formulaEnvironment, resolved, delayPlans, conveyorPlans,
         planData(m_plan).m_initializationTasks, currentTime, m_plan.settings().timeStep(), values, delayState, integratedState,
         queueState, conveyorState, evaluationTime);
     if (!initializationIssue)
-        initializationIssue = initializeRemainingInitialCalls(formulaRuntime, planData(m_plan).m_initializationOrder);
+        initializationIssue = initializeRemainingInitialCalls(formulaEnvironment, planData(m_plan).m_initializationOrder);
     context.initialization = false;
-    if (initializationIssue)
-        return failEvaluation(std::move(run), *initializationIssue, evaluationTime);
+    if (initializationIssue) {
+        failEvaluation(*initializationIssue);
+        return false;
+    }
 #ifdef QDS_PROFILE_SIMULATION_TIMING
     }
 #endif
 
-    const bool hasIntegratedValues = !planData(m_plan).m_stockFlows.empty()
+    hasIntegratedValues = !planData(m_plan).m_stockFlows.empty()
         || std::any_of(integratedStatePlans.begin(), integratedStatePlans.end(),
             [](const IntegratedStatePlan &plan) {
                 return plan.call->integratedStateKind() == IntegratedStateKind::Integral;
             });
-    double nextSave = m_plan.settings().initialTime() + m_plan.settings().savePeriod();
-    bool firstPoint = true;
-    quint64 stepIndex = 0;
-    const double timeTolerance = std::numeric_limits<double>::epsilon()
+    nextSave = m_plan.settings().initialTime() + m_plan.settings().savePeriod();
+    firstPoint = true;
+    stepIndex = 0;
+    timeTolerance = std::numeric_limits<double>::epsilon()
         * std::max(1.0, std::abs(m_plan.settings().finalTime())) * 16.0;
-    while (true) {
-        if (cancelled && cancelled())
-            return stopWithIssue(std::move(run), SimulationRunStatus::Cancelled, 0, "Simulation cancelled", "simulation-cancelled", {}, currentTime);
-        if (m_plan.settings().finalTime() - currentTime <= timeTolerance)
-            currentTime = m_plan.settings().finalTime();
-        const double remaining = m_plan.settings().finalTime() - currentTime;
-        const double timeStep = remaining > 0.0 ? std::min(m_plan.settings().timeStep(), remaining) : m_plan.settings().timeStep();
-        context.inputTime = currentTime;
-        context.inputDt = timeStep;
-        if (m_plan.settings().integrationMethod() == IntegrationMethod::RungeKutta4) {
-            for (int group = 0; group < planData(m_plan).m_findZeroGroups.size(); ++group)
-                findZeroState[group].previousTime = findZeroState[group].previousSolution;
-            for (int group = 0; group < planData(m_plan).m_simultaneousGroups.size(); ++group) {
-                const SimultaneousGroupPlan &groupPlan = planData(m_plan).m_simultaneousGroups[group];
-                for (int index = 0; index < groupPlan.observed.size(); ++index) {
-                    const auto *value = std::get_if<double>(&values.value(groupPlan.observed[index]));
-                    if (!value)
-                        return stopWithIssue(std::move(run), SimulationRunStatus::Failed, groupPlan.owner,
-                            "SIMULTANEOUS group produced an array", "unsupported-simultaneous-array", {}, currentTime);
-                    simultaneousState[group].previousTime[index] = *value;
+    return !evaluate || evaluateCurrentPoint();
+}
+
+bool SimulationExecution::evaluateCurrentPoint(const SimulationStepInputs *stepInputs)
+{
+    if (cancelled && cancelled()) {
+        stopWithIssue(SimulationRunStatus::Cancelled, 0, "Simulation cancelled", "simulation-cancelled", {}, currentTime);
+        return false;
+    }
+    if (m_plan.settings().finalTime() - currentTime <= timeTolerance)
+        currentTime = m_plan.settings().finalTime();
+    remaining = m_plan.settings().finalTime() - currentTime;
+    timeStep = remaining > 0.0 ? std::min(m_plan.settings().timeStep(), remaining) : m_plan.settings().timeStep();
+    context.inputTime = currentTime;
+    context.inputDt = timeStep;
+    if (m_plan.settings().integrationMethod() == IntegrationMethod::RungeKutta4) {
+        for (int group = 0; group < planData(m_plan).m_findZeroGroups.size(); ++group)
+            findZeroState[group].previousTime = findZeroState[group].previousSolution;
+        for (int group = 0; group < planData(m_plan).m_simultaneousGroups.size(); ++group) {
+            const SimultaneousGroupPlan &groupPlan = planData(m_plan).m_simultaneousGroups[group];
+            for (int index = 0; index < groupPlan.observed.size(); ++index) {
+                const auto *value = std::get_if<double>(&values.value(groupPlan.observed[index]));
+                if (!value) {
+                    stopWithIssue(SimulationRunStatus::Failed, groupPlan.owner,
+                        "SIMULTANEOUS group produced an array", "unsupported-simultaneous-array", {}, currentTime);
+                    return false;
                 }
+                simultaneousState[group].previousTime[index] = *value;
             }
         }
-        context.discreteBoundary = stepIndex != 0;
-        const std::optional<SimulationIssue> evaluationIssue = evaluateScheduled(formulaRuntime, resolved, delayPlans, conveyorPlans,
-            planData(m_plan).m_evaluationTasks, currentTime, timeStep, values, delayState, integratedState, queueState, conveyorState, evaluationTime);
-        context.discreteBoundary = false;
-        if (evaluationIssue)
-            return failEvaluation(std::move(run), *evaluationIssue, evaluationTime);
-    #ifdef QDS_PROFILE_SIMULATION_TIMING
-        std::optional<SimulationProfileTimer> ratesTimer;
-        ratesTimer.emplace(SimulationProfilePhase::Rates);
-#endif
-        DelayRateResult delayK1 = delayRates(delayPlans, delayState, DelayRateStage::ActualStep);
-        if (delayK1.issue)
-            return failEvaluation(std::move(run), *delayK1.issue, evaluationTime);
-        const ConveyorRateResult conveyorK1 = conveyorRates(conveyorPlans, conveyorState);
-        if (conveyorK1.issue)
-            return failEvaluation(std::move(run), *conveyorK1.issue, evaluationTime);
-        const IntegratedRateResult integratedK1 = integratedRates(formulaRuntime, integratedStatePlans);
-        if (integratedK1.issue)
-            return failEvaluation(std::move(run), *integratedK1.issue, evaluationTime);
+    }
+    context.discreteBoundary = stepIndex != 0;
+    const std::optional<SimulationIssue> evaluationIssue = evaluateScheduled(formulaEnvironment, resolved,
+        delayPlans, conveyorPlans, planData(m_plan).m_evaluationTasks, currentTime, timeStep, values, delayState,
+        integratedState, queueState, conveyorState, evaluationTime, false, stepInputs);
+    context.discreteBoundary = false;
+    if (evaluationIssue) {
+        failEvaluation(*evaluationIssue);
+        return false;
+    }
 #ifdef QDS_PROFILE_SIMULATION_TIMING
-        ratesTimer.reset();
+    std::optional<SimulationProfileTimer> ratesTimer;
+    ratesTimer.emplace(SimulationProfilePhase::Rates);
+#endif
+    delayK1 = delayRates(delayPlans, delayState, DelayRateStage::ActualStep);
+    if (delayK1.issue) {
+        failEvaluation(*delayK1.issue);
+        return false;
+    }
+    conveyorK1 = conveyorRates(conveyorPlans, conveyorState);
+    if (conveyorK1.issue) {
+        failEvaluation(*conveyorK1.issue);
+        return false;
+    }
+    integratedK1 = integratedRates(formulaEnvironment, integratedStatePlans);
+    if (integratedK1.issue) {
+        failEvaluation(*integratedK1.issue);
+        return false;
+    }
+#ifdef QDS_PROFILE_SIMULATION_TIMING
+    ratesTimer.reset();
 #endif
 
-        if (firstPoint || currentTime + timeTolerance >= nextSave || remaining <= 0.0) {
+    const bool currentSample = !run.m_times.isEmpty() && run.m_times.back() == currentTime;
+    if (firstPoint || currentSample || currentTime + timeTolerance >= nextSave || remaining <= 0.0) {
 #ifdef QDS_PROFILE_SIMULATION_TIMING
-            SimulationProfileTimer historyTimer(SimulationProfilePhase::History);
+        SimulationProfileTimer historyTimer(SimulationProfilePhase::History);
 #endif
-            if (run.m_times.isEmpty() || run.m_times.back() != currentTime) {
-                run.m_times.push_back(currentTime);
-                for (int index = 0; index < planData(m_plan).m_outputOrder.size(); ++index) {
-                    const StateSlot slot = static_cast<StateSlot>(index);
-                    const Value &value = values.value(slot);
-                    if (const auto *scalar = std::get_if<double>(&value))
-                        run.m_histories[slot].scalar.push_back(*scalar);
-                    else
-                        run.m_histories[slot].arrayValues.push_back(std::get<ArrayValue>(value));
-                }
+        const bool append = run.m_times.isEmpty() || run.m_times.back() != currentTime;
+        if (append) {
+            run.m_times.push_back(currentTime);
+            for (int index = 0; index < planData(m_plan).m_outputOrder.size(); ++index) {
+                const StateSlot slot = static_cast<StateSlot>(index);
+                const Value &value = values.value(slot);
+                if (const auto *scalar = std::get_if<double>(&value))
+                    run.m_histories[slot].scalar.push_back(*scalar);
+                else
+                    run.m_histories[slot].arrayValues.push_back(std::get<ArrayValue>(value));
             }
-            firstPoint = false;
-            while (nextSave <= currentTime + timeTolerance)
-                nextSave += m_plan.settings().savePeriod();
+        } else {
+            for (int index = 0; index < planData(m_plan).m_outputOrder.size(); ++index) {
+                const StateSlot slot = static_cast<StateSlot>(index);
+                const Value &value = values.value(slot);
+                SimulationRun::VariableHistory &history = run.m_histories[slot];
+                if (const auto *scalar = std::get_if<double>(&value))
+                    history.scalar.back() = *scalar;
+                else
+                    history.arrayValues.back() = std::get<ArrayValue>(value);
+            }
         }
-        if (remaining <= 0.0)
-            break;
+        firstPoint = false;
+        while (nextSave <= currentTime + timeTolerance)
+            nextSave += m_plan.settings().savePeriod();
+    }
+    if (remaining <= 0.0) {
+        m_status = ExecutionStatus::Completed;
+        run.m_status = SimulationRunStatus::Completed;
+        run.m_endTime = currentTime;
+    }
+    return true;
+}
 
+bool SimulationExecution::integrateCurrentStep(const SimulationStepInputs *stepInputs)
+{
 #ifdef QDS_PROFILE_SIMULATION_TIMING
         {
             SimulationProfileTimer advanceTimer(SimulationProfilePhase::Advance);
@@ -4336,12 +4506,12 @@ SimulationRun SimulationRunner::run(const Cancellation &cancelled)
         if (m_plan.settings().integrationMethod() == IntegrationMethod::Euler) {
             const NetRateResult rates = netRates(planData(m_plan).m_stockFlows, values);
             if (rates.issue)
-                return failEvaluation(std::move(run), *rates.issue, evaluationTime);
+                return failEvaluation(*rates.issue);
             for (const StockFlows &binding : planData(m_plan).m_stockFlows)
                 nextValues.value(binding.stockSlot) = integratedValue(values.value(binding.stockSlot), rates.values[binding.stockSlot], timeStep);
             advanceConveyors(conveyorPlans, nextConveyors, conveyorK1.values, timeStep);
             advanceIntegrated(integratedStatePlans, nextIntegrated, nextValues, timeStep,
-                [&integratedK1](std::size_t slot, const Value &) { return integratedK1.values[slot]; });
+                [this](std::size_t slot, const Value &) { return integratedK1.values[slot]; });
             for (const DelayPlan &plan : delayPlans) {
                 if (!hasDifferentialState(plan.kind))
                     continue;
@@ -4356,7 +4526,7 @@ SimulationRun SimulationRunner::run(const Cancellation &cancelled)
         } else {
             const NetRateResult k1 = netRates(planData(m_plan).m_stockFlows, values);
             if (k1.issue)
-                return failEvaluation(std::move(run), *k1.issue, evaluationTime);
+                return failEvaluation(*k1.issue);
             VariableState stage {values.arena, values.arena->globalBase(2)};
             copyVariableState(values, stage);
             DelayState stageDelays = delayState;
@@ -4366,23 +4536,24 @@ SimulationRun SimulationRunner::run(const Cancellation &cancelled)
             for (const StockFlows &binding : planData(m_plan).m_stockFlows)
                 stage.value(binding.stockSlot) = integratedValue(values.value(binding.stockSlot), k1.values[binding.stockSlot], timeStep / 2.0);
             advanceIntegrated(integratedStatePlans, stageIntegrated, stage, timeStep / 2.0,
-                [&integratedK1](std::size_t slot, const Value &) { return integratedK1.values[slot]; });
+                [this](std::size_t slot, const Value &) { return integratedK1.values[slot]; });
             advanceContinuousDelayStages(delayPlans, stageDelays, delayK1.values, timeStep / 2.0);
-                if (const auto issue = evaluateScheduled(formulaRuntime, resolved, delayPlans, conveyorPlans, planData(m_plan).m_evaluationTasks,
-                    currentTime + timeStep / 2.0, timeStep, stage, stageDelays, stageIntegrated, stageQueues, stageConveyors, evaluationTime, true))
-                return failEvaluation(std::move(run), *issue, evaluationTime);
+                if (const auto issue = evaluateScheduled(formulaEnvironment, resolved, delayPlans, conveyorPlans,
+                    planData(m_plan).m_evaluationTasks, currentTime + timeStep / 2.0, timeStep, stage, stageDelays,
+                    stageIntegrated, stageQueues, stageConveyors, evaluationTime, true, stepInputs))
+                return failEvaluation(*issue);
                     DelayRateResult delayK2 = delayRates(delayPlans, stageDelays, DelayRateStage::Intermediate);
             if (delayK2.issue)
-                return failEvaluation(std::move(run), *delayK2.issue, evaluationTime);
+                return failEvaluation(*delayK2.issue);
             const ConveyorRateResult conveyorRateK2 = conveyorRates(conveyorPlans, stageConveyors);
             if (conveyorRateK2.issue)
-                return failEvaluation(std::move(run), *conveyorRateK2.issue, evaluationTime);
-            const IntegratedRateResult integratedK2 = integratedRates(formulaRuntime, integratedStatePlans);
+                return failEvaluation(*conveyorRateK2.issue);
+            const IntegratedRateResult integratedK2 = integratedRates(formulaEnvironment, integratedStatePlans);
             if (integratedK2.issue)
-                return failEvaluation(std::move(run), *integratedK2.issue, evaluationTime);
+                return failEvaluation(*integratedK2.issue);
             const NetRateResult k2 = netRates(planData(m_plan).m_stockFlows, stage);
             if (k2.issue)
-                return failEvaluation(std::move(run), *k2.issue, evaluationTime);
+                return failEvaluation(*k2.issue);
 
             copyVariableState(values, stage);
             stageDelays = delayState;
@@ -4393,21 +4564,22 @@ SimulationRun SimulationRunner::run(const Cancellation &cancelled)
                 [&integratedK2](std::size_t slot, const Value &) { return integratedK2.values[slot]; });
             advanceContinuousDelayStages(delayPlans, stageDelays, delayK2.values, timeStep / 2.0);
             advanceConveyors(conveyorPlans, stageConveyors, conveyorRateK2.values, timeStep / 2.0);
-                if (const auto issue = evaluateScheduled(formulaRuntime, resolved, delayPlans, conveyorPlans, planData(m_plan).m_evaluationTasks,
-                    currentTime + timeStep / 2.0, timeStep, stage, stageDelays, stageIntegrated, stageQueues, stageConveyors, evaluationTime, true))
-                return failEvaluation(std::move(run), *issue, evaluationTime);
+                if (const auto issue = evaluateScheduled(formulaEnvironment, resolved, delayPlans, conveyorPlans,
+                    planData(m_plan).m_evaluationTasks, currentTime + timeStep / 2.0, timeStep, stage, stageDelays,
+                    stageIntegrated, stageQueues, stageConveyors, evaluationTime, true, stepInputs))
+                return failEvaluation(*issue);
                     DelayRateResult delayK3 = delayRates(delayPlans, stageDelays, DelayRateStage::Intermediate);
             if (delayK3.issue)
-                return failEvaluation(std::move(run), *delayK3.issue, evaluationTime);
+                return failEvaluation(*delayK3.issue);
             const ConveyorRateResult conveyorRateK3 = conveyorRates(conveyorPlans, stageConveyors);
             if (conveyorRateK3.issue)
-                return failEvaluation(std::move(run), *conveyorRateK3.issue, evaluationTime);
-            const IntegratedRateResult integratedK3 = integratedRates(formulaRuntime, integratedStatePlans);
+                return failEvaluation(*conveyorRateK3.issue);
+            const IntegratedRateResult integratedK3 = integratedRates(formulaEnvironment, integratedStatePlans);
             if (integratedK3.issue)
-                return failEvaluation(std::move(run), *integratedK3.issue, evaluationTime);
+                return failEvaluation(*integratedK3.issue);
             const NetRateResult k3 = netRates(planData(m_plan).m_stockFlows, stage);
             if (k3.issue)
-                return failEvaluation(std::move(run), *k3.issue, evaluationTime);
+                return failEvaluation(*k3.issue);
 
             copyVariableState(values, stage);
             stageDelays = delayState;
@@ -4418,21 +4590,22 @@ SimulationRun SimulationRunner::run(const Cancellation &cancelled)
                 [&integratedK3](std::size_t slot, const Value &) { return integratedK3.values[slot]; });
             advanceContinuousDelayStages(delayPlans, stageDelays, delayK3.values, timeStep);
             advanceConveyors(conveyorPlans, stageConveyors, conveyorRateK3.values, timeStep);
-                if (const auto issue = evaluateScheduled(formulaRuntime, resolved, delayPlans, conveyorPlans, planData(m_plan).m_evaluationTasks,
-                    currentTime + timeStep, timeStep, stage, stageDelays, stageIntegrated, stageQueues, stageConveyors, evaluationTime, true))
-                return failEvaluation(std::move(run), *issue, evaluationTime);
+                if (const auto issue = evaluateScheduled(formulaEnvironment, resolved, delayPlans, conveyorPlans,
+                    planData(m_plan).m_evaluationTasks, currentTime + timeStep, timeStep, stage, stageDelays,
+                    stageIntegrated, stageQueues, stageConveyors, evaluationTime, true, stepInputs))
+                return failEvaluation(*issue);
                     DelayRateResult delayK4 = delayRates(delayPlans, stageDelays, DelayRateStage::Intermediate);
             if (delayK4.issue)
-                return failEvaluation(std::move(run), *delayK4.issue, evaluationTime);
+                return failEvaluation(*delayK4.issue);
             const ConveyorRateResult conveyorRateK4 = conveyorRates(conveyorPlans, stageConveyors);
             if (conveyorRateK4.issue)
-                return failEvaluation(std::move(run), *conveyorRateK4.issue, evaluationTime);
-            const IntegratedRateResult integratedK4 = integratedRates(formulaRuntime, integratedStatePlans);
+                return failEvaluation(*conveyorRateK4.issue);
+            const IntegratedRateResult integratedK4 = integratedRates(formulaEnvironment, integratedStatePlans);
             if (integratedK4.issue)
-                return failEvaluation(std::move(run), *integratedK4.issue, evaluationTime);
+                return failEvaluation(*integratedK4.issue);
             const NetRateResult k4 = netRates(planData(m_plan).m_stockFlows, stage);
             if (k4.issue)
-                return failEvaluation(std::move(run), *k4.issue, evaluationTime);
+                return failEvaluation(*k4.issue);
 
             for (const StockFlows &binding : planData(m_plan).m_stockFlows) {
                 const Value rate = weightedRate(values.value(binding.stockSlot), k1.values[binding.stockSlot],
@@ -4474,22 +4647,22 @@ SimulationRun SimulationRunner::run(const Cancellation &cancelled)
         QDS_ADVANCE_PROFILE_PHASE(qds_advance_profile::Phase::Validate);
         for (const StockFlows &binding : planData(m_plan).m_stockFlows) {
             if (!finiteValue(nextValues.value(binding.stockSlot)))
-                return stopWithIssue(std::move(run), SimulationRunStatus::Failed, binding.stock,
+                return stopWithIssue(SimulationRunStatus::Failed, binding.stock,
                     "Stock integration produced a non-finite value", "non-finite-simulation-value", {}, currentTime);
         }
         for (const double level : nextDelays.levels) {
             if (!std::isfinite(level))
-                return stopWithIssue(std::move(run), SimulationRunStatus::Failed, 0,
+                return stopWithIssue(SimulationRunStatus::Failed, 0,
                     "Delay integration produced a non-finite value", "non-finite-simulation-value", {}, currentTime);
         }
         for (const double value : nextIntegrated.values) {
             if (!std::isfinite(value))
-                return stopWithIssue(std::move(run), SimulationRunStatus::Failed, 0,
+                return stopWithIssue(SimulationRunStatus::Failed, 0,
                     "Integrated state produced a non-finite value", "non-finite-simulation-value", {}, currentTime);
         }
         for (const double level : nextConveyors.levels) {
             if (!std::isfinite(level))
-                return stopWithIssue(std::move(run), SimulationRunStatus::Failed, 0,
+                return stopWithIssue(SimulationRunStatus::Failed, 0,
                     "Conveyor integration produced a non-finite value", "non-finite-simulation-value", {}, currentTime);
         }
         QDS_ADVANCE_PROFILE_PHASE(qds_advance_profile::Phase::Publish);
@@ -4498,24 +4671,24 @@ SimulationRun SimulationRunner::run(const Cancellation &cancelled)
         context.time = currentTime;
         context.timeStep = timeStep;
         selectSimulationState(resolved, values, delayState, integratedState, nextQueues, nextConveyors);
-        if (const auto issue = advanceIrrs(formulaRuntime, irrPlans, irrState, currentTime, timeStep))
-            return failEvaluation(std::move(run), *issue, evaluationTime);
-        if (const auto issue = advanceDepreciations(formulaRuntime, depreciationPlans, depreciationState,
+        if (const auto issue = advanceIrrs(formulaEnvironment, irrPlans, irrState, currentTime, timeStep))
+            return failEvaluation(*issue);
+        if (const auto issue = advanceDepreciations(formulaEnvironment, depreciationPlans, depreciationState,
                 currentTime, timeStep))
-            return failEvaluation(std::move(run), *issue, evaluationTime);
-        if (const auto issue = advanceNetPresentValues(formulaRuntime, integratedStatePlans, nextIntegrated, timeStep))
-            return failEvaluation(std::move(run), *issue, evaluationTime);
+            return failEvaluation(*issue);
+        if (const auto issue = advanceNetPresentValues(formulaEnvironment, integratedStatePlans, nextIntegrated, timeStep))
+            return failEvaluation(*issue);
         QDS_ADVANCE_PROFILE_PHASE(qds_advance_profile::Phase::Previous);
-        if (const auto issue = advancePreviousValues(formulaRuntime, planData(m_plan).m_evaluationOrder))
-            return failEvaluation(std::move(run), *issue, evaluationTime);
+        if (const auto issue = advancePreviousValues(formulaEnvironment, planData(m_plan).m_evaluationOrder))
+            return failEvaluation(*issue);
         QDS_ADVANCE_PROFILE_PHASE(qds_advance_profile::Phase::Queues);
-        if (const auto issue = advanceQueues(formulaRuntime, queuePlans, nextQueues, timeStep))
-            return failEvaluation(std::move(run), *issue, evaluationTime);
+        if (const auto issue = advanceQueues(formulaEnvironment, queuePlans, nextQueues, timeStep))
+            return failEvaluation(*issue);
         QDS_ADVANCE_PROFILE_PHASE(qds_advance_profile::Phase::ArrayShift);
         if (!arrayShiftPlans.isEmpty()) {
             if (const auto issue = advanceArrayShifts(arrayShiftPlans, integratedStatePlans,
                     planData(m_plan).m_model, context, nextValues, nextIntegrated, arrayShiftOutputs))
-                return failEvaluation(std::move(run), *issue, evaluationTime);
+                return failEvaluation(*issue);
         }
         QDS_ADVANCE_PROFILE_PHASE(qds_advance_profile::Phase::Commit);
         if (hasIntegratedValues) {
@@ -4543,13 +4716,317 @@ SimulationRun SimulationRunner::run(const Cancellation &cancelled)
             m_plan.settings().initialTime() + static_cast<double>(stepIndex) * m_plan.settings().timeStep());
         if (m_plan.settings().finalTime() - currentTime <= timeTolerance)
             currentTime = m_plan.settings().finalTime();
-        if (timeStep <= 0.0 || currentTime == previousTime) {
-            return stopWithIssue(std::move(run), SimulationRunStatus::Failed, 0, "Simulation time did not advance", "simulation-time-stalled", {}, currentTime);
-        }
+        if (timeStep <= 0.0 || currentTime == previousTime)
+            return stopWithIssue(SimulationRunStatus::Failed, 0, "Simulation time did not advance", "simulation-time-stalled", {}, currentTime);
+    return true;
+}
+
+void SimulationExecution::restoreLiteralInputs(const SimulationStepInputs *stepInputs)
+{
+    if (!stepInputs)
+        return;
+    for (auto it = stepInputs->constBegin(); it != stepInputs->constEnd(); ++it) {
+        const EntityId id = planData(m_plan).m_outputOrder[it.key()];
+        if (!m_plan.isScalarLiteralVariable(id))
+            continue;
+        const ExpandedVariable *element = planData(m_plan).m_model.find(id);
+        const auto literal = element ? m_literalValues.constFind(element->nameKey()) : m_literalValues.constEnd();
+        if (literal != m_literalValues.constEnd())
+            values.value(it.key()) = literal.value();
     }
-    run.m_status = SimulationRunStatus::Completed;
-    run.m_endTime = currentTime;
-    return run;
+}
+
+bool SimulationExecution::advanceOneStep(const SimulationRunner::Cancellation &inputCancelled,
+    const SimulationStepInputs *stepInputs)
+{
+    cancelled = inputCancelled;
+    context.cancelled = &cancelled;
+    if (m_status == ExecutionStatus::Cancelled)
+        resume();
+    if (!running())
+        return false;
+    if (cancelled && cancelled())
+        return stopWithIssue(SimulationRunStatus::Cancelled, 0, "Simulation cancelled", "simulation-cancelled", {}, currentTime);
+    if (!integrateCurrentStep(stepInputs))
+        return false;
+    restoreLiteralInputs(stepInputs);
+    return evaluateCurrentPoint();
+}
+
+void SimulationExecution::resume()
+{
+    if (currentTime >= m_plan.settings().finalTime()) {
+        m_status = ExecutionStatus::Completed;
+        run.m_status = SimulationRunStatus::Completed;
+    } else {
+        m_status = ExecutionStatus::Running;
+    }
+}
+
+SimulationRun SimulationExecution::interactiveResult() const
+{
+    SimulationRun projection = run;
+    if (m_status == ExecutionStatus::Running) {
+        projection.m_status = SimulationRunStatus::Completed;
+        projection.m_endTime = currentTime;
+    }
+    return projection;
+}
+
+std::optional<double> SimulationExecution::currentScalarValue(const QString &nameKey) const
+{
+    if (!initialized())
+        return std::nullopt;
+    const ExpandedVariable *element = planData(m_plan).m_model.findByName(nameKey);
+    if (!element || planData(m_plan).m_arrayLayouts.contains(element->id()))
+        return std::nullopt;
+    const StateSlot slot = planData(m_plan).m_stateSlots.value(element->id());
+    const auto *scalar = std::get_if<double>(&values.value(slot));
+    return scalar ? std::optional<double>(*scalar) : std::nullopt;
+}
+
+bool SimulationExecution::setCurrentScalarValue(const QString &nameKey, double value)
+{
+    if (!initialized())
+        return false;
+    const ExpandedVariable *element = planData(m_plan).m_model.findByName(nameKey);
+    if (!element || planData(m_plan).m_arrayLayouts.contains(element->id()))
+        return false;
+    const StateSlot slot = planData(m_plan).m_stateSlots.value(element->id());
+    const auto *scalar = std::get_if<double>(&values.value(slot));
+    if (!scalar)
+        return false;
+    values.value(slot) = value;
+#ifdef QT_DEBUG
+    values.initialized[slot] = true;
+#endif
+    if (!run.m_times.isEmpty() && run.m_times.back() == currentTime) {
+        SimulationRun::VariableHistory &history = run.m_histories[slot];
+        if (!history.array && history.scalar.size() == run.m_times.size())
+            history.scalar.back() = value;
+    }
+    if (m_status == ExecutionStatus::Cancelled)
+        resume();
+    return true;
+}
+
+class InteractiveSimulationSession::Impl
+{
+public:
+    Impl(const SimulationPlan &plan, SimulationLiteralValues literalValues, QSet<QString> interactiveNameKeys,
+        std::optional<quint32> randomSeedOverride)
+        : plan(plan)
+        , literalValues(std::move(literalValues))
+        , interactiveNameKeys(std::move(interactiveNameKeys))
+    {
+        RandomStreamState streams;
+        randomSeed = randomSeedOverride.value_or(plan.noiseSeed().value_or(streams.defaultSeed()));
+    }
+
+    std::unique_ptr<SimulationExecution> makeExecution() const
+    {
+        return std::make_unique<SimulationExecution>(plan, literalValues, randomSeed);
+    }
+
+    SimulationStepInputs inputsAtStep(const QVector<InteractiveEditEntry> &entries, quint64 step) const
+    {
+        SimulationStepInputs inputs;
+        for (const InteractiveEditEntry &entry : entries) {
+            if (entry.stepIndex != step)
+                continue;
+            const ExpandedVariable *element = planData(plan).m_model.findByName(entry.nameKey);
+            if (element)
+                inputs.insert(planData(plan).m_stateSlots.value(element->id()), entry.newValue);
+        }
+        return inputs;
+    }
+
+    static bool applyEntries(SimulationExecution &execution, const QVector<InteractiveEditEntry> &entries)
+    {
+        for (const InteractiveEditEntry &entry : entries) {
+            if (entry.stepIndex == execution.steps()
+                && !execution.setCurrentScalarValue(entry.nameKey, entry.newValue))
+                return false;
+        }
+        return true;
+    }
+
+    std::unique_ptr<SimulationExecution> replay(quint64 target, const QVector<InteractiveEditEntry> &entries,
+        const SimulationRunner::Cancellation &cancelled, bool consumeTargetEntries) const
+    {
+        std::unique_ptr<SimulationExecution> candidate = makeExecution();
+        if (!candidate->initialize(cancelled, false))
+            return nullptr;
+        for (quint64 step = 0; step <= target; ++step) {
+            const bool consume = step < target || consumeTargetEntries;
+            const SimulationStepInputs inputs = inputsAtStep(entries, step);
+            const SimulationStepInputs *activeInputs = consume && !inputs.isEmpty() ? &inputs : nullptr;
+            if (consume && !applyEntries(*candidate, entries))
+                return nullptr;
+            if (!candidate->evaluateCurrentPoint(activeInputs))
+                return nullptr;
+            if (!consume && !applyEntries(*candidate, entries))
+                return nullptr;
+            if (step < target) {
+                if (!candidate->integrateCurrentStep(activeInputs))
+                    return nullptr;
+                candidate->restoreLiteralInputs(activeInputs);
+            }
+        }
+        return candidate;
+    }
+
+    const SimulationPlan &plan;
+    SimulationLiteralValues literalValues;
+    QSet<QString> interactiveNameKeys;
+    quint32 randomSeed = 0;
+    std::unique_ptr<SimulationExecution> execution;
+    QVector<InteractiveEditEntry> entries;
+    quint64 currentStepIndex = 0;
+};
+
+InteractiveSimulationSession::InteractiveSimulationSession(const SimulationPlan &plan,
+    SimulationLiteralValues literalValues, QSet<QString> interactiveNameKeys,
+    std::optional<quint32> randomSeedOverride)
+    : m_impl(std::make_unique<Impl>(plan, std::move(literalValues), std::move(interactiveNameKeys), randomSeedOverride))
+{
+}
+
+InteractiveSimulationSession::~InteractiveSimulationSession() = default;
+
+SimulationRun InteractiveSimulationSession::initialize(const Cancellation &cancelled)
+{
+    m_impl->execution = m_impl->makeExecution();
+    m_impl->entries.clear();
+    m_impl->currentStepIndex = 0;
+    m_impl->execution->initialize(cancelled);
+    return m_impl->execution->interactiveResult();
+}
+
+SimulationRun InteractiveSimulationSession::advance(quint64 stepCount, const Cancellation &cancelled)
+{
+    if (!m_impl->execution)
+        return currentResult();
+    SimulationStepInputs currentInputs = m_impl->inputsAtStep(m_impl->entries, m_impl->currentStepIndex);
+    if (stepCount > 0 && !currentInputs.isEmpty() && m_impl->execution->running()) {
+        std::unique_ptr<SimulationExecution> prepared = m_impl->replay(m_impl->currentStepIndex,
+            m_impl->entries, cancelled, true);
+        if (!prepared)
+            return currentResult();
+        m_impl->execution = std::move(prepared);
+    }
+    for (quint64 completed = 0; completed < stepCount && m_impl->execution->running(); ++completed) {
+        currentInputs = m_impl->inputsAtStep(m_impl->entries, m_impl->currentStepIndex);
+        const SimulationStepInputs *activeInputs = currentInputs.isEmpty() ? nullptr : &currentInputs;
+        if (!m_impl->execution->advanceOneStep(cancelled, activeInputs)) {
+            const SimulationRun failure = m_impl->execution->interactiveResult();
+            std::unique_ptr<SimulationExecution> valid = m_impl->replay(m_impl->currentStepIndex,
+                m_impl->entries, {}, false);
+            if (valid)
+                m_impl->execution = std::move(valid);
+            return failure;
+        }
+        m_impl->currentStepIndex = m_impl->execution->steps();
+    }
+    return m_impl->execution->interactiveResult();
+}
+
+SimulationRun InteractiveSimulationSession::rewind(quint64 stepCount, const Cancellation &cancelled)
+{
+    if (!m_impl->execution || stepCount > m_impl->currentStepIndex)
+        return currentResult();
+    if (stepCount == 0)
+        return currentResult();
+    const quint64 target = m_impl->currentStepIndex - stepCount;
+    std::unique_ptr<SimulationExecution> restored = m_impl->replay(target, m_impl->entries, cancelled, false);
+    if (!restored)
+        return currentResult();
+    QVector<InteractiveEditEntry> retained;
+    for (const InteractiveEditEntry &entry : m_impl->entries) {
+        if (entry.stepIndex <= target)
+            retained.push_back(entry);
+    }
+    m_impl->execution = std::move(restored);
+    m_impl->entries = std::move(retained);
+    m_impl->currentStepIndex = target;
+    return m_impl->execution->interactiveResult();
+}
+
+std::optional<ModelIssue> InteractiveSimulationSession::setCurrentValue(const QString &nameKey, double value)
+{
+    if (!m_impl->execution || !m_impl->execution->initialized()) {
+        return ModelIssue {nameKey, IssueSeverity::Error, "Interactive simulation is not initialized",
+            "simulation-not-initialized", {}};
+    }
+    if (!m_impl->interactiveNameKeys.contains(nameKey)) {
+        return ModelIssue {nameKey, IssueSeverity::Error, "Variable is not interactive",
+            "non-interactive-variable", {}};
+    }
+    if (!std::isfinite(value)) {
+        return ModelIssue {nameKey, IssueSeverity::Error, "Interactive value must be finite",
+            "invalid-interactive-value", {}};
+    }
+    const std::optional<double> previous = m_impl->execution->currentScalarValue(nameKey);
+    if (!previous) {
+        return ModelIssue {nameKey, IssueSeverity::Error, "Interactive value must be a scalar model variable",
+            "invalid-interactive-value", {}};
+    }
+    if (!m_impl->execution->setCurrentScalarValue(nameKey, value)) {
+        return ModelIssue {nameKey, IssueSeverity::Error, "Cannot update interactive value",
+            "invalid-interactive-value", {}};
+    }
+    m_impl->entries.push_back({m_impl->currentStepIndex, static_cast<quint64>(m_impl->entries.size()),
+        nameKey, *previous, value});
+    return std::nullopt;
+}
+
+std::optional<double> InteractiveSimulationSession::currentValue(const QString &nameKey) const
+{
+    return m_impl->execution ? m_impl->execution->currentScalarValue(nameKey) : std::nullopt;
+}
+
+double InteractiveSimulationSession::currentTime() const
+{
+    return m_impl->execution ? m_impl->execution->time() : m_impl->plan.settings().initialTime();
+}
+
+quint64 InteractiveSimulationSession::currentStepIndex() const
+{
+    return m_impl->currentStepIndex;
+}
+
+quint64 InteractiveSimulationSession::randomSeed() const
+{
+    return m_impl->randomSeed;
+}
+
+bool InteractiveSimulationSession::isInitialized() const
+{
+    return m_impl->execution && m_impl->execution->initialized();
+}
+
+SimulationRun InteractiveSimulationSession::currentResult() const
+{
+    if (m_impl->execution)
+        return m_impl->execution->interactiveResult();
+    SimulationRun result;
+    result.m_settings = m_impl->plan.settings();
+    result.m_status = SimulationRunStatus::Failed;
+    result.m_issues.push_back({QString(), IssueSeverity::Error, "Interactive simulation is not initialized",
+        "simulation-not-initialized", {}});
+    return result;
+}
+
+QVector<InteractiveEditEntry> InteractiveSimulationSession::editLog() const
+{
+    return m_impl->entries;
+}
+
+void InteractiveSimulationSession::reset()
+{
+    m_impl->execution.reset();
+    m_impl->entries.clear();
+    m_impl->currentStepIndex = 0;
 }
 
 } // namespace qds::core

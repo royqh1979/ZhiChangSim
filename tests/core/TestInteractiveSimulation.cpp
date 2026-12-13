@@ -1,0 +1,518 @@
+#include <core/simulation/Simulation.h>
+
+#include <QtTest>
+
+#include <limits>
+
+using namespace qds::core;
+
+namespace {
+
+Document exponentialDocument(IntegrationMethod method)
+{
+    Document document;
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId flow = document.createFlow(kDefaultViewId, cloud, stock);
+    document.rename(stock, "stock");
+    document.rename(flow, "growth");
+    document.setInitialEquation(stock, "1");
+    document.setEquation(flow, "stock");
+    document.setSimulationSettings({0.0, 2.0, 0.25, 0.5, method});
+    return document;
+}
+
+Document arrayDocument()
+{
+    Document document;
+    document.defineDimension("N", 3);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId flow = document.createFlow(kDefaultViewId, cloud, stock);
+    document.rename(stock, "stock");
+    document.setDimensions(stock, {"N"});
+    document.setDimensions(flow, {"N"});
+    document.setInitialEquation(stock, "N");
+    document.setEquation(flow, "stock * 0.25");
+    document.setSimulationSettings({0.0, 2.0, 0.25, 0.25, IntegrationMethod::RungeKutta4});
+    return document;
+}
+
+Document randomDocument()
+{
+    Document document;
+    const EntityId uniform = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId normal = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    document.rename(uniform, "uniform");
+    document.rename(normal, "normal_output");
+    document.setEquation(uniform, "RANDOM(0, 10)");
+    document.setEquation(normal, "NORMAL(2, 1)");
+    document.setSimulationSettings({0.0, 2.0, 0.25, 0.25, IntegrationMethod::RungeKutta4});
+    return document;
+}
+
+Document statefulDocument(IntegrationMethod method)
+{
+    Document document;
+    const auto add = [&document](const QString &name, const QString &equation) {
+        const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
+        document.rename(id, name);
+        document.setEquation(id, equation);
+    };
+    add("input", "TIME + 1");
+    add("delayed", "DELAY3(input, 1, 0)");
+    add("previous", "PREVIOUS(input, 0)");
+    add("integrated", "INTEG(input, 0)");
+    add("sampled", "SAMPLE IF TRUE(input, TIME >= 1, 0)");
+    document.setSimulationSettings({0.0, 2.0, 0.25, 0.25, method});
+    return document;
+}
+
+Document additionalDocument(int scenario)
+{
+    Document document;
+    const auto add = [&document](const QString &name, const QString &equation) {
+        const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
+        document.rename(id, name);
+        document.setEquation(id, equation);
+        return id;
+    };
+    switch (scenario) {
+    case 4: {
+        const EntityId input = document.createVariable(kDefaultViewId, ElementKind::Data);
+        document.rename(input, "data_input");
+        document.setRawSeries(input, *DataSeries::create({0.0, 1.0, 2.0}, {10.0, 20.0, 40.0}));
+        add("data_output", "data_input");
+        break;
+    }
+    case 5: {
+        const EntityId lookup = document.createLookup(kDefaultViewId);
+        document.rename(lookup, "Rate Table");
+        document.setLookup(lookup,
+            LookupDefinition::create({0.0, 2.0}, {0.0, 2.0}, LookupKind::Continuous));
+        add("lookup_output", "\"Rate Table\"(TIME)");
+        MacroDefinitionData scale;
+        scale.displayName = "Scale";
+        scale.parameters = {{"x", {}}, {"factor", "2"}};
+        scale.equations = {{"Scale", "x * factor"}};
+        document.defineMacro(scale);
+        add("macro_output", "Scale(TIME)");
+        break;
+    }
+    case 6:
+        add("npv", "NPV(1, 0.1, 0, TIME + 1)");
+        add("forecast", "FORECAST(TIME + 1, 1, 0)");
+        add("trend", "TREND(TIME + 1, 1, 0.1)");
+        break;
+    case 7:
+        add("x", "SIMULTANEOUS(x / 2 + 1, 0)");
+        break;
+    case 8:
+        add("x", "FIND_ZERO(1,z,1,0,1,0,1e-9,100,0)");
+        add("z", "x-target");
+        add("target", "3");
+        break;
+    case 9: {
+        const EntityId profile = document.createLookup(kDefaultViewId);
+        document.rename(profile, "profile");
+        document.setLookup(profile, LookupDefinition::create({0.0, 1.0}, {1.0, 1.0}, LookupKind::Continuous));
+        add("q", "QUEUE_FIFO(0, 25, profile, 100, 4)");
+        add("average", "QUEUE_AGE_AVERAGE(q, 0)");
+        break;
+    }
+    case 10: {
+        const EntityId profile = document.createLookup(kDefaultViewId);
+        document.rename(profile, "profile");
+        document.setLookup(profile, LookupDefinition::create({0.0, 1.0}, {1.0, 1.0}, LookupKind::Continuous));
+        add("input", "10");
+        add("q", "DELAY_CONVEYOR(input, 1, 0, profile, 100, 4)");
+        break;
+    }
+    case 11:
+        add("q", "DELAY_BATCH(0, 10, 2, 5, 0, 25)");
+        add("received", "INTEG(q, 0)");
+        break;
+    case 12: {
+        document.defineDimension("A", 4);
+        const EntityId population = document.createVariable(kDefaultViewId, ElementKind::Stock);
+        document.rename(population, "population");
+        document.setDimensions(population, {"A"});
+        document.setInitialEquation(population, "1, 2, 3, 4");
+        add("removed", "SHIFT_IF_TRUE(population, 1, 4, 0, 9)");
+        break;
+    }
+    case 13:
+        add("stream", "1");
+        add("dtime", "60");
+        add("fisc", "12");
+        add("initial_stream", "0");
+        add("depr", "DEPRECIATE_STRAIGHTLINE(stream,dtime,fisc,initial_stream)");
+        break;
+    case 14:
+        add("stream", "IF TIME < 1 THEN 120 ELSE 0");
+        add("fiscal", "1");
+        add("initial_amount", "-100");
+        add("initial_time", "0");
+        add("irr", "INTERNAL_RATE_OF_RETURN(stream,fiscal,initial_amount,initial_time)");
+        break;
+    default:
+        break;
+    }
+    document.setSimulationSettings({0.0, 2.0, 0.25, 0.25});
+    return document;
+}
+
+Document makeScenario(int scenario, IntegrationMethod method)
+{
+    switch (scenario) {
+    case 0:
+        return exponentialDocument(method);
+    case 1:
+        return arrayDocument();
+    case 2:
+        return randomDocument();
+    case 3:
+        return statefulDocument(method);
+    default: {
+        Document document = additionalDocument(scenario);
+        document.setSimulationSettings({0.0, 2.0, 0.25, 0.25, method});
+        return document;
+    }
+    }
+}
+
+void addScenarioRows()
+{
+    for (const IntegrationMethod method : {IntegrationMethod::Euler, IntegrationMethod::RungeKutta4}) {
+        const QString suffix = method == IntegrationMethod::Euler ? QStringLiteral("-euler") : QStringLiteral("-rk4");
+        QTest::addRow("exponential%s", qPrintable(suffix)) << 0 << static_cast<int>(method);
+        QTest::addRow("stateful%s", qPrintable(suffix)) << 3 << static_cast<int>(method);
+    }
+    QTest::addRow("array-rk4") << 1 << static_cast<int>(IntegrationMethod::RungeKutta4);
+    QTest::addRow("random-rk4") << 2 << static_cast<int>(IntegrationMethod::RungeKutta4);
+    const QVector<QPair<int, const char *>> additional {
+        {4, "data"}, {5, "lookup-macro"}, {6, "financial-integrated"}, {7, "simultaneous"},
+        {8, "find-zero"}, {9, "queue"}, {10, "conveyor"}, {11, "delay-batch"}, {12, "array-shift"},
+        {13, "depreciation"}, {14, "irr"}
+    };
+    for (const auto &scenario : additional) {
+        for (const IntegrationMethod method : {IntegrationMethod::Euler, IntegrationMethod::RungeKutta4}) {
+            const QString suffix = method == IntegrationMethod::Euler ? QStringLiteral("-euler") : QStringLiteral("-rk4");
+            QTest::addRow("%s%s", scenario.second, qPrintable(suffix)) << scenario.first << static_cast<int>(method);
+        }
+    }
+}
+
+void expectSameIssues(const QVector<ModelIssue> &actual, const QVector<ModelIssue> &expected)
+{
+    QCOMPARE(actual.size(), expected.size());
+    for (int index = 0; index < actual.size(); ++index) {
+        QCOMPARE(actual[index].elementNameKey, expected[index].elementNameKey);
+        QCOMPARE(actual[index].severity, expected[index].severity);
+        QCOMPARE(actual[index].message, expected[index].message);
+        QCOMPARE(actual[index].code, expected[index].code);
+        QCOMPARE(actual[index].span, expected[index].span);
+    }
+}
+
+void expectSameRun(const SimulationRun &actual, const SimulationRun &expected)
+{
+    QCOMPARE(actual.status(), expected.status());
+    QCOMPARE(actual.settings(), expected.settings());
+    QCOMPARE(actual.times(), expected.times());
+    QCOMPARE(actual.endTime(), expected.endTime());
+    expectSameIssues(actual.issues(), expected.issues());
+    QCOMPARE(actual.variables().size(), expected.variables().size());
+    for (int index = 0; index < actual.variables().size(); ++index) {
+        const RunVariableInfo &variable = actual.variables().at(index);
+        const RunVariableInfo &expectedVariable = expected.variables().at(index);
+        QCOMPARE(variable.displayName(), expectedVariable.displayName());
+        QCOMPARE(variable.nameKey(), expectedVariable.nameKey());
+        QCOMPARE(variable.unit(), expectedVariable.unit());
+        QCOMPARE(variable.kind(), expectedVariable.kind());
+        QCOMPARE(variable.isLiteral(), expectedVariable.isLiteral());
+        QCOMPARE(actual.isArraySeries(variable.nameKey()), expected.isArraySeries(variable.nameKey()));
+        if (variable.isLiteral())
+            QCOMPARE(actual.scalarLiteralValue(variable.nameKey()), expected.scalarLiteralValue(variable.nameKey()));
+        if (actual.isArraySeries(variable.nameKey())) {
+            const QVector<ArrayValue> actualValues = actual.arraySeries(variable.nameKey());
+            const QVector<ArrayValue> expectedValues = expected.arraySeries(variable.nameKey());
+            QCOMPARE(actualValues.size(), expectedValues.size());
+            for (int sample = 0; sample < actualValues.size(); ++sample) {
+                QCOMPARE(actualValues[sample].dimensions(), expectedValues[sample].dimensions());
+                QCOMPARE(actualValues[sample].shape(), expectedValues[sample].shape());
+                QCOMPARE(actualValues[sample].values(), expectedValues[sample].values());
+            }
+        } else {
+            QCOMPARE(actual.series(variable.nameKey()), expected.series(variable.nameKey()));
+        }
+    }
+}
+
+class TestInteractiveSimulation : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void steppingMatchesDirectRun_data();
+    void steppingMatchesDirectRun();
+    void logReplayMatchesOriginalPath_data();
+    void logReplayMatchesOriginalPath();
+    void manualInputAndBranchReplay();
+    void manualInputDefinesCurrentStep();
+    void boundariesFailureAndCancellation();
+    void resultValueSemantics();
+    void invalidInputAndReset();
+};
+
+void TestInteractiveSimulation::steppingMatchesDirectRun_data()
+{
+    QTest::addColumn<int>("scenario");
+    QTest::addColumn<int>("method");
+    addScenarioRows();
+}
+
+void TestInteractiveSimulation::steppingMatchesDirectRun()
+{
+    QFETCH(int, scenario);
+    QFETCH(int, method);
+    Document document = makeScenario(scenario, static_cast<IntegrationMethod>(method));
+    const SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY2(compiled.plan, "Scenario must compile");
+    constexpr quint32 seed = 748392;
+    const SimulationRun direct = SimulationRunner(*compiled.plan, {}, seed).run();
+
+    InteractiveSimulationSession multi(*compiled.plan, {}, {}, seed);
+    multi.initialize();
+    expectSameRun(multi.advance(8), direct);
+
+    InteractiveSimulationSession single(*compiled.plan, {}, {}, seed);
+    single.initialize();
+    for (int step = 0; step < 8; ++step)
+        single.advance(1);
+    expectSameRun(single.currentResult(), direct);
+
+    InteractiveSimulationSession grouped(*compiled.plan, {}, {}, seed);
+    grouped.initialize();
+    for (const quint64 steps : {quint64(1), quint64(3), quint64(2), quint64(2)})
+        grouped.advance(steps);
+    expectSameRun(grouped.currentResult(), direct);
+}
+
+void TestInteractiveSimulation::logReplayMatchesOriginalPath_data()
+{
+    steppingMatchesDirectRun_data();
+}
+
+void TestInteractiveSimulation::logReplayMatchesOriginalPath()
+{
+    QFETCH(int, scenario);
+    QFETCH(int, method);
+    Document document = makeScenario(scenario, static_cast<IntegrationMethod>(method));
+    const SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY2(compiled.plan, "Scenario must compile");
+    constexpr quint32 seed = 748392;
+
+    InteractiveSimulationSession session(*compiled.plan, {}, {}, seed);
+    session.initialize();
+    session.advance(4);
+    const SimulationRun middle = session.currentResult();
+    const SimulationRun final = session.advance(4);
+    expectSameRun(session.rewind(4), middle);
+    expectSameRun(session.advance(4), final);
+}
+
+void TestInteractiveSimulation::manualInputAndBranchReplay()
+{
+    Document document = exponentialDocument(IntegrationMethod::Euler);
+    const SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY(compiled.plan);
+    InteractiveSimulationSession session(*compiled.plan, {}, {QStringLiteral("stock")}, 1234);
+    session.initialize();
+    session.advance(2);
+    QVERIFY(session.setCurrentValue(QStringLiteral("stock"), 10.0) == std::nullopt);
+    QCOMPARE(session.currentValue(QStringLiteral("stock")), std::optional<double>(10.0));
+    session.advance(2);
+    QVERIFY(session.setCurrentValue(QStringLiteral("stock"), 20.0) == std::nullopt);
+    const SimulationRun middle = session.currentResult();
+    session.advance(2);
+    QCOMPARE(session.editLog().size(), 2);
+
+    expectSameRun(session.rewind(2), middle);
+    QCOMPARE(session.currentStepIndex(), quint64(4));
+    QCOMPARE(session.currentValue(QStringLiteral("stock")), std::optional<double>(20.0));
+    QCOMPARE(session.editLog().size(), 2);
+    QVERIFY(session.setCurrentValue(QStringLiteral("stock"), 30.0) == std::nullopt);
+    session.advance(1);
+    const SimulationRun branchMiddle = session.currentResult();
+    const std::optional<double> branchStock = session.currentValue(QStringLiteral("stock"));
+    session.advance(1);
+    expectSameRun(session.rewind(1), branchMiddle);
+    QCOMPARE(session.currentValue(QStringLiteral("stock")), branchStock);
+    QCOMPARE(session.editLog().size(), 3);
+}
+
+void TestInteractiveSimulation::manualInputDefinesCurrentStep()
+{
+    Document document = exponentialDocument(IntegrationMethod::Euler);
+    const SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY(compiled.plan);
+
+    InteractiveSimulationSession stockSession(*compiled.plan, {}, {QStringLiteral("stock"), QStringLiteral("growth")});
+    stockSession.initialize();
+    QVERIFY(stockSession.setCurrentValue(QStringLiteral("stock"), 10.0) == std::nullopt);
+    QCOMPARE(stockSession.currentValue(QStringLiteral("stock")), std::optional<double>(10.0));
+    QCOMPARE(stockSession.currentValue(QStringLiteral("growth")), std::optional<double>(1.0));
+    QCOMPARE(stockSession.currentResult().series("stock"), (QVector<double> {10.0}));
+    QCOMPARE(stockSession.currentResult().series("growth"), (QVector<double> {1.0}));
+    stockSession.advance(1);
+    QCOMPARE(stockSession.currentValue(QStringLiteral("stock")), std::optional<double>(12.5));
+    QCOMPARE(stockSession.currentValue(QStringLiteral("growth")), std::optional<double>(12.5));
+    QCOMPARE(stockSession.currentResult().series("growth"), (QVector<double> {10.0}));
+
+    InteractiveSimulationSession flowSession(*compiled.plan, {}, {QStringLiteral("growth")});
+    flowSession.initialize();
+    QVERIFY(flowSession.setCurrentValue(QStringLiteral("growth"), 20.0) == std::nullopt);
+    flowSession.advance(1);
+    QCOMPARE(flowSession.currentValue(QStringLiteral("stock")), std::optional<double>(6.0));
+    QCOMPARE(flowSession.currentValue(QStringLiteral("growth")), std::optional<double>(6.0));
+
+    Document literalDocument;
+    const EntityId input = literalDocument.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId twice = literalDocument.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId stock = literalDocument.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = literalDocument.createCloud(kDefaultViewId);
+    const EntityId flow = literalDocument.createFlow(kDefaultViewId, cloud, stock);
+    literalDocument.rename(input, "input");
+    literalDocument.rename(twice, "twice");
+    literalDocument.rename(stock, "stock");
+    literalDocument.setEquation(input, "1");
+    literalDocument.setEquation(twice, "input * 2");
+    literalDocument.setInitialEquation(stock, "0");
+    literalDocument.setEquation(flow, "twice");
+    literalDocument.setSimulationSettings({0.0, 1.0, 0.25, 0.25});
+    const SimulationCompileResult literalCompiled = compileSimulation(literalDocument);
+    QVERIFY(literalCompiled.plan);
+    InteractiveSimulationSession literalSession(*literalCompiled.plan, {{QStringLiteral("input"), 1.0}},
+        {QStringLiteral("input")});
+    literalSession.initialize();
+    QVERIFY(literalSession.setCurrentValue(QStringLiteral("input"), 3.0) == std::nullopt);
+    QCOMPARE(literalSession.currentValue(QStringLiteral("twice")), std::optional<double>(2.0));
+    literalSession.advance(1);
+    QCOMPARE(literalSession.currentValue(QStringLiteral("stock")), std::optional<double>(1.5));
+    QCOMPARE(literalSession.currentValue(QStringLiteral("input")), std::optional<double>(1.0));
+    QCOMPARE(literalSession.currentValue(QStringLiteral("twice")), std::optional<double>(2.0));
+}
+
+void TestInteractiveSimulation::boundariesFailureAndCancellation()
+{
+    Document zero = exponentialDocument(IntegrationMethod::Euler);
+    zero.setSimulationSettings({0.0, 0.0, 0.25, 0.25});
+    const SimulationCompileResult zeroCompiled = compileSimulation(zero);
+    QVERIFY(zeroCompiled.plan);
+    const SimulationRun zeroDirect = SimulationRunner(*zeroCompiled.plan).run();
+    InteractiveSimulationSession zeroSession(*zeroCompiled.plan, {}, {});
+    zeroSession.initialize();
+    expectSameRun(zeroSession.advance(8), zeroDirect);
+
+    Document shortStep = exponentialDocument(IntegrationMethod::RungeKutta4);
+    shortStep.setSimulationSettings({0.0, 2.25, 0.25, 0.5, IntegrationMethod::RungeKutta4});
+    const SimulationCompileResult shortCompiled = compileSimulation(shortStep);
+    QVERIFY(shortCompiled.plan);
+    const SimulationRun shortDirect = SimulationRunner(*shortCompiled.plan).run();
+    InteractiveSimulationSession shortSession(*shortCompiled.plan, {}, {});
+    shortSession.initialize();
+    expectSameRun(shortSession.advance(100), shortDirect);
+    QCOMPARE(shortSession.currentStepIndex(), quint64(9));
+
+    Document document = exponentialDocument(IntegrationMethod::Euler);
+    const SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY(compiled.plan);
+    const SimulationRun direct = SimulationRunner(*compiled.plan).run();
+    InteractiveSimulationSession cancelled(*compiled.plan, {}, {});
+    cancelled.initialize();
+    const SimulationRun cancelledResult = cancelled.advance(2, [] { return true; });
+    QCOMPARE(cancelledResult.status(), SimulationRunStatus::Cancelled);
+    QCOMPARE(cancelled.currentStepIndex(), quint64(0));
+    QCOMPARE(cancelled.currentTime(), 0.0);
+    QCOMPARE(cancelled.currentResult().status(), SimulationRunStatus::Completed);
+    expectSameRun(cancelled.advance(8), direct);
+
+    Document failure;
+    const EntityId stock = failure.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = failure.createCloud(kDefaultViewId);
+    const EntityId flow = failure.createFlow(kDefaultViewId, cloud, stock);
+    failure.rename(stock, "stock");
+    failure.setInitialEquation(stock, "1");
+    failure.setEquation(flow, "1 / (TIME - 0.5)");
+    failure.setSimulationSettings({0.0, 1.0, 1.0, 1.0, IntegrationMethod::RungeKutta4});
+    const SimulationCompileResult failureCompiled = compileSimulation(failure);
+    QVERIFY(failureCompiled.plan);
+    const SimulationRun failedDirect = SimulationRunner(*failureCompiled.plan).run();
+    InteractiveSimulationSession failed(*failureCompiled.plan, {}, {});
+    failed.initialize();
+    expectSameRun(failed.advance(1), failedDirect);
+    QCOMPARE(failed.currentStepIndex(), quint64(0));
+    QCOMPARE(failed.currentTime(), 0.0);
+    QCOMPARE(failed.currentResult().status(), SimulationRunStatus::Completed);
+}
+
+void TestInteractiveSimulation::resultValueSemantics()
+{
+    Document document = exponentialDocument(IntegrationMethod::Euler);
+    const SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY(compiled.plan);
+    InteractiveSimulationSession session(*compiled.plan, {}, {QStringLiteral("stock")});
+    session.initialize();
+    const SimulationRun initial = session.currentResult();
+    const QVector<double> initialTimes = initial.times();
+    session.advance(2);
+    QCOMPARE(initial.times(), initialTimes);
+    QCOMPARE(initial.series("stock"), (QVector<double> {1.0}));
+    QVERIFY(session.setCurrentValue(QStringLiteral("stock"), 10.0) == std::nullopt);
+    QVector<InteractiveEditEntry> log = session.editLog();
+    QCOMPARE(log.size(), 1);
+    log[0].newValue = 99.0;
+    QCOMPARE(session.editLog().at(0).newValue, 10.0);
+    const SimulationRun changed = session.currentResult();
+    session.reset();
+    QCOMPARE(changed.series("stock"), (QVector<double> {1.0, 10.0}));
+    QCOMPARE(initial.series("stock"), (QVector<double> {1.0}));
+}
+
+void TestInteractiveSimulation::invalidInputAndReset()
+{
+    Document document = exponentialDocument(IntegrationMethod::Euler);
+    const SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY(compiled.plan);
+    InteractiveSimulationSession session(*compiled.plan, {}, {QStringLiteral("stock")});
+    QCOMPARE(session.initialize().status(), SimulationRunStatus::Completed);
+    QVERIFY(session.isInitialized());
+    QVERIFY(session.setCurrentValue(QStringLiteral("growth"), 2.0).has_value());
+    QVERIFY(session.setCurrentValue(QStringLiteral("stock"), std::numeric_limits<double>::infinity()).has_value());
+    QVERIFY(session.setCurrentValue(QStringLiteral("missing"), 1.0).has_value());
+    QCOMPARE(session.currentStepIndex(), quint64(0));
+    session.advance(2);
+    session.rewind(3);
+    QCOMPARE(session.currentStepIndex(), quint64(2));
+    session.reset();
+    QVERIFY(!session.isInitialized());
+    QCOMPARE(session.advance(1).status(), SimulationRunStatus::Failed);
+
+    Document array = arrayDocument();
+    const SimulationCompileResult arrayCompiled = compileSimulation(array);
+    QVERIFY(arrayCompiled.plan);
+    InteractiveSimulationSession arraySession(*arrayCompiled.plan, {}, {QStringLiteral("stock")});
+    arraySession.initialize();
+    QVERIFY(arraySession.setCurrentValue(QStringLiteral("stock"), 1.0).has_value());
+    QVERIFY(arraySession.editLog().isEmpty());
+}
+
+} // namespace
+
+QObject *createTestInteractiveSimulation()
+{
+    return new TestInteractiveSimulation;
+}
+
+#include "TestInteractiveSimulation.moc"

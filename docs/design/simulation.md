@@ -193,7 +193,7 @@ Lock 本身不改变编译语义；只要结构缓存键不变，字面量编辑
 
 - Execution 拥有 EvaluationContext、ValueArena、当前/阶段变量值、全部状态函数运行期数据、随机流、时间/步序号和当前输出历史；Plan 继续不可变并由调用方保证寿命。
 - 普通 Run 不捕获 Checkpoint。交互单步/多步只是 `InteractiveSimulationSession` 的操作及验证方式，不是普通仿真的新运行模式。
-- 交互编辑日志保存初始 Literal、实际随机种子、当前步序号和有序当前值输入，是恢复唯一权威。Backward 必须支持从初始状态完整日志重放，重放后未结束的路径继续执行到 stopTime，结果与原路径逐点一致。
+- 交互编辑日志保存初始 Literal、实际随机种子、当前步序号和有序当前值输入，是恢复唯一权威。设值立即确定本轮当前值；Forward 在当前实际 DT 保持手动元素并重算下游与 K1，积分后释放 Variable/Flow/Literal 手动值。Backward 必须支持从初始状态完整日志重放，重放后未结束的路径继续执行到 stopTime，结果与原路径逐点一致。
 - 第二阶段必须实现有界 Checkpoint 缓存。缓存保存完整续算状态和已应用日志位置，只缩短日志重放后缀；全部缓存淘汰不影响正确性。Checkpoint 不绑定输出采样，不进入普通 Run、QDS、Snapshot 或公开接口。
 - `currentResult()` 按值发布只读投影，不公开 Execution 或 Checkpoint 内部指针。恢复先在临时 Execution 上完成，成功后才替换当前分支。
 - 具体对象、分支规则和验收矩阵见 [交互式仿真设计](interactive-simulation.md) 与 [共享执行状态重构计划](../history/2026-12-13-simulation-execution-state.md)。

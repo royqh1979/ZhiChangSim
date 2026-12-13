@@ -22,22 +22,28 @@
 - 属性修改不增加 simulation/compilation revision，不使既有 Plan/Run 过期；活动交互会话根据通知重新建立允许编辑的集合。
 - 首版只支持标量。数组交互编辑不作为本期目标，不以数组首元素冒充标量。
 
-`interactive` 是模型分析配置，不是当前值。运行时的 **Manual Input（手动输入）** 只修改当前会话状态：
+`interactive` 是模型分析配置，不是当前值。运行时的 **Manual Input（手动输入）** 只修改当前会话状态。这里的“本轮”固定指当前时刻 `t` 到 `t+DT` 的一个实际积分步，不是 `saveInterval`：
 
-- Stock 的输入直接替换当前 Stock 状态，之后从该值继续积分，不重跑 initialEquation。
-- Variable/Flow 的输入替换当前时刻的状态值，供当前分支使用；下一步 Forward 时仍按普通公式自动计算，输入不是持续覆盖公式的 Override。
-- 编辑时不强制重算下游；Forward 按正常依赖顺序求值，刚输入的状态与其它当前状态共同作为输入。Variable/Flow 因而不需要 Clear override，Stock 也不需要恢复初值。
-- 手动输入只属于当前交互会话，不写入 Document、公式、QDS 或普通 Run 的 Literal 值表。
+- **设值立即确定本轮当前值**：Stock 有 `S(t)=输入值`；Variable/Flow 在当前时刻也保持输入值。输入同时是下一次 Forward 从 `t` 推进到 `t+DT` 时的本轮输入状态，而不是仅修改显示文本。
+- Stock 的输入直接替换当前 Stock 状态，之后从该值继续积分，不重跑 initialEquation。Forward 必须根据新的 Stock 重新计算当前时刻的下游 Flow、净速率和 K1，不能复用设值前的旧速率。
+- Variable/Flow 在本轮当前点求值时跳过自身公式，以手动值作为固定输入；Forward 按正常依赖顺序重算其下游和 Stock 净速率。到达 `t+DT` 后清除本轮保持，Variable/Flow 恢复按普通公式求值，不是持续 Override，也不需要 Clear override。
+- 同一实际步多次输入按日志顺序记录；一次 Forward 时，当前步所有手动元素共同作为固定输入。即使它们之间存在依赖，也不在本轮用公式相互覆盖。
+- 标量 Literal Variable 同样只在本轮替换；下一时刻恢复本次 Run 的初始 Literal 值，不回写 Document，也不修改普通 Run 的 Literal 值表。
+- 设值动作本身不强制立即重算其它下游，只更新该元素当前值以及已经存在的当前时刻采样点，不新增时间样本。下一次 Forward 重算本轮下游后，同步更新该当前时刻已存在采样点中的相关值，再执行积分。
+- 到 stopTime 后不能 Forward，因此设值只改变当前状态与当前结果，不构造额外积分步。
+- 手动输入只属于当前交互会话，不写入 Document、公式或 QDS。
 - 非交互元素、非有限值和不匹配类型拒绝编辑，不改变执行状态。
 
-普通公式始终是唯一模型定义，手动输入只是会话状态，不形成第二套模型或持续 Override 机制。
+普通公式始终是唯一模型定义，手动输入只是本轮会话状态，不形成第二套模型或持续 Override 机制。日志重放必须在相同实际步应用相同输入，并复用上述“本轮保持→重算下游→积分→下一步释放”路径。
+
+例如 Euler、`DT=0.25`、`growth=stock`，设值前 `stock=growth=1`。手动设 `stock=10` 后，当前 Stock 立即为 10，但 Flow 暂不重算；Forward 时本轮 `growth` 必须根据 Stock 重算为 10，再积分得到下一时刻 `stock=12.5`，不得使用设值前的旧 `growth=1`。
 
 ## 3. 时间与步进规则
 
 交互控制区提供 Backward、Forward、Forward to End、步数 SpinBox 和当前时间：
 
 - 步数为正整数，默认 1；每一步使用当前 SimulationSettings 的 `dt`，不是 `saveInterval`。
-- Forward 连续执行 N 个实际积分步；Forward to End 执行剩余全部实际积分步，最后不足一个 dt 的区间沿用现有短步长规则，恰好停在 stopTime。长任务可取消，不因按钮不同改变积分语义。
+- Forward 连续执行 N 个实际积分步；若当前步有手动输入，先执行第 2 节规定的本轮当前点重算，再推进第一个 DT。无手动输入的普通 Run 不增加额外当前点重算。Forward to End 执行剩余全部实际积分步，最后不足一个 dt 的区间沿用现有短步长规则，恰好停在 stopTime。长任务可取消，不因按钮不同改变积分语义。
 - 到 stopTime 后禁止 Forward 但不结束会话，仍可 Backward、改值和形成新分支；到 initialTime 后禁止 Backward。
 - Backward 以 N 个实际积分步之前的状态为目标，从初始状态完整重放日志，或从最近 Checkpoint 重放日志后缀；输出采样间隔只决定历史输出点，不决定恢复语义或 Checkpoint 密度。
 - 启动时执行一次初始化并显示 initialTime 状态，不自动执行 Forward。
@@ -151,7 +157,7 @@ InteractiveSimulationSession
 ## 8. 验收测试
 
 - 初始化不自动推进；N 步 Forward/Backward、Forward to End、起止边界和最后短步长正确。一次 Forward N、连续 Forward 1 和不规则分组均与直接 Run 逐输出点一致；这只是交互等价性验证，不增加普通增量运行功能。
-- Stock 输入改变后续积分；Variable/Flow 输入在当前分支有效，下一步自动恢复普通公式求值并正确影响下游，不需要 Clear override。
+- Stock 输入立即成为本轮当前值；Forward 根据新 Stock 重算当前 Flow、净速率和 K1，再从输入值积分。Variable/Flow 本轮保持输入并正确影响重算后的下游，下一实际 DT 自动恢复普通公式；Literal 下一时刻恢复本次 Run 初始值。设值不立即重算下游，Forward 后当前采样点与重算状态一致，不需要 Clear override。
 - 每个恢复算例从初始状态完整重放日志，逐点比较时间、标量、数组、当前值、步序号和诊断；未到 stopTime 时原路径与重放路径继续到终点并再次比较，验证 Delay、CachedValue、随机流和其它隐藏续算状态。
 - Backward 后截断日志并形成新分支；新分支再次从初始状态完整重放，结果必须与当前分支一致。Checkpoint 阶段另验证无缓存完整重放与最近 Checkpoint 加日志后缀重放完全一致。
 - Run results 的 Graph、只读 Data、Results 和 Edit history 与当前分支一致；两个专用 Tab 仅活动时显示，关闭对话框不停止会话。
