@@ -4,6 +4,7 @@
 
 #include <QApplication>
 #include <QCoreApplication>
+#include <QIcon>
 
 int main(int argc, char *argv[])
 {
@@ -13,7 +14,9 @@ int main(int argc, char *argv[])
     QCoreApplication::setOrganizationName(QStringLiteral("ZhiChangSim"));
     QCoreApplication::setApplicationName(QStringLiteral("ZhiChangSim"));
     QCoreApplication::setApplicationVersion(QStringLiteral(QDS_APPLICATION_VERSION));
+    Q_INIT_RESOURCE(icons);
     Q_INIT_RESOURCE(i18n);
+    QApplication::setWindowIcon(QIcon(QStringLiteral(":/icons/application.svg")));
     installApplicationTranslation(application);
 
     MainWindow window;
