@@ -33,7 +33,7 @@ SliderGroupSettingsDialog::SliderGroupSettingsDialog(DocumentController *control
     });
     for (const qds::core::ModelElement *element : literals) {
         auto *item = new QListWidgetItem(element->displayName(), m_variables);
-        item->setData(Qt::UserRole, element->id());
+        item->setData(Qt::UserRole, static_cast<qulonglong>(element->id()));
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
         item->setCheckState(m_data.literalIds.contains(element->id()) ? Qt::Checked : Qt::Unchecked);
     }

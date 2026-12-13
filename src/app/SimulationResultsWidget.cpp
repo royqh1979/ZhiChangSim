@@ -377,12 +377,12 @@ void SimulationResultsWidget::refreshInteractiveResults()
         const QVector<double> series = run ? run->series(variable.nameKey()) : QVector<double> {};
         const std::optional<double> initial = series.isEmpty() ? std::nullopt : std::optional<double>(series.first());
         auto *name = new QTableWidgetItem(variable.displayName());
-        name->setData(Qt::UserRole, element->id());
+        name->setData(Qt::UserRole, static_cast<qulonglong>(element->id()));
         m_interactiveResults->setItem(row, 0, name);
         m_interactiveResults->setItem(row, 1, new QTableWidgetItem(initial
             ? QString::number(*initial, 'g', 12) : QString()));
         auto *value = new QTableWidgetItem(current ? QString::number(*current, 'g', 12) : QString());
-        value->setData(Qt::UserRole, element->id());
+        value->setData(Qt::UserRole, static_cast<qulonglong>(element->id()));
         if (!element->isInteractive())
             value->setFlags(value->flags() & ~Qt::ItemIsEditable);
         m_interactiveResults->setItem(row, 2, value);
