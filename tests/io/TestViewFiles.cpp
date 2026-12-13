@@ -27,6 +27,7 @@ class TestViewFiles : public QObject
 private slots:
     void multipleViewRoundTrip();
     void monteCarloSettingsRoundTrip();
+    void interactiveSimulationSettingsRoundTrip();
     void invalidNativeViews();
     void displayConnectorUpgradeAndImport();
     void invalidNativeCharts();
@@ -224,7 +225,47 @@ void TestViewFiles::monteCarloSettingsRoundTrip()
     QVERIFY(!qds::io::DocumentFile::fromXml(invalid, rejected, workspace, &error));
 
     const QByteArray defaults = qds::io::DocumentFile::toXml(Document(), {}, &error);
-    QVERIFY(!defaults.contains("monte-carlo"));
+    QVERIFY(defaults.contains("<monte-carlo sample-count=\"10000\""));
+}
+
+void TestViewFiles::interactiveSimulationSettingsRoundTrip()
+{
+    Document document;
+    QString error;
+    QByteArray xml = qds::io::DocumentFile::toXml(document, {}, &error);
+    QVERIFY2(!xml.isEmpty(), qPrintable(error));
+    QVERIFY(xml.contains("save-per-time-step=\"false\""));
+    QVERIFY(xml.contains("time-unit=\"\""));
+    QVERIFY(xml.contains("<interactive-simulation checkpoint-interval=\"1024\""));
+    QVERIFY(xml.contains("<monte-carlo sample-count=\"10000\""));
+    QVERIFY(xml.contains("run-directory-mode=\"default\""));
+    QVERIFY(xml.contains("run-directory=\"\""));
+
+    qds::io::Workspace workspace;
+    Document loaded;
+    QVERIFY2(qds::io::DocumentFile::fromXml(xml, loaded, workspace, &error), qPrintable(error));
+    QCOMPARE(loaded.interactiveSimulationSettings(), InteractiveSimulationSettings {});
+    QCOMPARE(loaded.simulationSettings(), SimulationSettings {});
+    QCOMPARE(loaded.monteCarloSettings(), MonteCarloSettings {});
+
+    QVERIFY(document.setInteractiveSimulationSettings(InteractiveSimulationSettings(0)));
+    xml = qds::io::DocumentFile::toXml(document, {}, &error);
+    QVERIFY(xml.contains("<interactive-simulation checkpoint-interval=\"0\""));
+    QVERIFY(qds::io::DocumentFile::fromXml(xml, loaded, workspace, &error));
+    QCOMPARE(loaded.interactiveSimulationSettings().checkpointIntervalSteps(), quint64(0));
+
+    QByteArray legacy = xml;
+    const int elementStart = legacy.indexOf("<interactive-simulation");
+    QVERIFY(elementStart >= 0);
+    const int elementEnd = legacy.indexOf("/>", elementStart);
+    QVERIFY(elementEnd >= 0);
+    legacy.remove(elementStart, elementEnd + 2 - elementStart);
+    QVERIFY(qds::io::DocumentFile::fromXml(legacy, loaded, workspace, &error));
+    QCOMPARE(loaded.interactiveSimulationSettings(), InteractiveSimulationSettings {});
+
+    QByteArray invalid = xml;
+    invalid.replace("checkpoint-interval=\"0\"", "checkpoint-interval=\"10000001\"");
+    QVERIFY(!qds::io::DocumentFile::fromXml(invalid, loaded, workspace, &error));
 }
 
 void TestViewFiles::invalidNativeViews()

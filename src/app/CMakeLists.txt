@@ -76,6 +76,8 @@ add_library(qds-editor STATIC
     SimulationResultsWidget.h
     SimulationIntegrationPage.cpp
     SimulationIntegrationPage.h
+    SimulationInteractivePage.cpp
+    SimulationInteractivePage.h
     SimulationRandomPage.cpp
     SimulationRandomPage.h
     SimulationResultsPage.cpp

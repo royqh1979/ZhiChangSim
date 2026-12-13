@@ -124,6 +124,8 @@ public:
     EntityId findConnector(EntityId from, EntityId to) const;
     const SimulationSettings &simulationSettings() const { return m_simulationSettings; }
     bool setSimulationSettings(const SimulationSettings &settings);
+    const InteractiveSimulationSettings &interactiveSimulationSettings() const { return m_interactiveSimulationSettings; }
+    bool setInteractiveSimulationSettings(const InteractiveSimulationSettings &settings);
     const MonteCarloSettings &monteCarloSettings() const { return m_monteCarloSettings; }
     bool setMonteCarloSettings(const MonteCarloSettings &settings);
 
@@ -233,6 +235,7 @@ private:
     ViewId m_nextViewId = kDefaultViewId + 1;
     LayerId m_nextLayerId = 2;
     SimulationSettings m_simulationSettings;
+    InteractiveSimulationSettings m_interactiveSimulationSettings;
     MonteCarloSettings m_monteCarloSettings;
 };
 

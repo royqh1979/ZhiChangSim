@@ -145,6 +145,7 @@ Document::Document(Document &&other) noexcept
     , m_nextViewId(other.m_nextViewId)
     , m_nextLayerId(other.m_nextLayerId)
     , m_simulationSettings(other.m_simulationSettings)
+    , m_interactiveSimulationSettings(other.m_interactiveSimulationSettings)
     , m_monteCarloSettings(other.m_monteCarloSettings)
 {
     for (auto &view : other.m_views) {
@@ -176,6 +177,7 @@ Document &Document::operator=(Document &&other) noexcept
     m_nextViewId = other.m_nextViewId;
     m_nextLayerId = other.m_nextLayerId;
     m_simulationSettings = other.m_simulationSettings;
+    m_interactiveSimulationSettings = other.m_interactiveSimulationSettings;
     m_monteCarloSettings = other.m_monteCarloSettings;
     return *this;
 }
@@ -1738,6 +1740,14 @@ bool Document::setSimulationSettings(const SimulationSettings &settings)
     return true;
 }
 
+bool Document::setInteractiveSimulationSettings(const InteractiveSimulationSettings &settings)
+{
+    if (!settings.isValid())
+        return false;
+    m_interactiveSimulationSettings = settings;
+    return true;
+}
+
 bool Document::setMonteCarloSettings(const MonteCarloSettings &settings)
 {
     if (settings.sampleCount <= 0)
@@ -1773,6 +1783,7 @@ void Document::clear()
     m_nextViewId = kDefaultViewId + 1;
     m_nextLayerId = 2;
     m_simulationSettings = {};
+    m_interactiveSimulationSettings = {};
     m_monteCarloSettings = {};
     m_nextId = 1;
 }

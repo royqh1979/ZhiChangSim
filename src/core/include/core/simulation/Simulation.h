@@ -191,6 +191,7 @@ public:
 private:
     friend class SimulationRunner;
     friend class SimulationExecution;
+    friend struct SimulationCheckpoint;
     friend class InteractiveSimulationSession;
     SimulationRun() = default;
 
@@ -261,7 +262,8 @@ public:
     using Cancellation = SimulationRunner::Cancellation;
 
     InteractiveSimulationSession(const SimulationPlan &plan, SimulationLiteralValues literalValues,
-        QSet<QString> interactiveNameKeys, std::optional<quint32> randomSeedOverride = std::nullopt);
+        QSet<QString> interactiveNameKeys, std::optional<quint32> randomSeedOverride = std::nullopt,
+        InteractiveSimulationSettings settings = {});
     ~InteractiveSimulationSession();
     InteractiveSimulationSession(const InteractiveSimulationSession &) = delete;
     InteractiveSimulationSession &operator=(const InteractiveSimulationSession &) = delete;

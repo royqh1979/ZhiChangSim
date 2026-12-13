@@ -1,6 +1,6 @@
 # 交互式仿真设计
 
-状态：第一阶段设计已评审并进入实施；第二阶段有界 Checkpoint 尚未实施。重构边界与验收见 [仿真共享执行状态与日志恢复重构计划](../history/2026-12-13-simulation-execution-state.md)。
+状态：第一阶段和有界 Checkpoint 第二阶段均已实现；配置、等价性测试与 profile 见 [仿真共享执行状态与日志恢复重构计划](../history/2026-12-13-simulation-execution-state.md)。
 
 ## 1. 定位与既有功能边界
 
@@ -76,23 +76,43 @@ InteractiveEditLog
 
 ### 4.2 Checkpoint 缓存
 
-Checkpoint 是最终功能必须实现的第二阶段能力，不是可以无限推迟的可选项。每个 Checkpoint 至少包含：
+Checkpoint 是最终功能必须实现的第二阶段能力，不是可以无限推迟的可选项。缓存取在**一个实际 DT 已提交、该步当前点尚未求值**的边界，而不是已经计算当前点和 K1 之后。恢复后仍调用唯一 `evaluateCurrentPoint()`，因此不保存阶段速率，也不会因恢复时重复当前点求值而多消耗随机数或重复提交采样状态。
 
-- 当前时间、实际步序号和已应用编辑日志位置；
-- 当前变量值和输出历史；
-- Delay、CachedValue、IntegratedState、Queue、Conveyor、Depreciation/IRR、Simultaneous/FindZero 等全部运行期状态及其运行期 Plan；
-- 随机流状态。
+#### 4.2.1 必须保存的内容
 
-恢复时使用目标之前最近的兼容 Checkpoint，再重放其后的日志后缀；没有可用 Checkpoint 时使用完整日志重放。已应用日志位置用于避免同一步输入被重复应用或漏掉。两种路径必须得到相同结果。
+- **恢复游标**：实际 `stepIndex`、已经应用的日志前缀长度 `appliedEntryCount`、当前时间以及输出采样游标 `nextSave/firstPoint`。日志位置按条目数量而不是只按 stepIndex 记录，同一步多次输入不会重复应用或遗漏。
+- **已有输出事实**：截至上一条已求值当前点的 `times`、标量/数组 histories、诊断和完成状态。缓存步的当前点尚未求值，恢复时由普通求值路径补入，不能提前复制一份未来样本。
+- **当前值区的续算部分**：Stock 当前值、求解器上一时刻观察值以及其它在下一当前点求值前仍会被读取的动态槽。数组保留逻辑 dimensions/shape/values。ValueArena 的 next/stage 工作区不进入缓存。
+- **全部跨步状态函数数据**：Delay 的 levels/inputs/times/currentTimes/outputs/orders/pointers/initialized/outputValid，CachedValue，IntegratedState（含 NPV discountFactors），ArrayShift 输出，Queue/DelayBatch，Conveyor，Depreciation/IRR，以及 Simultaneous/FindZero 的上一时刻解和续算历史。
+- **运行期 Plan 副本中的可变部分**：动态 shape/shapeLocked、当前 timeArgument 等。其 AST/Lookup 指针只指向同一不可变 Plan，恢复时重新校验和绑定，不复制 AST。
+- **随机流状态**：每个已创建 stream 的完整 `std::mt19937` 引擎状态，捕获位置必须在下一当前点求值之前。
 
-规则：
+当前实现的 ValueArena 没有独立“常量区”。这里的常量区指 Plan/AST、初始 Literal 表等不变输入；若按 slot 排除当前值区中的不变量，必须先证明该槽在捕获边界之后不会再被读取或修改，不能仅因公式看起来是常数就省略。
 
-1. Checkpoint 只在当前交互会话内保存，不进入普通 Run、QDS、Snapshot 或公开接口；Plan 不复制。
-2. Checkpoint 与输出采样解耦。采样只决定结果展示点，不决定缓存密度。
-3. Checkpoint 数量和内存有界，捕获位置由实际步数、状态规模或估算内存等确定性指标决定，不以墙钟时间改变测试路径。
-4. 恢复缓存后仍按权威日志重放后缀；缓存全部淘汰时退回完整重放，不影响正确性。
-5. 形成新分支时删除目标之后的缓存；旧缓存不得恢复已经截断的未来。
-6. 会话关闭、reset 或结构性模型变化时释放全部缓存；日志可按既有规则另行保存。
+#### 4.2.2 明确不保存的内容
+
+- SimulationPlan、ExpandedModel、CompiledFormula/AST、基础 Plan、SimulationSettings、输出元数据、初始 Literal 表和实际随机种子；它们由会话只持有或引用一份。
+- ValueArena 的 next/RK stage 区，K1–K4、Stock NetRate、Delay/Conveyor/Integrated Rates，以及其它只在一个实际步内使用的积分临时量。
+- EvaluationContext 的指针、reader/writer 回调、cancelled、ExecutionStack、scope、stateBase 和阶段性布尔标志；恢复后在新的 Execution 上统一重绑。
+- FindZeroWork 的 Jacobian、候选点等工作矩阵，Simultaneous 的 previousPass 等纯迭代 scratch；下一求解调用会重建。上一时刻解和历史不是 scratch，必须保存。
+- `hasIntegratedValues`、timeTolerance、remaining/timeStep 等可由 Plan 和 stepIndex 确定的派生量。
+
+#### 4.2.3 捕获与恢复时序
+
+1. 普通 Runner 不捕获。交互初始化或实际 DT 提交后，可建立一个临时的“待当前点求值”快照；只有随后当前点求值成功，才把它放入缓存。失败或取消时丢弃待提交快照，不暴露失败分支。
+2. 恢复先通过 `initialize(cancelled, false)` 建立常量区、存储和所有回调，再覆盖动态状态并重新绑定 Execution 内部指针。不得直接复制含捕获 `this` 的 EvaluationContext 或整个 SimulationExecution。
+3. 从缓存步到目标步复用完整日志重放的同一循环：按 `appliedEntryCount` 取日志后缀，在当前点求值前应用该步输入并调用 `evaluateCurrentPoint()`，再按原算法积分。缓存命中与无缓存路径只有初始状态来源不同。
+4. Backward 目标步仍先按无目标输入的普通公式求值，再应用目标步日志条目，保持“设值不立即重算下游”的既有语义；继续 Forward 时才以手动输入重算本轮下游和 K1。
+5. 缓存不兼容、游标越界或日志前缀不匹配时忽略该缓存并退回完整重放，不把派生缓存问题变成用户可见运行失败。
+
+#### 4.2.4 有界策略与分支
+
+- Checkpoint 间隔是模型级交互分析配置，默认 1024 个实际积分步；0 表示禁用，有效范围为 0–10,000,000。最多保留 4 个 Checkpoint、总计 64 MiB 逻辑负载预算仍为私有实现参数。捕获和淘汰不以墙钟时间改变路径；默认值和预算需经第二阶段 profile 审查。
+- 逻辑负载按动态值、输出历史和状态容器估算，不计会话共享的常量区。插入前淘汰最旧项直到同时满足数量和字节预算；单个快照已超过预算时不捕获。允许缓存为空。
+- Backward 成功形成新分支后删除目标之后的缓存；目标处的求值前快照只包含目标步之前的日志前缀，仍可安全用于该步后续新输入。
+- 会话 initialize/reset、关闭或结构性模型变化时释放全部缓存。Checkpoint 只在当前交互会话内使用，不进入普通 Run、QDS、Snapshot 或公开接口。
+
+恢复等价性仍为：原始交互路径 = 无缓存完整日志重放 = 最近 Checkpoint + 日志后缀重放。专项计数需区分捕获、命中、淘汰和完整重放回退；公开会话接口不增加 Checkpoint 查询或运行中控制，只在构造会话时接收不可变交互配置。
 
 ## 5. Core 会话接口与现有 Runner 的关系
 
@@ -112,14 +132,20 @@ InteractiveSimulationSession
 
 - `SimulationRunner::run()` 的初始化、求值、积分、短步长、随机流和诊断逻辑提取为 **Core 私有 `SimulationExecution`**。普通 Runner 与交互会话各持有独立 Execution，调用同一初始化和单实际步推进实现，不复制积分算法。
 - `SimulationExecution` 不进入公开头文件；普通 Runner 不增加公开单步、多步、Backward 或 Checkpoint 接口，也不新增独立通用 `SimulationSession` 公共类型。
-- 会话使用自己的可变执行状态，绝不修改共享 Plan；普通 Run 不捕获 Checkpoint，不可变结果协议不变。
+- 会话使用自己的可变执行状态，绝不修改共享 Plan；普通 Run 不捕获 Checkpoint，不可变结果协议不变。会话构造时接收 `InteractiveSimulationSettings`，其中 checkpointIntervalSteps 默认 1024、0 表示禁用；会话建立后不提供运行中修改入口。
 - `currentResult()` 只提供当前分支历史、当前值和编辑日志的只读值投影，后续推进不得改写已发布投影；活动结果不进入 RunCatalog。
 - 结构/公式/端点/数组布局变化必须重建会话；纯手动输入不触发重新编译。
 - Live 的 Literal latest-wins 重算不能直接充当本会话实现，因为交互 Backward 需要按实际随机种子和有序输入重建完整续算状态。
 
 ## 6. 界面与结果呈现
 
-复用现有非模态 **Run results** 与画布 Graph，不另做 modal 对话框、独立工具栏或子菜单。Simulation 菜单在 Take snapshot 后、Sensitivity to all... 前提供 **Interactive simulation** 开关，打开结果对话框并创建或结束会话：
+复用现有非模态 **Run results** 与画布 Graph，不另做 modal 对话框、独立工具栏或子菜单。Simulation 菜单在 Take snapshot 后、Sensitivity to all... 前提供 **Interactive simulation** 开关，打开结果对话框并创建或结束会话。
+
+现有 **Simulation settings** 对话框增加独立的 **Interactive Simulation** 页，位于 Integration Method 后、Random 前。首版只包含 `Checkpoint interval (steps)` 整数输入，默认 1024，范围 0–10,000,000，0 显示为 Disabled。这里使用实际积分步而不是 SAVEPER 采样点；数量和内存预算不暴露为用户设置。
+
+配置归 Document 的独立 `InteractiveSimulationSettings`，不并入数值积分 `SimulationSettings`，不进入 Plan 或普通 Run。QDS 始终显式写入 `<interactive-simulation checkpoint-interval="...">`，包括默认值 1024；读取没有该元素的旧文件时采用 1024。MDL/XMILE 没有对应标准字段，导入使用默认值，导出丢弃。设置修改进入现有文档 undo/redo 和设置对话框 undo 宏，但不推进 simulationRevision/compilationRevision，不使既有 Plan/Run 过期。活动会话仍禁止 Document 修改，因此新值只影响之后创建的会话。
+
+后续统一为设置对话框的每个配置项补充 tooltip 说明；该项工作本轮不实施。
 
 - 启动只初始化，不自动 Forward；Live 与 Interactive 互斥，普通 Run、Sensitivity 和 Monte Carlo 不得并发。
 - 活动会话禁止所有 Document 修改，包括 Literal Slider、公式、仿真设置和 interactive 属性；手动输入只写会话状态，退出后恢复普通编辑。
@@ -164,9 +190,15 @@ InteractiveSimulationSession
 - 活动 Interactive 图例置顶且最后绘制，停止后移除；到 stopTime 才能 Take snapshot，SnapshotN 可参与普通 Run 比较但不能恢复仿真过程。
 - 画布输入与 Results Tab 输入同步，活动会话禁止全部 Document 修改；Take snapshot 只在 stopTime 可用，停止时当前分支未 Snapshot 必须提示，取消或保存失败不得结束会话。
 - 非交互元素、非法值、空会话和会话冲突不改变状态；reset 与不同销毁顺序安全。
-- interactive 属性的 QDS/undo 正确；编辑日志在结果中可查，选择保存时包含初始 Literal、实际随机种子、当前步序号和同步有序输入，重放后与原路径一致，模型修订不匹配时不静默恢复。
+- interactive 属性的 QDS/undo 正确；Checkpoint 间隔默认、0 禁用、范围校验、QDS 缺失/往返和 undo/redo 正确，修改不推进仿真/编译修订；编辑日志在结果中可查，选择保存时包含初始 Literal、实际随机种子、当前步序号和同步有序输入，重放后与原路径一致，模型修订不匹配时不静默恢复。
 - 普通 Run 修改前后运行同场景 profile；交互 profile 直接测完整日志重放及必要分配/复制热点，不设置 Back 1 步数梯度。Checkpoint 阶段另测缓存捕获、后缀重放、内存及与纯日志路径的一致性。
 
 ## 9. 本期非目标
 
 数组交互编辑、内部状态直接序列化、Redo 时间线、自动连续播放、后台 Worker、并行分支编辑、优化器、Python 集成和出版级交互控件。恢复统一采用编辑日志重放。
+
+## 10. 后续独立工作：MDL GAME 兼容
+
+- MDL 导入支持 `GAME(expression)`，保留 expression 的数值语义，不把 GAME 当作新的运行时状态函数。
+- 被 GAME 包装的无维度 Variable、Flow、Stock 在导入时自动设置 `interactive=true`；QDS 随后按普通 interactive 属性保存。
+- 专项实施前明确合法包装位置、数组/非法目标诊断、SourceSpan 映射和 MDL 导出边界，并补导入、仿真、交互属性和全量 MDL 回归。本轮 Checkpoint 不实现。

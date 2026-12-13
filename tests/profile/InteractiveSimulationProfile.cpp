@@ -1,6 +1,8 @@
 #include <core/Document.h>
 #include <core/simulation/Simulation.h>
 
+#include "CheckpointProfile.h"
+
 #include <QElapsedTimer>
 #include <QTextStream>
 
@@ -134,35 +136,64 @@ int main(int argc, char **argv)
 
     qint64 originalNs = 0;
     qint64 replayNs = 0;
+    qint64 checkpointNs = 0;
     std::size_t originalAllocations = 0;
     std::size_t originalBytes = 0;
     std::size_t replayAllocations = 0;
     std::size_t replayBytes = 0;
+    std::size_t checkpointAllocations = 0;
+    std::size_t checkpointBytesAllocated = 0;
+    quint64 captures = 0;
+    quint64 checkpointEstimate = 0;
     for (int index = 0; index < iterations; ++index) {
+        qds_checkpoint_profile::reset();
         allocationCount.store(0);
         allocationBytes.store(0);
         timer.start();
-        InteractiveSimulationSession session(*compiled.plan, SimulationLiteralValues {},
-            QSet<QString> {QStringLiteral("stock")}, seed);
-        SimulationRun middle = session.currentResult();
-        prepareSession(session, middle);
+        InteractiveSimulationSession cached(*compiled.plan, SimulationLiteralValues {},
+            QSet<QString> {QStringLiteral("stock")}, seed, InteractiveSimulationSettings(4));
+        SimulationRun middle = cached.currentResult();
+        prepareSession(cached, middle);
         originalNs += timer.nsecsElapsed();
         originalAllocations += allocationCount.load();
         originalBytes += allocationBytes.load();
-        if (middle.times().isEmpty() || session.currentStepIndex() != 16 || session.editLog().size() != 3)
+
+        InteractiveSimulationSession uncached(*compiled.plan, SimulationLiteralValues {},
+            QSet<QString> {QStringLiteral("stock")}, seed, InteractiveSimulationSettings(0));
+        SimulationRun uncachedMiddle = uncached.currentResult();
+        prepareSession(uncached, uncachedMiddle);
+        if (!sameRun(middle, uncachedMiddle) || middle.times().isEmpty()
+            || cached.currentStepIndex() != 16 || uncached.currentStepIndex() != 16
+            || cached.editLog().size() != 3 || uncached.editLog().size() != 3)
             return 4;
         samples += middle.times().size();
+        captures += qds_checkpoint_profile::captures;
+        checkpointEstimate += qds_checkpoint_profile::lastCheckpointBytes;
+        qds_checkpoint_profile::reset();
 
         allocationCount.store(0);
         allocationBytes.store(0);
         timer.restart();
-        const SimulationRun replayed = session.rewind(1);
+        const SimulationRun replayed = uncached.rewind(1);
         replayNs += timer.nsecsElapsed();
         replayAllocations += allocationCount.load();
         replayBytes += allocationBytes.load();
-        if (!sameRun(replayed, middle) || session.currentStepIndex() != replayedSteps)
+        if (!sameRun(replayed, middle) || uncached.currentStepIndex() != replayedSteps)
             return 5;
-        totalChecksum += checksum(replayed);
+
+        allocationCount.store(0);
+        allocationBytes.store(0);
+        timer.restart();
+        const SimulationRun restored = cached.rewind(1);
+        checkpointNs += timer.nsecsElapsed();
+        checkpointAllocations += allocationCount.load();
+        checkpointBytesAllocated += allocationBytes.load();
+        if (!sameRun(restored, middle) || cached.currentStepIndex() != replayedSteps)
+            return 6;
+        if (qds_checkpoint_profile::cachedRestores != 1 || qds_checkpoint_profile::fullReplays != 1
+            || qds_checkpoint_profile::replayedSteps != 18)
+            return 7;
+        totalChecksum += checksum(restored);
     }
 
     QTextStream out(stdout);
@@ -176,5 +207,14 @@ int main(int argc, char **argv)
         << QString::number(replayNs / double(iterations * replayedSteps), 'f', 3) << ','
         << replayAllocations << ',' << replayBytes << ",3," << samples << ','
         << QString::number(totalChecksum / iterations, 'g', 17) << '\n';
+    out << "checkpoint_replay," << iterations << ",3,"
+        << QString::number(checkpointNs / 1e6, 'f', 6) << ','
+        << QString::number(checkpointNs / double(iterations * 3), 'f', 3) << ','
+        << checkpointAllocations << ',' << checkpointBytesAllocated << ",3," << samples << ','
+        << QString::number(totalChecksum / iterations, 'g', 17) << '\n';
+    out << "checkpoint_metrics,captures_per_iteration,cached_restores,full_replays,replayed_steps,estimated_bytes\n";
+    out << "metrics," << QString::number(captures / double(iterations), 'f', 3) << ','
+        << iterations << ',' << iterations << ',' << iterations * 18 << ','
+        << QString::number(checkpointEstimate / double(iterations), 'f', 3) << '\n';
     return 0;
 }

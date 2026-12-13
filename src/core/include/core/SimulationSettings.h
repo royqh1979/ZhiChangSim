@@ -40,4 +40,27 @@ private:
     bool m_savePerTimeStep = false;
 };
 
+class InteractiveSimulationSettings
+{
+public:
+    static constexpr quint64 maximumCheckpointInterval = 10000000;
+
+    InteractiveSimulationSettings() = default;
+    explicit InteractiveSimulationSettings(quint64 checkpointIntervalSteps)
+        : m_checkpointIntervalSteps(checkpointIntervalSteps)
+    {
+    }
+
+    quint64 checkpointIntervalSteps() const { return m_checkpointIntervalSteps; }
+    bool isValid() const { return m_checkpointIntervalSteps <= maximumCheckpointInterval; }
+    bool operator==(const InteractiveSimulationSettings &other) const
+    {
+        return m_checkpointIntervalSteps == other.m_checkpointIntervalSteps;
+    }
+    bool operator!=(const InteractiveSimulationSettings &other) const { return !(*this == other); }
+
+private:
+    quint64 m_checkpointIntervalSteps = 1024;
+};
+
 } // namespace qds::core

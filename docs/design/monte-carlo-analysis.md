@@ -105,7 +105,7 @@ Parameters 主 Tab 为参数/样本配置和 Start Simulation，Results 主 Tab 
 
 - Document 持有独立 MonteCarloSettings：sampleCount，以及 nameKey→DistributionSpec。保存样本数、每个参数的分布类型/参数/截断和 Lookup 引用，不保存目标 Combo、种子、结果或缓存。
 - 参数编辑与样本数修改通过 DocumentController 形成 undo 命令；该配置不是模型结构，不增加 simulation/compilation revision，不使旧 Plan/Run 失效。
-- QDS version 2 在 simulation 后增加可选 `<monte-carlo>` 节。缺省时使用 Fixed 当前值与 N=10000；老读取器忽略该节，不自动运行。新 Literal 使用默认值，已删除 Literal 的配置拒绝恢复。
+- QDS version 2 在 simulation 后始终写入 `<monte-carlo>` 节，包括默认样本数和空参数列表；读取旧文件缺省时使用 Fixed 当前值与 N=10000。保存不与默认配置比较。老读取器忽略该节，不自动运行。新 Literal 使用默认值，已删除 Literal 的配置拒绝恢复。
 - Lookup 只保存模型内 nameKey 引用，读取后绑定不可变 LookupDefinition，不复制第二份定义。非法分布、未知参数或未知 Lookup 使配置恢复失败并给出明确诊断。
 - 配置保存到 QDS 需要用户正常保存文档；对话框关闭仍只释放结果，XML/CSV 导出不包含实验结果。
 

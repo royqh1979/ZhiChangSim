@@ -96,7 +96,7 @@ SimulationSettings
 - Vensim 资料要求 TIME STEP 不大于 SAVEPER；本项目首批进一步要求 saveInterval 是 dt 的正整数倍，避免通过插值伪造未计算的输出。后续如需任意 SAVEPER，必须单独定义采样语义，不能把本项目附加限制误写成 Vensim 规则。
 - 首批固定限制总步数和保存点数均不超过 10,000,000，防止非有限循环或内存耗尽；确有需求时再设计参数化上限。
 - 最后不足一个 dt 的区间使用明确的短步长，确保终点恰好为 stopTime；该步的 DT 使用实际步长。
-- QDS 保存全部设置，启用时写入 `save-per-time-step="true"`；MDL 的 `SAVEPER = TIME STEP` 导入为该布尔启用状态。XMILE `<sim_specs>` 映射 start/stop/dt/method/time_units，替换当前导出时硬编码的 0/100/0.25；标准没有 SAVEPER 或该布尔字段，因此 XMILE 不保存 saveInterval/savePerTimeStep，导入时令 saveInterval 等于 DT 且布尔为 false。XMILE 的 DT 缺省为 1，reciprocal=true 表示写入值是 DT 的倒数；RK2 按标准回退到 RK4，其他不支持方法必须明确报错。
+- QDS 保存全部设置并始终显式写出 `save-per-time-step` 的 true/false 和 `time-unit`（包括空字符串）；默认值只用于新建和旧文件读取，不参与保存分支。MDL 的 `SAVEPER = TIME STEP` 导入为该布尔启用状态。XMILE `<sim_specs>` 映射 start/stop/dt/method/time_units，替换当前导出时硬编码的 0/100/0.25；标准没有 SAVEPER 或该布尔字段，因此 XMILE 不保存 saveInterval/savePerTimeStep，导入时令 saveInterval 等于 DT 且布尔为 false。XMILE 的 DT 缺省为 1，reciprocal=true 表示写入值是 DT 的倒数；RK2 按标准回退到 RK4，其他不支持方法必须明确报错。
 - 文件缺省值使用上述默认值；非法设置导入失败且不修改原 Document。内部设置允许 stopTime==startTime，XMILE 按标准拒绝该零时长导出且不得覆盖已有文件。
 
 ## 5. 核心对象与所有权
@@ -194,7 +194,7 @@ Lock 本身不改变编译语义；只要结构缓存键不变，字面量编辑
 - Execution 拥有 EvaluationContext、ValueArena、当前/阶段变量值、全部状态函数运行期数据、随机流、时间/步序号和当前输出历史；Plan 继续不可变并由调用方保证寿命。
 - 普通 Run 不捕获 Checkpoint。交互单步/多步只是 `InteractiveSimulationSession` 的操作及验证方式，不是普通仿真的新运行模式。
 - 交互编辑日志保存初始 Literal、实际随机种子、当前步序号和有序当前值输入，是恢复唯一权威。设值立即确定本轮当前值；Forward 在当前实际 DT 保持手动元素并重算下游与 K1，积分后释放 Variable/Flow/Literal 手动值。Backward 必须支持从初始状态完整日志重放，重放后未结束的路径继续执行到 stopTime，结果与原路径逐点一致。
-- 第二阶段必须实现有界 Checkpoint 缓存。缓存保存完整续算状态和已应用日志位置，只缩短日志重放后缀；全部缓存淘汰不影响正确性。Checkpoint 不绑定输出采样，不进入普通 Run、QDS、Snapshot 或公开接口。
+- 第二阶段必须实现有界 Checkpoint 缓存。缓存取在实际 DT 已提交、当前点尚未求值的边界，保存恢复游标、已有输出历史、当前值区续算部分、全部跨步状态函数数据、运行期 Plan 可变部分和随机流；只缩短日志重放后缀，全部缓存淘汰不影响正确性。Plan/AST、初始 Literal 表等常量区不复制，next/stage 工作区、K1–K4、EvaluationContext 指针和求解器 scratch 不保存。恢复在新 Execution 上重绑指针并复用同一当前点求值与日志重放路径。Checkpoint 不绑定输出采样，不进入普通 Run、QDS、Snapshot 或公开接口；只有间隔配置进入 Document/QDS，默认 1024、0 禁用，不属于数值 SimulationSettings 或 Plan。
 - `currentResult()` 按值发布只读投影，不公开 Execution 或 Checkpoint 内部指针。恢复先在临时 Execution 上完成，成功后才替换当前分支。
 - 具体对象、分支规则和验收矩阵见 [交互式仿真设计](interactive-simulation.md) 与 [共享执行状态重构计划](../history/2026-12-13-simulation-execution-state.md)。
 

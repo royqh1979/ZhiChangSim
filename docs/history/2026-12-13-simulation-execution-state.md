@@ -2,7 +2,7 @@
 
 创建时间：2026-12-13 09:06:48 +0800
 
-状态：第一阶段功能、等价性测试、K1 生命周期修复、同场景 profile 和双构建回归均已完成，等待用户审核；第二阶段有界 Checkpoint 尚未实施。
+状态：第二阶段有界 Checkpoint、配置页、QDS 完整配置写出、专项测试和 profile 已实现；Debug 全量 52/52 通过，Release 全量 50/52，剩余两项仅涉及 Windows 系统剪贴板环境失败，Release 门禁尚未完全通过。
 
 ## 1. 背景与问题证据
 
@@ -220,3 +220,64 @@ gprof 中基线 Runner self-time 为 0.19 s，当前外层相关函数合计同�
 修复后 QVector<double> 析构从 202,144,026 降至 184,126,026，基线为 184,102,026；optional 热路径移动赋值降至 6000 次。Euler Rates 从约 64–70M cycles 降至 41.9M，低于基线约 50M。普通 Release 交替 A/B 不再出现原先约 8% 的稳定回退，全部样本数、checksum 和 Literal 编译次数保持一致。
 
 最终 Release、Debug 全量 CTest 均为 52/52 通过，完整日志重放 profile 的一致性断言通过。第一阶段在提交 `841102e` 之后保留上述性能修复和分析文档，等待用户审核，不自动提交或进入 Checkpoint 阶段。
+
+## 8. 第二阶段 Checkpoint 内容边界与实施计划
+
+### 8.1 设计证据与捕获边界
+
+直接复制 `SimulationExecution` 不成立：`EvaluationContext` 含有指向 Execution 成员的状态指针和捕获 `this` 的 reader/writer，ValueArena 又不可复制。若简单复制整个对象，恢复后会留下指向旧 Execution 的悬垂回调；若另写一套恢复求值，则会形成平行执行路径。
+
+Checkpoint 因此采用“动态状态值快照 + 新 Execution 重绑”，并取在实际 DT 已提交、当前点尚未求值的边界。若在已求值状态上恢复后再次调用当前点求值，RANDOM、SAMPLE IF TRUE、Delay 输入采样和求解器历史会重复推进；若跳过当前点求值直接积分，又必须保存 K1–K4 等阶段结果。求值前边界同时避免这两类问题。
+
+### 8.2 内容清单
+
+必须保存：
+
+1. stepIndex、当前时间、appliedEntryCount、nextSave/firstPoint；
+2. 上一条已求值当前点之前的输出时间轴、标量/数组历史和诊断；
+3. 下一当前点求值前仍会读取的当前值区动态槽，包括 Stock 和求解器上一时刻观察值；
+4. Delay、CachedValue、IntegratedState、ArrayShift、Queue/DelayBatch、Conveyor、Depreciation/IRR、Simultaneous/FindZero 的跨步状态；
+5. 运行期 Plan 副本中的动态 shape、shapeLocked、timeArgument 等可变数据；
+6. 每个随机 stream 的完整引擎状态。
+
+明确排除：Plan/AST/ExpandedModel、基础 Plan、设置、输出元数据、初始 Literal 表和实际种子等会话常量区；next/stage ValueArena、K1–K4 和 NetRate；EvaluationContext 指针、回调、栈、scope 和取消状态；FindZeroWork 等迭代 scratch；可由 Plan/步序号重建的派生字段。
+
+当前 ValueArena 没有独立常量区，不能凭空假定所有数值常量都可省略。只有证明在求值前边界之后不再读取或修改的槽才能排除；会话共享的不变输入一律不随 Checkpoint 复制。
+
+### 8.3 捕获、恢复和有界策略
+
+- DT 提交后先形成待提交快照，当前点求值成功才进入缓存；失败/取消丢弃。
+- 恢复通过 `initialize(cancelled, false)` 建立常量区和绑定，再覆盖动态状态、重绑指针；不得复制整个 Execution/EvaluationContext。
+- 缓存恢复与完整重放共用同一后缀循环。目标 Backward 步先普通求值再应用目标日志，保持当前手动输入语义。
+- Checkpoint 间隔为模型级交互分析配置：默认每 1024 个实际步，0 禁用，范围 0–10,000,000；最多 4 项、总逻辑负载 64 MiB 仍为私有参数。短运行默认不捕获。超预算淘汰最旧项，单项超预算则跳过。允许全部淘汰，路径只由步数和逻辑字节决定，不用墙钟时间。对于 1000 步完整重放仍不足约 0.5 秒的模型，16 步捕获会反复复制增长中的输出历史，缓存成本可能高于收益，因此不采用密集捕获。
+- 新分支删除目标之后缓存；不兼容缓存直接忽略并完整重放。initialize/reset/关闭会话清空。
+
+### 8.4 实施顺序与验收
+
+1. 用私有快照类型表达上述动态状态，建立 Execution 捕获/恢复和统一重绑，不改普通 Runner 或增加公开 Checkpoint 操作接口。
+2. 将交互推进改为复用现有 integrate/evaluate 两阶段，在成功边界提交缓存；完整重放和缓存后缀重放保持同一实现。
+3. 数据驱动测试覆盖缓存命中、无缓存、全部淘汰、同一步多次输入、目标步输入、分支截断、取消/失败回滚、reset 和不兼容缓存回退；每个恢复算例继续到终点验证隐藏状态。
+4. 以私有 profile 计数确认捕获/恢复/淘汰路径，不增加公开 Checkpoint 查询或运行中控制；会话构造接收不可变间隔配置。
+5. 在 Document 增加独立 InteractiveSimulationSettings，完成 QDS、undo/redo 和 Simulation Settings → Interactive Simulation 页；不修改数值 SimulationSettings、Plan/Run 修订语义。设置项 tooltip 的补齐是后续独立工作，本轮不做。
+6. 扩展 `profile-interactive-simulation`，对照完整重放与缓存后缀重放，记录捕获、恢复、后缀步数、分配次数/字节和逻辑缓存内存；检查是否复制 Plan、AST、常量区或阶段工作区。
+7. 依次完成 Release、Debug 全量回归和自我审核，停止等待用户审核；不自动提交、合并或推送。
+
+本节为第二阶段目标设计，实施过程与最终结果记录于后续小节。
+### 8.5 QDS 配置完整写出（用户补充范围）
+
+- 默认值只用于新建对象和读取旧文件；保存配置对象时无条件写出当前字段，不执行默认值相等判断。
+- 本轮统一 Simulation Settings 对话框已有配置：SimulationSettings 的 save-per-time-step/time-unit、MonteCarloSettings 配置节、InteractiveSimulationSettings 配置节，以及 Workspace 的 run-directory-mode/run-directory。
+- 空参数列表不伪造子项；固定随机种子“未设置”等语义可选状态不改成默认数值。
+- 默认文档也必须能通过重新读取恢复相同完整配置；旧文件缺省字段继续按各设置既有默认值读取。
+- 该调整只统一现有 QDS 配置序列化，不改模型语义、XMILE/MDL 映射或可选视图对象的存在性表达。
+
+### 8.6 第二阶段实施与验证记录
+
+- `SimulationCheckpoint` 只保存求值前边界的动态执行值、已有输出、运行期 Plan、状态函数和随机流；新 Execution 初始化后恢复并重绑。普通 Runner 不捕获。
+- 缓存恢复与完整日志重放共用后缀循环；同一步多次输入按日志位置应用，新分支删除未来缓存。最多 4 项、64 MiB 逻辑预算，超预算淘汰或跳过；0 间隔完全禁用。
+- Document 新增独立 InteractiveSimulationSettings，默认 1024；设置页、undo/redo、QDS 和中英文翻译已接入，不推进 simulation/compilation revision。
+- Simulation、Interactive Simulation、Monte Carlo 和 Results 的 QDS 配置均完整写出，不再比较默认值省略；旧文件缺省读取保持兼容。
+- 交互专项共 93 项通过，覆盖全部既有算例的缓存/完整重放严格相等、继续执行、同步多次输入、分支、淘汰、禁用、reset、取消以及当前点求值失败丢弃待提交快照。修复了原测试给交互会话传空 Literal 表导致部分合法模型初始化失败的夹具问题，未删除场景。
+- 三轮缓存 profile 和普通 Run 复测结果见 [共享执行状态与日志恢复 Profile](../profile/simulation-execution-state.md)：本负载完整重放 55.4934–56.7699 ms，缓存恢复加后缀 20.3333–21.6601 ms，checksum 一致；普通 Run 样本数和 checksum 不变。
+- 最新代码 Release `all-test-targets` 构建成功，CTest 50/52；`editor-commands` 的 pngExportAndClipboard、causalAnalysisDialog、resultsDialog 和 `editor-sensitivity-dialog` 均因 Windows OpenClipboard COM 错误失败/超时。独立单用例仍出现同一系统错误；Release 静态应用没有可用 offscreen 插件，不以此绕过。Debug `all-test-targets` 和 offscreen CTest 为 52/52。
+- 未提交、合并或推送。Release 系统剪贴板环境恢复后需重跑这两项或全量 CTest，再完成最终门禁。

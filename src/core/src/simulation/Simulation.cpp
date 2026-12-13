@@ -14,6 +14,7 @@
 #include "../../../tests/profile/FindZeroProfile.h"
 #include "../../../tests/profile/DepreciationProfile.h"
 #include "../../../tests/profile/IrrProfile.h"
+#include "../../../tests/profile/CheckpointProfile.h"
 
 #include <core/formula/Analysis.h>
 #include <core/formula/Function.h>
@@ -4012,6 +4013,58 @@ SimulationLiteralValues sourceScalarLiteralValues(const SimulationPlan &plan)
 
 } // namespace
 
+template <typename T>
+quint64 checkpointVectorBytes(const QVector<T> &values)
+{
+    return static_cast<quint64>(values.size()) * sizeof(T);
+}
+
+quint64 checkpointArrayBytes(const ArrayValue &array)
+{
+    return checkpointVectorBytes(array.dimensions()) + checkpointVectorBytes(array.shape())
+        + checkpointVectorBytes(array.values());
+}
+
+quint64 checkpointValueBytes(const Value &value)
+{
+    if (const auto *array = std::get_if<ArrayValue>(&value))
+        return sizeof(ArrayValue) + checkpointArrayBytes(*array);
+    return sizeof(double);
+}
+
+struct SimulationCheckpoint {
+    quint64 stepIndex = 0;
+    int appliedEntryCount = 0;
+    double currentTime = 0.0;
+    double nextSave = 0.0;
+    bool firstPoint = true;
+    SimulationRun run;
+    QVector<Value> currentValues;
+#ifdef QT_DEBUG
+    QVector<bool> initialized;
+#endif
+    DelayState delayState;
+    CachedValueState cachedValueState;
+    IntegratedStateState integratedState;
+    QVector<double> arrayShiftOutputs;
+    ConveyorRunState conveyorState;
+    QueueRunState queueState;
+    QVector<DelayPlan> delayPlans;
+    QVector<ConveyorStatePlan> conveyorPlans;
+    QVector<QueueStatePlan> queuePlans;
+    QVector<ArrayShiftPlan> arrayShiftPlans;
+    QVector<CachedValuePlan> cachedValuePlans;
+    QVector<IntegratedStatePlan> integratedStatePlans;
+    QVector<DepreciationPlan> depreciationPlans;
+    QVector<DepreciationState> depreciationState;
+    QVector<IrrPlan> irrPlans;
+    QVector<IrrState> irrState;
+    QVector<SimultaneousRunState> simultaneousState;
+    QVector<FindZeroRunState> findZeroState;
+    RandomStreamState randomStreams;
+    quint64 estimatedBytes = 0;
+};
+
 class SimulationExecution
 {
 public:
@@ -4030,7 +4083,9 @@ public:
     SimulationRun execute(const SimulationRunner::Cancellation &cancelled);
     bool initialize(const SimulationRunner::Cancellation &cancelled, bool evaluate = true);
     bool advanceOneStep(const SimulationRunner::Cancellation &cancelled,
-        const SimulationStepInputs *stepInputs = nullptr);
+        const SimulationStepInputs *stepInputs = nullptr, SimulationCheckpoint *checkpoint = nullptr);
+    SimulationCheckpoint captureCheckpoint() const;
+    void restoreCheckpoint(const SimulationCheckpoint &checkpoint);
     bool evaluateCurrentPoint(const SimulationStepInputs *stepInputs = nullptr);
     bool integrateCurrentStep(const SimulationStepInputs *stepInputs = nullptr);
     void restoreLiteralInputs(const SimulationStepInputs *stepInputs);
@@ -4745,8 +4800,145 @@ void SimulationExecution::restoreLiteralInputs(const SimulationStepInputs *stepI
     }
 }
 
+SimulationCheckpoint SimulationExecution::captureCheckpoint() const
+{
+    SimulationCheckpoint checkpoint;
+    checkpoint.stepIndex = stepIndex;
+    checkpoint.currentTime = currentTime;
+    checkpoint.nextSave = nextSave;
+    checkpoint.firstPoint = firstPoint;
+    checkpoint.run = run;
+    checkpoint.currentValues.resize(planData(m_plan).m_outputOrder.size());
+    for (int slot = 0; slot < checkpoint.currentValues.size(); ++slot)
+        checkpoint.currentValues[slot] = values.value(static_cast<StateSlot>(slot));
+#ifdef QT_DEBUG
+    checkpoint.initialized = values.initialized;
+#endif
+    checkpoint.delayState = delayState;
+    checkpoint.cachedValueState = cachedValueState;
+    checkpoint.integratedState = integratedState;
+    checkpoint.arrayShiftOutputs = arrayShiftOutputs;
+    checkpoint.conveyorState = conveyorState;
+    checkpoint.queueState = queueState;
+    checkpoint.delayPlans = delayPlans;
+    checkpoint.conveyorPlans = conveyorPlans;
+    checkpoint.queuePlans = queuePlans;
+    checkpoint.arrayShiftPlans = arrayShiftPlans;
+    checkpoint.cachedValuePlans = cachedValuePlans;
+    checkpoint.integratedStatePlans = integratedStatePlans;
+    checkpoint.depreciationPlans = depreciationPlans;
+    checkpoint.depreciationState = depreciationState;
+    checkpoint.irrPlans = irrPlans;
+    checkpoint.irrState = irrState;
+    checkpoint.simultaneousState.resize(simultaneousState.size());
+    for (int index = 0; index < simultaneousState.size(); ++index) {
+        checkpoint.simultaneousState[index].previousTime = simultaneousState[index].previousTime;
+        checkpoint.simultaneousState[index].iterations = simultaneousState[index].iterations;
+    }
+    checkpoint.findZeroState.resize(findZeroState.size());
+    for (int index = 0; index < findZeroState.size(); ++index) {
+        checkpoint.findZeroState[index].previousSolution = findZeroState[index].previousSolution;
+        checkpoint.findZeroState[index].previousTime = findZeroState[index].previousTime;
+    }
+    checkpoint.randomStreams = context.randomStreams;
+
+    quint64 bytes = sizeof(SimulationCheckpoint);
+    bytes += checkpointVectorBytes(run.m_times);
+    for (const SimulationRun::VariableHistory &history : run.m_histories) {
+        bytes += checkpointVectorBytes(history.scalar);
+        bytes += checkpointVectorBytes(history.arrayValues);
+        for (const ArrayValue &array : history.arrayValues)
+            bytes += checkpointArrayBytes(array);
+    }
+    bytes += checkpointVectorBytes(checkpoint.currentValues);
+    for (const Value &value : checkpoint.currentValues)
+        bytes += checkpointValueBytes(value);
+    bytes += checkpointVectorBytes(checkpoint.delayState.levels) + checkpointVectorBytes(checkpoint.delayState.inputs)
+        + checkpointVectorBytes(checkpoint.delayState.times) + checkpointVectorBytes(checkpoint.delayState.currentTimes)
+        + checkpointVectorBytes(checkpoint.delayState.outputs) + checkpointVectorBytes(checkpoint.delayState.orders)
+        + checkpointVectorBytes(checkpoint.delayState.pointers) + checkpointVectorBytes(checkpoint.delayState.initialized)
+        + checkpointVectorBytes(checkpoint.delayState.touched) + checkpointVectorBytes(checkpoint.delayState.outputValid);
+    bytes += checkpointVectorBytes(checkpoint.cachedValueState.values)
+        + checkpointVectorBytes(checkpoint.cachedValueState.initialized);
+    bytes += checkpointVectorBytes(checkpoint.integratedState.values) + checkpointVectorBytes(checkpoint.integratedState.inputs)
+        + checkpointVectorBytes(checkpoint.integratedState.averageTimes)
+        + checkpointVectorBytes(checkpoint.integratedState.discountFactors)
+        + checkpointVectorBytes(checkpoint.integratedState.initialized);
+    bytes += checkpointVectorBytes(checkpoint.arrayShiftOutputs);
+    bytes += checkpointVectorBytes(checkpoint.conveyorState.levels) + checkpointVectorBytes(checkpoint.conveyorState.inputs)
+        + checkpointVectorBytes(checkpoint.conveyorState.times) + checkpointVectorBytes(checkpoint.conveyorState.leaks)
+        + checkpointVectorBytes(checkpoint.conveyorState.orders) + checkpointVectorBytes(checkpoint.conveyorState.initialized)
+        + checkpointVectorBytes(checkpoint.conveyorState.touched);
+    bytes += checkpointVectorBytes(checkpoint.queueState.contents) + checkpointVectorBytes(checkpoint.queueState.totals)
+        + checkpointVectorBytes(checkpoint.queueState.batches) + checkpointVectorBytes(checkpoint.queueState.initialized);
+    for (const QVector<double> &contents : checkpoint.queueState.contents)
+        bytes += checkpointVectorBytes(contents);
+    bytes += checkpointVectorBytes(checkpoint.delayPlans) + checkpointVectorBytes(checkpoint.conveyorPlans)
+        + checkpointVectorBytes(checkpoint.queuePlans) + checkpointVectorBytes(checkpoint.arrayShiftPlans)
+        + checkpointVectorBytes(checkpoint.cachedValuePlans) + checkpointVectorBytes(checkpoint.integratedStatePlans)
+        + checkpointVectorBytes(checkpoint.depreciationPlans) + checkpointVectorBytes(checkpoint.irrPlans);
+    bytes += checkpointVectorBytes(checkpoint.depreciationState) + checkpointVectorBytes(checkpoint.irrState);
+    for (const DepreciationState &state : checkpoint.depreciationState) {
+        for (const DepreciationElementState &element : state.elements) {
+            bytes += checkpointVectorBytes(element.schedule) + checkpointVectorBytes(element.weights)
+                + checkpointVectorBytes(element.assets);
+        }
+    }
+    for (const IrrState &state : checkpoint.irrState) {
+        for (const IrrElementState &element : state.elements)
+            bytes += checkpointVectorBytes(element.fiscalCash);
+    }
+    bytes += checkpointVectorBytes(checkpoint.simultaneousState) + checkpointVectorBytes(checkpoint.findZeroState);
+    for (const SimultaneousRunState &state : checkpoint.simultaneousState)
+        bytes += checkpointVectorBytes(state.previousTime);
+    for (const FindZeroRunState &state : checkpoint.findZeroState) {
+        if (state.previousSolution)
+            bytes += checkpointValueBytes(*state.previousSolution);
+        if (state.previousTime)
+            bytes += checkpointValueBytes(*state.previousTime);
+    }
+    bytes += static_cast<quint64>(checkpoint.randomStreams.streamCount()) * (sizeof(quint32) + sizeof(std::mt19937));
+    checkpoint.estimatedBytes = bytes;
+    return checkpoint;
+}
+
+void SimulationExecution::restoreCheckpoint(const SimulationCheckpoint &checkpoint)
+{
+    run = checkpoint.run;
+    for (int slot = 0; slot < checkpoint.currentValues.size(); ++slot)
+        values.value(static_cast<StateSlot>(slot)) = checkpoint.currentValues[slot];
+#ifdef QT_DEBUG
+    values.initialized = checkpoint.initialized;
+#endif
+    delayState = checkpoint.delayState;
+    cachedValueState = checkpoint.cachedValueState;
+    integratedState = checkpoint.integratedState;
+    arrayShiftOutputs = checkpoint.arrayShiftOutputs;
+    conveyorState = checkpoint.conveyorState;
+    queueState = checkpoint.queueState;
+    delayPlans = checkpoint.delayPlans;
+    conveyorPlans = checkpoint.conveyorPlans;
+    queuePlans = checkpoint.queuePlans;
+    arrayShiftPlans = checkpoint.arrayShiftPlans;
+    cachedValuePlans = checkpoint.cachedValuePlans;
+    integratedStatePlans = checkpoint.integratedStatePlans;
+    depreciationPlans = checkpoint.depreciationPlans;
+    depreciationState = checkpoint.depreciationState;
+    irrPlans = checkpoint.irrPlans;
+    irrState = checkpoint.irrState;
+    simultaneousState = checkpoint.simultaneousState;
+    findZeroState = checkpoint.findZeroState;
+    context.randomStreams = checkpoint.randomStreams;
+    currentTime = checkpoint.currentTime;
+    nextSave = checkpoint.nextSave;
+    firstPoint = checkpoint.firstPoint;
+    stepIndex = checkpoint.stepIndex;
+    m_status = ExecutionStatus::Running;
+    selectSimulationState(resolved, values, delayState, integratedState, queueState, conveyorState);
+}
+
 bool SimulationExecution::advanceOneStep(const SimulationRunner::Cancellation &inputCancelled,
-    const SimulationStepInputs *stepInputs)
+    const SimulationStepInputs *stepInputs, SimulationCheckpoint *checkpoint)
 {
     cancelled = inputCancelled;
     context.cancelled = &cancelled;
@@ -4759,6 +4951,8 @@ bool SimulationExecution::advanceOneStep(const SimulationRunner::Cancellation &i
     if (!integrateCurrentStep(stepInputs))
         return false;
     restoreLiteralInputs(stepInputs);
+    if (checkpoint)
+        *checkpoint = captureCheckpoint();
     return evaluateCurrentPoint();
 }
 
@@ -4823,10 +5017,11 @@ class InteractiveSimulationSession::Impl
 {
 public:
     Impl(const SimulationPlan &plan, SimulationLiteralValues literalValues, QSet<QString> interactiveNameKeys,
-        std::optional<quint32> randomSeedOverride)
+        std::optional<quint32> randomSeedOverride, InteractiveSimulationSettings settings)
         : plan(plan)
         , literalValues(std::move(literalValues))
         , interactiveNameKeys(std::move(interactiveNameKeys))
+        , checkpointInterval(settings.checkpointIntervalSteps())
     {
         RandomStreamState streams;
         randomSeed = randomSeedOverride.value_or(plan.noiseSeed().value_or(streams.defaultSeed()));
@@ -4850,31 +5045,68 @@ public:
         return inputs;
     }
 
-    static bool applyEntries(SimulationExecution &execution, const QVector<InteractiveEditEntry> &entries)
+    bool applyEntriesAtStep(SimulationExecution &execution, const QVector<InteractiveEditEntry> &entries,
+        quint64 step, int &position, SimulationStepInputs &inputs) const
     {
-        for (const InteractiveEditEntry &entry : entries) {
-            if (entry.stepIndex == execution.steps()
-                && !execution.setCurrentScalarValue(entry.nameKey, entry.newValue))
+        inputs.clear();
+        if (position < entries.size() && entries[position].stepIndex < step)
+            return false;
+        while (position < entries.size() && entries[position].stepIndex == step) {
+            const InteractiveEditEntry &entry = entries[position++];
+            const ExpandedVariable *element = planData(plan).m_model.findByName(entry.nameKey);
+            if (!element || !execution.setCurrentScalarValue(entry.nameKey, entry.newValue))
                 return false;
+            inputs.insert(planData(plan).m_stateSlots.value(element->id()), entry.newValue);
         }
         return true;
+    }
+
+    static bool compatibleCheckpoint(const SimulationCheckpoint &checkpoint, quint64 target,
+        const QVector<InteractiveEditEntry> &entries)
+    {
+        if (checkpoint.stepIndex > target || checkpoint.appliedEntryCount < 0
+            || checkpoint.appliedEntryCount > entries.size())
+            return false;
+        if (checkpoint.appliedEntryCount > 0
+            && entries[checkpoint.appliedEntryCount - 1].stepIndex >= checkpoint.stepIndex)
+            return false;
+        return checkpoint.appliedEntryCount == entries.size()
+            || entries[checkpoint.appliedEntryCount].stepIndex >= checkpoint.stepIndex;
     }
 
     std::unique_ptr<SimulationExecution> replay(quint64 target, const QVector<InteractiveEditEntry> &entries,
         const SimulationRunner::Cancellation &cancelled, bool consumeTargetEntries) const
     {
+        const SimulationCheckpoint *selected = nullptr;
+        for (int index = checkpoints.size() - 1; index >= 0; --index) {
+            if (compatibleCheckpoint(checkpoints[index], target, entries)) {
+                selected = &checkpoints[index];
+                break;
+            }
+        }
         std::unique_ptr<SimulationExecution> candidate = makeExecution();
         if (!candidate->initialize(cancelled, false))
             return nullptr;
-        for (quint64 step = 0; step <= target; ++step) {
+        quint64 startStep = 0;
+        int entryPosition = 0;
+        if (selected) {
+            candidate->restoreCheckpoint(*selected);
+            startStep = selected->stepIndex;
+            entryPosition = selected->appliedEntryCount;
+            ++qds_checkpoint_profile::cachedRestores;
+        } else {
+            ++qds_checkpoint_profile::fullReplays;
+        }
+        qds_checkpoint_profile::replayedSteps += target - startStep;
+        for (quint64 step = startStep; step <= target; ++step) {
             const bool consume = step < target || consumeTargetEntries;
-            const SimulationStepInputs inputs = inputsAtStep(entries, step);
-            const SimulationStepInputs *activeInputs = consume && !inputs.isEmpty() ? &inputs : nullptr;
-            if (consume && !applyEntries(*candidate, entries))
+            SimulationStepInputs inputs;
+            if (consume && !applyEntriesAtStep(*candidate, entries, step, entryPosition, inputs))
                 return nullptr;
+            const SimulationStepInputs *activeInputs = consume && !inputs.isEmpty() ? &inputs : nullptr;
             if (!candidate->evaluateCurrentPoint(activeInputs))
                 return nullptr;
-            if (!consume && !applyEntries(*candidate, entries))
+            if (!consume && !applyEntriesAtStep(*candidate, entries, step, entryPosition, inputs))
                 return nullptr;
             if (step < target) {
                 if (!candidate->integrateCurrentStep(activeInputs))
@@ -4885,19 +5117,60 @@ public:
         return candidate;
     }
 
+    void storeCheckpoint(SimulationCheckpoint &checkpoint)
+    {
+        qds_checkpoint_profile::lastCheckpointBytes = checkpoint.estimatedBytes;
+        if (checkpoint.estimatedBytes > maximumCheckpointBytes)
+            return;
+        while (!checkpoints.isEmpty()
+            && (checkpoints.size() >= maximumCheckpoints || checkpointBytes + checkpoint.estimatedBytes > maximumCheckpointBytes)) {
+            checkpointBytes -= checkpoints.first().estimatedBytes;
+            checkpoints.removeFirst();
+            ++qds_checkpoint_profile::evictions;
+        }
+        checkpoint.appliedEntryCount = entries.size();
+        checkpointBytes += checkpoint.estimatedBytes;
+        checkpoints.push_back(std::move(checkpoint));
+        ++qds_checkpoint_profile::captures;
+    }
+
+    void discardFutureCheckpoints(quint64 target)
+    {
+        for (int index = checkpoints.size() - 1; index >= 0; --index) {
+            if (checkpoints[index].stepIndex <= target
+                && checkpoints[index].appliedEntryCount <= entries.size())
+                continue;
+            checkpointBytes -= checkpoints[index].estimatedBytes;
+            checkpoints.remove(index);
+        }
+    }
+
+    void clearCheckpoints()
+    {
+        checkpoints.clear();
+        checkpointBytes = 0;
+    }
+
+    static constexpr int maximumCheckpoints = 4;
+    static constexpr quint64 maximumCheckpointBytes = 64 * 1024 * 1024;
+
     const SimulationPlan &plan;
     SimulationLiteralValues literalValues;
     QSet<QString> interactiveNameKeys;
     quint32 randomSeed = 0;
+    quint64 checkpointInterval = 1024;
     std::unique_ptr<SimulationExecution> execution;
     QVector<InteractiveEditEntry> entries;
+    QVector<SimulationCheckpoint> checkpoints;
+    quint64 checkpointBytes = 0;
     quint64 currentStepIndex = 0;
 };
 
 InteractiveSimulationSession::InteractiveSimulationSession(const SimulationPlan &plan,
     SimulationLiteralValues literalValues, QSet<QString> interactiveNameKeys,
-    std::optional<quint32> randomSeedOverride)
-    : m_impl(std::make_unique<Impl>(plan, std::move(literalValues), std::move(interactiveNameKeys), randomSeedOverride))
+    std::optional<quint32> randomSeedOverride, InteractiveSimulationSettings settings)
+    : m_impl(std::make_unique<Impl>(plan, std::move(literalValues), std::move(interactiveNameKeys),
+        randomSeedOverride, settings))
 {
 }
 
@@ -4907,6 +5180,7 @@ SimulationRun InteractiveSimulationSession::initialize(const Cancellation &cance
 {
     m_impl->execution = m_impl->makeExecution();
     m_impl->entries.clear();
+    m_impl->clearCheckpoints();
     m_impl->currentStepIndex = 0;
     m_impl->execution->initialize(cancelled);
     return m_impl->execution->interactiveResult();
@@ -4927,7 +5201,11 @@ SimulationRun InteractiveSimulationSession::advance(quint64 stepCount, const Can
     for (quint64 completed = 0; completed < stepCount && m_impl->execution->running(); ++completed) {
         currentInputs = m_impl->inputsAtStep(m_impl->entries, m_impl->currentStepIndex);
         const SimulationStepInputs *activeInputs = currentInputs.isEmpty() ? nullptr : &currentInputs;
-        if (!m_impl->execution->advanceOneStep(cancelled, activeInputs)) {
+        SimulationCheckpoint checkpoint;
+        const quint64 nextStep = m_impl->currentStepIndex + 1;
+        SimulationCheckpoint *pendingCheckpoint = m_impl->checkpointInterval > 0
+            && nextStep % m_impl->checkpointInterval == 0 ? &checkpoint : nullptr;
+        if (!m_impl->execution->advanceOneStep(cancelled, activeInputs, pendingCheckpoint)) {
             const SimulationRun failure = m_impl->execution->interactiveResult();
             std::unique_ptr<SimulationExecution> valid = m_impl->replay(m_impl->currentStepIndex,
                 m_impl->entries, {}, false);
@@ -4936,6 +5214,8 @@ SimulationRun InteractiveSimulationSession::advance(quint64 stepCount, const Can
             return failure;
         }
         m_impl->currentStepIndex = m_impl->execution->steps();
+        if (pendingCheckpoint)
+            m_impl->storeCheckpoint(checkpoint);
     }
     return m_impl->execution->interactiveResult();
 }
@@ -4957,6 +5237,7 @@ SimulationRun InteractiveSimulationSession::rewind(quint64 stepCount, const Canc
     }
     m_impl->execution = std::move(restored);
     m_impl->entries = std::move(retained);
+    m_impl->discardFutureCheckpoints(target);
     m_impl->currentStepIndex = target;
     return m_impl->execution->interactiveResult();
 }
@@ -5035,6 +5316,7 @@ void InteractiveSimulationSession::reset()
 {
     m_impl->execution.reset();
     m_impl->entries.clear();
+    m_impl->clearCheckpoints();
     m_impl->currentStepIndex = 0;
 }
 
