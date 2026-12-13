@@ -57,6 +57,28 @@ private:
     SimulationSettings m_after;
 };
 
+class InteractiveSimulationSettingsCommand : public QUndoCommand
+{
+public:
+    using Apply = std::function<void(const InteractiveSimulationSettings &)>;
+
+    InteractiveSimulationSettingsCommand(const Apply &apply, const InteractiveSimulationSettings &before,
+        const InteractiveSimulationSettings &after)
+        : m_apply(apply)
+        , m_before(before)
+        , m_after(after)
+    {
+    }
+
+    void undo() override { m_apply(m_before); }
+    void redo() override { m_apply(m_after); }
+
+private:
+    Apply m_apply;
+    InteractiveSimulationSettings m_before;
+    InteractiveSimulationSettings m_after;
+};
+
 class MonteCarloSettingsCommand : public QUndoCommand
 {
 public:
@@ -1137,6 +1159,23 @@ bool DocumentController::setSimulationSettings(const SimulationSettings &setting
                 return;
             ++m_simulationRevision;
             ++m_compilationRevision;
+            notify(ChangeNotification {});
+        },
+        before, settings));
+    return true;
+}
+
+bool DocumentController::setInteractiveSimulationSettings(const InteractiveSimulationSettings &settings)
+{
+    if (!settings.isValid())
+        return false;
+    const InteractiveSimulationSettings before = m_document.interactiveSimulationSettings();
+    if (before == settings)
+        return true;
+    m_undoStack.push(new InteractiveSimulationSettingsCommand(
+        [this](const InteractiveSimulationSettings &value) {
+            if (!m_document.setInteractiveSimulationSettings(value))
+                return;
             notify(ChangeNotification {});
         },
         before, settings));

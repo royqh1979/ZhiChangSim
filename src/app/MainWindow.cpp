@@ -19,6 +19,7 @@
 #include "SimulationController.h"
 #include "SimulationResultsWidget.h"
 #include "SimulationIntegrationPage.h"
+#include "SimulationInteractivePage.h"
 #include "SimulationRandomPage.h"
 #include "SimulationResultsPage.h"
 #include "RunManagerDialog.h"
@@ -1550,6 +1551,7 @@ void MainWindow::openSimulationSettings()
     dialog.setWindowTitle(tr("Simulation settings"));
     dialog.addPage(new SimulationTimeBoundsPage(m_controller));
     dialog.addPage(new SimulationIntegrationPage(m_controller));
+    dialog.addPage(new SimulationInteractivePage(m_controller));
     dialog.addPage(new SimulationRandomPage(m_controller));
     dialog.addPage(new SimulationResultsPage(m_simulation));
     connect(&dialog, &SettingsDialog::aboutToApplyPages, &dialog, [controller = m_controller]() {

@@ -79,9 +79,11 @@ Integration Method 页单独选择 Euler / RK4。两页按 Time Bounds、Integra
 
 Apply 或 OK 时一次性构造不可变 SimulationSettings 并由 DocumentController 提交一个文档级撤销命令；无实际变化时不新增命令。非法组合在页内显示错误，Apply 不关闭且 Document 不变，OK 不得关闭对话框。Cancel 只放弃尚未应用的编辑，不回滚已经 Apply 的命令。TIME STEP 改变时不擅自覆盖用户显式设置的 SAVEPER；若原 SAVEPER 仍等于旧 TIME STEP，可同步为新的 TIME STEP，否则保留并显示校验错误。
 
-模型设置属于 QDS 模型，不属于窗口 QSettings；窗口只记忆对话框几何等纯 UI 状态。通用 SettingsPage 的 apply 返回是否成功，全部页面成功后 OK 才关闭。NOISE SEED 沿用 Document 内部配置变量，由 Random 页通过 DocumentController 专用入口维护；未设置时每次 Run 使用当前时间生成，显式设置才可复现。
+模型设置属于 QDS 模型，不属于窗口 QSettings；窗口只记忆对话框几何等纯 UI 状态。配置对象读取旧文件时可以补齐缺省值，保存时无条件完整写出当前字段，不与默认值比较，也不因当前值等于默认值而省略配置节。空参数列表自然没有子项；固定随机种子“未设置”等具有独立语义的可选状态不按默认值处理。通用 SettingsPage 的 apply 返回是否成功，全部页面成功后 OK 才关闭。NOISE SEED 沿用 Document 内部配置变量，由 Random 页通过 DocumentController 专用入口维护；未设置时每次 Run 使用当前时间生成，显式设置才可复现。
 
-Random 是独立设置页，位于 Time Bounds、Integration Method 之后。页面包含 `Use fixed random seed` 复选框和标签为 `RANDOM SEED` 的非负整数输入框；仅勾选时启用输入。未勾选保存 nullopt，勾选保存当前整数，当前有效范围为 0–2147483647。页面 Apply/OK 只更新 noiseSeed 并保留其它全部 SimulationSettings，复用通用 dirty、切换页提示和 undo 宏。
+Random 是独立设置页，位于 Time Bounds、Integration Method、Interactive Simulation 之后。页面包含 `Use fixed random seed` 复选框和标签为 `RANDOM SEED` 的非负整数输入框；仅勾选时启用输入。未勾选保存 nullopt，勾选保存当前整数，当前有效范围为 0–2147483647。页面 Apply/OK 只更新 noiseSeed 并保留其它全部 SimulationSettings，复用通用 dirty、切换页提示和 undo 宏。
+
+Interactive Simulation 页编辑独立的 Document `InteractiveSimulationSettings`，不修改数值 SimulationSettings。Checkpoint interval 默认 1024 个实际积分步，0 表示禁用，范围 0–10,000,000；QDS 始终显式写入 `<interactive-simulation checkpoint-interval="...">`，包括默认值，旧文件缺失时使用 1024，MDL/XMILE 不保存。该配置只改变恢复缓存路径，不推进 simulation/compilation revision，不使 Plan/Run 过期。后续统一为设置对话框每个配置项补 tooltip，本轮不实施。
 
 IO 验收必须逐字段覆盖读写两端，而不是仅依赖 dt：QDS 原文属性为 start、stop、dt、save-interval、save-per-time-step、method、time-unit 和可选 noise-seed；XMILE 原文为 start、stop、dt、method/time_units，SAVEPER 由 XMILE 当前限制明确处理。MDL 分别验证 INITIAL TIME、FINAL TIME、TIME STEP、SAVEPER、time unit 和 NOISE SEED。每种格式均比较完整 SimulationSettings；未设置 noiseSeed 时 QDS 不得出现 noise-seed 属性。
 

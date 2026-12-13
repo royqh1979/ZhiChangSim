@@ -8,6 +8,7 @@
 #include <core/formula/Formula.h>
 
 #include <QHash>
+#include <QSet>
 #include <QVector>
 
 #include <functional>
@@ -114,6 +115,7 @@ private:
     friend class SimulationBinder;
     friend class SimulationScheduler;
     friend class SimulationRunner;
+    friend class SimulationExecution;
     friend PlanData &planData(SimulationPlan &plan);
     friend const PlanData &planData(const SimulationPlan &plan);
     SimulationPlan();
@@ -188,6 +190,9 @@ public:
 
 private:
     friend class SimulationRunner;
+    friend class SimulationExecution;
+    friend struct SimulationCheckpoint;
+    friend class InteractiveSimulationSession;
     SimulationRun() = default;
 
     RunId m_id = 0;
@@ -238,13 +243,47 @@ public:
     SimulationRun run(const Cancellation &cancelled = {});
 
 private:
-    SimulationRun stopWithIssue(SimulationRun run, SimulationRunStatus status, EntityId id,
-        QString message, QString code, SourceSpan span, double currentTime) const;
-    SimulationRun failEvaluation(SimulationRun run, const SimulationIssue &issue, double evaluationTime) const;
-
     const SimulationPlan &m_plan;
     SimulationLiteralValues m_literalValues;
     std::optional<quint32> m_randomSeedOverride;
+};
+
+struct InteractiveEditEntry {
+    quint64 stepIndex = 0;
+    quint64 sequence = 0;
+    QString nameKey;
+    double previousValue = 0.0;
+    double newValue = 0.0;
+};
+
+class InteractiveSimulationSession
+{
+public:
+    using Cancellation = SimulationRunner::Cancellation;
+
+    InteractiveSimulationSession(const SimulationPlan &plan, SimulationLiteralValues literalValues,
+        QSet<QString> interactiveNameKeys, std::optional<quint32> randomSeedOverride = std::nullopt,
+        InteractiveSimulationSettings settings = {});
+    ~InteractiveSimulationSession();
+    InteractiveSimulationSession(const InteractiveSimulationSession &) = delete;
+    InteractiveSimulationSession &operator=(const InteractiveSimulationSession &) = delete;
+
+    SimulationRun initialize(const Cancellation &cancelled = {});
+    SimulationRun advance(quint64 stepCount, const Cancellation &cancelled = {});
+    SimulationRun rewind(quint64 stepCount, const Cancellation &cancelled = {});
+    std::optional<ModelIssue> setCurrentValue(const QString &nameKey, double value);
+    std::optional<double> currentValue(const QString &nameKey) const;
+    double currentTime() const;
+    quint64 currentStepIndex() const;
+    quint64 randomSeed() const;
+    bool isInitialized() const;
+    SimulationRun currentResult() const;
+    QVector<InteractiveEditEntry> editLog() const;
+    void reset();
+
+private:
+    class Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 } // namespace qds::core

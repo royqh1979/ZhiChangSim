@@ -448,8 +448,6 @@ QString distributionKindName(core::DistributionKind kind)
 void writeNativeMonteCarlo(QXmlStreamWriter &writer, const core::Document &document)
 {
     const core::MonteCarloSettings &settings = document.monteCarloSettings();
-    if (settings == core::MonteCarloSettings {})
-        return;
     writer.writeStartElement(QStringLiteral("monte-carlo"));
     writer.writeAttribute(QStringLiteral("sample-count"), QString::number(settings.sampleCount));
     QStringList names = settings.parameters.keys();
@@ -550,13 +548,14 @@ QByteArray writeNativeXml(const core::Document &document, const Workspace &works
     writer.writeAttribute(QStringLiteral("stop"), QString::number(simulation.finalTime(), 'g', 15));
     writer.writeAttribute(QStringLiteral("dt"), QString::number(simulation.timeStep(), 'g', 15));
     writer.writeAttribute(QStringLiteral("save-interval"), QString::number(simulation.savePeriod(), 'g', 15));
-    if (simulation.savePerTimeStep())
-        writer.writeAttribute(QStringLiteral("save-per-time-step"), QStringLiteral("true"));
+    writer.writeAttribute(QStringLiteral("save-per-time-step"), simulation.savePerTimeStep() ? QStringLiteral("true") : QStringLiteral("false"));
     writer.writeAttribute(QStringLiteral("method"),
         simulation.integrationMethod() == core::IntegrationMethod::RungeKutta4 ? QStringLiteral("rk4") : QStringLiteral("euler"));
-    if (!simulation.timeUnit().isEmpty())
-        writer.writeAttribute(QStringLiteral("time-unit"), simulation.timeUnit());
+    writer.writeAttribute(QStringLiteral("time-unit"), simulation.timeUnit());
     writer.writeEndElement();
+    const core::InteractiveSimulationSettings &interactive = document.interactiveSimulationSettings();
+    writer.writeEmptyElement(QStringLiteral("interactive-simulation"));
+    writer.writeAttribute(QStringLiteral("checkpoint-interval"), QString::number(interactive.checkpointIntervalSteps()));
     writeNativeMonteCarlo(writer, document);
 
     writer.writeStartElement(QStringLiteral("views"));
@@ -626,10 +625,10 @@ QByteArray writeNativeXml(const core::Document &document, const Workspace &works
 
     writer.writeStartElement(QStringLiteral("workspace"));
     writer.writeAttribute(QStringLiteral("active-view"), QString::number(workspace.activeViewId));
-    if (workspace.customRunDirectory) {
-        writer.writeAttribute(QStringLiteral("run-directory-mode"), QStringLiteral("custom"));
-        writer.writeAttribute(QStringLiteral("run-directory"), workspace.runDirectory);
-    }
+    writer.writeAttribute(QStringLiteral("run-directory-mode"),
+        workspace.customRunDirectory ? QStringLiteral("custom") : QStringLiteral("default"));
+    writer.writeAttribute(QStringLiteral("run-directory"),
+        workspace.customRunDirectory ? workspace.runDirectory : QString());
     for (const ViewWorkspace &view : workspace.views) {
         writer.writeStartElement(QStringLiteral("view"));
         writer.writeAttribute(QStringLiteral("ref"), QString::number(view.viewId));
@@ -1785,6 +1784,7 @@ bool parseNativeXmlV2(const QByteArray &xml, core::Document &document, Workspace
     core::MonteCarloSettings monteCarloSettings;
     QHash<QString, QString> monteCarloLookupReferences;
     bool monteCarloSeen = false;
+    bool interactiveSimulationSeen = false;
     std::unordered_set<quint64> uniqueUids;
     bool foundRoot = false;
     bool modelSeen = false;
@@ -1840,6 +1840,19 @@ bool parseNativeXmlV2(const QByteArray &xml, core::Document &document, Workspace
                     monteCarloLookupReferences, errorMessage))
                 return false;
             monteCarloSeen = true;
+            continue;
+        }
+        if (reader.name() == QStringLiteral("interactive-simulation")) {
+            bool intervalOk = false;
+            const quint64 interval = reader.attributes().value(QStringLiteral("checkpoint-interval"))
+                .toULongLong(&intervalOk);
+            if (interactiveSimulationSeen || !intervalOk
+                || !parsed.setInteractiveSimulationSettings(core::InteractiveSimulationSettings(interval))) {
+                setError(errorMessage, translate("The QDS interactive simulation settings are invalid."));
+                return false;
+            }
+            interactiveSimulationSeen = true;
+            reader.skipCurrentElement();
             continue;
         }
         bool validKind = false;

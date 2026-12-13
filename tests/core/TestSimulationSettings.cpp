@@ -50,6 +50,14 @@ void TestSimulationSettings::defaultsAndValues()
     QVERIFY(everyStep.isValid());
     QVERIFY(everyStep.savePerTimeStep());
     QCOMPARE(everyStep.savePeriod(), everyStep.timeStep());
+
+    const InteractiveSimulationSettings interactiveDefaults;
+    QVERIFY(interactiveDefaults.isValid());
+    QCOMPARE(interactiveDefaults.checkpointIntervalSteps(), quint64(1024));
+    QVERIFY(InteractiveSimulationSettings(0).isValid());
+    QVERIFY(InteractiveSimulationSettings(64).isValid());
+    QVERIFY(InteractiveSimulationSettings(InteractiveSimulationSettings::maximumCheckpointInterval).isValid());
+    QVERIFY(!InteractiveSimulationSettings(InteractiveSimulationSettings::maximumCheckpointInterval + 1).isValid());
 }
 
 void TestSimulationSettings::validationIsAtomic()
@@ -72,20 +80,29 @@ void TestSimulationSettings::validationIsAtomic()
         QVERIFY(!document.setSimulationSettings(settings));
         QCOMPARE(document.simulationSettings(), original);
     }
+    const InteractiveSimulationSettings interactive = document.interactiveSimulationSettings();
+    QVERIFY(!document.setInteractiveSimulationSettings(
+        InteractiveSimulationSettings(InteractiveSimulationSettings::maximumCheckpointInterval + 1)));
+    QCOMPARE(document.interactiveSimulationSettings(), interactive);
 }
 
 void TestSimulationSettings::documentLifecycle()
 {
     Document document;
     const SimulationSettings custom = customSettings();
+    const InteractiveSimulationSettings interactive {64};
     QVERIFY(document.setSimulationSettings(custom));
+    QVERIFY(document.setInteractiveSimulationSettings(interactive));
     Document moved(std::move(document));
     QCOMPARE(moved.simulationSettings(), custom);
+    QCOMPARE(moved.interactiveSimulationSettings(), interactive);
     Document assigned;
     assigned = std::move(moved);
     QCOMPARE(assigned.simulationSettings(), custom);
+    QCOMPARE(assigned.interactiveSimulationSettings(), interactive);
     assigned.clear();
     QCOMPARE(assigned.simulationSettings(), SimulationSettings {});
+    QCOMPARE(assigned.interactiveSimulationSettings(), InteractiveSimulationSettings {});
 }
 
 } // namespace

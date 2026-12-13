@@ -88,3 +88,7 @@ Heat Loss to Room / Characteristic Time
 - 带空格名称转换后的公式必须通过现有 Formula 分析，并在适用模型上完成实际仿真。
 - 测试保存/加载往返保持语义，QDS 使用统一 Variable。
 - `profile-mdl` 记录小/中模型导入耗时；Release 后 Debug 全量回归和可用 MDL 语料验证。
+
+## 后续：GAME 表达式
+
+后续独立兼容 Vensim `GAME(expression)`：导入保留 expression 数值语义，并将被包装的无维度 Variable/Flow/Stock 自动标记为交互元素。实施时先细化包装位置、诊断、SourceSpan、导出和验收规则；不属于当前 Checkpoint 阶段。

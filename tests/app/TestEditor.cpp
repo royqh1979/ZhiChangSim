@@ -6569,6 +6569,10 @@ void TestEditor::simulationSettingsAction()
         dialog->findChild<QDoubleSpinBox *>("timeStep")->setValue(0.5);
         dialog->findChild<QDoubleSpinBox *>("finalTime")->setValue(10.0);
         dialog->findChild<QComboBox *>("integrationMethod")->setCurrentIndex(1);
+        auto *checkpoint = dialog->findChild<QSpinBox *>("checkpointInterval");
+        QVERIFY(checkpoint);
+        QCOMPARE(checkpoint->value(), 1024);
+        checkpoint->setValue(64);
         dialog->accept();
     });
     action->trigger();
@@ -6576,9 +6580,22 @@ void TestEditor::simulationSettingsAction()
     QCOMPARE(documents->document().simulationSettings().savePeriod(), 0.5);
     QCOMPARE(documents->document().simulationSettings().finalTime(), 10.0);
     QCOMPARE(documents->document().simulationSettings().integrationMethod(), IntegrationMethod::RungeKutta4);
+    QCOMPARE(documents->document().interactiveSimulationSettings().checkpointIntervalSteps(), quint64(64));
     QCOMPARE(documents->undoStack().count(), commandCount + 1);
     documents->undoStack().undo();
     QCOMPARE(documents->document().simulationSettings(), SimulationSettings {});
+    QCOMPARE(documents->document().interactiveSimulationSettings(), InteractiveSimulationSettings {});
+
+    const quint64 simulationRevision = documents->simulationRevision();
+    const quint64 compilationRevision = documents->compilationRevision();
+    QVERIFY(documents->setInteractiveSimulationSettings(InteractiveSimulationSettings(0)));
+    QCOMPARE(documents->simulationRevision(), simulationRevision);
+    QCOMPARE(documents->compilationRevision(), compilationRevision);
+    QCOMPARE(documents->document().interactiveSimulationSettings().checkpointIntervalSteps(), quint64(0));
+    documents->undoStack().undo();
+    QCOMPARE(documents->document().interactiveSimulationSettings(), InteractiveSimulationSettings {});
+    documents->undoStack().redo();
+    QCOMPARE(documents->document().interactiveSimulationSettings().checkpointIntervalSteps(), quint64(0));
 }
 
 void TestEditor::appSettingsDialog()
