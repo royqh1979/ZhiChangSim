@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 新增统一应用图标：反馈环与 Stock 标识用于窗口、对话框、Windows 可执行文件和 macOS Bundle，提供 SVG、多尺寸 ICO、ICNS 与主 PNG 资源。
 - 修复 Monte Carlo 对话框确认关闭后再次打开仍停留 Results 的问题；关闭清理后重设 Parameters，取消关闭继续保留当前结果页。
 - 修复 Monte Carlo 直方图按 bin 创建多个 Area Series 导致的 Count/C... 和省略文本重复绘制；改为单阶梯 Series，保持数值轴、无间隙柱体和逐 bin tooltip 不变。
 - Model 面板外边距及搜索框与模型列表间距统一收紧为 5px，与 Layer 面板一致，不再依赖平台默认布局留白。

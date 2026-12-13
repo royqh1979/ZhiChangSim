@@ -1,6 +1,7 @@
 #include "TestSuiteRunner.h"
 
 #include <QApplication>
+#include <QIcon>
 
 QObject *createTestEditor();
 QObject *createTestSimulationController();
@@ -21,6 +22,8 @@ int main(int argc, char **argv)
 {
     QApplication::setAttribute(Qt::AA_DisableHighDpiScaling, true);
     QApplication application(argc, argv);
+    Q_INIT_RESOURCE(icons);
+    QApplication::setWindowIcon(QIcon(QStringLiteral(":/icons/application.svg")));
     qds::testing::TestSuiteRunner runner(argc, argv);
     runner.run(createTestEditor);
     runner.run(createTestSimulationController);

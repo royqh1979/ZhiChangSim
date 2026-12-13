@@ -1,5 +1,6 @@
 configure_file(AppVersion.h.in AppVersion.h @ONLY)
 if(WIN32)
+    set(QDS_WINDOWS_ICON_FILE "${CMAKE_CURRENT_SOURCE_DIR}/resources/ZhiChangSim.ico")
     configure_file(resources/windows_version.rc.in ZhiChangSim.rc @ONLY)
 endif()
 
@@ -139,6 +140,12 @@ target_link_libraries(qds-editor
 add_executable(zhichangsim WIN32 MACOSX_BUNDLE main.cpp)
 if(WIN32)
     target_sources(zhichangsim PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/ZhiChangSim.rc")
+elseif(APPLE)
+    target_sources(zhichangsim PRIVATE resources/ZhiChangSim.icns)
+    set_source_files_properties(resources/ZhiChangSim.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 endif()
-set_target_properties(zhichangsim PROPERTIES OUTPUT_NAME "ZhiChangSim")
+set_target_properties(zhichangsim PROPERTIES
+    OUTPUT_NAME "ZhiChangSim"
+    MACOSX_BUNDLE_ICON_FILE "ZhiChangSim.icns"
+)
 target_link_libraries(zhichangsim PRIVATE QDS::Editor)

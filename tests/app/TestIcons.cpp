@@ -1,3 +1,4 @@
+#include <QApplication>
 #include <QDir>
 #include <QFile>
 #include <QIcon>
@@ -13,7 +14,7 @@ private slots:
     {
         QDir directory(QStringLiteral(":/icons"));
         const QStringList files = directory.entryList({QStringLiteral("*.svg")}, QDir::Files);
-        QCOMPARE(files.size(), 74);
+        QCOMPARE(files.size(), 75);
         for (const QString &file : files) {
             const QString path = directory.absoluteFilePath(file);
             const QIcon icon(path);
@@ -21,6 +22,14 @@ private slots:
             QVERIFY2(!icon.pixmap(24, 24).isNull(), qPrintable(path));
             QVERIFY2(!icon.pixmap(48, 48).isNull(), qPrintable(path));
         }
+    }
+
+    void applicationIconRendersAtStandardSizes()
+    {
+        const QIcon icon = QApplication::windowIcon();
+        QVERIFY(!icon.isNull());
+        for (const int size : {16, 32, 48, 256})
+            QVERIFY2(!icon.pixmap(size, size).isNull(), qPrintable(QString::number(size)));
     }
 
     void variableAndStockUseOnlyStrokes()
