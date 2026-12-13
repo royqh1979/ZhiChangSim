@@ -201,8 +201,14 @@ InteractiveSimulationSession
 
 数组交互编辑、内部状态直接序列化、Redo 时间线、自动连续播放、后台 Worker、并行分支编辑、优化器、Python 集成和出版级交互控件。恢复统一采用编辑日志重放。
 
-## 10. 后续独立工作：MDL GAME 兼容
+## 10. MDL GAME 兼容（当前实施）
 
-- MDL 导入支持 `GAME(expression)`，保留 expression 的数值语义，不把 GAME 当作新的运行时状态函数。
-- 被 GAME 包装的无维度 Variable、Flow、Stock 在导入时自动设置 `interactive=true`；QDS 随后按普通 interactive 属性保存。
-- 专项实施前明确合法包装位置、数组/非法目标诊断、SourceSpan 映射和 MDL 导出边界，并补导入、仿真、交互属性和全量 MDL 回归。本轮 Checkpoint 不实现。
+依据 [Vensim Gaming 文档](https://www.vensim.com/documentation/ref_gaming.html)，普通仿真中 `GAME(expression)` 保持 expression 的数值语义，GAME 只声明可在游戏过程中修改的输入；本项目的交互式仿真对应这一分析用途。
+
+- MDL 导入识别整个右侧方程的外层 `GAME(expression)`，移除包装并保留 expression，不新增运行时 GAME 函数或第二套求值路径。普通 Run、Live 与 Monte Carlo 因此直接使用内部公式。
+- 被包装的无维度 Variable、由 INTEG 关系转换出的 Flow、以及 `GAME(INTEG(net, initial))` 形式的 Stock 自动设置 `interactive=true`。先移除外层 GAME，再沿用既有 INTEG、Flow 端点、Literal Range 和名称转换流程。
+- `GAME(A+B)*C`、函数参数内的 `GAME(...)`、嵌套 GAME、数组元素/Apply-to-All GAME、Data/Lookup 和宏内部 GAME 不在本期支持，导入明确报 `invalid-game-placement` 或 `unsupported-game-array`，不得静默丢弃标记。
+- QDS 保存移除包装后的普通公式和 interactive 属性；重新打开不再依赖 GAME 文本。Interactive Snapshot 继续保存手动输入日志。
+- 当前项目只有 MDL 导入通道，本功能不新增 MDL 导出器；XMILE 不增加私有 GAME 表达。
+- 参考 `3rdparty/test-models/tests/game/test_game.mdl` 与 `output.tab` 验证普通 Run：`Gamed Variable=12`，Stock 每 DT 增加 12，`Gamed Equation=Stock+3`。
+- 验收覆盖 Variable、Flow、Stock、大小写/空白、普通 Run 数值、interactive 画布集合、QDS/MDL 往返、数组/嵌入/宏诊断、undo 和文档 reset；`profile-mdl` 增加 GAME 语料导入对照。

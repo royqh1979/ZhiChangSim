@@ -37,6 +37,7 @@ target_compile_definitions(test-io PRIVATE
     QDS_ARRAY_1D_MDL_PATH="${CMAKE_SOURCE_DIR}/3rdparty/test-models/tests/subscript_individually_defined_1d_arrays/subscript_individually_defined_1d_arrays.mdl"
     QDS_ARRAY_2D_MDL_PATH="${CMAKE_SOURCE_DIR}/3rdparty/test-models/tests/subscript_2d_arrays/test_subscript_2d_arrays.mdl"
     QDS_WFINV_MDL_PATH="${CMAKE_SOURCE_DIR}/tests/data/wfinv.mdl"
+    QDS_GAME_MDL_PATH="${CMAKE_SOURCE_DIR}/3rdparty/test-models/tests/game/test_game.mdl"
     QDS_GET_DATA_QUERIES_MDL_PATH="${CMAKE_SOURCE_DIR}/tests/data/get-data-queries.mdl"
     QDS_ARRAY_APPLY_XMILE_PATH="${CMAKE_SOURCE_DIR}/3rdparty/test-models/tests/min_max_1arg/test_min_max_1arg.xmile"
     QDS_ARRAY_INDIVIDUAL_XMILE_PATH="${CMAKE_SOURCE_DIR}/3rdparty/test-models/tests/subscript_individually_defined_1d_arrays/subscript_individually_defined_1d_arrays.xmile"

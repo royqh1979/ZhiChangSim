@@ -252,6 +252,96 @@ QString cleanExpression(const QString &text)
     return stripBraceComments(joinContinuations(text)).trimmed();
 }
 
+bool containsGameInvocation(const QString &expression)
+{
+    QChar quote;
+    for (int index = 0; index < expression.size();) {
+        const QChar c = expression.at(index);
+        if (c == '\\') {
+            index += 2;
+            continue;
+        }
+        if (!quote.isNull()) {
+            if (c == quote)
+                quote = QChar();
+            ++index;
+            continue;
+        }
+        if (c == '"') {
+            quote = c;
+            ++index;
+            continue;
+        }
+        if (!identifierStart(c)) {
+            ++index;
+            continue;
+        }
+        const int begin = index++;
+        while (index < expression.size() && identifierPart(expression.at(index)))
+            ++index;
+        if (expression.mid(begin, index - begin).compare(QStringLiteral("GAME"), Qt::CaseInsensitive) != 0)
+            continue;
+        while (index < expression.size() && expression.at(index).isSpace())
+            ++index;
+        if (index < expression.size() && expression.at(index) == '(')
+            return true;
+    }
+    return false;
+}
+
+std::optional<QString> outerGameBody(const QString &expression)
+{
+    QChar quote;
+    int depth = 0;
+    int open = -1;
+    for (int index = 0; index < expression.size(); ++index) {
+        const QChar c = expression.at(index);
+        if (c == '\\') {
+            ++index;
+            continue;
+        }
+        if (!quote.isNull()) {
+            if (c == quote)
+                quote = QChar();
+            continue;
+        }
+        if (c == '"') {
+            quote = c;
+            continue;
+        }
+        if (c == '(') {
+            if (depth == 0) {
+                open = index;
+                if (expression.left(open).trimmed().compare(QStringLiteral("GAME"), Qt::CaseInsensitive) != 0)
+                    return std::nullopt;
+            }
+            ++depth;
+        } else if (c == ')' && depth > 0) {
+            --depth;
+            if (depth == 0) {
+                if (index != expression.size() - 1)
+                    return std::nullopt;
+                const QString body = expression.mid(open + 1, index - open - 1).trimmed();
+                return body.isEmpty() ? std::nullopt : std::optional<QString>(body);
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+bool unwrapGameExpression(QString &expression, bool &interactive, QString *errorMessage)
+{
+    interactive = false;
+    if (!containsGameInvocation(expression))
+        return true;
+    const std::optional<QString> body = outerGameBody(expression);
+    if (!body || containsGameInvocation(*body))
+        return fail(errorMessage, QStringLiteral("invalid-game-placement: GAME must be the single outer wrapper of an equation"));
+    interactive = true;
+    expression = *body;
+    return true;
+}
+
 QString decodeIdentifier(const QString &name)
 {
     QString result;
@@ -662,9 +752,12 @@ bool parseVariableRecord(const QString &record, VariableDef &definition, bool &s
     const Assignment assignment = parseAssignment(parts.value(0));
     if (assignment.left.isEmpty() || assignment.operation.isEmpty())
         return fail(errorMessage, QStringLiteral("Invalid equation assignment"));
-    const QString right = cleanExpression(assignment.right);
+    QString right = cleanExpression(assignment.right);
     if (right.isEmpty() && assignment.operation != QStringLiteral(":="))
         return fail(errorMessage, QStringLiteral("Empty equation: %1").arg(assignment.left));
+    bool interactive = false;
+    if (!unwrapGameExpression(right, interactive, errorMessage))
+        return false;
     QString left = assignment.left;
     const QRegularExpression dataModePattern(QStringLiteral(":(interpolate|hold\\s+backward|look\\s+forward|raw):"),
         QRegularExpression::CaseInsensitiveOption);
@@ -696,7 +789,12 @@ bool parseVariableRecord(const QString &record, VariableDef &definition, bool &s
         && right.mid(5).trimmed().startsWith('(');
     if (!parseSubscript(left, definition.baseName, definition.subscripts, errorMessage))
         return false;
+    if (interactive && !definition.subscripts.isEmpty())
+        return fail(errorMessage, QStringLiteral("unsupported-game-array: GAME is only supported on scalar variables"));
+    if (interactive && assignment.operation == QStringLiteral(":="))
+        return fail(errorMessage, QStringLiteral("invalid-game-placement: GAME cannot be used on Data variables"));
     definition.data.displayName = definition.baseName;
+    definition.data.interactive = interactive;
     definition.data.dimensions = definition.subscripts;
     definition.data.kind = stock ? ElementKind::Stock
         : assignment.operation == QStringLiteral(":=") ? ElementKind::Data : ElementKind::Variable;
@@ -1473,6 +1571,8 @@ bool MdlFile::importText(const QString &text, Document &document, QString *error
             localSymbols.push_back({equation.displayName, normalizeIdentifier(equation.displayName)});
         const QVector<Symbol> symbols = sortedFormulaSymbols(std::move(localSymbols));
         for (MacroEquationData &equation : macro.equations) {
+            if (containsGameInvocation(equation.equation))
+                return fail(errorMessage, QStringLiteral("invalid-game-placement: GAME inside macros is not supported"));
             if (!normalizeInPlace(equation.equation, symbols, errorMessage))
                 return false;
         }

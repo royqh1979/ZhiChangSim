@@ -52,6 +52,7 @@ private slots:
     void pulseSourceDisambiguation();
     void noiseSeedSetting();
     void simulationRanges();
+    void gameFunction();
     void documentFileRoundTrip();
     void loopAnalysis();
     void unitAnalysis();
@@ -747,6 +748,10 @@ void TestMdlFile::invalidInput_data()
     QTest::newRow("normalized duplicate") << QStringLiteral("A B=1~~|\na_b=2~~|");
     QTest::newRow("unsupported directive") << QStringLiteral(":THE CONDITION: x>0~~|\nx=1~~|");
     QTest::newRow("subrange") << QStringLiteral("part:a,b~~|\nfull:part~~|\nx=1~~|");
+    QTest::newRow("embedded game") << QStringLiteral("x=GAME(1) * 2~~|");
+    QTest::newRow("nested game") << QStringLiteral("x=GAME(GAME(1))~~|");
+    QTest::newRow("array game") << QStringLiteral("d:a,b~~|\nx[d]=GAME(1)~~|");
+    QTest::newRow("data game") << QStringLiteral("x:=GAME(1)~~|");
     QTest::newRow("string variable") << QStringLiteral("greeting :IS: \"hello\"~~|\nx=1~~|");
     QTest::newRow("arrow point count") << QStringLiteral(
         "x=1~~|\ny=2~~|\n\\\\\\---/// Sketch\nV300\n*View 1\n"
@@ -996,6 +1001,57 @@ void TestMdlFile::simulationRanges()
     const auto *loadedOther = static_cast<const ModelElement *>(loaded.findByName("Other"));
     QVERIFY(loadedOther && loadedOther->simulationRange());
     QCOMPARE(*loadedOther->simulationRange(), *other->simulationRange());
+}
+
+void TestMdlFile::gameFunction()
+{
+    Document document = importFile(QStringLiteral(QDS_GAME_MDL_PATH));
+    const ModelElement *gamed = document.findByName("Gamed Variable");
+    const ModelElement *equation = document.findByName("Gamed Equation");
+    QVERIFY(gamed && equation);
+    QVERIFY(gamed->isInteractive());
+    QVERIFY(equation->isInteractive());
+    QCOMPARE(gamed->equation(), QStringLiteral("12"));
+    QVERIFY(!document.findByName("Stock")->isInteractive());
+
+    const SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY(compiled.plan);
+    const SimulationRun direct = SimulationRunner(*compiled.plan).run();
+    QCOMPARE(direct.status(), SimulationRunStatus::Completed);
+    QCOMPARE(direct.series("gamed_variable").back(), 12.0);
+    QCOMPARE(direct.series("stock").back(), 1200.0);
+    QCOMPARE(direct.series("gamed_equation").back(), 1203.0);
+
+    SimulationLiteralValues literals;
+    for (const RunVariableInfo &variable : compiled.plan->outputVariables()) {
+        if (variable.isLiteral())
+            literals.insert(variable.nameKey(), *direct.scalarLiteralValue(variable.nameKey()));
+    }
+    InteractiveSimulationSession session(*compiled.plan, literals, {QStringLiteral("gamed_variable")}, 1234);
+    session.initialize();
+    QVERIFY(!session.setCurrentValue(QStringLiteral("gamed_variable"), 20.0));
+    session.advance(1);
+    QCOMPARE(session.currentValue(QStringLiteral("stock")), std::optional<double>(20.0));
+
+    QString error;
+    const QByteArray xml = qds::io::DocumentFile::toXml(document, {}, &error);
+    QVERIFY(!xml.isEmpty());
+    Document restored;
+    qds::io::Workspace workspace;
+    QVERIFY(qds::io::DocumentFile::fromXml(xml, restored, workspace, &error));
+    QVERIFY(restored.findByName("Gamed Variable")->isInteractive());
+    QVERIFY(restored.findByName("Gamed Equation")->isInteractive());
+
+    Document stockDocument = import(QStringLiteral(
+        "rate=GAME(2)~~|\nlevel=GAME(INTEG(rate,1))~~|\n"
+        "FINAL TIME=1~~|\nINITIAL TIME=0~~|\nTIME STEP=1~~|\nSAVEPER=1~~|"));
+    QVERIFY(stockDocument.findByName("rate")->isInteractive());
+    QVERIFY(stockDocument.findByName("rate")->kind() == ElementKind::Flow);
+    QVERIFY(stockDocument.findByName("level")->isInteractive());
+    QVERIFY(stockDocument.findByName("level")->kind() == ElementKind::Stock);
+    const SimulationCompileResult stockCompiled = compileSimulation(stockDocument);
+    QVERIFY(stockCompiled.plan);
+    QCOMPARE(SimulationRunner(*stockCompiled.plan).run().series("level").back(), 3.0);
 }
 
 void TestMdlFile::documentFileRoundTrip()
