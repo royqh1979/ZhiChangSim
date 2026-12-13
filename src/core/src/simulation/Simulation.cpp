@@ -3879,6 +3879,13 @@ SimulationCompileResult compileSimulation(const Document &document, quint64 comp
     return result;
 }
 
+SimulationRun SimulationRun::withInteractiveEditLog(QVector<InteractiveEditEntry> entries) const
+{
+    SimulationRun copy = *this;
+    copy.m_interactiveEditLog = std::move(entries);
+    return copy;
+}
+
 RunVariableInfo::RunVariableInfo(QString displayName, QString nameKey, QString unit, ElementKind kind, bool literal)
     : m_displayName(std::move(displayName))
     , m_nameKey(std::move(nameKey))
@@ -3907,6 +3914,7 @@ std::optional<SimulationRun> SimulationRun::fromData(SimulationRunData data)
     run.m_issues = std::move(data.issues);
     run.m_endTime = data.endTime;
     run.m_scalarLiteralValues = std::move(data.scalarLiteralValues);
+    run.m_interactiveEditLog = std::move(data.interactiveEditLog);
     run.m_histories.resize(data.variables.size());
     for (int index = 0; index < data.variables.size(); ++index) {
         const SimulationRunVariableData &variable = data.variables[index];
@@ -3944,6 +3952,14 @@ std::optional<SimulationRun> SimulationRun::fromData(SimulationRunData data)
         run.m_variables.push_back(RunVariableInfo(variable.displayName, variable.nameKey,
             variable.unit, variable.kind, variable.literal));
         run.m_stateSlots.insert(variable.nameKey, static_cast<StateSlot>(index));
+    }
+    for (int index = 0; index < run.m_interactiveEditLog.size(); ++index) {
+        const InteractiveEditEntry &entry = run.m_interactiveEditLog[index];
+        if (entry.nameKey.isEmpty() || !run.m_stateSlots.contains(entry.nameKey)
+            || !std::isfinite(entry.previousValue) || !std::isfinite(entry.newValue)
+            || entry.sequence != static_cast<quint64>(index)
+            || (index > 0 && entry.stepIndex < run.m_interactiveEditLog[index - 1].stepIndex))
+            return std::nullopt;
     }
     return run;
 }

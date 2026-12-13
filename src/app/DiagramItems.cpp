@@ -1,5 +1,6 @@
 #include "DiagramItems.h"
 #include "DiagramPalette.h"
+#include "../../tests/profile/InteractiveCanvasProfile.h"
 
 #include <QFontMetrics>
 #include <QGraphicsScene>
@@ -354,8 +355,12 @@ namespace {
 QSizeF variableBodySize(qds::core::ElementKind kind, const QString &name,
     const std::optional<double> &literalValue, const QFont &font)
 {
-    if (kind == qds::core::ElementKind::Stock)
-        return QSizeF(120.0, 50.0);
+    if (kind == qds::core::ElementKind::Stock) {
+        QSizeF size(120.0, 50.0);
+        if (literalValue)
+            size.setHeight(size.height() + QFontMetricsF(font).height() + 2.0);
+        return size;
+    }
     const QFontMetricsF metrics(font);
     QSizeF size(std::ceil(metrics.horizontalAdvance(name)) + 8.0, metrics.height() + 8.0);
     if (literalValue) {
@@ -369,7 +374,7 @@ QSizeF variableBodySize(qds::core::ElementKind kind, const QString &name,
 
 QRectF VariableItem::bodyRect() const
 {
-    const QSizeF size = variableBodySize(m_kind, m_name, m_literalValue, labelFont());
+    const QSizeF size = variableBodySize(m_kind, m_name, currentDisplayValue(), labelFont());
     return QRectF(-size.width() / 2.0, -size.height() / 2.0, size.width(), size.height());
 }
 
@@ -389,14 +394,14 @@ QRectF VariableItem::labelRect() const
 {
     QRectF rect = bodyRect().adjusted(m_kind == qds::core::ElementKind::Stock ? 5.0 : 4.0, 0.0,
         m_kind == qds::core::ElementKind::Stock ? -5.0 : -4.0, 0.0);
-    if (m_literalValue)
+    if (currentDisplayValue())
         rect.setHeight(QFontMetricsF(labelFont()).height() + 8.0);
     return rect;
 }
 
 QRectF VariableItem::valueRect() const
 {
-    if (!m_literalValue)
+    if (!currentDisplayValue())
         return {};
     QRectF rect = bodyRect().adjusted(4.0, 0.0, -4.0, 0.0);
     rect.setTop(labelRect().bottom());
@@ -405,17 +410,20 @@ QRectF VariableItem::valueRect() const
 
 void VariableItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *, QWidget *)
 {
+    if (m_simulationActive)
+        ++qds_interactive_canvas_profile::paints;
     painter->setRenderHint(QPainter::Antialiasing);
     painter->setFont(labelFont());
-    painter->setPen(outlinePen(diagram_palette::EntityOutlineColor, 1.4, 2.0));
+    const QColor emphasis = isInteractive() ? diagram_palette::InteractiveColor : diagram_palette::EntityOutlineColor;
+    painter->setPen(outlinePen(emphasis, 1.4, 2.0));
     painter->setBrush(diagram_palette::EntityFillColor);
 
     const QRectF textRect = labelRect();
     if (m_kind == qds::core::ElementKind::Stock)
         painter->drawRect(bodyRect());
     else {
-        QPen border = isSelected() || isEndpointTargetHighlighted()
-            ? outlinePen(diagram_palette::EntityOutlineColor, 1.4, 2.0) : QPen(Qt::NoPen);
+        QPen border = isSelected() || isEndpointTargetHighlighted() || isInteractive()
+            ? outlinePen(emphasis, 1.4, 2.0) : QPen(Qt::NoPen);
         if (isSelected()) {
             border.setStyle(Qt::DashLine);
             border.setWidthF(2.0);
@@ -425,18 +433,46 @@ void VariableItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *, QW
         painter->drawRect(bodyRect());
     }
 
-    painter->setPen(m_literalValue ? diagram_palette::InputLiteralColor : diagram_palette::EntityTextColor);
+    painter->setPen(isInteractive() ? diagram_palette::InteractiveColor
+        : m_literalValue ? diagram_palette::InputLiteralColor : diagram_palette::EntityTextColor);
     const QString label = painter->fontMetrics().elidedText(m_name, Qt::ElideRight, static_cast<int>(textRect.width()));
     painter->drawText(textRect, Qt::AlignCenter, label);
-    if (m_literalValue) {
+    if (currentDisplayValue()) {
         QFont valueFont = labelFont();
         valueFont.setPointSizeF(qMax(6.0, valueFont.pointSizeF() * 0.85));
         painter->setFont(valueFont);
         const QRectF value = valueRect();
-        const QString text = painter->fontMetrics().elidedText(literalValueText(m_literalValue),
+        const QString text = painter->fontMetrics().elidedText(literalValueText(currentDisplayValue()),
             Qt::ElideRight, static_cast<int>(value.width()));
         painter->drawText(value, Qt::AlignCenter, text);
     }
+    if (isInteractive()) {
+        painter->setBrush(diagram_palette::InteractiveColor);
+        painter->setPen(Qt::NoPen);
+        const QPointF marker = bodyRect().topRight() + QPointF(-6.0, 6.0);
+        painter->drawEllipse(marker, 2.5, 2.5);
+    }
+}
+
+std::optional<double> VariableItem::currentDisplayValue() const
+{
+    return m_simulationActive ? m_simulationValue : m_literalValue;
+}
+
+bool VariableItem::setSimulationValue(std::optional<double> value, bool active, bool interactive)
+{
+    ++qds_interactive_canvas_profile::valueUpdates;
+    const QSizeF nextSize = variableBodySize(m_kind, m_name, active ? value : m_literalValue, labelFont());
+    const bool geometryChanged = nextSize != bodyRect().size();
+    if (geometryChanged) {
+        ++qds_interactive_canvas_profile::geometryChanges;
+        prepareGeometryChange();
+    }
+    m_simulationValue = value;
+    m_simulationActive = active;
+    m_interactive = interactive;
+    update();
+    return geometryChanged;
 }
 
 QPointF VariableItem::boundaryPointToward(const QPointF &target) const
@@ -454,7 +490,8 @@ QPointF VariableItem::boundaryPointToward(const QPointF &target) const
 void VariableItem::refresh(const qds::core::ModelElement &variable, const QPointF &position)
 {
     const std::optional<double> literalValue = variableLiteralValue(variable);
-    const QSizeF nextSize = variableBodySize(variable.kind(), variable.displayName(), literalValue, labelFont());
+    const QSizeF nextSize = variableBodySize(variable.kind(), variable.displayName(),
+        m_simulationActive ? m_simulationValue : literalValue, labelFont());
     if (nextSize != bodyRect().size())
         prepareGeometryChange();
     m_name = (variable.displayName());
@@ -1006,11 +1043,38 @@ QRectF FlowItem::labelRect() const
     if (path.isEmpty())
         return {};
     const QPointF center = path.pointAtPercent(0.5);
-    return QRectF(center + QPointF(-60.0, 16.0), QSizeF(120.0, 24.0));
+    const qreal height = m_simulationActive && m_simulationValue ? 44.0 : 24.0;
+    return QRectF(center + QPointF(-60.0, 16.0), QSizeF(120.0, height));
+}
+
+QRectF FlowItem::valueRect() const
+{
+    if (!m_simulationActive || !m_simulationValue)
+        return {};
+    QRectF rect = labelRect();
+    rect.setTop(rect.top() + 24.0);
+    return rect;
+}
+
+bool FlowItem::setSimulationValue(std::optional<double> value, bool active, bool interactive)
+{
+    ++qds_interactive_canvas_profile::valueUpdates;
+    const bool geometryChanged = (m_simulationActive && m_simulationValue.has_value()) != (active && value.has_value());
+    if (geometryChanged) {
+        ++qds_interactive_canvas_profile::geometryChanges;
+        prepareGeometryChange();
+    }
+    m_simulationValue = value;
+    m_simulationActive = active;
+    m_interactive = interactive;
+    update();
+    return geometryChanged;
 }
 
 void FlowItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWidget *widget)
 {
+    if (m_simulationActive)
+        ++qds_interactive_canvas_profile::paints;
     painter->setFont(labelFont());
     RoutedItem::paint(painter, option, widget);
     painter->setBrush(diagram_palette::EntityFillColor);
@@ -1018,9 +1082,21 @@ void FlowItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option, 
         painter->drawPolygon(polygon);
     const QPainterPath path = geometryPath();
     if (!path.isEmpty()) {
-        painter->setPen(diagram_palette::EntityTextColor);
-        const QRectF textRect = labelRect();
+        painter->setPen(isInteractive() ? diagram_palette::InteractiveColor : diagram_palette::EntityTextColor);
+        QRectF textRect = labelRect();
+        textRect.setHeight(24.0);
         painter->drawText(textRect, Qt::AlignCenter, painter->fontMetrics().elidedText(m_name, Qt::ElideRight, 120));
+        if (m_simulationActive && m_simulationValue) {
+            QFont valueFont = labelFont();
+            valueFont.setPointSizeF(qMax(6.0, valueFont.pointSizeF() * 0.85));
+            painter->setFont(valueFont);
+            painter->drawText(valueRect(), Qt::AlignCenter, literalValueText(m_simulationValue));
+        }
+        if (isInteractive()) {
+            painter->setBrush(diagram_palette::InteractiveColor);
+            painter->setPen(Qt::NoPen);
+            painter->drawEllipse(textRect.topRight() + QPointF(-5.0, 5.0), 2.5, 2.5);
+        }
     }
 }
 

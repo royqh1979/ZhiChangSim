@@ -74,6 +74,7 @@ python tests/profile/check_random_samples.py random-samples.csv
 - [多 View 核心与 Scene 生命周期](views.md)：5 View、3000 投影、500 Connector 的切换、Duplicate、Delete/undo、QDS Workspace 和重复 Reset 审查。
 - [RunCatalog 与 qdsrun](run-catalog.md)：200 Run 的写盘、SHA-256 扫描、目录对账、200 行列表、单 Run 加载和外部变化 Refresh。
 - [画布 Chart 与 Flow Run 图例](canvas-charts.md)：10 Chart、200 Run、2000 勾选项的创建、独立切换、Flow 重排、改名和 View 恢复；消除新增图重复重建。
+- [交互式仿真画布](interactive-simulation-ui.md)：100 标量元素、200 次 Forward 的值投影、几何变化、真实 paint 和长期 ProxyWidget 审查。
 - [实时仿真](live-simulation.md)：30 次串行/突发 Literal 输入、2001 样本 Live Run、活动 Chart 端到端延迟、latest-wins 发布计数和 Plan 复用。
 - [Slider Group 画布面板](slider-groups.md)：10 面板×20 Literal 的创建、目标刷新、缩放、View 恢复和 QDS 往返。
 - [会话恢复与布局性能](recovery-layout.md)：100 次真实打开、中心恢复和结果面板显隐检查。

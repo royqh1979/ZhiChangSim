@@ -20,6 +20,7 @@
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QTableView>
+#include <QTableWidget>
 #include <QTabWidget>
 #include <QVBoxLayout>
 
@@ -79,7 +80,10 @@ SimulationResultsWidget::SimulationResultsWidget(SimulationController *controlle
     , m_runsCompareModel(new RunsCompareModel(this))
     , m_runsCompareTable(new QTableView(this))
     , m_tabs(new QTabWidget(this))
+    , m_interactiveResults(new QTableWidget(this))
+    , m_editHistory(new QTableWidget(this))
 {
+    m_tabs->setObjectName(QStringLiteral("resultsTabs"));
     m_variableCombo->setObjectName(QStringLiteral("workbenchVariableCombo"));
     m_datasetsList->setObjectName(QStringLiteral("datasetsList"));
     m_runStatusLabel->setObjectName(QStringLiteral("runStatusLabel"));
@@ -117,6 +121,17 @@ SimulationResultsWidget::SimulationResultsWidget(SimulationController *controlle
     m_runsCompareTable->setAlternatingRowColors(true);
     m_runsCompareTable->horizontalHeader()->setStretchLastSection(true);
     m_tabs->addTab(m_runsCompareTable, tr("Compare"));
+    m_interactiveResults->setObjectName(QStringLiteral("interactiveResultsTable"));
+    m_interactiveResults->setColumnCount(5);
+    m_interactiveResults->setHorizontalHeaderLabels({tr("Variable"), tr("Initial value"), tr("Current value"),
+        tr("Change"), tr("Unit")});
+    m_interactiveResults->horizontalHeader()->setStretchLastSection(true);
+    m_editHistory->setObjectName(QStringLiteral("interactiveEditHistoryTable"));
+    m_editHistory->setColumnCount(6);
+    m_editHistory->setHorizontalHeaderLabels({tr("Step"), tr("Time"), tr("Variable"), tr("Previous value"),
+        tr("New value"), tr("Unit")});
+    m_editHistory->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_editHistory->horizontalHeader()->setStretchLastSection(true);
     splitter->addWidget(m_tabs);
     splitter->setStretchFactor(0, 0);
     splitter->setStretchFactor(1, 1);
@@ -125,6 +140,10 @@ SimulationResultsWidget::SimulationResultsWidget(SimulationController *controlle
 
     connect(m_controller, &SimulationController::namedRunsChanged, this, &SimulationResultsWidget::refreshRuns);
     connect(m_controller, &SimulationController::liveRunReady, this, &SimulationResultsWidget::refreshLiveResults);
+    connect(m_controller, &SimulationController::interactiveRunReady, this, &SimulationResultsWidget::refreshLiveResults);
+    connect(m_controller, &SimulationController::interactiveSimulationChanged, this, [this](bool) {
+        refreshRuns();
+    });
     connect(m_controller, &SimulationController::workbenchVariableChanged, this, &SimulationResultsWidget::refreshWorkbench);
     connect(m_controller, &QObject::destroyed, this, &SimulationResultsWidget::refreshRuns);
     connect(m_document, &DocumentController::documentChanged, this, &SimulationResultsWidget::refreshModelVariables);
@@ -139,6 +158,19 @@ SimulationResultsWidget::SimulationResultsWidget(SimulationController *controlle
     connect(m_datasetsList, &QListWidget::itemChanged, this, [this](QListWidgetItem *item) {
         if (!m_refreshing && m_controller && item->data(Qt::UserRole).toULongLong() != 0)
             m_controller->setRunLoaded(item->data(Qt::UserRole).toULongLong(), item->checkState() == Qt::Checked);
+    });
+    connect(m_interactiveResults, &QTableWidget::itemChanged, this, [this](QTableWidgetItem *item) {
+        if (m_refreshing || !m_controller || item->column() != 2)
+            return;
+        bool ok = false;
+        const double value = item->text().toDouble(&ok);
+        const auto issue = ok ? m_controller->setInteractiveCurrentValue(item->data(Qt::UserRole).toULongLong(), value)
+            : std::optional<qds::core::ModelIssue>(qds::core::ModelIssue {QString(), qds::core::IssueSeverity::Error,
+                tr("Interactive value must be a finite number"), QStringLiteral("invalid-interactive-value"), {}});
+        if (issue) {
+            m_runStatusLabel->setText(issue->message);
+            refreshInteractiveResults();
+        }
     });
     m_modelVariables = modelVariables(document);
     refreshRuns();
@@ -244,7 +276,9 @@ void SimulationResultsWidget::refreshWorkbench()
         m_modelVariables = variables;
     const std::shared_ptr<const SimulationRun> liveRun = m_controller && m_controller->liveSimulationEnabled()
         ? m_controller->liveRun() : nullptr;
-    updateLiveDatasetItem(liveRun);
+    const std::shared_ptr<const SimulationRun> interactiveRun = m_controller
+        && m_controller->interactiveSimulationEnabled() ? m_controller->interactiveRun() : nullptr;
+    updateLiveDatasetItem(liveRun ? liveRun : interactiveRun);
     const QString workbenchName = m_controller ? m_controller->workbenchNameKey() : QString();
     m_variableCombo->clear();
     int selectedIndex = -1;
@@ -274,14 +308,21 @@ void SimulationResultsWidget::refreshWorkbench()
     QVector<SimulationRun> tableRuns = loadedRuns;
     if (liveRun)
         tableRuns.prepend(*liveRun);
+    if (interactiveRun)
+        tableRuns.prepend(*interactiveRun);
     QVector<SimulationRun> plottedRuns = loadedRuns;
     if (liveRun)
         plottedRuns.push_back(*liveRun);
+    if (interactiveRun)
+        plottedRuns.push_back(*interactiveRun);
     if (selectedIndex >= 0)
         m_tableModel->setRuns(tableRuns, nameKey);
     else
         m_tableModel->clear();
-    if (liveRun) {
+    if (interactiveRun) {
+        m_runStatusLabel->setText(tr("Interactive — step %1 / %2").arg(m_controller->interactiveCurrentStep())
+            .arg(m_controller->interactiveTotalSteps()));
+    } else if (liveRun) {
         m_runStatusLabel->setText(tr("Live — %1 samples").arg(liveRun->times().size()));
     } else if (loadedRuns.isEmpty()) {
         m_runStatusLabel->setText(tr("No completed runs"));
@@ -297,8 +338,73 @@ void SimulationResultsWidget::refreshWorkbench()
     refreshRunColors();
     refreshCauses(plottedRuns, nameKey);
     m_runsCompareModel->setRuns(tableRuns);
+    refreshInteractiveResults();
     refreshTable();
     m_refreshing = false;
+}
+
+void SimulationResultsWidget::refreshInteractiveResults()
+{
+    if (!m_controller || !m_document)
+        return;
+    const bool active = m_controller->interactiveSimulationEnabled();
+    const int resultsIndex = m_tabs->indexOf(m_interactiveResults);
+    if (active && resultsIndex < 0)
+        m_tabs->addTab(m_interactiveResults, tr("Results"));
+    else if (!active && resultsIndex >= 0)
+        m_tabs->removeTab(resultsIndex);
+    const int historyIndex = m_tabs->indexOf(m_editHistory);
+    if (active && historyIndex < 0)
+        m_tabs->addTab(m_editHistory, tr("Edit history"));
+    else if (!active && historyIndex >= 0)
+        m_tabs->removeTab(historyIndex);
+    const bool wasRefreshing = m_refreshing;
+    m_refreshing = true;
+    m_interactiveResults->setRowCount(0);
+    m_editHistory->setRowCount(0);
+    if (!active) {
+        m_refreshing = wasRefreshing;
+        return;
+    }
+    const std::shared_ptr<const SimulationRun> run = m_controller->interactiveRun();
+    m_interactiveResults->setRowCount(m_modelVariables.size());
+    for (int row = 0; row < m_modelVariables.size(); ++row) {
+        const RunVariableInfo &variable = m_modelVariables[row];
+        const qds::core::ModelElement *element = m_document->document().findByNameKey(variable.nameKey());
+        if (!element)
+            continue;
+        const std::optional<double> current = m_controller->interactiveCurrentValue(element->id());
+        const QVector<double> series = run ? run->series(variable.nameKey()) : QVector<double> {};
+        const std::optional<double> initial = series.isEmpty() ? std::nullopt : std::optional<double>(series.first());
+        auto *name = new QTableWidgetItem(variable.displayName());
+        name->setData(Qt::UserRole, element->id());
+        m_interactiveResults->setItem(row, 0, name);
+        m_interactiveResults->setItem(row, 1, new QTableWidgetItem(initial
+            ? QString::number(*initial, 'g', 12) : QString()));
+        auto *value = new QTableWidgetItem(current ? QString::number(*current, 'g', 12) : QString());
+        value->setData(Qt::UserRole, element->id());
+        if (!element->isInteractive())
+            value->setFlags(value->flags() & ~Qt::ItemIsEditable);
+        m_interactiveResults->setItem(row, 2, value);
+        m_interactiveResults->setItem(row, 3, new QTableWidgetItem(initial && current
+            ? QString::number(*current - *initial, 'g', 12) : QString()));
+        m_interactiveResults->setItem(row, 4, new QTableWidgetItem(variable.unit()));
+    }
+    const QVector<qds::core::InteractiveEditEntry> entries = m_controller->interactiveEditLog();
+    m_editHistory->setRowCount(entries.size());
+    const qds::core::SimulationSettings settings = m_document->document().simulationSettings();
+    for (int row = 0; row < entries.size(); ++row) {
+        const auto &entry = entries[row];
+        const qds::core::ModelElement *element = m_document->document().findByNameKey(entry.nameKey);
+        const double time = std::min(settings.finalTime(), settings.initialTime() + entry.stepIndex * settings.timeStep());
+        m_editHistory->setItem(row, 0, new QTableWidgetItem(QString::number(entry.stepIndex)));
+        m_editHistory->setItem(row, 1, new QTableWidgetItem(QString::number(time, 'g', 12)));
+        m_editHistory->setItem(row, 2, new QTableWidgetItem(element ? element->displayName() : entry.nameKey));
+        m_editHistory->setItem(row, 3, new QTableWidgetItem(QString::number(entry.previousValue, 'g', 12)));
+        m_editHistory->setItem(row, 4, new QTableWidgetItem(QString::number(entry.newValue, 'g', 12)));
+        m_editHistory->setItem(row, 5, new QTableWidgetItem(element ? element->unit() : QString()));
+    }
+    m_refreshing = wasRefreshing;
 }
 
 void SimulationResultsWidget::refreshTable()

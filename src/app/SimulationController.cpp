@@ -323,6 +323,10 @@ bool SimulationController::startSensitivity(const QVector<EntityId> &targets,
 
 bool SimulationController::prepareSimulationPlan(const QString &externalDataBaseDirectory)
 {
+    if (interactiveSimulationEnabled()) {
+        emit errorOccurred(tr("Interactive simulation is active."));
+        return false;
+    }
     if (isBusy()) {
         emit errorOccurred(tr("A simulation is already running."));
         return false;
@@ -519,6 +523,8 @@ bool SimulationController::setLiveSimulationEnabled(bool enabled)
         emit liveSimulationChanged(false);
         return true;
     }
+    if (interactiveSimulationEnabled())
+        return false;
     if (!m_documentController)
         return false;
     m_liveSimulationEnabled = true;
@@ -566,6 +572,137 @@ bool SimulationController::requestLiveRun()
     return true;
 }
 
+bool SimulationController::setInteractiveSimulationEnabled(bool enabled)
+{
+    if (enabled == interactiveSimulationEnabled())
+        return true;
+    if (!enabled) {
+        m_interactiveSession.reset();
+        m_interactivePlan.reset();
+        m_interactiveRun.reset();
+        m_interactiveSnapshotLogCount = -1;
+        m_interactiveBranchSnapshotted = false;
+        emit interactiveRunReady({});
+        emit interactiveSimulationChanged(false);
+        if (!isBusy())
+            setStatus(SimulationSessionStatus::Idle);
+        return true;
+    }
+    if (m_liveSimulationEnabled || isBusy() || !m_documentController)
+        return false;
+    if (!prepareSimulationPlan(m_modelFileName.isEmpty() ? QString() : QFileInfo(m_modelFileName).absolutePath()))
+        return false;
+    QSet<QString> interactiveNames;
+    for (const ModelElement &element : m_documentController->document().model().elements()) {
+        if (element.isInteractive() && element.dimensions().isEmpty()
+            && (element.kind() == ElementKind::Stock || element.kind() == ElementKind::Variable
+                || element.kind() == ElementKind::Flow))
+            interactiveNames.insert(element.nameKey());
+    }
+    const quint64 clock = static_cast<quint64>(QDateTime::currentMSecsSinceEpoch());
+    const quint32 seed = static_cast<quint32>(clock ^ (clock >> 32)) ^ (++m_liveSessionSerial * quint32(0x9e3779b9));
+    auto session = std::make_unique<InteractiveSimulationSession>(*m_cachedPlan,
+        currentScalarLiteralValues(m_documentController->document()), interactiveNames, seed,
+        m_documentController->document().interactiveSimulationSettings());
+    const SimulationRun initial = session->initialize();
+    if (initial.status() != SimulationRunStatus::Completed) {
+        setStatus(SimulationSessionStatus::Failed);
+        emit compilationFailed(initial.issues());
+        return false;
+    }
+    m_interactivePlan = m_cachedPlan;
+    m_interactiveSession = std::move(session);
+    m_interactiveSnapshotLogCount = -1;
+    m_interactiveBranchSnapshotted = false;
+    m_nextSnapshotNumber = 1;
+    setStatus(SimulationSessionStatus::Completed);
+    emit interactiveSimulationChanged(true);
+    publishInteractiveResult(initial);
+    return true;
+}
+
+void SimulationController::publishInteractiveResult(const SimulationRun &result)
+{
+    if (!m_interactiveSession || !m_documentController)
+        return;
+    const SimulationRun current = result.withMetadata({0, QStringLiteral("Interactive"),
+        m_documentController->simulationRevision(), m_cachedVariables, m_cachedCauses});
+    m_interactiveRun = std::make_shared<const SimulationRun>(current);
+    const int logCount = m_interactiveSession->editLog().size();
+    m_interactiveBranchSnapshotted = m_interactiveSnapshotLogCount == logCount
+        && m_interactiveSnapshotStep == m_interactiveSession->currentStepIndex();
+    emit interactiveRunReady(m_interactiveRun);
+}
+
+bool SimulationController::advanceInteractive(quint64 stepCount)
+{
+    if (!m_interactiveSession)
+        return false;
+    const SimulationRun result = m_interactiveSession->advance(stepCount);
+    publishInteractiveResult(result.status() == SimulationRunStatus::Completed
+        ? result : m_interactiveSession->currentResult());
+    if (result.status() == SimulationRunStatus::Completed)
+        return true;
+    if (!result.issues().isEmpty())
+        emit errorOccurred(result.issues().first().message);
+    return false;
+}
+
+bool SimulationController::rewindInteractive(quint64 stepCount)
+{
+    if (!m_interactiveSession)
+        return false;
+    const SimulationRun result = m_interactiveSession->rewind(stepCount);
+    publishInteractiveResult(result);
+    return true;
+}
+
+std::optional<ModelIssue> SimulationController::setInteractiveCurrentValue(EntityId id, double value)
+{
+    if (!m_interactiveSession || !m_documentController)
+        return ModelIssue {QString(), IssueSeverity::Error, "Interactive simulation is not active",
+            "simulation-not-initialized", {}};
+    const ModelElement *element = dynamic_cast<const ModelElement *>(m_documentController->document().find(id));
+    if (!element)
+        return ModelIssue {QString(), IssueSeverity::Error, "Interactive variable is unavailable",
+            "invalid-interactive-value", {}};
+    const std::optional<ModelIssue> issue = m_interactiveSession->setCurrentValue(element->nameKey(), value);
+    if (!issue)
+        publishInteractiveResult(m_interactiveSession->currentResult());
+    return issue;
+}
+
+std::optional<double> SimulationController::interactiveCurrentValue(EntityId id) const
+{
+    if (!m_interactiveSession || !m_documentController)
+        return std::nullopt;
+    const ModelElement *element = dynamic_cast<const ModelElement *>(m_documentController->document().find(id));
+    return element ? m_interactiveSession->currentValue(element->nameKey()) : std::nullopt;
+}
+
+double SimulationController::interactiveCurrentTime() const
+{
+    return m_interactiveSession ? m_interactiveSession->currentTime() : 0.0;
+}
+
+quint64 SimulationController::interactiveCurrentStep() const
+{
+    return m_interactiveSession ? m_interactiveSession->currentStepIndex() : 0;
+}
+
+quint64 SimulationController::interactiveTotalSteps() const
+{
+    if (!m_interactivePlan)
+        return 0;
+    const SimulationSettings &settings = m_interactivePlan->settings();
+    return static_cast<quint64>(std::ceil((settings.finalTime() - settings.initialTime()) / settings.timeStep()));
+}
+
+QVector<InteractiveEditEntry> SimulationController::interactiveEditLog() const
+{
+    return m_interactiveSession ? m_interactiveSession->editLog() : QVector<InteractiveEditEntry> {};
+}
+
 void SimulationController::stopActiveTask()
 {
     ++m_generation;
@@ -595,6 +732,7 @@ void SimulationController::cancel()
 void SimulationController::reset()
 {
     const bool hadLiveSession = m_liveSimulationEnabled || m_liveRun != nullptr;
+    const bool hadInteractiveSession = interactiveSimulationEnabled() || m_interactiveRun != nullptr;
     m_liveSimulationEnabled = false;
     ++m_generation;
     if (m_cancelRequested)
@@ -627,11 +765,20 @@ void SimulationController::reset()
     m_liveInputRevision = 0;
     m_nextSnapshotNumber = 1;
     m_liveRun.reset();
+    m_interactiveSession.reset();
+    m_interactivePlan.reset();
+    m_interactiveRun.reset();
+    m_interactiveSnapshotLogCount = -1;
+    m_interactiveBranchSnapshotted = false;
     emit workbenchVariableChanged();
     m_nextRunId = 1;
     if (hadLiveSession) {
         emit liveRunReady({});
         emit liveSimulationChanged(false);
+    }
+    if (hadInteractiveSession) {
+        emit interactiveRunReady({});
+        emit interactiveSimulationChanged(false);
     }
     setStatus(SimulationSessionStatus::Idle);
     emit namedRunsChanged();
@@ -675,7 +822,7 @@ QVector<SimulationRun> SimulationController::runs() const
 RunPresentation SimulationController::runPresentation(RunId id) const
 {
     if (id == 0)
-        return liveRunPresentation();
+        return m_interactiveSession ? RunPresentation {QColor(165, 80, 180), Qt::DashDotLine} : liveRunPresentation();
     const int index = entryIndex(id);
     return index >= 0 ? m_entries[index].presentation : RunPresentation {};
 }
@@ -712,8 +859,15 @@ bool SimulationController::hasRunName(const QString &name) const
 
 RunId SimulationController::takeSnapshot()
 {
-    if (!m_liveSimulationEnabled || !m_liveRun || m_liveRun->status() != SimulationRunStatus::Completed)
+    std::shared_ptr<const SimulationRun> source;
+    if (m_liveSimulationEnabled && m_liveRun && m_liveRun->status() == SimulationRunStatus::Completed) {
+        source = m_liveRun;
+    } else if (m_interactiveSession && m_interactiveRun && m_interactivePlan
+        && interactiveCurrentTime() == m_interactivePlan->settings().finalTime()) {
+        source = m_interactiveRun;
+    } else {
         return 0;
+    }
     QString name;
     QString path;
     do {
@@ -724,10 +878,12 @@ RunId SimulationController::takeSnapshot()
 
     const RunId id = m_nextRunId;
     QHash<QString, QVector<QString>> causes;
-    for (const RunVariableInfo &variable : m_liveRun->variables())
-        causes.insert(variable.nameKey(), m_liveRun->causes(variable.nameKey()));
-    const SimulationRun snapshot = m_liveRun->withMetadata({id, name, m_liveRun->modelRevision(),
-        m_liveRun->variables(), causes});
+    for (const RunVariableInfo &variable : source->variables())
+        causes.insert(variable.nameKey(), source->causes(variable.nameKey()));
+    SimulationRun snapshot = source->withMetadata({id, name, source->modelRevision(),
+        source->variables(), causes});
+    if (m_interactiveSession && source == m_interactiveRun)
+        snapshot = snapshot.withInteractiveEditLog(m_interactiveSession->editLog());
     if (!path.isEmpty()) {
         if (!QDir().mkpath(m_resultsDirectory)) {
             emit errorOccurred(tr("Could not create the Run directory."));
@@ -752,6 +908,12 @@ RunId SimulationController::takeSnapshot()
         ? RunRevisionStatus::Current : RunRevisionStatus::Outdated;
     entry.contentHash = path.isEmpty() ? QByteArray() : fileHash(path);
     m_entries.prepend(std::move(entry));
+    if (m_interactiveSession && source == m_interactiveRun) {
+        m_interactiveSnapshotStep = m_interactiveSession->currentStepIndex();
+        m_interactiveSnapshotLogCount = m_interactiveSession->editLog().size();
+        m_interactiveBranchSnapshotted = true;
+        emit interactiveRunReady(m_interactiveRun);
+    }
     emit namedRunsChanged();
     return id;
 }

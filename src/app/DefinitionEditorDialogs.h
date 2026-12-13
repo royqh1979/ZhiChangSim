@@ -8,6 +8,7 @@
 class DocumentController;
 class EquationEditor;
 class NumericSpinBox;
+class QCheckBox;
 class QComboBox;
 class QDialogButtonBox;
 class QLabel;
@@ -46,6 +47,7 @@ private:
     QLineEdit *m_flows;
     QLineEdit *m_unit;
     QLineEdit *m_comment;
+    QCheckBox *m_interactive;
     NumericSpinBox *m_minimum;
     NumericSpinBox *m_maximum;
     NumericSpinBox *m_step;

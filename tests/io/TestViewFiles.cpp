@@ -231,12 +231,19 @@ void TestViewFiles::monteCarloSettingsRoundTrip()
 void TestViewFiles::interactiveSimulationSettingsRoundTrip()
 {
     Document document;
+    const EntityId input = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    document.rename(input, "input");
+    document.setEquation(input, "1");
+    ElementSnapshot inputData = *document.capture(input);
+    inputData.interactive = true;
+    QVERIFY(document.apply(inputData));
     QString error;
     QByteArray xml = qds::io::DocumentFile::toXml(document, {}, &error);
     QVERIFY2(!xml.isEmpty(), qPrintable(error));
     QVERIFY(xml.contains("save-per-time-step=\"false\""));
     QVERIFY(xml.contains("time-unit=\"\""));
     QVERIFY(xml.contains("<interactive-simulation checkpoint-interval=\"1024\""));
+    QVERIFY(xml.contains("interactive=\"true\""));
     QVERIFY(xml.contains("<monte-carlo sample-count=\"10000\""));
     QVERIFY(xml.contains("run-directory-mode=\"default\""));
     QVERIFY(xml.contains("run-directory=\"\""));
@@ -245,6 +252,7 @@ void TestViewFiles::interactiveSimulationSettingsRoundTrip()
     Document loaded;
     QVERIFY2(qds::io::DocumentFile::fromXml(xml, loaded, workspace, &error), qPrintable(error));
     QCOMPARE(loaded.interactiveSimulationSettings(), InteractiveSimulationSettings {});
+    QVERIFY(loaded.findByName("input")->isInteractive());
     QCOMPARE(loaded.simulationSettings(), SimulationSettings {});
     QCOMPARE(loaded.monteCarloSettings(), MonteCarloSettings {});
 

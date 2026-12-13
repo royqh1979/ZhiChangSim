@@ -5,6 +5,7 @@
 QObject *createTestEditor();
 QObject *createTestSimulationController();
 QObject *createTestLiveSimulation();
+QObject *createTestInteractiveSimulationUi();
 QObject *createTestRunCatalog();
 QObject *createTestRunManager();
 QObject *createTestSensitivityDialog();
@@ -24,6 +25,7 @@ int main(int argc, char **argv)
     runner.run(createTestEditor);
     runner.run(createTestSimulationController);
     runner.run(createTestLiveSimulation);
+    runner.run(createTestInteractiveSimulationUi);
     runner.run(createTestRunCatalog);
     runner.run(createTestRunManager);
     runner.run(createTestSensitivityDialog);

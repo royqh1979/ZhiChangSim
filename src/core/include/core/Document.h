@@ -29,6 +29,7 @@ struct ElementSnapshot {
     QString comment;
     std::optional<LookupDefinition> lookup;
     std::optional<SimulationRange> simulationRange;
+    bool interactive = false;
     DataInterpolationMode dataInterpolation = DataInterpolationMode::Interpolate;
     DataSeries rawSeries;
     QString content;
@@ -50,7 +51,7 @@ struct ElementSnapshot {
             && dimensions == other.dimensions && elementEquations == other.elementEquations
             && initialEquation == other.initialEquation && unit == other.unit && comment == other.comment
             && lookup == other.lookup && dataInterpolation == other.dataInterpolation && rawSeries == other.rawSeries
-            && content == other.content && simulationRange == other.simulationRange
+            && content == other.content && simulationRange == other.simulationRange && interactive == other.interactive
             && flowEndpoints == other.flowEndpoints && loopKind == other.loopKind
             && loopDirection == other.loopDirection && loopName == other.loopName && loopSerial == other.loopSerial
             && from == other.from && to == other.to && polarity == other.polarity && delayMark == other.delayMark

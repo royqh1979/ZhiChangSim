@@ -85,6 +85,19 @@ public:
     bool requestLiveRun();
     quint32 liveSessionSeed() const { return m_liveSessionSeed; }
     std::shared_ptr<const SimulationRun> liveRun() const { return m_liveRun; }
+
+    bool setInteractiveSimulationEnabled(bool enabled);
+    bool interactiveSimulationEnabled() const { return m_interactiveSession != nullptr; }
+    bool advanceInteractive(quint64 stepCount);
+    bool rewindInteractive(quint64 stepCount);
+    std::optional<qds::core::ModelIssue> setInteractiveCurrentValue(qds::core::EntityId id, double value);
+    std::optional<double> interactiveCurrentValue(qds::core::EntityId id) const;
+    std::shared_ptr<const SimulationRun> interactiveRun() const { return m_interactiveRun; }
+    double interactiveCurrentTime() const;
+    quint64 interactiveCurrentStep() const;
+    quint64 interactiveTotalSteps() const;
+    QVector<qds::core::InteractiveEditEntry> interactiveEditLog() const;
+    bool interactiveBranchSnapshotted() const { return m_interactiveBranchSnapshotted; }
     RunId takeSnapshot();
 
     SimulationSessionStatus status() const { return m_status; }
@@ -124,6 +137,8 @@ signals:
     void experimentTerminated(std::shared_ptr<const qds::core::ExperimentResult> result);
     void liveSimulationChanged(bool enabled);
     void liveRunReady(std::shared_ptr<const qds::core::SimulationRun> run);
+    void interactiveSimulationChanged(bool enabled);
+    void interactiveRunReady(std::shared_ptr<const qds::core::SimulationRun> run);
     void namedRunsChanged();
     void workbenchVariableChanged();
     void compilationFailed(const QVector<qds::core::ModelIssue> &issues);
@@ -147,6 +162,7 @@ private:
     QString updateResultsDirectory(const QString &modelFileName, bool customDirectory, const QString &directory) const;
     bool loadEntry(RunCatalogEntry &entry, QString *errorMessage);
     bool persistMemoryRuns();
+    void publishInteractiveResult(const qds::core::SimulationRun &result);
 
     enum class TaskKind {
         None,
@@ -185,6 +201,12 @@ private:
     quint64 m_liveInputRevision = 0;
     int m_nextSnapshotNumber = 1;
     std::shared_ptr<const SimulationRun> m_liveRun;
+    std::shared_ptr<const qds::core::SimulationPlan> m_interactivePlan;
+    std::unique_ptr<qds::core::InteractiveSimulationSession> m_interactiveSession;
+    std::shared_ptr<const SimulationRun> m_interactiveRun;
+    quint64 m_interactiveSnapshotStep = 0;
+    int m_interactiveSnapshotLogCount = -1;
+    bool m_interactiveBranchSnapshotted = false;
 };
 
 Q_DECLARE_METATYPE(SimulationSessionStatus)

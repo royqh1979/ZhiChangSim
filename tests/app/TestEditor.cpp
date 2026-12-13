@@ -4589,7 +4589,7 @@ void TestEditor::actionIcons()
     QVERIFY(window.findChild<QDockWidget *>(QStringLiteral("propertyDock")) == nullptr);
     QVERIFY(window.findChild<QDockWidget *>(QStringLiteral("navigationDock")) == nullptr);
     const QList<QToolBar *> toolBars = window.findChildren<QToolBar *>();
-    QCOMPARE(toolBars.size(), 3);
+    QCOMPARE(toolBars.size(), 4);
     for (QToolBar *toolBar : toolBars) {
         for (QAction *action : toolBar->actions()) {
             if (!action->isSeparator() && !action->text().isEmpty())
@@ -6995,7 +6995,8 @@ void TestEditor::menuOrganization()
     for (QAction *action : simulationMenu->actions())
         simulationTitles.push_back(action->text());
     QCOMPARE(simulationTitles, QStringList({QStringLiteral("Run"), QStringLiteral("Cancel"),
-        QStringLiteral("Live simulation"), QStringLiteral("Take snapshot"), QStringLiteral("Sensitivity to all..."),
+        QStringLiteral("Live simulation"), QStringLiteral("Take snapshot"), QStringLiteral("Interactive simulation"),
+        QStringLiteral("Sensitivity to all..."),
         QStringLiteral("Monte Carlo..."), QStringLiteral("Graph"), QStringLiteral("Table"), QStringLiteral("Causes Strip"), QStringLiteral("Runs Compare"),
         QStringLiteral("Manage Runs..."), QStringLiteral("Simulation settings"), QStringLiteral("Lock model")}));
     QVERIFY(!simulationTitles.contains(QStringLiteral("Canvas Chart")));
@@ -7004,7 +7005,7 @@ void TestEditor::menuOrganization()
     auto *toolbars = window.findChild<QMenu *>(QStringLiteral("toolbarsMenu"));
     QVERIFY(panels && toolbars);
     QCOMPARE(panels->actions().size(), 3);
-    QCOMPARE(toolbars->actions().size(), 3);
+    QCOMPARE(toolbars->actions().size(), 4);
 
     auto *modelDock = window.findChild<QDockWidget *>(QStringLiteral("modelDock"));
     auto *layerDock = window.findChild<QDockWidget *>(QStringLiteral("layerDock"));

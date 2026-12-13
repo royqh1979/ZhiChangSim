@@ -11,6 +11,7 @@
 #include <QGraphicsScene>
 #include <QHash>
 #include <QPointer>
+#include <QSet>
 
 class DocumentController;
 class QGraphicsLineItem;
@@ -53,6 +54,8 @@ public:
     void clearSpacePressed() { m_spacePressed = false; }
     qds::core::EntityId createElementAt(qds::core::ElementKind kind, const QPointF &position);
     void rebuildActiveView();
+    void setInteractiveSimulationValues(bool active, const QHash<qds::core::EntityId, double> &values,
+        const QSet<qds::core::EntityId> &interactiveIds);
 
 signals:
     void editingFinished();
@@ -60,6 +63,7 @@ signals:
     void displayPropertiesRequested(qds::core::EntityId id);
     void editingLockRequested(bool locked);
     void operationRejected(const QString &message);
+    void interactiveValueEdited(qds::core::EntityId id, double value);
 
 public:
     void removeSelected();
@@ -143,6 +147,9 @@ private:
     void clearCreationPreview();
     void addEditingLockAction(QMenu &menu);
     void syncLiteralEditor();
+    void updateItemSimulationValue(DiagramItem *item);
+    void beginInteractiveValueEdit(DiagramItem *item);
+    void finishInteractiveValueEdit(bool commit);
     DiagramItem *realLinkItem(const qds::core::LoopLink &link) const;
     void addLinkHighlight(const QPainterPath &path, bool projected);
 
@@ -160,6 +167,12 @@ private:
     QPointer<QGraphicsProxyWidget> m_inlineEditor;
     QPointer<QGraphicsProxyWidget> m_literalEditor;
     ScalarLiteralSlider *m_literalSlider = nullptr;
+    QHash<qds::core::EntityId, double> m_simulationValues;
+    QSet<qds::core::EntityId> m_interactiveIds;
+    bool m_simulationValuesActive = false;
+    QPointer<QGraphicsProxyWidget> m_interactiveValueEditor;
+    qds::core::EntityId m_interactiveValueEditId = 0;
+    bool m_interactiveValueReturnPressed = false;
     qds::core::EntityId m_inlineEditId = 0;
     QList<ControlPointHandle *> m_controlHandles;
     ObstacleIndex m_obstacles;
