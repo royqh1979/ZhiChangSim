@@ -2,7 +2,6 @@
 #include "DefinitionEditorDialogs.h"
 #include "CausesStripWidget.h"
 #include "RunsCompareModel.h"
-#include "NumericSpinBox.h"
 #include "DiagramItems.h"
 #include "DiagramScene.h"
 #include "DiagramView.h"
@@ -1300,9 +1299,10 @@ int main(int argc, char **argv)
     sliderController->renameElement(sliderRate, "rate");
     sliderController->setEquation(sliderRate, "2");
     auto *lockAction = sliderWindow.findChild<QAction *>(QStringLiteral("lockAction"));
-    auto *literalValue = sliderWindow.findChild<NumericSpinBox *>(QStringLiteral("constantValue"));
-    if (!lockAction || !literalValue)
+    auto *sliderScene = sliderWindow.findChild<DiagramScene *>();
+    if (!lockAction || !sliderScene)
         return 72;
+    sliderScene->item(sliderRate)->setSelected(true);
     lockAction->trigger();
     sliderController->setSimulationRange(sliderRate, SimulationRange {0.0, 10.0, 0.5});
     const quint64 literalCompilationRevision = sliderController->compilationRevision();
@@ -1314,7 +1314,7 @@ int main(int argc, char **argv)
     timer.restart();
     int literalUpdateCount = 0;
     for (int index = 0; index < 1000; ++index) {
-        literalValue->setValue(1.0 + index % 9);
+        sliderController->setScalarLiteralValue(sliderRate, 1.0 + index % 9);
         ++literalUpdateCount;
     }
     const qint64 literalUpdateNs = timer.nsecsElapsed();
@@ -1342,7 +1342,6 @@ int main(int argc, char **argv)
         ++lockToggleCount;
     }
     const qint64 lockToggleNs = timer.nsecsElapsed();
-    auto *sliderScene = sliderWindow.findChild<DiagramScene *>();
 
     MainWindow diagnosticWindow;
     auto *diagnosticController = diagnosticWindow.findChild<DocumentController *>();
