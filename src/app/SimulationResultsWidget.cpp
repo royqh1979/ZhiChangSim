@@ -307,9 +307,9 @@ void SimulationResultsWidget::refreshWorkbench()
     }
     QVector<SimulationRun> tableRuns = loadedRuns;
     if (liveRun)
-        tableRuns.prepend(*liveRun);
+        tableRuns.prepend(SimulationRun(*liveRun));
     if (interactiveRun)
-        tableRuns.prepend(*interactiveRun);
+        tableRuns.prepend(SimulationRun(*interactiveRun));
     QVector<SimulationRun> plottedRuns = loadedRuns;
     if (liveRun)
         plottedRuns.push_back(*liveRun);
