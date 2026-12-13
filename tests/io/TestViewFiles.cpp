@@ -306,11 +306,11 @@ void TestViewFiles::invalidNativeViews()
     invalid.replace("active-view=\"" + QByteArray::number(second) + "\"", "active-view=\"999\"");
     expectInvalid(invalid);
     invalid = xml;
-    invalid.replace("<projection ref=\"" + QByteArray::number(stock) + "\"", "<projection ref=\"999\"");
+    invalid.replace("<projection ref=\"" + QByteArray::number(static_cast<qulonglong>(stock)) + "\"", "<projection ref=\"999\"");
     expectInvalid(invalid);
     invalid = xml;
-    invalid.replace("<comment uid=\"" + QByteArray::number(comment) + "\"",
-        "<comment uid=\"" + QByteArray::number(stock) + "\"");
+    invalid.replace("<comment uid=\"" + QByteArray::number(static_cast<qulonglong>(comment)) + "\"",
+        "<comment uid=\"" + QByteArray::number(static_cast<qulonglong>(stock)) + "\"");
     expectInvalid(invalid);
     invalid = xml;
     const int viewsBegin = invalid.indexOf("<views>");
@@ -323,7 +323,7 @@ void TestViewFiles::invalidNativeViews()
     const int secondBegin = invalid.indexOf("<view uid=\"" + QByteArray::number(second) + "\"");
     const int secondEnd = invalid.indexOf("</view>", secondBegin);
     QVERIFY(secondBegin >= 0 && secondEnd > secondBegin);
-    const QByteArray privateReference = "<projection ref=\"" + QByteArray::number(comment)
+    const QByteArray privateReference = "<projection ref=\"" + QByteArray::number(static_cast<qulonglong>(comment))
         + "\" layer-id=\"" + QByteArray::number(document.view(second).defaultLayerId())
         + "\" x=\"0\" y=\"0\"/>";
     invalid.insert(secondEnd, privateReference);
