@@ -12,7 +12,7 @@ cmake --build <RELEASE_BUILD_DIR> --target profile-simulation profile-editor --p
 
 核心模型包含 `start_value=2`、`rate=3/4` 两个无维度普通标量 Literal，Stock 初值引用 `start_value`，Flow 引用 `rate`，Euler 运行 2 步。完整路径每轮执行 XML 副本、完整编译和 Run，共 1000 轮；复用路径只编译一次，每轮建立新值表和独立 Run。两路径必须得到相同 checksum=9000，并分别输出实际完整编译次数。
 
-编辑器 profile 在真实 MainWindow 的 Lock 状态执行 1000 次 Slider 数值更新和 1000 次 Lock/Unlock 切换。Slider 更新必须保持 compilationRevision 不变，最终公式值正确；Lock 切换不得创建模型命令或改变既有 Run。
+编辑器 profile 在真实 MainWindow 中先选中 Literal 再进入 Lock，通过 DocumentController 公共路径执行 1000 次数值更新，并保持画布 Slider 参与刷新；另执行 1000 次 Lock/Unlock 切换。数值更新必须保持 compilationRevision 不变，最终公式值正确；Lock 切换不得创建模型命令或改变既有 Run。
 
 ## 基线与首轮结果
 
@@ -84,3 +84,21 @@ cmake --build <RELEASE_BUILD_DIR> --target profile-simulation profile-editor --p
 ## 2026-12-12 Range 自动维护复核与异常轮次
 
 `Document::setEquation()` 复用刚设置的 Formula AST 判断 Literal 和维护 Range，只增加常量次分类与一次 ID 查找，不重新解析公式或遍历文档；MDL 导入在恢复后复用已解析公式。一次 `profile-editor 1000` 被执行环境切到后台，完整功能校验返回 0，`scalar_literal_diagram_updates=1000`、`scalar_literal_range_diagram_updates=0`、编译修订增量为 0，但该轮计时不采用。随后前台重跑时窗口失去响应且无完整 CSV 输出，已终止，不记为通过，也不引用任何耗时。本批因此没有新的有效完整前台 editor profile 计时；上述后台轮次只作为通知和编译次数的辅助证据。
+
+
+## 2026-12-13 Constants Dock 移除后的夹具修复
+
+`d6f20a8` 移除 Constants Dock 后，`profile-editor` 仍查找已不存在的 `constantValue` NumericSpinBox，并在 Literal 场景返回 72。修复不恢复旧 Dock，也不新增平行控件：场景先选中 Literal 再 Lock，保留真实画布 Slider，通过当前 `DocumentController::setScalarLiteralValue()` 公共路径执行原有 1000 次数值更新。Range、通知次数、编译修订和 Lock 综合断言保持不变。
+
+前台 `profile-editor 10` 和 `profile-editor 100` 均完整通过全部场景；随后标准前台 `profile-editor 1000` 完整通过。标准轮次的相关结果为：
+
+| 操作 | 总耗时 | 每次耗时 / 校验 |
+| --- | ---: | ---: |
+| scalar_literal_slider_updates，1000 次 | 406.466 ms | 406.466 μs |
+| scalar_literal_range_edits，1000 次 | 386.729 ms | 386.729 μs |
+| editing_lock_toggles，1000 次 | 288.801 ms | 288.801 μs |
+| scalar_literal_diagram_updates | — | 1000 次 |
+| scalar_literal_range_diagram_updates | — | 0 次 |
+| scalar_literal_compilation_revisions | — | 0 次 |
+
+本次只修复测量夹具，没有修改生产代码。上述耗时用于记录修复后的同场景结果，不与已移除 NumericSpinBox 路径的历史耗时计算收益。
