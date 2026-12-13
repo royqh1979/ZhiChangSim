@@ -22,6 +22,10 @@ AppearanceSettingsPage::AppearanceSettingsPage(QWidget *parent)
     m_fontSize->setObjectName(QStringLiteral("appearanceFontSize"));
     m_iconScale->setObjectName(QStringLiteral("appearanceIconScale"));
     m_language->setObjectName(QStringLiteral("appearanceLanguage"));
+    m_fontFamily->setToolTip(tr("Font used by the application interface. Default: the system font. Changes take effect when applied."));
+    m_fontSize->setToolTip(tr("Interface font size in pixels. Default: the system font size. Allowed range: 6 to 96. Changes take effect when applied."));
+    m_iconScale->setToolTip(tr("Toolbar icon size relative to the interface font size. Default: 1.2. Allowed range: 1.0 to 4.0. Changes take effect when applied."));
+    m_language->setToolTip(tr("Application language. Default: System default. Language changes take effect after restarting the application."));
     m_fontSize->setRange(6, 96);
     m_iconScale->setRange(1.0, 4.0);
     m_iconScale->setDecimals(2);

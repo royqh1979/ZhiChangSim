@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Simulation Settings 与 App Settings 的每个配置控件均新增静态 tooltip，说明用途、默认值、关键约束和生效时机，中文界面同步提供翻译。
 - 新增交互式仿真界面：无维度 Stock/Variable/Flow 可持久标记为 interactive；主 Simulation 菜单/工具栏提供带独立图标的开关，专用步进工具栏默认隐藏并随会话在新一行显示，提供 Backward/Forward/Forward to End、相邻步数输入、当前步/总步数和独立前进到结束图标。画布在不扩大原元素轮廓的情况下以同字号持续显示全部标量当前值，以颜色和标记区分可交互元素，非交互常量使用普通实体颜色，支持就地 Textbox 精确输入；Run results 显示活动分支及 Results/Edit history 页，终点可保存含编辑日志的 Snapshot。
 - 普通 Run 和每个成功 Live 结果在当前 View 没有 Graph 画布对象时自动打开 Run results，即使用户此前关闭也会重新打开；自动位置避开活动 Slider。Interactive 因画布直接显示当前值而不自动弹出结果对话框。
 - 交互式仿真执行核心新增有界 Checkpoint：恢复时从最近求值前快照重放日志后缀，支持完整状态函数、随机流、分支截断、缓存淘汰和禁用后的完整重放。Simulation Settings 新增 Interactive Simulation 页，Checkpoint 间隔默认 1024 个实际积分步，可设为 0 禁用；配置支持 QDS 与 undo/redo，不改变普通 Run 或编译失效语义。

@@ -1,7 +1,9 @@
 #include "DocumentController.h"
 #include "SimulationController.h"
 #include "SimulationIntegrationPage.h"
+#include "SimulationInteractivePage.h"
 #include "SimulationRandomPage.h"
+#include "SimulationResultsPage.h"
 #include "SimulationTimeBoundsPage.h"
 #include "SimulationResultsWidget.h"
 #include "SimulationTableModel.h"
@@ -67,6 +69,7 @@ class TestSimulationController : public QObject
 
 private slots:
     void settingsDialog();
+    void settingsTooltips();
     void randomSettingsPage();
     void settingsPageChangePrompt();
     void settingsUndoRedo();
@@ -149,6 +152,45 @@ void TestSimulationController::settingsDialog()
     cancelled.findChild<QDoubleSpinBox *>("timeStep")->setValue(2.0);
     cancelled.reject();
     QCOMPARE(document.document().simulationSettings(), expectedAfterInvalid);
+}
+
+void TestSimulationController::settingsTooltips()
+{
+    DocumentController document;
+    SimulationController simulation(&document);
+    SettingsDialog dialog;
+    dialog.addPage(new SimulationTimeBoundsPage(&document));
+    dialog.addPage(new SimulationIntegrationPage(&document));
+    dialog.addPage(new SimulationInteractivePage(&document));
+    dialog.addPage(new SimulationRandomPage(&document));
+    dialog.addPage(new SimulationResultsPage(&simulation));
+    const QStringList controlNames {
+        QStringLiteral("timeUnit"),
+        QStringLiteral("initialTime"),
+        QStringLiteral("finalTime"),
+        QStringLiteral("timeStep"),
+        QStringLiteral("savePerTimeStep"),
+        QStringLiteral("savePeriod"),
+        QStringLiteral("integrationMethod"),
+        QStringLiteral("checkpointInterval"),
+        QStringLiteral("fixedNoiseSeed"),
+        QStringLiteral("noiseSeed"),
+        QStringLiteral("modelCompanionDirectory"),
+        QStringLiteral("customResultsDirectory"),
+        QStringLiteral("resultsDirectoryEdit"),
+        QStringLiteral("browseResultsDirectory")
+    };
+    for (const QString &name : controlNames) {
+        const QWidget *control = dialog.findChild<QWidget *>(name);
+        QVERIFY2(control, qPrintable(name));
+        QVERIFY2(!control->toolTip().trimmed().isEmpty(), qPrintable(name));
+    }
+    QVERIFY(dialog.findChild<QWidget *>(QStringLiteral("timeStep"))->toolTip().contains(
+        QStringLiteral("0.25")));
+    QVERIFY(dialog.findChild<QWidget *>(QStringLiteral("checkpointInterval"))->toolTip().contains(
+        QStringLiteral("1024")));
+    QVERIFY(dialog.findChild<QWidget *>(QStringLiteral("resultsDirectoryEdit"))->toolTip().contains(
+        QStringLiteral("Relative paths")));
 }
 
 void TestSimulationController::randomSettingsPage()

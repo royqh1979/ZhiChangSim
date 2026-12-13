@@ -15,6 +15,7 @@ SimulationIntegrationPage::SimulationIntegrationPage(DocumentController *control
 {
     setObjectName(QStringLiteral("integrationPage"));
     m_method->setObjectName(QStringLiteral("integrationMethod"));
+    m_method->setToolTip(tr("Numerical integration method. Default: Euler. RK4 evaluates four stages per TIME STEP and usually improves accuracy at additional computation cost."));
     m_method->addItem(QStringLiteral("Euler"));
     m_method->addItem(QStringLiteral("RK4"));
     auto *form = new QFormLayout;

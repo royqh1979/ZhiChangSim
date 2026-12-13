@@ -23,6 +23,8 @@ Settings
 
 目录一项一页，没有隐藏父节点或索引转换。页面由 Qt 父子关系拥有，对话框不手工建立另一套拥有权。默认选择第一页；没有页面时不允许 OK/Apply。
 
+App Settings 与 Simulation Settings 的每个配置控件均提供 tooltip，说明用途、默认值和必要约束。字体、图标和语言的生效时机必须明确；tooltip 是静态英文 `tr()` 文案，中文只维护 TS，不在鼠标悬停时重新计算或读取 QSettings。已有说明的浏览按钮保持非空。专项测试逐页枚举配置控件并断言 tooltip 非空。
+
 ## 3. Appearance 设置
 
 `AppearanceSettings` 是值对象，字段如下：

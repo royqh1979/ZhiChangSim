@@ -13,6 +13,7 @@ EditingSettingsPage::EditingSettingsPage(QWidget *parent)
 {
     setObjectName(QStringLiteral("editingSettingsPage"));
     m_canvasDeleteAction->setObjectName(QStringLiteral("canvasDeleteAction"));
+    m_canvasDeleteAction->setToolTip(tr("Action for Delete or Backspace on the canvas. Default: Ask every time. Removing from View deletes only the current projection; deleting from Model removes the element from every View."));
     m_canvasDeleteAction->addItem(tr("Ask every time"), QStringLiteral("ask"));
     m_canvasDeleteAction->addItem(tr("Always remove from View"), QStringLiteral("remove-from-view"));
     m_canvasDeleteAction->addItem(tr("Always delete from Model"), QStringLiteral("delete-from-model"));

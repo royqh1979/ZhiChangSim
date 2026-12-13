@@ -13,42 +13,62 @@
         <translation type="vanished">启用自动保存</translation>
     </message>
     <message>
-        <location filename="../src/app/AppearanceSettingsPage.cpp" line="29"/>
+        <location filename="../src/app/AppearanceSettingsPage.cpp" line="25"/>
+        <source>Font used by the application interface. Default: the system font. Changes take effect when applied.</source>
+        <translation>应用界面使用的字体。默认使用系统字体，应用设置后立即生效。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/AppearanceSettingsPage.cpp" line="26"/>
+        <source>Interface font size in pixels. Default: the system font size. Allowed range: 6 to 96. Changes take effect when applied.</source>
+        <translation>界面字体的像素大小。默认使用系统字号，范围为 6–96，应用设置后立即生效。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/AppearanceSettingsPage.cpp" line="27"/>
+        <source>Toolbar icon size relative to the interface font size. Default: 1.2. Allowed range: 1.0 to 4.0. Changes take effect when applied.</source>
+        <translation>工具栏图标相对于界面字号的大小比例。默认为 1.2，范围为 1.0–4.0，应用设置后立即生效。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/AppearanceSettingsPage.cpp" line="28"/>
+        <source>Application language. Default: System default. Language changes take effect after restarting the application.</source>
+        <translation>应用界面语言。默认跟随系统，语言修改将在重启应用后生效。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/AppearanceSettingsPage.cpp" line="33"/>
         <source>System default</source>
         <translation>跟随系统</translation>
     </message>
     <message>
-        <location filename="../src/app/AppearanceSettingsPage.cpp" line="30"/>
+        <location filename="../src/app/AppearanceSettingsPage.cpp" line="34"/>
         <source>English</source>
         <translation>English</translation>
     </message>
     <message>
-        <location filename="../src/app/AppearanceSettingsPage.cpp" line="31"/>
+        <location filename="../src/app/AppearanceSettingsPage.cpp" line="35"/>
         <source>Chinese</source>
         <translation>简体中文</translation>
     </message>
     <message>
-        <location filename="../src/app/AppearanceSettingsPage.cpp" line="34"/>
+        <location filename="../src/app/AppearanceSettingsPage.cpp" line="38"/>
         <source>Interface font</source>
         <translation>界面字体</translation>
     </message>
     <message>
-        <location filename="../src/app/AppearanceSettingsPage.cpp" line="35"/>
+        <location filename="../src/app/AppearanceSettingsPage.cpp" line="39"/>
         <source>Font size (px)</source>
         <translation>字体大小（px）</translation>
     </message>
     <message>
-        <location filename="../src/app/AppearanceSettingsPage.cpp" line="36"/>
+        <location filename="../src/app/AppearanceSettingsPage.cpp" line="40"/>
         <source>Icon Zoom Ratio</source>
         <translation>图标缩放比</translation>
     </message>
     <message>
-        <location filename="../src/app/AppearanceSettingsPage.cpp" line="37"/>
+        <location filename="../src/app/AppearanceSettingsPage.cpp" line="41"/>
         <source>Language</source>
         <translation>语言</translation>
     </message>
     <message>
-        <location filename="../src/app/AppearanceSettingsPage.cpp" line="38"/>
+        <location filename="../src/app/AppearanceSettingsPage.cpp" line="42"/>
         <source>Language changes take effect after restarting the application.</source>
         <translation>语言修改将在重启应用后生效。</translation>
     </message>
@@ -808,26 +828,31 @@ Use the existing model element?</source>
     </message>
     <message>
         <location filename="../src/app/EditingSettingsPage.cpp" line="16"/>
+        <source>Action for Delete or Backspace on the canvas. Default: Ask every time. Removing from View deletes only the current projection; deleting from Model removes the element from every View.</source>
+        <translation>在画布上按 Delete 或 Backspace 时执行的操作。默认每次询问；从视图移除只删除当前投影，从模型删除会在所有视图中移除该元素。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/EditingSettingsPage.cpp" line="17"/>
         <source>Ask every time</source>
         <translation>每次询问</translation>
     </message>
     <message>
-        <location filename="../src/app/EditingSettingsPage.cpp" line="17"/>
+        <location filename="../src/app/EditingSettingsPage.cpp" line="18"/>
         <source>Always remove from View</source>
         <translation>始终从视图移除</translation>
     </message>
     <message>
-        <location filename="../src/app/EditingSettingsPage.cpp" line="18"/>
+        <location filename="../src/app/EditingSettingsPage.cpp" line="19"/>
         <source>Always delete from Model</source>
         <translation>始终从模型删除</translation>
     </message>
     <message>
-        <location filename="../src/app/EditingSettingsPage.cpp" line="21"/>
+        <location filename="../src/app/EditingSettingsPage.cpp" line="22"/>
         <source>When pressing Delete on the canvas:</source>
         <translation>在画布上按 Delete 时：</translation>
     </message>
     <message>
-        <location filename="../src/app/EditingSettingsPage.cpp" line="23"/>
+        <location filename="../src/app/EditingSettingsPage.cpp" line="24"/>
         <source>Deleting from the model removes the element from every view.</source>
         <translation>从模型删除会在所有视图中移除该元素。</translation>
     </message>
@@ -3985,6 +4010,11 @@ Count: %2</source>
         <source>Enable session auto-save</source>
         <translation>启用会话自动保存</translation>
     </message>
+    <message>
+        <location filename="../src/app/SessionSettingsPage.cpp" line="14"/>
+        <source>Automatically write recovery copies for the editing session. Default: enabled. When disabled, automatic recovery-copy updates stop.</source>
+        <translation>自动写入编辑会话的恢复副本。默认启用；禁用后停止自动更新恢复副本。</translation>
+    </message>
 </context>
 <context>
     <name>SettingsDialog</name>
@@ -4119,7 +4149,12 @@ Count: %2</source>
         <translation>积分方法</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationIntegrationPage.cpp" line="21"/>
+        <location filename="../src/app/SimulationIntegrationPage.cpp" line="18"/>
+        <source>Numerical integration method. Default: Euler. RK4 evaluates four stages per TIME STEP and usually improves accuracy at additional computation cost.</source>
+        <translation>数值积分方法。默认使用 Euler；RK4 在每个 TIME STEP 计算四个阶段，通常以更多计算量换取更高精度。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SimulationIntegrationPage.cpp" line="22"/>
         <source>Integration method</source>
         <translation>积分方法</translation>
     </message>
@@ -4132,12 +4167,17 @@ Count: %2</source>
         <translation>交互式仿真</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationInteractivePage.cpp" line="17"/>
+        <location filename="../src/app/SimulationInteractivePage.cpp" line="16"/>
+        <source>Number of integration steps between interactive-simulation checkpoints. Default: 1024. Set to 0 to disable checkpoints. This affects Back performance and memory use, not simulation results.</source>
+        <translation>交互式仿真相邻检查点之间的积分步数。默认为 1024，设为 0 可禁用检查点；只影响后退性能和内存占用，不改变仿真结果。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SimulationInteractivePage.cpp" line="18"/>
         <source>Disabled</source>
         <translation>禁用</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationInteractivePage.cpp" line="19"/>
+        <location filename="../src/app/SimulationInteractivePage.cpp" line="20"/>
         <source>Checkpoint interval (steps)</source>
         <translation>检查点间隔（步）</translation>
     </message>
@@ -4155,7 +4195,17 @@ Count: %2</source>
         <translation>随机数发生器使用固定种子</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationRandomPage.cpp" line="22"/>
+        <location filename="../src/app/SimulationRandomPage.cpp" line="19"/>
+        <source>Use the specified seed for random functions so runs are reproducible. Default: disabled; each run uses a time-based seed.</source>
+        <translation>随机函数使用指定种子，使运行结果可复现。默认禁用，此时每次运行使用基于当前时间生成的种子。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SimulationRandomPage.cpp" line="20"/>
+        <source>Seed used by random functions when a fixed seed is enabled. Default: 0. Allowed range: 0 to 2147483647.</source>
+        <translation>启用固定种子时随机函数使用的种子。默认为 0，范围为 0–2147483647。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SimulationRandomPage.cpp" line="24"/>
         <source>RANDOM SEED</source>
         <translation>RANDOM SEED</translation>
     </message>
@@ -4178,22 +4228,37 @@ Count: %2</source>
         <translation>自定义目录</translation>
     </message>
     <message>
+        <location filename="../src/app/SimulationResultsPage.cpp" line="27"/>
+        <source>Store Run files beside the saved model in a directory named &lt;model-file-base&gt;.runs. This is the default.</source>
+        <translation>将 Run 文件保存在模型旁的 &lt;模型文件主名&gt;.runs 目录中。这是默认方式。</translation>
+    </message>
+    <message>
         <location filename="../src/app/SimulationResultsPage.cpp" line="28"/>
+        <source>Store Run files in the directory below instead of the model companion directory. Default: disabled.</source>
+        <translation>将 Run 文件保存在下方目录，而不是模型伴生目录。默认禁用。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SimulationResultsPage.cpp" line="29"/>
+        <source>Custom Run directory. Relative paths are resolved from the directory containing the saved model.</source>
+        <translation>自定义 Run 目录。相对路径以已保存模型所在目录为基准。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SimulationResultsPage.cpp" line="31"/>
         <source>Browse for a Run directory</source>
         <translation>浏览 Run 目录</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsPage.cpp" line="35"/>
+        <location filename="../src/app/SimulationResultsPage.cpp" line="38"/>
         <source>Directory</source>
         <translation>目录</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsPage.cpp" line="47"/>
+        <location filename="../src/app/SimulationResultsPage.cpp" line="50"/>
         <source>Select Run directory</source>
         <translation>选择 Run 目录</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsPage.cpp" line="70"/>
+        <location filename="../src/app/SimulationResultsPage.cpp" line="73"/>
         <source>Run directory</source>
         <translation>Run 目录</translation>
     </message>
@@ -4352,27 +4417,57 @@ Count: %2</source>
         <translation>每个 TIME STEP 都保存结果</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationTimeBoundsPage.cpp" line="75"/>
+        <location filename="../src/app/SimulationTimeBoundsPage.cpp" line="66"/>
+        <source>Unit label for simulation time in results. Default: empty. This changes only the label, not numerical values.</source>
+        <translation>结果中仿真时间的单位标签。默认为空；只改变标签，不改变数值。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SimulationTimeBoundsPage.cpp" line="67"/>
+        <source>Simulation start time. Default: 0. Must not be later than the stop time.</source>
+        <translation>仿真起始时间。默认为 0，不得晚于终止时间。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SimulationTimeBoundsPage.cpp" line="68"/>
+        <source>Simulation stop time. Default: 100. Must not be earlier than the start time.</source>
+        <translation>仿真终止时间。默认为 100，不得早于起始时间。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SimulationTimeBoundsPage.cpp" line="69"/>
+        <source>Integration step (DT). Default: 0.25. Must be positive; the final integration step may be shorter to reach the stop time exactly.</source>
+        <translation>积分步长（DT）。默认为 0.25，必须为正；最后一个积分步可以较短，以精确到达终止时间。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SimulationTimeBoundsPage.cpp" line="70"/>
+        <source>Save one result sample per integration step. Default: disabled. When enabled, SAVEPER is forced to equal TIME STEP.</source>
+        <translation>每个积分步保存一个结果样本。默认禁用；启用后 SAVEPER 强制等于 TIME STEP。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SimulationTimeBoundsPage.cpp" line="71"/>
+        <source>Interval between saved result samples. Default: TIME STEP. Must be a positive integer multiple of TIME STEP.</source>
+        <translation>保存结果样本的时间间隔。默认等于 TIME STEP，必须是 TIME STEP 的正整数倍。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SimulationTimeBoundsPage.cpp" line="81"/>
         <source>Time unit</source>
         <translation>时间单位</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationTimeBoundsPage.cpp" line="76"/>
+        <location filename="../src/app/SimulationTimeBoundsPage.cpp" line="82"/>
         <source>Start time</source>
         <translation>起始时间</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationTimeBoundsPage.cpp" line="77"/>
+        <location filename="../src/app/SimulationTimeBoundsPage.cpp" line="83"/>
         <source>Stop time</source>
         <translation>终止时间</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationTimeBoundsPage.cpp" line="78"/>
+        <location filename="../src/app/SimulationTimeBoundsPage.cpp" line="84"/>
         <source>TIME STEP</source>
         <translation>TIME STEP</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationTimeBoundsPage.cpp" line="80"/>
+        <location filename="../src/app/SimulationTimeBoundsPage.cpp" line="86"/>
         <source>SAVEPER</source>
         <translation>SAVEPER</translation>
     </message>
@@ -4381,7 +4476,7 @@ Count: %2</source>
         <translation type="obsolete">积分方法</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationTimeBoundsPage.cpp" line="138"/>
+        <location filename="../src/app/SimulationTimeBoundsPage.cpp" line="144"/>
         <source>Invalid settings. Check time bounds, TIME STEP, and SAVEPER.</source>
         <translation>设置无效。请检查时间范围、TIME STEP 和 SAVEPER。</translation>
     </message>

@@ -11,6 +11,7 @@ SessionSettingsPage::SessionSettingsPage(QWidget *parent)
 {
     setObjectName(QStringLiteral("sessionSettingsPage"));
     m_autoSaveEnabled->setObjectName(QStringLiteral("sessionAutoSaveEnabled"));
+    m_autoSaveEnabled->setToolTip(tr("Automatically write recovery copies for the editing session. Default: enabled. When disabled, automatic recovery-copy updates stop."));
     auto *layout = new QVBoxLayout(this);
     layout->addWidget(m_autoSaveEnabled);
     layout->addStretch(1);

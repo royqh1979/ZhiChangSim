@@ -6,6 +6,7 @@
 #include "DiagramScene.h"
 #include "DiagramView.h"
 #include "DocumentController.h"
+#include "EditingSettingsPage.h"
 #include "EquationEditor.h"
 #include "MainWindow.h"
 #include "ElementPropertyDialogs.h"
@@ -431,6 +432,7 @@ private slots:
     void resultsAutoOpenCurrentRun();
     void simulationSettingsAction();
     void appSettingsDialog();
+    void appSettingsTooltips();
     void stockInitialValuePresentation();
     void recoveryRestoresWorkspace();
     void normalCloseDeletesRecovery();
@@ -6690,6 +6692,34 @@ void TestEditor::appSettingsDialog()
     QCOMPARE(fallback.fontPixelSize, defaults.fontPixelSize);
     QCOMPARE(fallback.iconSizeScale, defaults.iconSizeScale);
     QCOMPARE(fallback.language, QStringLiteral("system"));
+}
+
+void TestEditor::appSettingsTooltips()
+{
+    TestSettingsScope settingsScope;
+    SettingsDialog dialog;
+    dialog.addPage(new AppearanceSettingsPage);
+    dialog.addPage(new EditingSettingsPage);
+    dialog.addPage(new SessionSettingsPage);
+    const QStringList controlNames {
+        QStringLiteral("appearanceFontFamily"),
+        QStringLiteral("appearanceFontSize"),
+        QStringLiteral("appearanceIconScale"),
+        QStringLiteral("appearanceLanguage"),
+        QStringLiteral("canvasDeleteAction"),
+        QStringLiteral("sessionAutoSaveEnabled")
+    };
+    for (const QString &name : controlNames) {
+        const QWidget *control = dialog.findChild<QWidget *>(name);
+        QVERIFY2(control, qPrintable(name));
+        QVERIFY2(!control->toolTip().trimmed().isEmpty(), qPrintable(name));
+    }
+    QVERIFY(dialog.findChild<QWidget *>(QStringLiteral("appearanceLanguage"))->toolTip().contains(
+        QStringLiteral("restarting")));
+    QVERIFY(dialog.findChild<QWidget *>(QStringLiteral("appearanceIconScale"))->toolTip().contains(
+        QStringLiteral("1.2")));
+    QVERIFY(dialog.findChild<QWidget *>(QStringLiteral("canvasDeleteAction"))->toolTip().contains(
+        QStringLiteral("every View")));
 }
 
 void TestEditor::stockInitialValuePresentation()
