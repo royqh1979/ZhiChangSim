@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Model 面板外边距及搜索框与模型列表间距统一收紧为 5px，与 Layer 面板一致，不再依赖平台默认布局留白。
 - MDL 导入兼容整个方程右侧的 `GAME(expression)`：普通仿真按 expression 计算，并无维度 Variable/Flow/Stock 自动标记为 interactive；支持 `GAME(INTEG(...))`，嵌套、嵌入式、数组和 Data GAME 明确拒绝。GAME 属性经 QDS 持久化，可直接用于交互式仿真。
 - 修复 Qt 5.15.2/Linux 构建中 `QVector<SimulationRun>::prepend` 触发私有默认构造，以及 EntityId 写入 QVariant、QByteArray 数字转换的重载歧义，保持 Run 不可变约束、ID 和结果顺序不变。
 - 新增 Help → About ZhiChangSim 模态对话框，复用统一应用版本元数据，展示 Qt 运行时版本、项目主页与只读 GPL v3 说明，支持 Close、Escape 和窗口关闭。

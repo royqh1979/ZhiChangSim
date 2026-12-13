@@ -43,6 +43,8 @@ ModelPanel::ModelPanel(DocumentController *controller, QWidget *parent, QAction 
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_tree, &QWidget::customContextMenuRequested, this, &ModelPanel::showContextMenu);
     QVBoxLayout *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(5, 5, 5, 5);
+    layout->setSpacing(5);
     layout->addWidget(m_filterEdit);
     layout->addWidget(m_tree);
     connect(m_filterEdit, &QLineEdit::textChanged, this, &ModelPanel::applyFilter);
