@@ -1,3 +1,4 @@
+#include "AppVersion.h"
 #include "MainWindow.h"
 #include "Translation.h"
 
@@ -11,7 +12,7 @@ int main(int argc, char *argv[])
     QApplication application(argc, argv);
     QCoreApplication::setOrganizationName(QStringLiteral("ZhiChangSim"));
     QCoreApplication::setApplicationName(QStringLiteral("ZhiChangSim"));
-    QCoreApplication::setApplicationVersion(QStringLiteral("0.1.0"));
+    QCoreApplication::setApplicationVersion(QStringLiteral(QDS_APPLICATION_VERSION));
     Q_INIT_RESOURCE(i18n);
     installApplicationTranslation(application);
 

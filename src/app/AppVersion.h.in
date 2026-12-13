@@ -1,0 +1,3 @@
+#pragma once
+
+#define QDS_APPLICATION_VERSION "@QDS_APPLICATION_VERSION@"
