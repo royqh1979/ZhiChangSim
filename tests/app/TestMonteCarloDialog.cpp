@@ -171,6 +171,7 @@ void TestMonteCarloDialog::configurationAndResults()
     dialog->close();
     QVERIFY(dialog->isVisible());
     QCOMPARE(summary->rowCount(), 11);
+    QCOMPARE(pages->currentIndex(), 1);
     QTimer::singleShot(0, &window, []() {
         auto *message = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
         QVERIFY(message);
@@ -182,6 +183,7 @@ void TestMonteCarloDialog::configurationAndResults()
     window.findChild<QAction *>(QStringLiteral("monteCarloAction"))->trigger();
     QVERIFY(dialog->isVisible());
     QCOMPARE(sampleCount->value(), 10);
+    QCOMPARE(pages->currentIndex(), 0);
 }
 
 void TestMonteCarloDialog::parameterDialogAcceptAndCancel()

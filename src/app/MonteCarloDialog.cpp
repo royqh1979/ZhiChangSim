@@ -397,5 +397,6 @@ void MonteCarloDialog::reject()
     if (m_simulation)
         m_simulation->cancel();
     clearResult();
+    m_pages->setCurrentIndex(0);
     hide();
 }
