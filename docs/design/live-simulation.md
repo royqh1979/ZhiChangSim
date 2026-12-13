@@ -97,7 +97,7 @@ Simulation 菜单/工具栏新增 checkable QAction `Live simulation`（objectNa
 
 - `SimulationController` 新增 `setLiveSimulationEnabled(bool)`、`liveSessionSeed()`、`liveRunReady` 信号和内部 latest-wins 请求合并；实时请求载荷复用普通 Run 的 Plan + Literal 快照，无 runName/覆盖语义。
 - MainWindow 持有模式 action，转发 documentChanged 的 simulationRevision 前进为实时请求；文档替换/关闭时自动关闭会话。快照 action 由 MainWindow 持有，调用 `SimulationController` 的提升入口（取当前实时 Run、分配 SnapshotN 名称、登记 RunCatalog 并发目录变更通知），仅在会话开启且有成功实时 Run 时启用。
-- 各 Chart 画布对象接收 `liveRunReady` 维护自己的实时叠加曲线；它们只读共享 Run 值，不各自创建会话或 Worker。Live 与当前勾选的命名 Run 同时显示，Live 图例固定置首，命名序列先添加而 Live 最后添加并覆盖其它曲线；Run results 使用同一顺序和 RunPresentation。非活动 View 的 Chart 不持续重绘，激活时刷新。
+- 各 Chart 画布对象接收 `liveRunReady` 维护自己的实时叠加曲线；它们只读共享 Run 值，不各自创建会话或 Worker。Live 与当前勾选的命名 Run 同时显示，Live 图例固定置首，命名序列先添加而 Live 最后添加并覆盖其它曲线；Run results 使用同一顺序和 RunPresentation。非活动 View 的 Chart 不持续重绘，激活时刷新。每个成功 Live 结果都在当前 View 没有 Graph 类型画布 Chart 时自动打开 Run results，位置避开活动 Slider；用户上次关闭不抑制后续结果的自动打开。
 - Slider Group 通过 DocumentController 编辑同一 Literal 值，组成员、布局和 Layer 归属持久化；所属 Layer Locked 禁止编辑，全局 Lock model 下仍遵循 Slider 例外。
 - 用户可见字符串全部 `tr()` 英文，中文只改 TS；新增图标登记 icons.qrc。
 
@@ -110,7 +110,7 @@ Simulation 菜单/工具栏新增 checkable QAction `Live simulation`（objectNa
 - 隔离性：RunCatalog 命名 Run、lastRun、过期判定不受实时 Run 影响；显式 Run/扫描抢占实时任务且不报错。
 - 随机模型：同一会话内相同取值的两次实时 Run 逐值一致；新会话种子更换。
 - 快照：建立后进入 RunCatalog 且名称不冲突、元数据含当次 Literal 值、实时曲线继续替换而快照曲线保留；无实时 Run 或会话关闭时快照 action 禁用；快照不产生撤销项；关闭会话后快照仍可用。
-- 画布：输入变量颜色与普通变量区分；未选中输入变量显示当前数值；slider 拖动后未选中项数值同步刷新；非 Literal 元素无数值行。
+- 画布：输入变量颜色与普通变量区分；未选中输入变量显示当前数值；slider 拖动后未选中项数值同步刷新；非 Literal 元素无数值行。每个成功 Live 结果在当前 View 无 Graph 时自动打开 Run results 且不遮挡活动 Slider，用户上次关闭不抑制后续自动打开。
 - Slider Group/Chart：组配置和图配置参与 QDS 与 undo/redo；同 View 多面板及同一 Literal 多组同步；Layer Locked 禁止组编辑，全局 Lock 仍允许值编辑；各 Chart 的 Live 显隐独立，非活动 View 不重复重绘。
 - Run 输入 tooltip：列出全部 Literal 输入值；与当前文档值不同的项高亮；命名 Run、快照、实时 Run 行为一致；拖动后 tooltip 基准跟随当前值。
 - 生命周期：文档替换、关闭会话、销毁顺序下无悬挂更新。

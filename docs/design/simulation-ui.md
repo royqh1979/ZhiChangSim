@@ -102,7 +102,10 @@ Run results
 
 - Datasets 同时是 Control Panel 的数据集页面；每个命名 Run 具有独立加载状态。最新运行排在前面，Graph/Table/Causes Strip 默认作用于全部已加载 Run。Live 存在时固定位于 Datasets 首行且不可取消，并与全部已勾选命名 Run 同时显示，不得替换命名 Run 集合；Graph/Causes 的命名序列先添加、Live 最后添加，使 Live 可以覆盖其它曲线。
 - 已加载 Run、Workbench Variable 和图中其他可见变量是三组不同状态，不得共用一个布尔选择字段。
-- 默认没有 Run 时对话框保持隐藏，但用户手动打开后仍可从当前模型选择变量。运行成功且完成时 Document 的 simulationRevision 与该 Run 一致，则自动显示 Graph 和此次已加载结果；不再通过 Run Combo 选择 lastRunId。运行期间或完成后模型已修改时只保留过期结果，不自动弹出对话框。文档替换和 Run 列表变化不擅自改变用户显隐；失败/取消运行继续通过状态栏和 Diagnostics 显示，不产生虚假成功图表。
+- 默认没有 Run 时对话框保持隐藏，但用户手动打开后仍可从当前模型选择变量。普通 Run 成功且完成、结果对应当前 Document simulationRevision 时，先检查当前 View 是否存在 Graph 类型画布 Chart：没有则自动显示 Run results 并选择 Graph/此次结果；已有 Graph 则不弹出。Causes Strip 不算 Graph。不再通过 Run Combo 选择 lastRunId。
+- Live 的每个成功结果和普通 Run 一样执行上述检查；用户上次主动关闭 Run results 不代表后续结果不需要查看，因此后续结果仍应重新自动打开。Interactive 不自动打开结果对话框，因为当前 View 已直接显示全部标量当前值；用户可通过既有菜单手动打开，关闭不影响会话。
+- 只有对话框当前隐藏且满足自动打开条件时才计算位置。以活动屏幕 availableGeometry 为边界，把当前正在交互的 Scalar Literal Slider/Slider Group 控件映射为全局矩形，在候选位置中选择不与这些控件相交的位置；空间不足时选择重叠最小者，不强行缩放对话框。对话框已经可见时不移动；自动重新打开可使用上次位置，但若与活动 Slider 相交则重新选择。
+- 运行期间或完成后模型已修改时只保留过期结果，不自动弹出对话框。文档替换和 Run 列表变化不擅自改变用户显隐；失败/取消运行继续通过状态栏和 Diagnostics 显示，不产生虚假成功图表。
 - Diagnostics 复用现有模型检查面板或共享诊断视图，不复制诊断存储。
 - 变量列表显示名称、单位、可见勾选状态和 Run 状态，不把名称作为身份。
 - Variable 列表直接来自当前模型的全部无维度 Stock/Variable/Flow，包括标量 Literal，不从历史 Run 元数据反推，因此没有 Run 也能选择。默认显示已保存的 Workbench Variable；仅在它为空时选择首个 Stock，没有 Stock 时选择首个可用变量。文档 reset 清空选择，新增、删除和改名只更新模型变量列表，不与画布选择联动。

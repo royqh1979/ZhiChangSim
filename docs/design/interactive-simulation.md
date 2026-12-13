@@ -150,7 +150,11 @@ InteractiveSimulationSession
 - 启动只初始化，不自动 Forward；Live 与 Interactive 互斥，普通 Run、Sensitivity 和 Monte Carlo 不得并发。
 - 活动会话禁止所有 Document 修改，包括 Literal Slider、公式、仿真设置和 interactive 属性；手动输入只写会话状态，退出后恢复普通编辑。
 - Run results 顶部在活动会话中显示 Backward、Forward、Forward to End、Take snapshot、步数和当前时间；无效边界动作禁用，长任务可取消。Take snapshot 仅在当前时间等于 stopTime 时可用。
-- 选中的交互元素在画布上持续显示当前值，选中后显示输入框；Results Tab 的 Current value 也允许编辑。两处调用同一 `setCurrentValue()`，不保存平行状态。
+- 进入会话后，当前 View 的全部无维度 Stock/Variable/Flow 都直接在画布元素上持续显示当前值，不要求选中，也不只显示 interactive 元素；初始化、Forward、Backward 和手动设值后同步刷新。当前值由 Item 文本绘制，不为每个元素创建长期 QWidget/Proxy。数组不以首元素伪装标量当前值。
+- interactive 元素使用独立强调色和小标记与非交互元素区分，Stock 可同时强调边框；不得覆盖 Scalar Literal 已有的名称颜色语义。可交互、选中、正在编辑是三种不同视觉状态，颜色不是唯一区分通道。
+- 点击当前值后，interactive 元素使用就地 Textbox 精确编辑。Enter 校验并提交一次 `setCurrentValue()`，Escape 或编辑焦点丢失取消并恢复原值；非有限值、非交互元素和数组拒绝，不在每次按键时写编辑日志。
+- Scalar Literal 只有已经存在显式 Simulation Range 时才可同时使用 Slider，不为 Stock、Flow 或普通 Variable 伪造 min/max。Slider 拖动期间只维护待提交显示，不推进会话；释放或键盘编辑完成时通过同一 `setCurrentValue()` 提交一次，一次操作只产生一条有序手动输入。
+- Results Tab 的 Current value 与画布 Textbox/Slider 使用同一会话输入通道，不保存平行当前值。非交互元素的当前值只读。
 - 关闭 Run results 只隐藏界面，不停止会话；停止动作才固化最终结果，reset/关闭文档释放全部状态。
 
 结果页签：
@@ -186,9 +190,9 @@ InteractiveSimulationSession
 - Stock 输入立即成为本轮当前值；Forward 根据新 Stock 重算当前 Flow、净速率和 K1，再从输入值积分。Variable/Flow 本轮保持输入并正确影响重算后的下游，下一实际 DT 自动恢复普通公式；Literal 下一时刻恢复本次 Run 初始值。设值不立即重算下游，Forward 后当前采样点与重算状态一致，不需要 Clear override。
 - 每个恢复算例从初始状态完整重放日志，逐点比较时间、标量、数组、当前值、步序号和诊断；未到 stopTime 时原路径与重放路径继续到终点并再次比较，验证 Delay、CachedValue、随机流和其它隐藏续算状态。
 - Backward 后截断日志并形成新分支；新分支再次从初始状态完整重放，结果必须与当前分支一致。Checkpoint 阶段另验证无缓存完整重放与最近 Checkpoint 加日志后缀重放完全一致。
-- Run results 的 Graph、只读 Data、Results 和 Edit history 与当前分支一致；两个专用 Tab 仅活动时显示，关闭对话框不停止会话。
+- Run results 的 Graph、只读 Data、Results 和 Edit history 与当前分支一致；两个专用 Tab 仅活动时显示，关闭对话框不停止会话。Interactive 不自动弹出结果对话框，用户手动打开即可；普通 Run 和每个成功 Live 结果在当前 View 无 Graph 画布对象时都自动打开，用户上次关闭不抑制后续自动打开，位置避开活动 Slider且已有可见对话框不移动。
 - 活动 Interactive 图例置顶且最后绘制，停止后移除；到 stopTime 才能 Take snapshot，SnapshotN 可参与普通 Run 比较但不能恢复仿真过程。
-- 画布输入与 Results Tab 输入同步，活动会话禁止全部 Document 修改；Take snapshot 只在 stopTime 可用，停止时当前分支未 Snapshot 必须提示，取消或保存失败不得结束会话。
+- 画布输入与 Results Tab 输入同步；所有无维度元素持续显示当前值，interactive 元素同时用颜色和标记区分，数组不伪造标量。Textbox 只在确认时提交，Escape/失焦取消；有显式 Range 的 Literal Slider 一次操作只写一条日志，无 Range 元素不伪造 Slider。活动会话禁止全部 Document 修改；Take snapshot 只在 stopTime 可用，停止时当前分支未 Snapshot 必须提示，取消或保存失败不得结束会话。
 - 非交互元素、非法值、空会话和会话冲突不改变状态；reset 与不同销毁顺序安全。
 - interactive 属性的 QDS/undo 正确；Checkpoint 间隔默认、0 禁用、范围校验、QDS 缺失/往返和 undo/redo 正确，修改不推进仿真/编译修订；编辑日志在结果中可查，选择保存时包含初始 Literal、实际随机种子、当前步序号和同步有序输入，重放后与原路径一致，模型修订不匹配时不静默恢复。
 - 普通 Run 修改前后运行同场景 profile；交互 profile 直接测完整日志重放及必要分配/复制热点，不设置 Back 1 步数梯度。Checkpoint 阶段另测缓存捕获、后缀重放、内存及与纯日志路径的一致性。
