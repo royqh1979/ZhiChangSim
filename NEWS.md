@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 新增 Help → About ZhiChangSim 模态对话框，复用统一应用版本元数据，展示 Qt 运行时版本、项目主页与只读 GPL v3 说明，支持 Close、Escape 和窗口关闭。
 - 应用基础版本设为 1.0.0，Git 构建自动附加提交数构建号；主窗口标题显示完整版本，Windows 可执行文件写入一致的 FileVersion/ProductVersion，后续 About 对话框复用同一版本元数据。
 - Simulation Settings 与 App Settings 的每个配置控件均新增静态 tooltip，说明用途、默认值、关键约束和生效时机，中文界面同步提供翻译。
 - 新增交互式仿真界面：无维度 Stock/Variable/Flow 可持久标记为 interactive；主 Simulation 菜单/工具栏提供带独立图标的开关，专用步进工具栏默认隐藏并随会话在新一行显示，提供 Backward/Forward/Forward to End、相邻步数输入、当前步/总步数和独立前进到结束图标。画布在不扩大原元素轮廓的情况下以同字号持续显示全部标量当前值，以颜色和标记区分可交互元素，非交互常量使用普通实体颜色，支持就地 Textbox 精确输入；Run results 显示活动分支及 Results/Edit history 页，终点可保存含编辑日志的 Snapshot。

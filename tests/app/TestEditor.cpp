@@ -1,3 +1,4 @@
+#include "AboutDialog.h"
 #include "AppSettings.h"
 #include "AppVersion.h"
 #include "AppearanceSettingsPage.h"
@@ -435,6 +436,7 @@ private slots:
     void simulationSettingsAction();
     void appSettingsDialog();
     void appSettingsTooltips();
+    void aboutDialog();
     void stockInitialValuePresentation();
     void recoveryRestoresWorkspace();
     void normalCloseDeletesRecovery();
@@ -6738,6 +6740,67 @@ void TestEditor::appSettingsTooltips()
         QStringLiteral("every View")));
 }
 
+void TestEditor::aboutDialog()
+{
+    MainWindow window;
+    auto *controller = window.findChild<DocumentController *>();
+    auto *simulation = window.findChild<SimulationController *>();
+    auto *scene = window.findChild<DiagramScene *>();
+    auto *aboutAction = window.findChild<QAction *>(QStringLiteral("aboutAction"));
+    auto *helpMenu = window.findChild<QMenu *>(QStringLiteral("helpMenu"));
+    QVERIFY(controller && simulation && scene && aboutAction && helpMenu);
+    QCOMPARE(helpMenu->actions().size(), 1);
+    QCOMPARE(helpMenu->actions().front(), aboutAction);
+    QCOMPARE(aboutAction->menuRole(), QAction::AboutRole);
+
+    const int commandCount = controller->undoStack().count();
+    const quint64 simulationRevision = controller->simulationRevision();
+    const quint64 compilationRevision = controller->compilationRevision();
+    const bool locked = scene->editingLocked();
+    const int runCount = simulation->runEntries().size();
+    const QString previousVersion = QCoreApplication::applicationVersion();
+    const QString version = QStringLiteral(QDS_APPLICATION_VERSION);
+    QCoreApplication::setApplicationVersion(version);
+
+    QTimer::singleShot(0, &window, [version]() {
+        auto *dialog = qobject_cast<AboutDialog *>(QApplication::activeModalWidget());
+        QVERIFY(dialog);
+        QVERIFY(dialog->isModal());
+        QCOMPARE(dialog->windowTitle(), QStringLiteral("About ZhiChangSim"));
+        QCOMPARE(dialog->findChild<QLabel *>(QStringLiteral("aboutVersionLabel"))->text(),
+            QStringLiteral("Version: ") + version);
+        QCOMPARE(dialog->findChild<QLabel *>(QStringLiteral("aboutQtLabel"))->text(),
+            QStringLiteral("Built with Qt ") + QString::fromLatin1(qVersion()));
+        auto *project = dialog->findChild<QLabel *>(QStringLiteral("aboutProjectLabel"));
+        QVERIFY(project);
+        QVERIFY(project->text().contains(QStringLiteral("https://github.com/royqh1979/ZhiChangSim")));
+        QVERIFY(project->openExternalLinks());
+        auto *license = dialog->findChild<QPlainTextEdit *>(QStringLiteral("aboutLicenseText"));
+        QVERIFY(license);
+        QVERIFY(license->isReadOnly());
+        QVERIFY(license->toPlainText().contains(QStringLiteral("GNU General Public License")));
+        QVERIFY(license->toPlainText().contains(QStringLiteral("version 3")));
+        QTest::keyClick(dialog, Qt::Key_Escape);
+    });
+    aboutAction->trigger();
+
+    QTimer::singleShot(0, &window, []() {
+        auto *dialog = qobject_cast<AboutDialog *>(QApplication::activeModalWidget());
+        QVERIFY(dialog);
+        auto *close = dialog->findChild<QPushButton *>(QStringLiteral("aboutCloseButton"));
+        QVERIFY(close);
+        close->click();
+    });
+    aboutAction->trigger();
+    QCoreApplication::setApplicationVersion(previousVersion);
+
+    QCOMPARE(controller->undoStack().count(), commandCount);
+    QCOMPARE(controller->simulationRevision(), simulationRevision);
+    QCOMPARE(controller->compilationRevision(), compilationRevision);
+    QCOMPARE(scene->editingLocked(), locked);
+    QCOMPARE(simulation->runEntries().size(), runCount);
+}
+
 void TestEditor::stockInitialValuePresentation()
 {
     DocumentController controller;
@@ -6976,7 +7039,7 @@ void TestEditor::menuOrganization()
     for (QAction *action : window.menuBar()->actions())
         titles.push_back(action->text());
     QCOMPARE(titles, QStringList({QStringLiteral("&File"), QStringLiteral("&Edit"), QStringLiteral("&View"),
-        QStringLiteral("&Model"), QStringLiteral("&Simulation"), QStringLiteral("&Tools")}));
+        QStringLiteral("&Model"), QStringLiteral("&Simulation"), QStringLiteral("&Tools"), QStringLiteral("&Help")}));
 
     QMenu *editMenu = nullptr;
     for (QAction *action : window.menuBar()->actions()) {
@@ -7162,13 +7225,19 @@ void TestEditor::simplifiedChineseTranslation()
     MainWindow window;
     QVERIFY(window.windowTitle().startsWith(QStringLiteral("\u672A\u547D\u540D ")));
     const QList<QAction *> menus = window.menuBar()->actions();
-    QCOMPARE(menus.size(), 6);
+    QCOMPARE(menus.size(), 7);
     QCOMPARE(menus[0]->text(), QStringLiteral("\u6587\u4EF6(&F)"));
     QCOMPARE(menus[1]->text(), QStringLiteral("\u7F16\u8F91(&E)"));
     QCOMPARE(menus[2]->text(), QStringLiteral("\u89C6\u56FE(&V)"));
     QCOMPARE(menus[3]->text(), QStringLiteral("\u6A21\u578B(&M)"));
     QCOMPARE(menus[4]->text(), QStringLiteral("\u6A21\u62DF(&S)"));
     QCOMPARE(menus[5]->text(), QStringLiteral("\u5DE5\u5177(&T)"));
+    QCOMPARE(menus[6]->text(), QStringLiteral("\u5E2E\u52A9(&H)"));
+    QCOMPARE(window.findChild<QAction *>(QStringLiteral("aboutAction"))->text(),
+        QStringLiteral("\u5173\u4E8E\u77E5\u5E38\u4EFF\u771F..."));
+    AboutDialog aboutDialog(&window);
+    QCOMPARE(aboutDialog.findChild<QLabel *>(QStringLiteral("aboutTitleLabel"))->text(),
+        QStringLiteral("\u77E5\u5E38\u4EFF\u771F"));
     QCOMPARE(window.findChild<QAction *>(QStringLiteral("appSettingsAction"))->text(), QStringLiteral("\u8BBE\u7F6E..."));
     bool hasStock = false;
     bool hasVariable = false;

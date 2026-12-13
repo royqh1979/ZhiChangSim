@@ -1,3 +1,5 @@
+#include "AboutDialog.h"
+#include "AppVersion.h"
 #include "AppearanceSettingsPage.h"
 #include "DefinitionEditorDialogs.h"
 #include "CausesStripWidget.h"
@@ -40,6 +42,7 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPointer>
+#include <QPlainTextEdit>
 #include <QScreen>
 #include <QScrollBar>
 #include <QSettings>
@@ -1230,6 +1233,30 @@ int main(int argc, char **argv)
     }
     const qint64 appSettingsDialogNs = timer.nsecsElapsed();
 
+    const QString previousAboutVersion = QCoreApplication::applicationVersion();
+    QCoreApplication::setApplicationVersion(QStringLiteral(QDS_APPLICATION_VERSION));
+    timer.restart();
+    int aboutDialogCount = 0;
+    int aboutMetadataCheckCount = 0;
+    for (int index = 0; index < count; ++index) {
+        AboutDialog dialog;
+        const auto *version = dialog.findChild<QLabel *>(QStringLiteral("aboutVersionLabel"));
+        const auto *qt = dialog.findChild<QLabel *>(QStringLiteral("aboutQtLabel"));
+        const auto *project = dialog.findChild<QLabel *>(QStringLiteral("aboutProjectLabel"));
+        const auto *license = dialog.findChild<QPlainTextEdit *>(QStringLiteral("aboutLicenseText"));
+        if (!version || !qt || !project || !license
+            || version->text() != QStringLiteral("Version: ") + QStringLiteral(QDS_APPLICATION_VERSION)
+            || qt->text() != QStringLiteral("Built with Qt ") + QString::fromLatin1(qVersion())
+            || !project->text().contains(QStringLiteral("https://github.com/royqh1979/ZhiChangSim"))
+            || !project->openExternalLinks() || !license->isReadOnly()
+            || !license->toPlainText().contains(QStringLiteral("GNU General Public License")))
+            return 84;
+        aboutMetadataCheckCount += 3;
+        ++aboutDialogCount;
+    }
+    const qint64 aboutDialogNs = timer.nsecsElapsed();
+    QCoreApplication::setApplicationVersion(previousAboutVersion);
+
     DocumentController definitionController;
     const EntityId definitionLookup = definitionController.createLookup(QPointF());
     const EntityId definitionData = definitionController.createVariable(ElementKind::Data, QPointF());
@@ -1556,6 +1583,9 @@ int main(int argc, char **argv)
                         << settingsDialogNs / 1000.0 / settingsDialogCount << "\n"
                         << "app_settings_dialog," << appSettingsDialogCount << "," << appSettingsDialogNs / 1e6 << ","
                         << appSettingsDialogNs / 1000.0 / appSettingsDialogCount << "\n"
+                        << "about_dialog," << aboutDialogCount << "," << aboutDialogNs / 1e6 << ","
+                        << aboutDialogNs / 1000.0 / aboutDialogCount << "\n"
+                        << "about_dialog_metadata_checks," << aboutMetadataCheckCount << ",,\n"
                         << "definition_editor_dialogs," << definitionDialogCount << "," << definitionDialogNs / 1e6 << ","
                         << definitionDialogNs / 1000.0 / definitionDialogCount << "\n"
                         << "scalar_literal_slider_updates," << literalUpdateCount << "," << literalUpdateNs / 1e6 << ","
@@ -1603,7 +1633,8 @@ int main(int argc, char **argv)
         && !dependentArrows.empty() && dependentEndpointChecksum != 0.0
         && sessionCount == count && sessionSamples == count * 2 && tableRowCount == count * 2
         && resultsRefreshCount == count && showCurrentCount == count && settingsDialogCount == count
-        && appSettingsDialogCount == count && definitionDialogCount == count
+        && appSettingsDialogCount == count && aboutDialogCount == count && aboutMetadataCheckCount == count * 3
+        && definitionDialogCount == count
         && literalUpdateCount == 1000 && literalRangeCount == 1000
         && literalValueDiagramUpdateCount == 1000 && literalRangeDiagramUpdateCount == 0
         && sliderScene && sliderScene->editingLocked()

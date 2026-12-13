@@ -63,6 +63,7 @@ python tests/profile/check_random_samples.py random-samples.csv
 - [参数实验执行器](parameter-experiments.md)：Independent/Cartesian、Monte Carlo/LHS 的矩阵、Run、摘要和分阶段耗时。
 - [标量 Literal 输入、Plan 复用与 Lock/Slider](literal-plan-reuse.md)。
 - [应用设置对话框](app-settings.md)。
+- [About 对话框](about-dialog.md)：真实对话框构造、完整版本/Qt/链接校验计数及模态交互测试边界。
 - [Model 定义编辑器](model-definition-editors.md)。
 - [SVG 图标验证与性能](icons.md)。
 - [CLD Loop Identifier 性能](cld-loop-identifiers.md)：500 个环标记的 Core 创建、Scene 同步、连续序号重排和全场景绘制。

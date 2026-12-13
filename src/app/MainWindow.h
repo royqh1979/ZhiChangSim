@@ -134,6 +134,7 @@ private:
     void showCausalChainDialog(CausalChainDialog *dialog);
     void showLoopAnalysisDialog(LoopAnalysisDialog *dialog);
     void openAppSettings();
+    void showAbout();
     void applyAppearanceSettings(const AppearanceSettings &settings);
     void setAutoSaveEnabled(bool enabled);
     void updateSimulationControls();
