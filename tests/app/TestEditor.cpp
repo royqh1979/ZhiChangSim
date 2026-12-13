@@ -3727,6 +3727,9 @@ void TestEditor::modelPanelSearchAndSorting()
     QTreeWidget *tree = panel.findChild<QTreeWidget *>(QStringLiteral("modelTree"));
     QLineEdit *filter = panel.findChild<QLineEdit *>(QStringLiteral("modelFilter"));
     QVERIFY(tree && filter);
+    QCOMPARE(panel.layout()->contentsMargins(), QMargins(5, 5, 5, 5));
+    QCOMPARE(panel.layout()->spacing(), 5);
+    QCOMPARE(tree->geometry().top() - filter->geometry().bottom() - 1, 5);
     QCOMPARE(tree->topLevelItemCount(), 6);
     const QStringList expectedCategories {QStringLiteral("Stocks"), QStringLiteral("Flows"), QStringLiteral("Variables"),
         QStringLiteral("Lookups"), QStringLiteral("Data"), QStringLiteral("Macros")};

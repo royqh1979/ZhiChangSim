@@ -2,6 +2,8 @@
 
 ## 1. 面板分类与入口
 
+Model 面板主布局使用 5px contents margins，顶部名称搜索与模型列表之间的间距也为 5px，与 LayerPanel 保持一致；不依赖平台样式提供的默认外边距或控件间距。分类、选择和编辑语义不受紧凑布局影响。
+
 Model 面板以是否属于可模拟定义为收录标准，按 Stocks、Flows、Variables、Lookups、Data、Macros 固定顺序列出，全部类别在实际元素数为 0 时也显示。Lookup、Macro 等即使未被公式引用也必须列出，不执行使用情况过滤。Cloud 由 Flow 工具自动创建和维护；Connector、Comment 对模拟没有影响，因此三者均不进入面板。后续新增类型按该语义判断，不以当前示例名单作为永久白名单。
 
 - 组内按 displayName 本地化排序，使用 nameKey、EntityId 或 Macro 签名保证稳定次序；名称搜索只过滤实际定义，不匹配 Comment 正文或未收录类型。
