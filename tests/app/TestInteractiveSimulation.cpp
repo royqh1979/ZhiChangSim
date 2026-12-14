@@ -82,9 +82,9 @@ ModelParameterSlider *activeSlider(DiagramScene *scene)
     return nullptr;
 }
 
-int colorPixelCount(VariableItem &item, const QColor &color)
+int colorPixelCount(QGraphicsItem &item, const QColor &color, QRectF region = {})
 {
-    const QRectF bounds = item.boundingRect();
+    const QRectF bounds = region.isNull() ? item.boundingRect() : region;
     QImage image(qMax(1, qCeil(bounds.width() * 2.0)), qMax(1, qCeil(bounds.height() * 2.0)),
         QImage::Format_ARGB32);
     image.fill(Qt::white);
@@ -109,6 +109,7 @@ class TestInteractiveSimulationUi : public QObject
 private slots:
     void sessionToolbarCanvasAndResults();
     void allScalarElementsAcceptCurrentValues();
+    void selectedExternalTextUsesSelectionColor();
     void canvasTextboxCommitAndCancel();
     void automaticResultsForRunsAndLive();
     void wfinvStepBoundary();
@@ -245,6 +246,55 @@ void TestInteractiveSimulationUi::allScalarElementsAcceptCurrentValues()
     for (int row = 0; row < results->rowCount(); ++row)
         QVERIFY(results->item(row, 2)->flags() & Qt::ItemIsEditable);
     QCOMPARE(documents->simulationRevision(), simulationRevision);
+}
+
+void TestInteractiveSimulationUi::selectedExternalTextUsesSelectionColor()
+{
+    MainWindow window;
+    auto *documents = window.findChild<DocumentController *>();
+    auto *simulation = window.findChild<SimulationController *>();
+    auto *scene = window.findChild<DiagramScene *>();
+    const ModelIds ids = createModel(window);
+    const EntityId plain = documents->createVariable(ElementKind::Variable, QPointF(200.0, -150.0));
+    documents->renameElement(plain, "plain");
+    documents->setEquation(plain, "2");
+    window.findChild<QAction *>("interactiveSimulationAction")->trigger();
+    QTRY_VERIFY(simulation->interactiveSimulationEnabled());
+
+    auto *flow = dynamic_cast<FlowItem *>(scene->item(ids.flow));
+    auto *plainItem = dynamic_cast<VariableItem *>(scene->item(plain));
+    auto *stock = dynamic_cast<VariableItem *>(scene->item(ids.stock));
+    QVERIFY(flow && plainItem && stock);
+    const QRectF flowText = flow->labelRect().united(flow->valueRect());
+    QVERIFY(colorPixelCount(*flow, diagram_palette::EntityTextColor, flowText) > 0);
+    flow->setSelected(true);
+    QVERIFY(colorPixelCount(*flow, diagram_palette::SelectionColor, flowText) > 0);
+    QCOMPARE(colorPixelCount(*flow, diagram_palette::EntityTextColor, flowText), 0);
+
+    flow->setSelected(false);
+    plainItem->setSelected(true);
+    QVERIFY(colorPixelCount(*plainItem, diagram_palette::SelectionColor, plainItem->valueRect()) > 0);
+    QCOMPARE(colorPixelCount(*plainItem, diagram_palette::EntityTextColor, plainItem->valueRect()), 0);
+    const QRectF plainLabel = plainItem->labelRect().adjusted(0.0, 3.0, 0.0, -3.0);
+    QVERIFY(colorPixelCount(*plainItem, diagram_palette::EntityTextColor, plainLabel) > 0);
+    QCOMPARE(colorPixelCount(*plainItem, diagram_palette::SelectionColor, plainLabel), 0);
+
+    plainItem->setSelected(false);
+    stock->setSelected(true);
+    const QRectF stockLabel = stock->labelRect().adjusted(0.0, 3.0, 0.0, -3.0);
+    QVERIFY(colorPixelCount(*stock, diagram_palette::EntityTextColor, stockLabel) > 0);
+    QCOMPARE(colorPixelCount(*stock, diagram_palette::SelectionColor, stockLabel), 0);
+    QVERIFY(colorPixelCount(*stock, diagram_palette::SelectionColor, stock->valueRect()) > 0);
+    QCOMPARE(colorPixelCount(*stock, diagram_palette::EntityTextColor, stock->valueRect()), 0);
+
+    stock->setSelected(false);
+    auto *parameter = dynamic_cast<VariableItem *>(scene->item(ids.rate));
+    QVERIFY(parameter);
+    parameter->setSelected(true);
+    const QRectF parameterText = parameter->labelRect().united(parameter->valueRect())
+        .adjusted(0.0, 3.0, 0.0, -3.0);
+    QVERIFY(colorPixelCount(*parameter, diagram_palette::EntityTextColor, parameterText) > 0);
+    QCOMPARE(colorPixelCount(*parameter, diagram_palette::SelectionColor, parameterText), 0);
 }
 
 void TestInteractiveSimulationUi::canvasTextboxCommitAndCancel()
