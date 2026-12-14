@@ -36,6 +36,8 @@ description: 用等价类、边界值、状态转换和持久回归用例设计 
 - 一个测试函数可组织同一语义场景的连续操作，不为了函数数量拆分自然流程；不同失败原因和生命周期场景应可独立诊断。
 - 测试名称说明业务场景，测试数据使用明确期望值和容差；黄金文件不得用当前错误输出重写。
 - GUI 使用真实 View/控件，设置完整 button/buttons/localPos/screenPos 和所需 scenePos；不依赖未约定的像素布局或不透明 Qt 状态。
+- Windows 的 `QTest::mouseMove()` 使用 `QCursor::setPos()` 和事件处理，不是向指定 View 直接投递移动事件。需要确定命中目标时，向真实 viewport 显式发送包含 localPos/screenPos、button/buttons 的 QMouseEvent；不得依赖系统鼠标位置或 `QCursor::pos()`。
+- QTest 键盘事件和非自发 QKeyEvent 会经过 ShortcutOverride。出现 QAction 快捷键冲突时检查实际注册和焦点路径，不通过绕过正常控件行为来制造通过。
 - 直接 Qt Test 诊断设置 `QT_FORCE_STDERR_LOGGING=1`，遵循当前静态 Qt 平台和字体规则，不忽略 stderr。
 
 ## 5. 完成检查

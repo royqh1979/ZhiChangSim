@@ -7,7 +7,7 @@
 - `small_abs`：SDXorg ABS 模型，含 Stock、Flow、Connector 和 Sketch。
 - `small_teacup`：SDXorg Teacup 模型，含带空格名称、单位/范围 warning 和仿真设置。
 - `wfinv`：仓库内的 `tests/data/wfinv.mdl`，覆盖两个 Stock、三条 Flow、三个开放 Cloud 和 Sketch，验证不遗留孤立 Cloud。
-- `game`：SDXorg GAME 模型，覆盖两个 GAME 定义、普通公式还原和 interactive 标记；每次导入应得到 2 个 interactive 元素。
+- `game`：SDXorg GAME 模型，覆盖两个 GAME 定义和普通公式还原；不再生成逐元素 Interactive 权限。
 - `medium_300_variables`：程序内确定性生成的 60 组 Stock、流入、流出、参数和辅助变量，共 300 个语义变量；开放端点计入输出元素数。
 - 可选自定义路径：用于额外本机模型验证，不作为仓库测试依赖。
 
@@ -26,10 +26,10 @@ cmake --build <RELEASE_BUILD_DIR> --target profile-mdl --parallel
 第一个参数是每种输入的重复次数，默认为 50；第二个可选参数只测量指定 MDL 文件。输出为 CSV：
 
 ```text
-operation,count,total_ms,per_operation_us,model_elements,interactive_elements,warnings
+operation,count,total_ms,per_operation_us,model_elements,warnings
 ```
 
-`model_elements` 包含 Model 与 Diagram 元素及开放 Cloud；`interactive_elements` 是 GAME/交互属性恢复数量；`warnings` 是单次导入的非致命降级数量。
+`model_elements` 包含 Model 与 Diagram 元素及开放 Cloud；`warnings` 是单次导入的非致命降级数量。
 
 ## 2026-11-27 基线
 
@@ -68,3 +68,7 @@ WFINV 使用仓库夹具 `tests/data/wfinv.mdl`。
 | 3 | 16.9268 | 338.536 | 7 | 2 | 4 |
 
 其余输入继续成功导入，元素数和 warning 数保持既有口径。GAME 剥离只进行一次词法扫描和外层括号检查，没有新增公式求值或平行运行路径；测试同时验证普通 Run 与 SDXorg 参考输出一致。
+
+## 2026-12-14 GAME 不再映射 Interactive 权限
+
+当前 `profile-mdl 50` 输出移除 `interactive_elements` 列，不保留旧权限指标；元素数、warning 数和 GAME 普通公式结果仍由测试验证。前台结果为：ABS 60.0784 ms/5 元素/0 warning，Teacup 95.5377 ms/8/3，WFINV 346.979 ms/32/1，GAME 85.0899 ms/7/4，300 变量模型 12528.4 ms/420/0。与迁移前 GAME 83.294 ms 的小幅耗时差异不归因于权限删除；没有新增公式求值或第二套 GAME 状态。

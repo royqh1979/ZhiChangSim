@@ -2,7 +2,7 @@
 
 创建时间：2026-12-14 16:40:16（Asia/Shanghai）
 
-状态：目标模型待用户评审；未修改生产代码或测试。
+状态：已完成，等待用户审核；输入 UI 已在依赖提交 `25f7dac` 完成，本次权限迁移尚未提交、合并或推送。
 
 ## 1. 背景与问题
 
@@ -40,7 +40,7 @@ Model Parameter 已独立决定普通画布 Slider 和参数分析资格，不�
 
 ## 5. 非目标
 
-- 数组当前值编辑、交互 Slider、自动播放、Redo 时间线或并行分支。
+- 数组当前值编辑、交互 Slider、持续 HOLD、自动播放、Redo 时间线或并行分支。HOLD 由后续独立功能设计。
 - Scenario 的保存/载入实现、GAME 新表达式位置或 XMILE 私有扩展。
 - Model Parameter 资格、普通 Slider、NOISE SEED 或 Monte Carlo 种子变化。
 - 积分/模型执行算法优化及与权限无关的 UI 重排。
@@ -53,3 +53,13 @@ Model Parameter 已独立决定普通画布 Slider 和参数分析资格，不�
 - QDS 当前格式不写元素权限，交互设置和 Snapshot 日志完整；MDL GAME 普通数值结果与既有参考一致，非法位置诊断不变。
 - 修改前后运行同场景 `profile-interactive-simulation`、交互画布 profile 和 `profile-mdl`，比较完整日志重放、画布更新、GAME 导入的调用次数与耗时，不用单次波动归因。
 - Release 后 Debug 全量回归通过，自审无旧权限接口残留；停止等待用户审核，不自动提交、合并或推送。
+
+## 7. 实施与验证结果
+
+- 已垂直删除 ModelElement/Snapshot 权限字段、Document 设置接口、QDS 元素属性、Session/Controller 名称集合、Scene/Item 权限状态、专用颜色/圆点和公式编辑器复选框；没有保留平行权限或旧 QDS 兼容层。
+- 当前值资格统一来自 Plan 的标量 Stock/Variable/Flow 输出；Interactive 中不显示普通参数 Slider，全部合法标量使用普通实体颜色。Model Parameter、普通 Slider 和参数分析语义不变。
+- MDL GAME 仍剥离外层包装并用 `gameWrapped` 保留数组/Data 非法位置诊断，不再生成元素权限。Interactive Simulation 配置、Checkpoint、干预日志和 Snapshot 格式保持既有语义。
+- 新增普通 Variable/Flow 与 Stock 直接设值、Results 可编辑性、Interactive 中参数 Slider 不出现、QDS 不写字段及 GAME 无数值/权限回归等断言；原步进、完整重放、Checkpoint、分支、取消、reset、Snapshot 和非法输入场景全部保留。
+- 最终代码依次通过 Release **54/54**（含 XMILE corpus）和 Debug **53/53** 全量 CTest；专项 Core Interactive、Interactive UI、MDL GAME 与 QDS 设置往返均通过，翻译为 772 条完成、0 条未完成。
+- 同场景前台 Release profile 已记录于 [执行状态](../profile/simulation-execution-state.md)、[交互画布](../profile/interactive-simulation-ui.md) 和 [MDL 导入](../profile/vensim-mdl.md)。checksum、样本、日志、捕获/恢复次数和绘制/几何计数保持一致；墙钟波动不归因为性能收益或回退。
+- 自审确认生产代码无旧权限接口和诊断残留；测试只保留“权限控件不存在”的负向断言。未开始 HOLD，实现停在用户审核边界。

@@ -149,7 +149,6 @@ ModelElementEditorDialog::ModelElementEditorDialog(DocumentController *controlle
     , m_unit(new QLineEdit(this))
     , m_comment(new QLineEdit(this))
     , m_modelParameter(new QCheckBox(tr("Model parameter"), this))
-    , m_interactive(new QCheckBox(tr("Allow editing in interactive simulation"), this))
     , m_minimum(new NumericSpinBox(this))
     , m_maximum(new NumericSpinBox(this))
     , m_step(new NumericSpinBox(this))
@@ -180,15 +179,12 @@ ModelElementEditorDialog::ModelElementEditorDialog(DocumentController *controlle
     m_comment->setObjectName(QStringLiteral("commentEdit"));
     m_modelParameter->setObjectName(QStringLiteral("modelParameter"));
     m_modelParameter->setToolTip(tr("Use this scalar literal as an adjustable input in Live, slider panels, sensitivity analysis, and Monte Carlo simulations."));
-    m_interactive->setObjectName(QStringLiteral("interactiveElement"));
-    m_interactive->setToolTip(tr("Allow editing this element's current value during an interactive simulation. This does not make it a model parameter."));
     m_dataMode->setObjectName(QStringLiteral("dataMode"));
     m_dataTabs->setObjectName(QStringLiteral("dataTabs"));
     m_dataEquation->setObjectName(QStringLiteral("dataEquation"));
     m_lookupKind->setObjectName(QStringLiteral("lookupKind"));
 
     const ModelElement *model = m_controller ? dynamic_cast<const ModelElement *>(m_controller->document().find(id)) : nullptr;
-    m_interactive->setChecked(model && model->isInteractive());
     m_modelParameter->setChecked(model && model->isModelParameter());
     if (model)
         m_originalKind = model->kind();
@@ -408,7 +404,6 @@ ModelElementEditorDialog::ModelElementEditorDialog(DocumentController *controlle
     commonForm->addRow(tr("Name"), m_name);
     commonForm->addRow(tr("Type"), m_type);
     commonForm->addRow(m_modelParameter);
-    commonForm->addRow(m_interactive);
     auto *layout = new QVBoxLayout(this);
     layout->addLayout(commonForm);
     layout->addWidget(m_editors, 1);
@@ -471,7 +466,6 @@ void ModelElementEditorDialog::updateRangeAvailability()
     const bool parameter = m_modelParameter->isChecked();
     m_modelParameter->setEnabled(!m_readOnly && (parameter || (supported && literalAvailable)));
     m_formulaTabs->setTabEnabled(1, literalAvailable && parameter);
-    m_interactive->setEnabled(!m_readOnly && supported && model && model->dimensions().isEmpty());
     for (NumericSpinBox *spin : {m_minimum, m_maximum, m_step})
         spin->setEnabled(!m_readOnly && literalAvailable && parameter);
 }
@@ -583,9 +577,6 @@ void ModelElementEditorDialog::accept()
     target.kind = currentKind();
     target.unit = m_unit->text();
     target.comment = m_comment->text();
-    target.interactive = m_interactive->isChecked() && target.dimensions.isEmpty()
-        && (target.kind == ElementKind::Stock || target.kind == ElementKind::Variable
-            || target.kind == ElementKind::Flow);
     target.modelParameter = m_modelParameter->isChecked();
 
     if (target.kind == ElementKind::Variable || target.kind == ElementKind::Stock || target.kind == ElementKind::Flow) {

@@ -29,7 +29,7 @@
 | Action | 默认快捷键 | 作用 |
 | --- | --- | --- |
 | Run | Ctrl+R | 编译当前 Document 并开始一次新 Run |
-| Cancel | Esc，仅运行时或 Live 会话中捕获 | 结束 Live 会话并请求当前 Worker 协作取消；普通命名 Run 行为不变，不影响编辑器其他 Esc 操作 |
+| Cancel | — | 结束 Live/Interactive 会话并请求当前 Worker 协作取消；不注册单键 Action 快捷键，编辑器与画布局部 Esc 操作不被抢占 |
 | Sensitivity to all... | — | 全参数敏感性分析；中文统一使用“敏感性”，不使用“敏感度” |
 | Graph | — | 在结果区显示 Workbench Variable 的全部已加载 Run 折线 |
 | Table | — | 在结果区显示同一变量的逐时刻数据表 |

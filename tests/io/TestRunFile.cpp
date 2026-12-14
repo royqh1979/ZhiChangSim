@@ -21,7 +21,7 @@ SimulationRun sampleRun(const QString &name = QStringLiteral("Baseline"))
     data.endTime = 2.0;
     data.causes = {{QStringLiteral("rate,\"odd\""), {QStringLiteral("input")}}};
     data.inputValues = {{QStringLiteral("rate,\"odd\""), 0.25}};
-    data.interactiveEditLog = {{1, 0, QStringLiteral("rate,\"odd\""), 0.25, 0.5}};
+    data.interactiveEditLog = {{1, QStringLiteral("rate,\"odd\""), 0.25, 0.5}};
     data.issues = {{QStringLiteral("input"), IssueSeverity::Warning, QStringLiteral("Test warning"),
         QStringLiteral("test-warning"), {1, 3}, QStringLiteral("Input")}};
     SimulationRunVariableData scalar;
@@ -74,6 +74,11 @@ void TestRunFile::completeRoundTrip()
     QVERIFY(bytes.contains("metadata.xml"));
     QVERIFY(bytes.contains("series.csv"));
     archive.close();
+    QHash<QString, QByteArray> zipEntries;
+    QVERIFY(qds::io::detail::readZipEntries(bytes,
+        {QStringLiteral("metadata.xml"), QStringLiteral("series.csv")}, true, zipEntries, &error));
+    QVERIFY(!QString::fromUtf8(zipEntries.value(QStringLiteral("metadata.xml")))
+        .contains(QStringLiteral("sequence=")));
 
     const auto loaded = qds::io::RunFile::read(path, &error);
     QVERIFY2(loaded, qPrintable(error));

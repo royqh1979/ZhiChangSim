@@ -392,7 +392,6 @@ QByteArray metadataXml(const SimulationRun &run, const QVector<VariableColumns> 
     for (const InteractiveEditEntry &entry : run.interactiveEditLog()) {
         writer.writeEmptyElement(QStringLiteral("entry"));
         writer.writeAttribute(QStringLiteral("step"), QString::number(entry.stepIndex));
-        writer.writeAttribute(QStringLiteral("sequence"), QString::number(entry.sequence));
         writer.writeAttribute(QStringLiteral("name"), entry.nameKey);
         writer.writeAttribute(QStringLiteral("previous"), number(entry.previousValue));
         writer.writeAttribute(QStringLiteral("new"), number(entry.newValue));
@@ -622,16 +621,14 @@ bool parseMetadata(const QByteArray &xml, SimulationRunData &data, QStringList &
                     continue;
                 const QXmlStreamAttributes attributes = reader.attributes();
                 bool stepOk = false;
-                bool sequenceOk = false;
                 bool previousOk = false;
                 bool newOk = false;
                 InteractiveEditEntry entry;
                 entry.stepIndex = attributes.value(QStringLiteral("step")).toULongLong(&stepOk);
-                entry.sequence = attributes.value(QStringLiteral("sequence")).toULongLong(&sequenceOk);
                 entry.nameKey = attributes.value(QStringLiteral("name")).toString();
                 const auto previous = parseNumber(attributes.value(QStringLiteral("previous")).toString(), previousOk);
                 const auto value = parseNumber(attributes.value(QStringLiteral("new")).toString(), newOk);
-                if (!stepOk || !sequenceOk || !previous || !value || !previousOk || !newOk)
+                if (!stepOk || !previous || !value || !previousOk || !newOk)
                     return false;
                 entry.previousValue = *previous;
                 entry.newValue = *value;

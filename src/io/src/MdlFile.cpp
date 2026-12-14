@@ -329,15 +329,15 @@ std::optional<QString> outerGameBody(const QString &expression)
     return std::nullopt;
 }
 
-bool unwrapGameExpression(QString &expression, bool &interactive, QString *errorMessage)
+bool unwrapGameExpression(QString &expression, bool &gameWrapped, QString *errorMessage)
 {
-    interactive = false;
+    gameWrapped = false;
     if (!containsGameInvocation(expression))
         return true;
     const std::optional<QString> body = outerGameBody(expression);
     if (!body || containsGameInvocation(*body))
         return fail(errorMessage, QStringLiteral("invalid-game-placement: GAME must be the single outer wrapper of an equation"));
-    interactive = true;
+    gameWrapped = true;
     expression = *body;
     return true;
 }
@@ -755,8 +755,8 @@ bool parseVariableRecord(const QString &record, VariableDef &definition, bool &s
     QString right = cleanExpression(assignment.right);
     if (right.isEmpty() && assignment.operation != QStringLiteral(":="))
         return fail(errorMessage, QStringLiteral("Empty equation: %1").arg(assignment.left));
-    bool interactive = false;
-    if (!unwrapGameExpression(right, interactive, errorMessage))
+    bool gameWrapped = false;
+    if (!unwrapGameExpression(right, gameWrapped, errorMessage))
         return false;
     QString left = assignment.left;
     const QRegularExpression dataModePattern(QStringLiteral(":(interpolate|hold\\s+backward|look\\s+forward|raw):"),
@@ -789,12 +789,11 @@ bool parseVariableRecord(const QString &record, VariableDef &definition, bool &s
         && right.mid(5).trimmed().startsWith('(');
     if (!parseSubscript(left, definition.baseName, definition.subscripts, errorMessage))
         return false;
-    if (interactive && !definition.subscripts.isEmpty())
+    if (gameWrapped && !definition.subscripts.isEmpty())
         return fail(errorMessage, QStringLiteral("unsupported-game-array: GAME is only supported on scalar variables"));
-    if (interactive && assignment.operation == QStringLiteral(":="))
+    if (gameWrapped && assignment.operation == QStringLiteral(":="))
         return fail(errorMessage, QStringLiteral("invalid-game-placement: GAME cannot be used on Data variables"));
     definition.data.displayName = definition.baseName;
-    definition.data.interactive = interactive;
     definition.data.dimensions = definition.subscripts;
     definition.data.kind = stock ? ElementKind::Stock
         : assignment.operation == QStringLiteral(":=") ? ElementKind::Data : ElementKind::Variable;

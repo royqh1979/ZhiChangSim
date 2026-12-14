@@ -52,6 +52,26 @@ DiagramView::DiagramView(QGraphicsScene *scene, QWidget *parent)
     m_selectionFrame->setStyleSheet(QStringLiteral("QFrame { border: 2px dashed %1; background-color: rgba(%2, %3, %4, 40); }")
         .arg(color.name()).arg(color.red()).arg(color.green()).arg(color.blue()));
     m_selectionFrame->hide();
+    if (scene)
+        connect(scene, &QGraphicsScene::selectionChanged, this, &DiagramView::updateMouseCursor);
+}
+
+void DiagramView::updateMouseCursor()
+{
+    const auto *diagram = qobject_cast<DiagramScene *>(scene());
+    if (!diagram) {
+        viewport()->unsetCursor();
+        return;
+    }
+    const QPointF scenePosition = mapToScene(m_mousePosition);
+    if (diagram->isDirectEditTextAt(scenePosition)) {
+        viewport()->setCursor(Qt::PointingHandCursor);
+        return;
+    }
+    if (QGraphicsItem *item = itemAt(m_mousePosition))
+        viewport()->setCursor(item->cursor());
+    else
+        viewport()->unsetCursor();
 }
 
 void DiagramView::zoomIn()
@@ -112,7 +132,8 @@ void DiagramView::mousePressEvent(QMouseEvent *event)
     if (event->button() == Qt::LeftButton) {
         const QGraphicsItem *pressedItem = diagram ? diagram->itemAt(mapToScene(event->pos()), QTransform()) : nullptr;
         if (diagram && diagram->tool() == DiagramScene::Tool::Select
-            && (!pressedItem || dynamic_cast<const RoutedItem *>(pressedItem))) {
+            && (!pressedItem || dynamic_cast<const RoutedItem *>(pressedItem))
+            && !diagram->isDirectEditTextAt(mapToScene(event->pos()))) {
             m_areaSelecting = true;
             m_selectionStart = event->pos();
             m_rubberBandRect = QRect();
@@ -140,7 +161,9 @@ void DiagramView::mouseMoveEvent(QMouseEvent *event)
         event->accept();
         return;
     }
+    m_mousePosition = event->pos();
     QGraphicsView::mouseMoveEvent(event);
+    updateMouseCursor();
     if (scene() && scene()->mouseGrabberItem())
         viewport()->setCursor(scene()->mouseGrabberItem()->cursor());
 }
@@ -157,7 +180,9 @@ void DiagramView::mouseReleaseEvent(QMouseEvent *event)
         updateSelection(event->pos());
         finishSelection();
     }
+    m_mousePosition = event->pos();
     QGraphicsView::mouseReleaseEvent(event);
+    updateMouseCursor();
 }
 
 void DiagramView::focusInEvent(QFocusEvent *event)
@@ -182,6 +207,7 @@ void DiagramView::leaveEvent(QEvent *event)
 {
     if (auto *diagram = qobject_cast<DiagramScene *>(scene()))
         diagram->hideCreationPreview();
+    viewport()->unsetCursor();
     QGraphicsView::leaveEvent(event);
 }
 

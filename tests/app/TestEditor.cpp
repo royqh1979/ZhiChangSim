@@ -50,6 +50,7 @@
 #include <QDockWidget>
 #include <QDropEvent>
 #include <QDoubleSpinBox>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QFileDialog>
@@ -281,6 +282,13 @@ void clickConnection(DiagramView &view, const QPointF &from, const QPointF &to)
     QMouseEvent release(QEvent::MouseButtonRelease, end, view.viewport()->mapToGlobal(end),
         Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
     QApplication::sendEvent(view.viewport(), &release);
+}
+
+void sendViewMouseMove(DiagramView &view, const QPoint &position)
+{
+    QMouseEvent event(QEvent::MouseMove, position, view.viewport()->mapToGlobal(position),
+        Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(view.viewport(), &event);
 }
 
 QGraphicsProxyWidget *inlineNameEditorProxy(QGraphicsScene &scene)
@@ -838,9 +846,18 @@ void TestEditor::inlineRenameUndoRedo()
     view.show();
     QVERIFY(QTest::qWaitForWindowExposed(&view));
 
-    QTest::mouseDClick(view.viewport(), Qt::LeftButton, Qt::NoModifier, view.mapFromScene(scene.item(stock)->center()));
+    const QPoint stockText = view.mapFromScene(scene.item(stock)->center());
+    sendViewMouseMove(view, stockText);
+    QTRY_COMPARE(view.viewport()->cursor().shape(), Qt::OpenHandCursor);
+    QTest::mouseClick(view.viewport(), Qt::LeftButton, Qt::NoModifier, stockText);
+    QVERIFY(scene.item(stock)->isSelected());
+    QVERIFY(!inlineNameEditor(scene));
+    sendViewMouseMove(view, stockText);
+    QTRY_COMPARE(view.viewport()->cursor().shape(), Qt::PointingHandCursor);
+    QTest::mouseClick(view.viewport(), Qt::LeftButton, Qt::NoModifier, stockText);
     QLineEdit *editor = inlineNameEditor(scene);
     QVERIFY(editor);
+    QCOMPARE(editor->cursor().shape(), Qt::IBeamCursor);
     QCOMPARE(editor->text(), QStringLiteral("Stock1"));
     QVERIFY(editor->styleSheet().contains(QStringLiteral("border: 2px solid")));
     if (QGuiApplication::platformName() == QStringLiteral("windows")) {
@@ -859,7 +876,7 @@ void TestEditor::inlineRenameUndoRedo()
     controller.undoStack().redo();
     QCOMPARE(static_cast<const ModelElement *>(controller.document().find(stock))->displayName(), QString("Population"));
 
-    QTest::mouseDClick(view.viewport(), Qt::LeftButton, Qt::NoModifier, view.mapFromScene(scene.item(stock)->center()));
+    QTest::mouseClick(view.viewport(), Qt::LeftButton, Qt::NoModifier, view.mapFromScene(scene.item(stock)->center()));
     editor = inlineNameEditor(scene);
     QVERIFY(editor);
     const int commands = controller.undoStack().count();
@@ -874,8 +891,11 @@ void TestEditor::inlineRenameUndoRedo()
     QVERIFY(!inlineNameEditor(scene));
     QCOMPARE(static_cast<const ModelElement *>(controller.document().find(stock))->displayName(), QString("Population"));
 
-    QTest::mouseDClick(view.viewport(), Qt::LeftButton, Qt::NoModifier,
-        view.mapFromScene(dynamic_cast<FlowItem *>(scene.item(flow))->labelRect().center()));
+    const QPoint flowText = view.mapFromScene(dynamic_cast<FlowItem *>(scene.item(flow))->labelRect().center());
+    QTest::mouseClick(view.viewport(), Qt::LeftButton, Qt::NoModifier, flowText);
+    QVERIFY(!inlineNameEditor(scene));
+    QVERIFY(scene.item(flow)->isSelected());
+    QTest::mouseClick(view.viewport(), Qt::LeftButton, Qt::NoModifier, flowText);
     editor = inlineNameEditor(scene);
     QVERIFY(editor);
     QCOMPARE(editor->text(), QStringLiteral("Flow1"));
@@ -887,6 +907,40 @@ void TestEditor::inlineRenameUndoRedo()
     QCOMPARE(static_cast<const ModelElement *>(controller.document().find(flow))->displayName(), QString("Flow1"));
     controller.undoStack().redo();
     QCOMPARE(static_cast<const ModelElement *>(controller.document().find(flow))->displayName(), QString("Infection"));
+
+    scene.clearSelection();
+    scene.item(stock)->setSelected(true);
+    const QPointF originalPosition = scene.item(stock)->pos();
+    const QPoint dragText = view.mapFromScene(scene.item(stock)->center());
+    QMouseEvent dragPress(QEvent::MouseButtonPress, dragText, view.viewport()->mapToGlobal(dragText),
+        Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(view.viewport(), &dragPress);
+    const QPoint dragEnd = dragText + QPoint(QApplication::startDragDistance() + 4, 0);
+    QMouseEvent dragMove(QEvent::MouseMove, dragEnd, view.viewport()->mapToGlobal(dragEnd),
+        Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(view.viewport(), &dragMove);
+    QMouseEvent dragRelease(QEvent::MouseButtonRelease, dragEnd, view.viewport()->mapToGlobal(dragEnd),
+        Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(view.viewport(), &dragRelease);
+    QVERIFY(!inlineNameEditor(scene));
+    QVERIFY(scene.item(stock)->pos() != originalPosition);
+    controller.undoStack().undo();
+
+    const QPoint settledText = view.mapFromScene(scene.item(stock)->center());
+    QElapsedTimer longPressTime;
+    longPressTime.start();
+    QTest::mousePress(view.viewport(), Qt::LeftButton, Qt::NoModifier, settledText);
+    QTest::qWait(QApplication::startDragTime() + 20);
+    QVERIFY(longPressTime.elapsed() >= QApplication::startDragTime());
+    QTest::mouseRelease(view.viewport(), Qt::LeftButton, Qt::NoModifier, settledText);
+    QVERIFY(!inlineNameEditor(scene));
+
+    const EntityId other = controller.document().findByName("Variable1")->id();
+    scene.item(other)->setSelected(true);
+    sendViewMouseMove(view, settledText);
+    QTRY_COMPARE(view.viewport()->cursor().shape(), Qt::OpenHandCursor);
+    QTest::mouseClick(view.viewport(), Qt::LeftButton, Qt::NoModifier, settledText);
+    QVERIFY(!inlineNameEditor(scene));
 }
 
 void TestEditor::flowAndCommentInlineEditing()
@@ -908,7 +962,8 @@ void TestEditor::flowAndCommentInlineEditing()
     view.show();
     QVERIFY(QTest::qWaitForWindowExposed(&view));
 
-    QTest::mouseDClick(view.viewport(), Qt::LeftButton, Qt::NoModifier,
+    flowItem->setSelected(true);
+    QTest::mouseClick(view.viewport(), Qt::LeftButton, Qt::NoModifier,
         view.mapFromScene(flowItem->labelRect().center()));
     QLineEdit *nameEditor = inlineNameEditor(scene);
     QVERIFY(nameEditor);
@@ -917,11 +972,13 @@ void TestEditor::flowAndCommentInlineEditing()
     QTest::keyClick(nameEditor, Qt::Key_Return);
     QCOMPARE(controller.document().findByName("Edited rate")->id(), flow);
 
-    QTest::mouseDClick(view.viewport(), Qt::LeftButton, Qt::NoModifier,
+    QTest::mouseClick(view.viewport(), Qt::LeftButton, Qt::NoModifier,
         view.mapFromScene(flowItem->center()));
     QVERIFY(!inlineNameEditor(scene));
 
-    QTest::mouseDClick(view.viewport(), Qt::LeftButton, Qt::NoModifier,
+    scene.clearSelection();
+    commentItem->setSelected(true);
+    QTest::mouseClick(view.viewport(), Qt::LeftButton, Qt::NoModifier,
         view.mapFromScene(commentItem->center()));
     QLineEdit *commentEditor = nullptr;
     for (QGraphicsItem *candidate : scene.items()) {
@@ -954,8 +1011,10 @@ void TestEditor::namesAllowSpaces()
     auto *view = window.findChild<DiagramView *>();
     QVERIFY(view);
     view->centerOn(scene->item(stock));
-    QTest::mouseDClick(view->viewport(), Qt::LeftButton, Qt::NoModifier,
-        view->mapFromScene(scene->item(stock)->center()));
+    const QPoint stockName = view->mapFromScene(scene->item(stock)->center());
+    QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, stockName);
+    QVERIFY(!inlineNameEditor(*scene));
+    QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, stockName);
     auto *editor = inlineNameEditor(*scene);
     QVERIFY(editor);
     editor->setText("birth");
@@ -7052,6 +7111,11 @@ void TestEditor::layerMenus()
 void TestEditor::menuOrganization()
 {
     MainWindow window;
+    QAction *select = window.findChild<QAction *>(QStringLiteral("selectAction"));
+    QAction *cancel = window.findChild<QAction *>(QStringLiteral("cancelAction"));
+    QVERIFY(select && cancel);
+    QCOMPARE(select->shortcut(), QKeySequence());
+    QCOMPARE(cancel->shortcut(), QKeySequence());
     QStringList titles;
     for (QAction *action : window.menuBar()->actions())
         titles.push_back(action->text());

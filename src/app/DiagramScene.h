@@ -8,6 +8,7 @@
 #include <core/Document.h>
 #include <core/LoopAnalysis.h>
 
+#include <QElapsedTimer>
 #include <QGraphicsScene>
 #include <QHash>
 #include <QPointer>
@@ -54,8 +55,7 @@ public:
     void clearSpacePressed() { m_spacePressed = false; }
     qds::core::EntityId createElementAt(qds::core::ElementKind kind, const QPointF &position);
     void rebuildActiveView();
-    void setInteractiveSimulationValues(bool active, const QHash<qds::core::EntityId, double> &values,
-        const QSet<qds::core::EntityId> &interactiveIds);
+    void setInteractiveSimulationValues(bool active, const QHash<qds::core::EntityId, double> &values);
 
 signals:
     void editingFinished();
@@ -73,6 +73,7 @@ public:
     bool setSelectedEquation(const QString &equation);
     const qds::core::ModelElement *selectedModelElement() const;
     const qds::core::Comment *selectedComment() const;
+    bool isDirectEditTextAt(const QPointF &scenePos) const;
     QVector<qds::core::EntityId> selectedElementIds() const;
     QVector<qds::core::EntityId> findElements(const QString &text) const;
     void selectAllItems();
@@ -112,6 +113,14 @@ protected:
     void drawBackground(QPainter *painter, const QRectF &rect) override;
 
 private:
+    enum class DirectEditKind { None, Name, Value };
+
+    struct DirectEditTarget {
+        DiagramItem *item = nullptr;
+        DirectEditKind kind = DirectEditKind::None;
+    };
+
+    DirectEditTarget directEditTargetAt(const QPointF &scenePos) const;
     void applyChangeNotification(const qds::core::ChangeNotification &notification);
     void refreshVisibility();
     bool elementVisible(qds::core::EntityId id) const;
@@ -168,7 +177,6 @@ private:
     QPointer<QGraphicsProxyWidget> m_parameterEditor;
     ModelParameterSlider *m_parameterSlider = nullptr;
     QHash<qds::core::EntityId, double> m_simulationValues;
-    QSet<qds::core::EntityId> m_interactiveIds;
     bool m_simulationValuesActive = false;
     QPointer<QGraphicsProxyWidget> m_interactiveValueEditor;
     qds::core::EntityId m_interactiveValueEditId = 0;
@@ -187,6 +195,10 @@ private:
     bool m_variableDragging = false;
     bool m_bulkClear = false;
     QPointF m_dragStart;
+    QPoint m_pressScreenPos;
+    QElapsedTimer m_pressTimer;
+    qds::core::EntityId m_pressEditId = 0;
+    DirectEditKind m_pressEditKind = DirectEditKind::None;
     QPointer<DiagramItem> m_dragCursorItem;
     QHash<qds::core::EntityId, QPointF> m_dragOrigins;
     QHash<qds::core::EntityId, QPointer<DiagramItem>> m_copyGhosts;

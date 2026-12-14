@@ -1016,10 +1016,7 @@ void TestMdlFile::gameFunction()
     const ModelElement *gamed = document.findByName("Gamed Variable");
     const ModelElement *equation = document.findByName("Gamed Equation");
     QVERIFY(gamed && equation);
-    QVERIFY(gamed->isInteractive());
-    QVERIFY(equation->isInteractive());
     QCOMPARE(gamed->equation(), QStringLiteral("12"));
-    QVERIFY(!document.findByName("Stock")->isInteractive());
 
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
@@ -1034,7 +1031,7 @@ void TestMdlFile::gameFunction()
         if (variable.inputKind())
             literals.insert(variable.nameKey(), *direct.inputValue(variable.nameKey()));
     }
-    InteractiveSimulationSession session(*compiled.plan, literals, {QStringLiteral("gamed_variable")}, 1234);
+    InteractiveSimulationSession session(*compiled.plan, literals, 1234);
     session.initialize();
     QVERIFY(!session.setCurrentValue(QStringLiteral("gamed_variable"), 20.0));
     session.advance(1);
@@ -1043,18 +1040,15 @@ void TestMdlFile::gameFunction()
     QString error;
     const QByteArray xml = qds::io::DocumentFile::toXml(document, {}, &error);
     QVERIFY(!xml.isEmpty());
+    QVERIFY(!xml.contains(" interactive=\""));
     Document restored;
     qds::io::Workspace workspace;
     QVERIFY(qds::io::DocumentFile::fromXml(xml, restored, workspace, &error));
-    QVERIFY(restored.findByName("Gamed Variable")->isInteractive());
-    QVERIFY(restored.findByName("Gamed Equation")->isInteractive());
 
     Document stockDocument = import(QStringLiteral(
         "rate=GAME(2)~~|\nlevel=GAME(INTEG(rate,1))~~|\n"
         "FINAL TIME=1~~|\nINITIAL TIME=0~~|\nTIME STEP=1~~|\nSAVEPER=1~~|"));
-    QVERIFY(stockDocument.findByName("rate")->isInteractive());
     QVERIFY(stockDocument.findByName("rate")->kind() == ElementKind::Flow);
-    QVERIFY(stockDocument.findByName("level")->isInteractive());
     QVERIFY(stockDocument.findByName("level")->kind() == ElementKind::Stock);
     const SimulationCompileResult stockCompiled = compileSimulation(stockDocument);
     QVERIFY(stockCompiled.plan);

@@ -3980,7 +3980,6 @@ std::optional<SimulationRun> SimulationRun::fromData(SimulationRunData data)
         const InteractiveEditEntry &entry = run.m_interactiveEditLog[index];
         if (entry.nameKey.isEmpty() || !run.m_stateSlots.contains(entry.nameKey)
             || !std::isfinite(entry.previousValue) || !std::isfinite(entry.newValue)
-            || entry.sequence != static_cast<quint64>(index)
             || (index > 0 && entry.stepIndex < run.m_interactiveEditLog[index - 1].stepIndex))
             return std::nullopt;
     }
@@ -5065,11 +5064,10 @@ bool SimulationExecution::setCurrentScalarValue(const QString &nameKey, double v
 class InteractiveSimulationSession::Impl
 {
 public:
-    Impl(const SimulationPlan &plan, SimulationInputValues inputValues, QSet<QString> interactiveNameKeys,
+    Impl(const SimulationPlan &plan, SimulationInputValues inputValues,
         std::optional<quint32> randomSeedOverride, InteractiveSimulationSettings settings)
         : plan(plan)
         , inputValues(std::move(inputValues))
-        , interactiveNameKeys(std::move(interactiveNameKeys))
         , checkpointInterval(settings.checkpointIntervalSteps())
     {
         if (this->inputValues.isEmpty())
@@ -5207,7 +5205,6 @@ public:
 
     const SimulationPlan &plan;
     SimulationInputValues inputValues;
-    QSet<QString> interactiveNameKeys;
     quint32 randomSeed = 0;
     quint64 checkpointInterval = 1024;
     std::unique_ptr<SimulationExecution> execution;
@@ -5218,10 +5215,8 @@ public:
 };
 
 InteractiveSimulationSession::InteractiveSimulationSession(const SimulationPlan &plan,
-    SimulationInputValues inputValues, QSet<QString> interactiveNameKeys,
-    std::optional<quint32> randomSeedOverride, InteractiveSimulationSettings settings)
-    : m_impl(std::make_unique<Impl>(plan, std::move(inputValues), std::move(interactiveNameKeys),
-        randomSeedOverride, settings))
+    SimulationInputValues inputValues, std::optional<quint32> randomSeedOverride, InteractiveSimulationSettings settings)
+    : m_impl(std::make_unique<Impl>(plan, std::move(inputValues), randomSeedOverride, settings))
 {
 }
 
@@ -5299,10 +5294,6 @@ std::optional<ModelIssue> InteractiveSimulationSession::setCurrentValue(const QS
         return ModelIssue {nameKey, IssueSeverity::Error, "Interactive simulation is not initialized",
             "simulation-not-initialized", {}};
     }
-    if (!m_impl->interactiveNameKeys.contains(nameKey)) {
-        return ModelIssue {nameKey, IssueSeverity::Error, "Variable is not interactive",
-            "non-interactive-variable", {}};
-    }
     if (!std::isfinite(value)) {
         return ModelIssue {nameKey, IssueSeverity::Error, "Interactive value must be finite",
             "invalid-interactive-value", {}};
@@ -5312,12 +5303,26 @@ std::optional<ModelIssue> InteractiveSimulationSession::setCurrentValue(const QS
         return ModelIssue {nameKey, IssueSeverity::Error, "Interactive value must be a scalar model variable",
             "invalid-interactive-value", {}};
     }
+    int existing = -1;
+    for (int index = m_impl->entries.size() - 1;
+         index >= 0 && m_impl->entries[index].stepIndex == m_impl->currentStepIndex; --index) {
+        if (m_impl->entries[index].nameKey == nameKey) {
+            existing = index;
+            break;
+        }
+    }
     if (!m_impl->execution->setCurrentScalarValue(nameKey, value)) {
         return ModelIssue {nameKey, IssueSeverity::Error, "Cannot update interactive value",
             "invalid-interactive-value", {}};
     }
-    m_impl->entries.push_back({m_impl->currentStepIndex, static_cast<quint64>(m_impl->entries.size()),
-        nameKey, *previous, value});
+    if (existing >= 0) {
+        if (m_impl->entries[existing].previousValue == value)
+            m_impl->entries.remove(existing);
+        else
+            m_impl->entries[existing].newValue = value;
+    } else if (*previous != value) {
+        m_impl->entries.push_back({m_impl->currentStepIndex, nameKey, *previous, value});
+    }
     return std::nullopt;
 }
 
