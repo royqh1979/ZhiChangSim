@@ -21,8 +21,10 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
+#include <QMessageBox>
 #include <QMouseEvent>
 #include <QScrollArea>
+#include <QSettings>
 #include <QSlider>
 #include <QTabWidget>
 #include <QTemporaryDir>
@@ -355,6 +357,34 @@ void TestSliderGroups::creationAndPersistence()
     QVERIFY(!window.findChild<QDockWidget *>(QStringLiteral("constantsDock")));
     QCOMPARE(sliderItems(scene)[0]->widget()->rowCount(), 2);
     QCOMPARE(sliderItems(scene)[1]->widget()->rowCount(), 2);
+
+    QSettings settings;
+    const QString deletePreference = QStringLiteral("editing/canvasDeleteAction");
+    const QVariant previousPreference = settings.value(deletePreference);
+    settings.setValue(deletePreference, QStringLiteral("ask"));
+    const EntityId removed = sliderItems(scene).front()->id();
+    scene->clearSelection();
+    scene->item(removed)->setSelected(true);
+    bool deleteChoiceShown = false;
+    QTimer promptTimer;
+    promptTimer.setSingleShot(true);
+    connect(&promptTimer, &QTimer::timeout, scene, [&]() {
+        auto *dialog = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        if (!dialog || dialog->objectName() != QStringLiteral("canvasDeleteDialog"))
+            return;
+        deleteChoiceShown = true;
+        dialog->reject();
+    });
+    promptTimer.start(0);
+    scene->removeSelected();
+    promptTimer.stop();
+    settings.setValue(deletePreference, previousPreference);
+    QVERIFY(!deleteChoiceShown);
+    QVERIFY(!controller->document().find(removed));
+    QVERIFY(controller->document().findByName("rate"));
+    QVERIFY(controller->document().findByName("coverage"));
+    controller->undoStack().undo();
+    QCOMPARE(sliderItems(scene).size(), 2);
 
     QTemporaryDir directory;
     QVERIFY(directory.isValid());

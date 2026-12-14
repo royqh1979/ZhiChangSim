@@ -33,7 +33,7 @@ ViewProjection
 
 - 绘图工具栏在 Canvas Chart 后新增独立 画布 Slider 面板 动作，与其它绘图元素共用点击放置、预览和连续创建交互，不进入 Simulation 工具栏。动作不改变 Workbench 或当前选择。
 - 创建时若当前选择包含 Model Parameter，则按显示名排序加入这些实体；否则加入当前模型全部 Model Parameter，同样按显示名排序。允许随后通过设置改变成员。
-- 面板右键复用 DiagramScene 公共 Display properties、Layer/View、复制、删除和 Lock 操作，另提供 `Slider Group Settings...`，不提供 Formula editor。设置对话框只提供按显示名排序的 Model Parameter 多选列表，确认后按该顺序保存绑定；不提供另一套变量公式编辑器。
+- 面板右键复用 DiagramScene 公共 Display properties、Layer/View、复制、删除和 Lock 操作，另提供 `Slider Group Settings...`，不提供 Formula editor。面板是 View 私有对象，只提供 Remove from View；不提供 Delete from Model，也不显示局部/全局删除选择。局部删除直接删除面板定义并支持 undo。设置对话框只提供按显示名排序的 Model Parameter 多选列表，确认后按该顺序保存绑定；不提供另一套变量公式编辑器。
 - 同 View 可重复创建和复制面板，不做数量限制。空绑定面板合法，只显示外框。
 
 ## 4. 紧凑布局与交互

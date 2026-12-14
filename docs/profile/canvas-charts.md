@@ -116,3 +116,9 @@ Slider Group 提取共享几何后，前台复测：create_charts 48.836 ms，to
 前台运行同一 `profile-canvas-charts 10 200 100`：create_charts 176.239 ms，toggle_one 55.777 ms，reflow_one 9.894 ms，rename_run 528.775 ms，view_restore 186.636 ms，resize_one 25.627 ms，style_points_one 257.209 ms，type_causes_strip_one 267.556 ms。重建计数依次为 10/1/0/10/10/1/1/1，图例始终 2000 项，Proxy 10 个、手柄 80 个，checksum 保持 10200100/10200101。
 
 MainWindow 和 CanvasChartWidget 的颜色副本已删除，图表统一查询 RunCatalogEntry 的 RunPresentation；没有新增第二套目录遍历或隐藏类型重建。缩小默认尺寸后 QStackedWidget 不再用 minimumSizeHint 撑出 body，Proxy 几何和 240×180 最小尺寸仍由正式测试验证。绝对耗时不与不同代码阶段直接归因比较，本轮以重建范围、对象数和校验和为验收依据。
+
+## 2026-12-14 View 私有对象删除修正复核
+
+本次只改变纯非模型选择是否进入删除偏好/模型删除提示，不改变 Chart 重建、序列或 Run 会话。前台 `profile-canvas-charts 10 200 100` 全部校验通过：create_charts 58.544 ms、toggle_one 59.454 ms、reflow_one 14.334 ms、rename_run 530.217 ms、view_restore 197.633 ms、resize_one 25.045 ms、style_points_one 247.229 ms、type_causes_strip_one 261.420 ms。重建计数保持 10/1/0/10/10/1/1/1，图例 2000、Proxy 10、手柄 80，checksum 保持 10200100/10200101；绝对耗时只作同场景记录，不据此宣称性能变化。
+
+正式回归覆盖纯 Chart 在 Ask 偏好下不出现局部/全局删除对话框、Remove from View 删除定义、模型变量保留及 undo 恢复；右键菜单仍无 Delete from Model。
