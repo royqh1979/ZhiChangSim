@@ -83,6 +83,7 @@ class TestMonteCarloDialog : public QObject
 
 private slots:
     void configurationAndResults();
+    void zeroParameterInternalRandom();
     void parameterDialogAcceptAndCancel();
     void plotLabelsAndAxisRanges();
     void multipleTargetsAndHistogramBins();
@@ -187,6 +188,40 @@ void TestMonteCarloDialog::configurationAndResults()
     QVERIFY(dialog->isVisible());
     QCOMPARE(sampleCount->value(), 10);
     QCOMPARE(pages->currentIndex(), 0);
+}
+
+void TestMonteCarloDialog::zeroParameterInternalRandom()
+{
+    MainWindow window;
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto *document = window.findChild<DocumentController *>();
+    auto *simulation = window.findChild<SimulationController *>();
+    const EntityId output = document->createVariable(ElementKind::Variable, QPointF());
+    document->renameElement(output, "output");
+    document->setEquation(output, "RANDOM UNIFORM(0, 10, 0)");
+    document->setSimulationSettings({0.0, 1.0, 1.0, 1.0});
+    QVERIFY(document->setNoiseSeed(7));
+    window.findChild<QAction *>(QStringLiteral("monteCarloAction"))->trigger();
+    auto *dialog = window.findChild<MonteCarloDialog *>(QStringLiteral("monteCarloDialog"));
+    QVERIFY(dialog);
+    auto *parameters = dialog->findChild<QTableWidget *>(QStringLiteral("parametersTable"));
+    auto *start = dialog->findChild<QPushButton *>(QStringLiteral("monteCarloStart"));
+    QVERIFY(parameters && start);
+    QCOMPARE(parameters->rowCount(), 0);
+    QVERIFY(start->isEnabled());
+    dialog->findChild<QSpinBox *>(QStringLiteral("sampleCount"))->setValue(16);
+    QSignalSpy progress(simulation, &SimulationController::experimentProgress);
+    start->click();
+    QCOMPARE(progress.count(), 16);
+    QCOMPARE(dialog->findChild<QTabWidget *>(QStringLiteral("monteCarloPages"))->currentIndex(), 1);
+    auto *summary = dialog->findChild<QTableWidget *>(QStringLiteral("monteCarloSummary"));
+    QCOMPARE(summary->item(0, 1)->text(), QStringLiteral("16"));
+    QVERIFY(summary->item(2, 1)->text().toDouble() > 0.0);
+    QCOMPARE(simulation->compilationCount(), quint64(1));
+    QVERIFY(simulation->runs().isEmpty());
+    QVERIFY(!simulation->lastRun());
+    QCOMPARE(document->document().noiseSeed(), std::optional<quint32>(7));
 }
 
 void TestMonteCarloDialog::parameterDialogAcceptAndCancel()

@@ -108,6 +108,7 @@ private slots:
     void latinHypercubeGoldenSequence();
     void summariesAndResultIndependence();
     void caseFailureIsolationAndBaselineFailure();
+    void zeroParameterMonteCarlo();
     void randomRunBatchSeed();
     void cancellationAndTargetValidation();
     void distributionStatistics();
@@ -213,6 +214,17 @@ void TestExperiment::validationAndMatrixCancellation()
     const SimulationInputValues base {{QStringLiteral("a"), 1.0}};
     ExperimentSpec spec;
     QVERIFY(!buildExperimentMatrix(spec, base).issues.isEmpty());
+    ExperimentSpec zeroParameters;
+    zeroParameters.mode = ExperimentMode::MonteCarlo;
+    zeroParameters.sampleCount = 4;
+    zeroParameters.designSeed = 42;
+    const ExperimentMatrixResult zeroMatrix = buildExperimentMatrix(zeroParameters, base);
+    QVERIFY(zeroMatrix.issues.isEmpty());
+    QCOMPARE(zeroMatrix.matrix.cases.size(), 4);
+    for (const SimulationInputValues &values : zeroMatrix.matrix.cases)
+        QCOMPARE(values, base);
+    zeroParameters.mode = ExperimentMode::LatinHypercube;
+    QVERIFY(!buildExperimentMatrix(zeroParameters, base).issues.isEmpty());
     spec.parameters = {listParameter("a", {1.0}), listParameter("a", {2.0})};
     QVERIFY(!buildExperimentMatrix(spec, base).issues.isEmpty());
     spec.parameters = {listParameter("a", {})};
@@ -372,6 +384,79 @@ void TestExperiment::caseFailureIsolationAndBaselineFailure()
     QVERIFY(!distribution.issues.isEmpty());
 }
 
+void TestExperiment::zeroParameterMonteCarlo()
+{
+    Document document;
+    const EntityId a = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId flow = document.createFlow(kDefaultViewId, cloud, stock);
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    document.rename(a, "A");
+    document.rename(stock, "Stock");
+    document.rename(flow, "Supply");
+    document.rename(output, "Output");
+    document.setEquation(a, "2");
+    document.setInitialEquation(stock, "10");
+    document.setEquation(flow, "3");
+    document.setEquation(output, "RANDOM UNIFORM(0, 10, 0) * A");
+    document.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
+    QVERIFY(document.setNoiseSeed(999));
+    const SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY(compiled.plan);
+
+    ExperimentSpec spec;
+    spec.mode = ExperimentMode::MonteCarlo;
+    spec.sampleCount = 4;
+    spec.designSeed = 789;
+    spec.runSeed = 123456;
+    spec.targets = QStringList {QStringLiteral("output"), QStringLiteral("stock")};
+    const ExperimentResult result = evaluateExperiment(*compiled.plan, spec, {});
+    QCOMPARE(result.status, SimulationRunStatus::Completed);
+    QCOMPARE(result.runCount, 4);
+    QCOMPARE(result.cases.size(), 4);
+    QCOMPARE(result.runSeed, quint32(123456));
+    QVERIFY(!result.baseline);
+    const quint32 expectedSeeds[] {545331265, 2211535594, 4152021490, 3857419313};
+    QSet<double> finalValues;
+    for (int index = 0; index < result.cases.size(); ++index) {
+        const ExperimentCase &item = result.cases[index];
+        QCOMPARE(item.caseIndex, index);
+        QCOMPARE(item.caseRunSeed, expectedSeeds[index]);
+        QCOMPARE(item.values, compiled.plan->defaultInputValues());
+        QCOMPARE(item.run->series("stock"), (QVector<double> {10.0, 13.0}));
+        const SimulationRun expected = SimulationRunner(*compiled.plan, item.values, item.caseRunSeed).run();
+        QCOMPARE(item.run->series("output"), expected.series("output"));
+        finalValues.insert(item.summaries.value("output").finalValue);
+    }
+    QCOMPARE(finalValues.size(), 4);
+    const DistributionResult distribution = analyzeDistribution(result, {QStringLiteral("output")});
+    QVERIFY(distribution.issues.isEmpty());
+    QCOMPARE(distribution.targets.front().finalStatistics.count, 4);
+    QVERIFY(distribution.targets.front().finalStatistics.standardDeviation > 0.0);
+
+    const ExperimentResult repeated = evaluateExperiment(*compiled.plan, spec, {});
+    QCOMPARE(repeated.runSeed, result.runSeed);
+    for (int index = 0; index < result.cases.size(); ++index) {
+        QCOMPARE(repeated.cases[index].caseRunSeed, result.cases[index].caseRunSeed);
+        QCOMPARE(repeated.cases[index].run->series("output"), result.cases[index].run->series("output"));
+    }
+    QCOMPARE(document.noiseSeed(), std::optional<quint32>(999));
+
+    document.setEquation(output, "A * Stock");
+    const SimulationCompileResult deterministic = compileSimulation(document);
+    QVERIFY(deterministic.plan);
+    spec.runSeed.reset();
+    const ExperimentResult fixed = evaluateExperiment(*deterministic.plan, spec, {});
+    QCOMPARE(fixed.status, SimulationRunStatus::Completed);
+    QCOMPARE(fixed.cases.size(), 4);
+    const DistributionResult same = analyzeDistribution(fixed, {QStringLiteral("output")});
+    QVERIFY(same.issues.isEmpty());
+    QCOMPARE(same.targets.front().finalStatistics.standardDeviation, 0.0);
+    for (const ExperimentCase &item : fixed.cases)
+        QCOMPARE(item.run->series("output"), (QVector<double> {20.0, 26.0}));
+}
+
 void TestExperiment::randomRunBatchSeed()
 {
     Document document;
@@ -382,13 +467,14 @@ void TestExperiment::randomRunBatchSeed()
     document.setEquation(a, "2");
     document.setEquation(output, "RANDOM UNIFORM(0, 10, 0) * A");
     document.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
-    QVERIFY(document.setNoiseSeed(123456));
+    QVERIFY(document.setNoiseSeed(999));
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
     ExperimentSpec spec;
     spec.mode = ExperimentMode::MonteCarlo;
     spec.sampleCount = 4;
     spec.designSeed = 789;
+    spec.runSeed = 123456;
     spec.parameters = {rangeParameter("a", 0.0, 2.0)};
     spec.targets = QStringList {QStringLiteral("output")};
     const ExperimentResult result = evaluateExperiment(*compiled.plan, spec, {{QStringLiteral("a"), 2.0}});
@@ -396,11 +482,21 @@ void TestExperiment::randomRunBatchSeed()
     QCOMPARE(result.runCount, 4);
     QCOMPARE(result.runSeed, quint32(123456));
     QVERIFY(!result.baseline);
+    const quint32 expectedSeeds[] {545331265, 2211535594, 4152021490, 3857419313};
     for (const ExperimentCase &item : result.cases) {
-        const SimulationRun expected = SimulationRunner(*compiled.plan, item.values, 123456).run();
+        QCOMPARE(item.caseRunSeed, expectedSeeds[item.caseIndex]);
+        const SimulationRun expected = SimulationRunner(*compiled.plan, item.values, item.caseRunSeed).run();
         QCOMPARE(item.run->series("output"), expected.series("output"));
     }
-    QCOMPARE(document.noiseSeed(), std::optional<quint32>(123456));
+    QCOMPARE(document.noiseSeed(), std::optional<quint32>(999));
+
+    spec.runSeed.reset();
+    const ExperimentResult automatic = evaluateExperiment(*compiled.plan, spec, {{QStringLiteral("a"), 2.0}});
+    QCOMPARE(automatic.status, SimulationRunStatus::Completed);
+    QSet<double> automaticValues;
+    for (const ExperimentCase &item : automatic.cases)
+        automaticValues.insert(item.summaries.value("output").finalValue);
+    QVERIFY(automaticValues.size() > 1);
 }
 
 void TestExperiment::cancellationAndTargetValidation()

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <limits>
 #include <random>
+#include <QRandomGenerator>
 #include <QSet>
 
 #ifdef QDS_PROFILE_EXPERIMENT_TIMING
@@ -162,7 +163,7 @@ bool parameterValues(const ExperimentParameter &parameter, ParameterValues &valu
 bool validateCommon(const ExperimentSpec &spec, const SimulationInputValues &baseValues,
     QVector<ModelIssue> &issues)
 {
-    if (spec.parameters.isEmpty())
+    if (spec.parameters.isEmpty() && spec.mode != ExperimentMode::MonteCarlo)
         issues.push_back(experimentIssue(QString(), "No experiment parameters are selected", "missing-experiment-parameter"));
     if (samplingMode(spec.mode)) {
         if (spec.sampleCount <= 0)
@@ -465,7 +466,10 @@ ExperimentResult evaluateExperiment(const SimulationPlan &plan, const Experiment
         return result;
     }
 
-    result.runSeed = plan.noiseSeed().value_or(clockSeed());
+    result.runSeed = spec.mode == ExperimentMode::MonteCarlo
+        ? spec.runSeed.value_or(QRandomGenerator::system()->generate())
+        : plan.noiseSeed().value_or(clockSeed());
+    std::mt19937 caseSeedEngine(result.runSeed);
     QHash<QString, TargetSummary> baselineSummaries;
     ModelIssue summaryIssue;
     if (spec.mode == ExperimentMode::Independent || spec.mode == ExperimentMode::Cartesian) {
@@ -498,8 +502,10 @@ ExperimentResult evaluateExperiment(const SimulationPlan &plan, const Experiment
         }
         ExperimentCase item;
         item.caseIndex = index;
+        item.caseRunSeed = spec.mode == ExperimentMode::MonteCarlo
+            ? (spec.runSeed ? caseSeedEngine() : QRandomGenerator::system()->generate()) : result.runSeed;
         item.values = matrix.matrix.cases[index];
-        item.run = std::make_shared<const SimulationRun>(runExperiment(plan, item.values, result.runSeed, ExperimentProfilePhase::Cases, cancelled));
+        item.run = std::make_shared<const SimulationRun>(runExperiment(plan, item.values, item.caseRunSeed, ExperimentProfilePhase::Cases, cancelled));
         ++result.runCount;
         if (progress)
             progress(result.runCount);

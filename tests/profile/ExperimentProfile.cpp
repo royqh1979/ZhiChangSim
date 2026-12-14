@@ -22,6 +22,7 @@ ModelFixture createModel(int literalCount, int targetCount, int steps)
     const EntityId flow = fixture.document.createFlow(kDefaultViewId, cloud, stock);
     fixture.document.rename(stock, "Stock");
     fixture.document.setInitialEquation(stock, "10");
+    fixture.values.insert(QStringLiteral("stock"), 10.0);
     QStringList flowTerms;
     for (int index = 0; index < literalCount; ++index) {
         const EntityId literal = fixture.document.createVariable(kDefaultViewId, ElementKind::Variable);
@@ -82,6 +83,86 @@ const char *modeName(ExperimentMode mode)
     case ExperimentMode::LatinHypercube: return "latin_hypercube";
     }
     return "unknown";
+}
+
+int profileZeroParameterRandom(int iterations, int steps, int sampleCount, QTextStream &out)
+{
+    Document document;
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    document.rename(output, "Output");
+    document.setEquation(output, "RANDOM UNIFORM(0, 1, 0)");
+    document.setSimulationSettings({0.0, static_cast<double>(steps), 1.0, 1.0});
+    const SimulationCompileResult compiled = compileSimulation(document);
+    if (!compiled.plan)
+        return 10;
+
+    const int caseCount = sampleCount > 0 ? sampleCount : 16;
+    ExperimentSpec spec;
+    spec.mode = ExperimentMode::MonteCarlo;
+    spec.sampleCount = caseCount;
+    spec.designSeed = 42;
+    spec.runSeed = 123456;
+    spec.targets = QStringList {QStringLiteral("output")};
+    QElapsedTimer timer;
+    timer.start();
+    for (int iteration = 0; iteration < iterations; ++iteration) {
+        const ExperimentMatrixResult matrix = buildExperimentMatrix(spec, {});
+        if (!matrix.issues.isEmpty() || matrix.matrix.cases.size() != caseCount)
+            return 11;
+        for (const SimulationInputValues &values : matrix.matrix.cases) {
+            if (!values.isEmpty())
+                return 12;
+        }
+    }
+    const qint64 matrixNs = timer.nsecsElapsed();
+    double resultChecksum = 0.0;
+    double distributionChecksum = 0.0;
+    qint64 distributionNs = 0;
+    int progressNotifications = 0;
+#ifdef QDS_PROFILE_EXPERIMENT_TIMING
+    resetExperimentProfileTimes();
+#endif
+    timer.restart();
+    for (int iteration = 0; iteration < iterations; ++iteration) {
+        const ExperimentResult result = evaluateExperiment(*compiled.plan, spec, SimulationInputValues {}, {},
+            [&progressNotifications](int) { ++progressNotifications; });
+        if (result.status != SimulationRunStatus::Completed || result.runCount != caseCount
+            || result.cases.size() != caseCount || result.baseline) {
+            return 13;
+        }
+        for (const ExperimentCase &item : result.cases) {
+            const TargetSummary summary = item.summaries.value(QStringLiteral("output"));
+            resultChecksum += summary.finalValue + summary.averageValue + summary.minimum + summary.maximum;
+        }
+        QElapsedTimer distributionTimer;
+        distributionTimer.start();
+        const DistributionResult distribution = analyzeDistribution(result, spec.targets);
+        distributionNs += distributionTimer.nsecsElapsed();
+        if (distribution.targets.size() != 1 || !distribution.issues.isEmpty())
+            return 14;
+        const TargetDistribution &target = distribution.targets.front();
+        distributionChecksum += target.finalStatistics.mean + target.finalStatistics.p05
+            + target.finalStatistics.p50 + target.finalStatistics.p95;
+        for (const DistributionTimePoint &point : target.timePoints)
+            distributionChecksum += point.mean + point.p50;
+    }
+    const qint64 totalNs = timer.nsecsElapsed();
+    QVector<quint64> phases(static_cast<int>(ExperimentProfilePhase::Count), 0);
+#ifdef QDS_PROFILE_EXPERIMENT_TIMING
+    phases = experimentProfileTimes();
+#endif
+    const qint64 storedSeriesValues = static_cast<qint64>(caseCount)
+        * compiled.plan->outputVariables().size() * (steps + 1);
+    out << "monte_carlo_internal_random_zero_parameters," << iterations << ',' << steps << ",0,1,"
+        << caseCount << ',' << caseCount << ',' << static_cast<double>(matrixNs) / iterations << ','
+        << static_cast<double>(totalNs) / iterations << ",0,"
+        << static_cast<double>(phases[static_cast<int>(ExperimentProfilePhase::Cases)]) / iterations << ','
+        << static_cast<double>(phases[static_cast<int>(ExperimentProfilePhase::Summary)]) / iterations << ','
+        << static_cast<double>(distributionNs) / iterations << ','
+        << static_cast<double>(progressNotifications) / iterations << ',' << storedSeriesValues << ",0,"
+        << QString::number(resultChecksum, 'g', 17) << ','
+        << QString::number(distributionChecksum, 'g', 17) << '\n';
+    return 0;
 }
 
 int main(int argc, char **argv)
@@ -176,5 +257,5 @@ int main(int argc, char **argv)
             << QString::number(matrixChecksum, 'g', 17) << ',' << QString::number(resultChecksum, 'g', 17) << ','
             << QString::number(distributionChecksum, 'g', 17) << '\n';
     }
-    return 0;
+    return profileZeroParameterRandom(iterations, steps, sampleCount, out);
 }

@@ -85,7 +85,7 @@ bool writeCases(const QString &path, const ExperimentSpec &spec, const Experimen
     CsvFile file;
     if (!file.open(path, errorMessage))
         return false;
-    QStringList headers {QStringLiteral("case_index"), QStringLiteral("status")};
+    QStringList headers {QStringLiteral("case_index"), QStringLiteral("status"), QStringLiteral("case_run_seed")};
     for (const ExperimentParameter &parameter : spec.parameters)
         headers.push_back(QStringLiteral("parameter:") + parameter.nameKey);
     for (const QString &target : spec.targets)
@@ -93,7 +93,7 @@ bool writeCases(const QString &path, const ExperimentSpec &spec, const Experimen
     if (!file.writeRow(headers, errorMessage))
         return false;
     for (const ExperimentCase &item : result.cases) {
-        QStringList row {QString::number(item.caseIndex), statusName(item.status)};
+        QStringList row {QString::number(item.caseIndex), statusName(item.status), QString::number(item.caseRunSeed)};
         for (const ExperimentParameter &parameter : spec.parameters)
             row.push_back(number(item.values.value(parameter.nameKey)));
         for (const QString &target : spec.targets) {
