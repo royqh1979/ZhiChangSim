@@ -91,6 +91,9 @@ public:
     bool advanceInteractive(quint64 stepCount);
     bool rewindInteractive(quint64 stepCount);
     std::optional<qds::core::ModelIssue> setInteractiveCurrentValue(qds::core::EntityId id, double value);
+    std::optional<qds::core::ModelIssue> holdInteractiveCurrentValue(qds::core::EntityId id);
+    std::optional<qds::core::ModelIssue> unholdInteractiveCurrentValue(qds::core::EntityId id);
+    bool isInteractiveCurrentValueHeld(qds::core::EntityId id) const;
     std::optional<double> interactiveCurrentValue(qds::core::EntityId id) const;
     std::shared_ptr<const SimulationRun> interactiveRun() const { return m_interactiveRun; }
     double interactiveCurrentTime() const;
@@ -163,6 +166,7 @@ private:
     bool loadEntry(RunCatalogEntry &entry, QString *errorMessage);
     bool persistMemoryRuns();
     void publishInteractiveResult(const qds::core::SimulationRun &result);
+    std::optional<qds::core::ModelIssue> setInteractiveCurrentValueHeld(qds::core::EntityId id, bool held);
     QHash<qds::core::EntityId, double> interactiveCurrentValues() const;
 
     enum class TaskKind {

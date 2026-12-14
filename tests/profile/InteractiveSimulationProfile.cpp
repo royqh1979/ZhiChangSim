@@ -77,6 +77,23 @@ void prepareSession(InteractiveSimulationSession &session, SimulationRun &middle
     session.advance(1);
 }
 
+void prepareHoldSession(InteractiveSimulationSession &session, SimulationRun &middle)
+{
+    session.initialize();
+    session.advance(4);
+    if (session.holdCurrentValue(QStringLiteral("stock")))
+        return;
+    session.advance(4);
+    if (session.setCurrentValue(QStringLiteral("stock"), 20.0))
+        return;
+    session.advance(4);
+    if (session.unholdCurrentValue(QStringLiteral("stock")))
+        return;
+    session.advance(3);
+    middle = session.currentResult();
+    session.advance(1);
+}
+
 } // namespace
 
 void *operator new(std::size_t size)
@@ -124,6 +141,9 @@ int main(int argc, char **argv)
     const int iterations = argc > 1 ? QString(argv[1]).toInt() : 100;
     if (iterations <= 0)
         return 2;
+    const bool hold = argc > 2 && QString(argv[2]) == QStringLiteral("hold");
+    const auto prepare = hold ? prepareHoldSession : prepareSession;
+    const QString suffix = hold ? QStringLiteral("_hold") : QString();
     const Document document = profileDocument();
     const SimulationCompileResult compiled = compileSimulation(document);
     if (!compiled.plan)
@@ -152,17 +172,19 @@ int main(int argc, char **argv)
         timer.start();
         InteractiveSimulationSession cached(*compiled.plan, SimulationInputValues {}, seed, InteractiveSimulationSettings(4));
         SimulationRun middle = cached.currentResult();
-        prepareSession(cached, middle);
+        prepare(cached, middle);
         originalNs += timer.nsecsElapsed();
         originalAllocations += allocationCount.load();
         originalBytes += allocationBytes.load();
 
         InteractiveSimulationSession uncached(*compiled.plan, SimulationInputValues {}, seed, InteractiveSimulationSettings(0));
         SimulationRun uncachedMiddle = uncached.currentResult();
-        prepareSession(uncached, uncachedMiddle);
+        prepare(uncached, uncachedMiddle);
         if (!sameRun(middle, uncachedMiddle) || middle.times().isEmpty()
             || cached.currentStepIndex() != 16 || uncached.currentStepIndex() != 16
-            || cached.editLog().size() != 3 || uncached.editLog().size() != 3)
+            || cached.editLog().size() != 3 || uncached.editLog().size() != 3
+            || cached.isCurrentValueHeld(QStringLiteral("stock"))
+            || uncached.isCurrentValueHeld(QStringLiteral("stock")))
             return 4;
         samples += middle.times().size();
         captures += qds_checkpoint_profile::captures;
@@ -196,16 +218,16 @@ int main(int argc, char **argv)
 
     QTextStream out(stdout);
     out << "operation,iterations,steps,total_ms,ns_per_step,allocations,bytes,edits,samples,checksum\n";
-    out << "original_with_inputs," << iterations << ",16,"
+    out << "original_with_inputs" << suffix << ',' << iterations << ",16,"
         << QString::number(originalNs / 1e6, 'f', 6) << ','
         << QString::number(originalNs / double(iterations * 16), 'f', 3) << ','
         << originalAllocations << ',' << originalBytes << ",3," << samples << ",\n";
-    out << "full_log_replay," << iterations << ',' << replayedSteps << ','
+    out << "full_log_replay" << suffix << ',' << iterations << ',' << replayedSteps << ','
         << QString::number(replayNs / 1e6, 'f', 6) << ','
         << QString::number(replayNs / double(iterations * replayedSteps), 'f', 3) << ','
         << replayAllocations << ',' << replayBytes << ",3," << samples << ','
         << QString::number(totalChecksum / iterations, 'g', 17) << '\n';
-    out << "checkpoint_replay," << iterations << ",3,"
+    out << "checkpoint_replay" << suffix << ',' << iterations << ",3,"
         << QString::number(checkpointNs / 1e6, 'f', 6) << ','
         << QString::number(checkpointNs / double(iterations * 3), 'f', 3) << ','
         << checkpointAllocations << ',' << checkpointBytesAllocated << ",3," << samples << ','

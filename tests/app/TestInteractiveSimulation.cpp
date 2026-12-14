@@ -21,6 +21,7 @@
 #include <QTableWidget>
 #include <QTabWidget>
 #include <QToolBar>
+#include <QToolButton>
 #include <QtTest>
 
 using namespace qds::core;
@@ -57,8 +58,9 @@ QLineEdit *interactiveValueEditor(DiagramScene *scene)
 {
     for (QGraphicsItem *item : scene->items()) {
         auto *proxy = qgraphicsitem_cast<QGraphicsProxyWidget *>(item);
-        auto *editor = proxy ? qobject_cast<QLineEdit *>(proxy->widget()) : nullptr;
-        if (editor && editor->objectName() == QStringLiteral("interactiveValueEditor"))
+        QWidget *widget = proxy ? proxy->widget() : nullptr;
+        auto *editor = widget ? widget->findChild<QLineEdit *>(QStringLiteral("interactiveValueEditor")) : nullptr;
+        if (editor)
             return editor;
     }
     return nullptr;
@@ -78,6 +80,15 @@ ModelParameterSlider *activeSlider(DiagramScene *scene)
         QGraphicsProxyWidget *proxy = slider ? slider->graphicsProxyWidget() : nullptr;
         if (slider && proxy && proxy->scene() == scene && slider->isVisible())
             return slider;
+    }
+    return nullptr;
+}
+
+QToolButton *resultHoldButton(QTableWidget *table, EntityId id)
+{
+    for (int row = 0; row < table->rowCount(); ++row) {
+        if (table->item(row, 0)->data(Qt::UserRole).toULongLong() == id)
+            return qobject_cast<QToolButton *>(table->cellWidget(row, 3));
     }
     return nullptr;
 }
@@ -110,6 +121,7 @@ private slots:
     void sessionToolbarCanvasAndResults();
     void allScalarElementsAcceptCurrentValues();
     void selectedExternalTextUsesSelectionColor();
+    void holdFromCanvasAndResults();
     void canvasTextboxCommitAndCancel();
     void automaticResultsForRunsAndLive();
     void wfinvStepBoundary();
@@ -297,6 +309,77 @@ void TestInteractiveSimulationUi::selectedExternalTextUsesSelectionColor()
     QCOMPARE(colorPixelCount(*parameter, diagram_palette::SelectionColor, parameterText), 0);
 }
 
+void TestInteractiveSimulationUi::holdFromCanvasAndResults()
+{
+    MainWindow window;
+    window.resize(1000, 700);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto *simulation = window.findChild<SimulationController *>();
+    auto *scene = window.findChild<DiagramScene *>();
+    auto *view = window.findChild<DiagramView *>();
+    const ModelIds ids = createModel(window);
+    window.findChild<QAction *>("interactiveSimulationAction")->trigger();
+    QTRY_VERIFY(simulation->interactiveSimulationEnabled());
+    window.findChild<QDialog *>("runResultsDialog")->show();
+    QApplication::processEvents();
+    auto *results = window.findChild<QTableWidget *>("interactiveResultsTable");
+    auto *history = window.findChild<QTableWidget *>("interactiveEditHistoryTable");
+    auto *stock = dynamic_cast<VariableItem *>(scene->item(ids.stock));
+    QVERIFY(results && history && stock);
+    view->centerOn(stock);
+    QApplication::processEvents();
+    const QPoint point = view->mapFromScene(stock->mapToScene(stock->valueRect().center()));
+    QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, point);
+    QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, point);
+    QTRY_VERIFY(interactiveValueEditor(scene));
+    auto *editor = interactiveValueEditor(scene);
+    auto *hold = editor->parentWidget()->findChild<QToolButton *>("interactiveHoldButton");
+    QVERIFY(hold);
+    QCOMPARE(hold->cursor().shape(), Qt::PointingHandCursor);
+    QVERIFY(!hold->isChecked());
+    QTest::mouseClick(hold, Qt::LeftButton);
+    QTRY_VERIFY(simulation->isInteractiveCurrentValueHeld(ids.stock));
+    QTRY_VERIFY(stock->valueHeld());
+    QVERIFY(colorPixelCount(*stock, diagram_palette::SelectionColor, stock->heldMarkerRect()) > 0);
+    QCOMPARE(simulation->interactiveEditLog().size(), 1);
+    QVERIFY(simulation->interactiveEditLog().front().newHeld);
+    QTRY_COMPARE(history->item(0, 3)->text(), QStringLiteral("Hold"));
+    QToolButton *resultHold = resultHoldButton(results, ids.stock);
+    QVERIFY(resultHold && resultHold->isChecked());
+
+    QTest::mouseClick(resultHold, Qt::LeftButton);
+    QTRY_VERIFY(!simulation->isInteractiveCurrentValueHeld(ids.stock));
+    QTRY_VERIFY(!stock->valueHeld());
+    QCOMPARE(colorPixelCount(*stock, diagram_palette::SelectionColor, stock->heldMarkerRect()), 0);
+    QVERIFY(simulation->interactiveEditLog().isEmpty());
+    QCOMPARE(history->rowCount(), 0);
+
+    QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, point);
+    QTRY_VERIFY(interactiveValueEditor(scene));
+    editor = interactiveValueEditor(scene);
+    QTest::keyClicks(editor, QStringLiteral("10"));
+    hold = editor->parentWidget()->findChild<QToolButton *>("interactiveHoldButton");
+    QTest::mouseClick(hold, Qt::LeftButton);
+    QTRY_VERIFY(simulation->isInteractiveCurrentValueHeld(ids.stock));
+    QCOMPARE(simulation->interactiveCurrentValue(ids.stock), std::optional<double>(10.0));
+    QCOMPARE(simulation->interactiveEditLog().size(), 1);
+    QCOMPARE(simulation->interactiveEditLog().front().previousValue, 1.0);
+    QCOMPARE(simulation->interactiveEditLog().front().newValue, 10.0);
+    QVERIFY(simulation->interactiveEditLog().front().newHeld);
+    QTRY_COMPARE(history->item(0, 3)->text(), QStringLiteral("Set + Hold"));
+    resultHold = resultHoldButton(results, ids.stock);
+    QVERIFY(resultHold && resultHold->isChecked());
+
+    QTest::mouseClick(resultHold, Qt::LeftButton);
+    QTRY_VERIFY(!simulation->isInteractiveCurrentValueHeld(ids.stock));
+    QCOMPARE(simulation->interactiveEditLog().size(), 1);
+    QVERIFY(!simulation->interactiveEditLog().front().newHeld);
+    QTRY_COMPARE(history->item(0, 3)->text(), QStringLiteral("Set"));
+    window.findChild<QAction *>("interactiveForwardAction")->trigger();
+    QCOMPARE(simulation->interactiveCurrentValue(ids.stock), std::optional<double>(20.0));
+}
+
 void TestInteractiveSimulationUi::canvasTextboxCommitAndCancel()
 {
     MainWindow window;
@@ -365,8 +448,9 @@ void TestInteractiveSimulationUi::canvasTextboxCommitAndCancel()
     QVERIFY(history);
     window.findChild<QDialog *>("runResultsDialog")->show();
     QTRY_COMPARE(history->rowCount(), 1);
-    QCOMPARE(history->item(0, 3)->text(), QStringLiteral("1"));
-    QCOMPARE(history->item(0, 4)->text(), QStringLiteral("-150"));
+    QCOMPARE(history->item(0, 3)->text(), QStringLiteral("Set"));
+    QCOMPARE(history->item(0, 4)->text(), QStringLiteral("1"));
+    QCOMPARE(history->item(0, 5)->text(), QStringLiteral("-150"));
 
     QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, point);
     QTRY_VERIFY(interactiveValueEditor(scene));

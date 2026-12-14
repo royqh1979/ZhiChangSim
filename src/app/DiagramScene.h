@@ -20,6 +20,7 @@ class QGraphicsProxyWidget;
 class QImage;
 class QMenu;
 class ModelParameterSlider;
+class QLineEdit;
 
 class DiagramScene : public QGraphicsScene
 {
@@ -55,7 +56,8 @@ public:
     void clearSpacePressed() { m_spacePressed = false; }
     qds::core::EntityId createElementAt(qds::core::ElementKind kind, const QPointF &position);
     void rebuildActiveView();
-    void setInteractiveSimulationValues(bool active, const QHash<qds::core::EntityId, double> &values);
+    void setInteractiveSimulationValues(bool active, const QHash<qds::core::EntityId, double> &values,
+        const QSet<qds::core::EntityId> &heldIds = {});
 
 signals:
     void editingFinished();
@@ -64,6 +66,7 @@ signals:
     void editingLockRequested(bool locked);
     void operationRejected(const QString &message);
     void interactiveValueEdited(qds::core::EntityId id, double value);
+    void interactiveHoldChanged(qds::core::EntityId id, bool held);
 
 public:
     void removeSelected();
@@ -177,8 +180,10 @@ private:
     QPointer<QGraphicsProxyWidget> m_parameterEditor;
     ModelParameterSlider *m_parameterSlider = nullptr;
     QHash<qds::core::EntityId, double> m_simulationValues;
+    QSet<qds::core::EntityId> m_simulationHeldIds;
     bool m_simulationValuesActive = false;
     QPointer<QGraphicsProxyWidget> m_interactiveValueEditor;
+    QPointer<QLineEdit> m_interactiveLineEdit;
     qds::core::EntityId m_interactiveValueEditId = 0;
     bool m_interactiveValueReturnPressed = false;
     qds::core::EntityId m_inlineEditId = 0;
