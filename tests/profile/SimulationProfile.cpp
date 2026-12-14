@@ -547,7 +547,9 @@ int main(int argc, char **argv)
     literalDocument.rename(literalRate, "rate");
     literalDocument.rename(literalStock, "stock");
     literalDocument.setEquation(literalInitial, "2");
+    literalDocument.setModelParameter(literalInitial, true);
     literalDocument.setEquation(literalRate, "3");
+    literalDocument.setModelParameter(literalRate, true);
     literalDocument.setInitialEquation(literalStock, "start_value");
     literalDocument.setEquation(literalFlow, "rate");
     literalDocument.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
@@ -599,7 +601,9 @@ int main(int argc, char **argv)
     stockFlowDocument.rename(inputStock, "stock");
     stockFlowDocument.rename(inputFlow, "supply");
     stockFlowDocument.setInitialEquation(inputStock, "2");
+    stockFlowDocument.setModelParameter(inputStock, true);
     stockFlowDocument.setEquation(inputFlow, "3");
+    stockFlowDocument.setModelParameter(inputFlow, true);
     stockFlowDocument.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
     const SimulationCompileResult stockFlowPlan = compileSimulation(stockFlowDocument);
     if (!stockFlowPlan.plan)
@@ -681,14 +685,14 @@ int main(int argc, char **argv)
            << randomRunNs / 1000.0 / (randomRunCount * steps * 5) << "\n";
     output << "simulation_random_checksum," << randomChecksum << ",\n";
     output << "simulation_random_checksum_per_run," << randomExpected << ",\n";
-    output << "simulation_literal_full_cycle," << literalFullCount << ',' << literalFullNs / 1.0e6 << ','
+    output << "simulation_model_parameter_full_cycle," << literalFullCount << ',' << literalFullNs / 1.0e6 << ','
            << literalFullNs / 1000.0 / literalFullCount << "\n";
-    output << "simulation_literal_full_compilations," << literalFullCount << ",\n";
-    output << "simulation_literal_full_checksum," << literalFullChecksum << ",\n";
-    output << "simulation_literal_reused_cycle," << literalReuseCount << ',' << literalReuseNs / 1.0e6 << ','
+    output << "simulation_model_parameter_full_compilations," << literalFullCount << ",\n";
+    output << "simulation_model_parameter_full_checksum," << literalFullChecksum << ",\n";
+    output << "simulation_model_parameter_reused_cycle," << literalReuseCount << ',' << literalReuseNs / 1.0e6 << ','
            << literalReuseNs / 1000.0 / literalReuseCount << "\n";
-    output << "simulation_literal_reused_compilations,1,\n";
-    output << "simulation_literal_reused_checksum," << literalReuseChecksum << ",\n";
+    output << "simulation_model_parameter_reused_compilations,1,\n";
+    output << "simulation_model_parameter_reused_checksum," << literalReuseChecksum << ",\n";
     output << "simulation_stock_flow_reused_cycle," << count << ',' << stockFlowNs / 1.0e6 << ','
            << stockFlowNs / 1000.0 / count << "\n";
     output << "simulation_stock_flow_reused_compilations,1,\n";

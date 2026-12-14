@@ -248,13 +248,13 @@ public:
     using Cancellation = std::function<bool()>;
 
     explicit SimulationRunner(const SimulationPlan &plan);
-    SimulationRunner(const SimulationPlan &plan, SimulationInputValues literalValues,
+    SimulationRunner(const SimulationPlan &plan, SimulationInputValues inputValues,
         std::optional<quint32> randomSeedOverride = std::nullopt);
     SimulationRun run(const Cancellation &cancelled = {});
 
 private:
     const SimulationPlan &m_plan;
-    SimulationInputValues m_literalValues;
+    SimulationInputValues m_inputValues;
     std::optional<quint32> m_randomSeedOverride;
 };
 
@@ -271,7 +271,7 @@ class InteractiveSimulationSession
 public:
     using Cancellation = SimulationRunner::Cancellation;
 
-    InteractiveSimulationSession(const SimulationPlan &plan, SimulationInputValues literalValues,
+    InteractiveSimulationSession(const SimulationPlan &plan, SimulationInputValues inputValues,
         QSet<QString> interactiveNameKeys, std::optional<quint32> randomSeedOverride = std::nullopt,
         InteractiveSimulationSettings settings = {});
     ~InteractiveSimulationSession();

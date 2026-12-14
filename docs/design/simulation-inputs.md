@@ -16,6 +16,23 @@
 
 数值 Literal 只是技术前提，不自动代表业务上的参数角色。Model Parameter 是用户的显式声明，不是由当前公式反推出来的临时状态。本文的合法 Literal 均指有限数值；NaN、Inf、数组 Literal 和字符串不属于本功能。
 
+### 1.1 Model Parameters 与 Input Values
+
+`inputValues` 是一次 Run 所需的完整固定输入值，`modelParameters` 是其中允许用户调节或扰动的参数子集。二者不能合并：只保存参数会漏掉非参数固定输入；把所有固定输入都视为参数又会重新引入“Literal 自动成为参数”的旧语义。
+
+| 元素 | inputValues | modelParameters | 原因 |
+| --- | --- | --- | --- |
+| Literal Variable，已声明为参数 | 包含 | 包含 | 可用 Slider、Sensitivity、Monte Carlo |
+| Literal Variable，未声明为参数 | 包含 | 不包含 | 仍影响计算，但不是自变量 |
+| 数值 Stock 初值，未声明为参数 | 包含 | 不包含 | Run 仍需要初始值 |
+| Constant Flow，未声明为参数 | 包含 | 不包含 | Run 仍需要固定流量 |
+| 普通公式 Variable/Flow | 不包含 | 不包含 | 由公式逐点计算 |
+| 非 Literal Stock 初值 | 不包含 | 不包含 | 由 initialEquation 初始化 |
+
+- `inputValues` 服务执行和结果复现：Runner、Live、实验 Case、Snapshot 和 `.qdsrun` 都需要完整固定输入。
+- `modelParameters` 服务界面和分析资格：决定哪些值可以出现在元素 Slider、画布 Slider 面板、Sensitivity 和 Monte Carlo 中。
+- 参数角色变化不需要重建 Plan；实际输入值变化只需建立新的 `inputValues` 快照并复用 Plan。
+
 ## 2. 核心不变量
 
 ```text

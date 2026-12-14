@@ -82,7 +82,7 @@ Simulation 菜单/工具栏新增 checkable QAction `Live simulation`（objectNa
 
 ## 6. 画布外观
 
-- Model Parameter 的名称使用专用颜色（`DiagramPalette::InputLiteralColor`），与普通元素区分；Literal Variable、Stock 初值和 Constant Flow 均适用。Lock/Live 下单选参数显示元素 Slider；Parameter range 是必需的有效模型元数据，不再为无 range 的 Literal 创建临时 Slider。
+- Model Parameter 的名称使用专用颜色（`DiagramPalette::ModelParameterColor`），与普通元素区分；Literal Variable、Stock 初值和 Constant Flow 均适用。Lock/Live 下单选参数显示元素 Slider；Parameter range 是必需的有效模型元数据，不再为无 range 的 Literal 创建临时 Slider。
 - Literal Variable 与 Stock 初值在名称下方显示参数值，Constant Flow 在名称附近显示固定流量；未选中时也显示，字号不缩小。选中原有 hover/选中样式不变，非参数不使用参数专用外观。
 - 数值随 `diagramUpdated` 变更通知刷新（与 Slider 写入 Document 的通知同一路径），不另建刷新通道。已选元素的 `updated` 通知同步 Slider 代理，使首次声明参数、Parameter range 变化、参数资格失效/恢复和数值行几何变化都能立即显示、隐藏或重定位，不要求重新选择。
 - 颜色和数值显示恒常启用，不随交互模式开关切换：建模期同样可见，避免两套渲染规则。

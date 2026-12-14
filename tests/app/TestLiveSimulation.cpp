@@ -121,7 +121,7 @@ void discardDeferredDeletes()
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
 }
 
-QSlider *literalSlider(DiagramScene *scene)
+QSlider *parameterSlider(DiagramScene *scene)
 {
     for (QGraphicsItem *item : scene->items()) {
         auto *proxy = qgraphicsitem_cast<QGraphicsProxyWidget *>(item);
@@ -148,7 +148,7 @@ private slots:
     void resetAndDestructionDuringLiveRun();
     void mainWindowActionsAndTable();
     void canvasLiveVisibilityAndViewport();
-    void literalAppearanceAndSlider();
+    void modelParameterAppearanceAndSlider();
 };
 
 void TestLiveSimulation::liveSessionAndSnapshot()
@@ -542,7 +542,7 @@ void TestLiveSimulation::canvasLiveVisibilityAndViewport()
     QCOMPARE(charts[1]->chart()->chart()->series().size(), 1);
 }
 
-void TestLiveSimulation::literalAppearanceAndSlider()
+void TestLiveSimulation::modelParameterAppearanceAndSlider()
 {
     MainWindow window;
     window.show();
@@ -559,8 +559,8 @@ void TestLiveSimulation::literalAppearanceAndSlider()
     QVERIFY(!rateItem->valueRect().isEmpty());
     QVERIFY(!outputItem->isModelParameter());
     QVERIFY(outputItem->valueRect().isEmpty());
-    QVERIFY(colorPixelCount(*rateItem, diagram_palette::InputLiteralColor) > 0);
-    QCOMPARE(colorPixelCount(*outputItem, diagram_palette::InputLiteralColor), 0);
+    QVERIFY(colorPixelCount(*rateItem, diagram_palette::ModelParameterColor) > 0);
+    QCOMPARE(colorPixelCount(*outputItem, diagram_palette::ModelParameterColor), 0);
 
     document->setModelParameterValue(ids.rate, 3.5);
     QCOMPARE(rateItem->parameterValue().value_or(0.0), 3.5);
@@ -576,7 +576,7 @@ void TestLiveSimulation::literalAppearanceAndSlider()
     lockAction->setChecked(false);
     QVERIFY(lockAction->isChecked());
     QVERIFY(scene->editingLocked());
-    auto *slider = literalSlider(scene);
+    auto *slider = parameterSlider(scene);
     QVERIFY(slider && slider->isVisible());
     auto *defaultMinimum = slider->parentWidget()->findChild<QLabel *>(QStringLiteral("modelParameterMinimum"));
     auto *defaultMaximum = slider->parentWidget()->findChild<QLabel *>(QStringLiteral("modelParameterMaximum"));
@@ -587,7 +587,7 @@ void TestLiveSimulation::literalAppearanceAndSlider()
     QVERIFY(rate && rate->parameterRange());
     QCOMPARE(*rate->parameterRange(), (SimulationRange {0.0, 4.0, 0.02}));
     QVERIFY(document->setParameterRange(ids.rate, SimulationRange {0.0, 10.0, 0.5}));
-    QCOMPARE(literalSlider(scene), slider);
+    QCOMPARE(parameterSlider(scene), slider);
     slider->setValue(7500);
     scene->clearSelection();
     QVERIFY(!rateItem->isSelected());

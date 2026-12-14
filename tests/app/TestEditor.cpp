@@ -181,7 +181,7 @@ private:
     QFont m_font;
 };
 
-QGraphicsProxyWidget *literalEditorProxy(QGraphicsScene &scene)
+QGraphicsProxyWidget *parameterEditorProxy(QGraphicsScene &scene)
 {
     for (QGraphicsItem *item : scene.items()) {
         auto *proxy = qgraphicsitem_cast<QGraphicsProxyWidget *>(item);
@@ -191,9 +191,9 @@ QGraphicsProxyWidget *literalEditorProxy(QGraphicsScene &scene)
     return nullptr;
 }
 
-QWidget *literalEditorWidget(QGraphicsScene &scene)
+QWidget *parameterEditorWidget(QGraphicsScene &scene)
 {
-    QGraphicsProxyWidget *proxy = literalEditorProxy(scene);
+    QGraphicsProxyWidget *proxy = parameterEditorProxy(scene);
     return proxy ? proxy->widget() : nullptr;
 }
 
@@ -420,7 +420,7 @@ private slots:
     void simulationControls();
     void mdlStyleUiSimulation();
     void lockAndModelParameterSlider();
-    void wfinvLiteralSliderDrag();
+    void wfinvModelParameterSliderDrag();
     void lockDuringSimulation();
     void stockDiagnosticPresentation();
     void diagramConsistencyPresentation();
@@ -1100,16 +1100,16 @@ void TestEditor::formulaEditorDialog()
     QCOMPARE(model->displayName(), QString("Population"));
     QCOMPARE(controller.undoStack().count(), beforeReadOnly);
 
-    DocumentController literalController;
-    const EntityId literal = literalController.createVariable(ElementKind::Variable, QPointF());
-    literalController.setEquation(literal, "2");
-    QVERIFY(literalController.setModelParameter(literal, true));
-    ModelElementEditorDialog cancelledRange(&literalController, literal);
+    DocumentController parameterController;
+    const EntityId literal = parameterController.createVariable(ElementKind::Variable, QPointF());
+    parameterController.setEquation(literal, "2");
+    QVERIFY(parameterController.setModelParameter(literal, true));
+    ModelElementEditorDialog cancelledRange(&parameterController, literal);
     cancelledRange.reject();
-    const auto *cancelledRangeModel = static_cast<const ModelElement *>(literalController.document().find(literal));
+    const auto *cancelledRangeModel = static_cast<const ModelElement *>(parameterController.document().find(literal));
     QVERIFY(cancelledRangeModel->parameterRange());
     QCOMPARE(*cancelledRangeModel->parameterRange(), (SimulationRange {0.0, 4.0, 0.02}));
-    ModelElementEditorDialog rangeDialog(&literalController, literal);
+    ModelElementEditorDialog rangeDialog(&parameterController, literal);
     auto *tabs = rangeDialog.findChild<QTabWidget *>(QStringLiteral("formulaTabs"));
     auto *minimum = rangeDialog.findChild<NumericSpinBox *>(QStringLiteral("rangeMinimum"));
     auto *maximum = rangeDialog.findChild<NumericSpinBox *>(QStringLiteral("rangeMaximum"));
@@ -1127,9 +1127,9 @@ void TestEditor::formulaEditorDialog()
     QCOMPARE(maximum->text(), QStringLiteral("10"));
     QCOMPARE(step->text(), QStringLiteral("0.5"));
     rangeDialog.accept();
-    const auto *literalModel = static_cast<const ModelElement *>(literalController.document().find(literal));
-    QVERIFY(literalModel->parameterRange());
-    QCOMPARE(*literalModel->parameterRange(), (SimulationRange {0.0, 10.0, 0.5}));
+    const auto *parameterModel = static_cast<const ModelElement *>(parameterController.document().find(literal));
+    QVERIFY(parameterModel->parameterRange());
+    QCOMPARE(*parameterModel->parameterRange(), (SimulationRange {0.0, 10.0, 0.5}));
     rangeDialog.setReadOnly(true);
     QVERIFY(!minimum->isEnabled() && !maximum->isEnabled() && !step->isEnabled());
     rangeDialog.accept();
@@ -5325,7 +5325,7 @@ void TestEditor::lockAndModelParameterSlider()
     QVERIFY(!scene->setSelectedEquation("9"));
     QCOMPARE(controller->undoStack().count(), commandCount);
 
-    QWidget *sliderWidget = literalEditorWidget(*scene);
+    QWidget *sliderWidget = parameterEditorWidget(*scene);
     QSlider *slider = sliderWidget ? sliderWidget->findChild<QSlider *>(QStringLiteral("modelParameterSlider")) : nullptr;
     QLabel *minimum = sliderWidget ? sliderWidget->findChild<QLabel *>(QStringLiteral("modelParameterMinimum")) : nullptr;
     QLabel *maximum = sliderWidget ? sliderWidget->findChild<QLabel *>(QStringLiteral("modelParameterMaximum")) : nullptr;
@@ -5338,10 +5338,10 @@ void TestEditor::lockAndModelParameterSlider()
     QCOMPARE(slider->minimumHeight(), 0);
     QCOMPARE(slider->cursor().shape(), Qt::SizeHorCursor);
     QVERIFY(slider->styleSheet().contains(QStringLiteral("width: 24px")));
-    QGraphicsProxyWidget *literalProxy = literalEditorProxy(*scene);
-    QVERIFY(literalProxy);
-    QCOMPARE(literalProxy->pos().x() + literalProxy->size().width() / 2.0, scene->item(literal)->pos().x());
-    QCOMPARE(literalProxy->pos().y(), scene->item(literal)->pos().y()
+    QGraphicsProxyWidget *parameterProxy = parameterEditorProxy(*scene);
+    QVERIFY(parameterProxy);
+    QCOMPARE(parameterProxy->pos().x() + parameterProxy->size().width() / 2.0, scene->item(literal)->pos().x());
+    QCOMPARE(parameterProxy->pos().y(), scene->item(literal)->pos().y()
         + scene->item(literal)->shape().boundingRect().bottom() + 4.0);
     const quint64 compilationRevision = controller->compilationRevision();
     QVERIFY(controller->setModelParameterValue(literal, 4.0));
@@ -5440,7 +5440,7 @@ void TestEditor::lockAndModelParameterSlider()
     QVERIFY(!lockAction->isChecked());
 }
 
-void TestEditor::wfinvLiteralSliderDrag()
+void TestEditor::wfinvModelParameterSliderDrag()
 {
     MainWindow window;
     window.show();
@@ -5466,7 +5466,7 @@ void TestEditor::wfinvLiteralSliderDrag()
     QVERIFY(lockAction);
     lockAction->trigger();
     QVERIFY(scene->editingLocked());
-    QWidget *defaultSliderWidget = literalEditorWidget(*scene);
+    QWidget *defaultSliderWidget = parameterEditorWidget(*scene);
     QVERIFY(defaultSliderWidget && defaultSliderWidget->isVisible());
     auto *defaultMinimum = defaultSliderWidget->findChild<QLabel *>(QStringLiteral("modelParameterMinimum"));
     auto *defaultMaximum = defaultSliderWidget->findChild<QLabel *>(QStringLiteral("modelParameterMaximum"));
@@ -5491,7 +5491,7 @@ void TestEditor::wfinvLiteralSliderDrag()
     QTRY_VERIFY(!simulation->isBusy());
     QVERIFY(scene->editingLocked());
     scene->item(productivity->id())->setSelected(true);
-    QWidget *sliderWidget = literalEditorWidget(*scene);
+    QWidget *sliderWidget = parameterEditorWidget(*scene);
     QSlider *slider = sliderWidget ? sliderWidget->findChild<QSlider *>(QStringLiteral("modelParameterSlider")) : nullptr;
     QLabel *minimum = sliderWidget ? sliderWidget->findChild<QLabel *>(QStringLiteral("modelParameterMinimum")) : nullptr;
     QLabel *maximum = sliderWidget ? sliderWidget->findChild<QLabel *>(QStringLiteral("modelParameterMaximum")) : nullptr;
@@ -5565,7 +5565,7 @@ void TestEditor::lockDuringSimulation()
     QVERIFY(lockAction->isChecked());
 
     scene->item(rate)->setSelected(true);
-    QWidget *sliderWidget = literalEditorWidget(*scene);
+    QWidget *sliderWidget = parameterEditorWidget(*scene);
     QSlider *slider = sliderWidget ? sliderWidget->findChild<QSlider *>(QStringLiteral("modelParameterSlider")) : nullptr;
     QVERIFY(slider && slider->isEnabled());
     QVERIFY(controller->setParameterRange(rate, SimulationRange {0.0, 10.0, 0.5}));

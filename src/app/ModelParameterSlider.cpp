@@ -136,13 +136,13 @@ void ModelParameterSlider::loadParameter()
     ++m_refreshCount;
     const auto *element = m_controller
         ? dynamic_cast<const ModelElement *>(m_controller->document().find(m_id)) : nullptr;
-    const std::optional<double> literal = element && m_controller->document().isModelParameter(m_id)
+    const std::optional<double> parameterValue = element && m_controller->document().isModelParameter(m_id)
         ? m_controller->document().scalarLiteralTargetValue(m_id) : std::nullopt;
     if (element) {
         m_name->setText(fontMetrics().elidedText(element->displayName(), Qt::ElideRight, 160));
         m_name->setToolTip(element->displayName());
     }
-    if (!literal) {
+    if (!parameterValue) {
         if (m_compact && element) {
             m_compactValue->setText(QStringLiteral("—"));
             m_slider->setEnabled(false);
@@ -153,13 +153,13 @@ void ModelParameterSlider::loadParameter()
         return;
     }
     if (!m_slider->isSliderDown())
-        m_range = element->parameterRange().value_or(defaultSimulationRange(*literal));
+        m_range = element->parameterRange().value_or(defaultSimulationRange(*parameterValue));
     m_minimum->setText(displayNumber(m_range.minimum));
     m_maximum->setText(displayNumber(m_range.maximum));
-    m_value->setText(displayNumber(*literal));
-    m_compactValue->setText(displayNumber(*literal));
-    m_compactValue->setToolTip(displayNumber(*literal));
-    updateSlider(*literal);
+    m_value->setText(displayNumber(*parameterValue));
+    m_compactValue->setText(displayNumber(*parameterValue));
+    m_compactValue->setToolTip(displayNumber(*parameterValue));
+    updateSlider(*parameterValue);
     m_slider->setEnabled(!m_readOnly);
     show();
 }

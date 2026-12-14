@@ -1,5 +1,7 @@
 # 标量 Literal 输入与 Plan 复用 Profile
 
+> 当前功能名称已统一为 Model Parameters。历史输出 `simulation_literal_*` 对应当前 `simulation_model_parameter_*`，`update_literal` 对应 `update_parameter`；本文保留历史记录原名。最新同场景结果见 [Model Parameters](model-parameters.md)。
+
 ## 场景与不变量
 
 使用 Windows、MinGW GCC 8.1.0、Qt 5.15.18 静态 Release，直接运行：

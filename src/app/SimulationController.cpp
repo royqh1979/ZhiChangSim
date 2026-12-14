@@ -24,13 +24,13 @@ using namespace qds::core;
 class SimulationRunRequest
 {
 public:
-    SimulationRunRequest(std::shared_ptr<const SimulationPlan> plan, SimulationInputValues literalValues,
+    SimulationRunRequest(std::shared_ptr<const SimulationPlan> plan, SimulationInputValues inputValues,
         QString runName, quint64 modelRevision, QVector<RunVariableInfo> variables,
         QHash<QString, QVector<QString>> causes, QStringList sensitivityTargets = {},
         SensitivityRanges sensitivityRanges = {}, std::optional<quint32> randomSeedOverride = std::nullopt,
         QSet<QString> modelParameters = {})
         : plan(std::move(plan))
-        , literalValues(std::move(literalValues))
+        , inputValues(std::move(inputValues))
         , runName(std::move(runName))
         , modelRevision(modelRevision)
         , variables(std::move(variables))
@@ -43,7 +43,7 @@ public:
     }
 
     std::shared_ptr<const SimulationPlan> plan;
-    SimulationInputValues literalValues;
+    SimulationInputValues inputValues;
     QString runName;
     quint64 modelRevision = 0;
     QVector<RunVariableInfo> variables;
@@ -58,16 +58,16 @@ class ExperimentRunRequest
 {
 public:
     ExperimentRunRequest(std::shared_ptr<const SimulationPlan> plan, ExperimentSpec spec,
-        SimulationInputValues literalValues)
+        SimulationInputValues inputValues)
         : plan(std::move(plan))
         , spec(std::move(spec))
-        , literalValues(std::move(literalValues))
+        , inputValues(std::move(inputValues))
     {
     }
 
     std::shared_ptr<const SimulationPlan> plan;
     ExperimentSpec spec;
-    SimulationInputValues literalValues;
+    SimulationInputValues inputValues;
 };
 
 namespace {
@@ -181,12 +181,12 @@ public:
     {
         if (!m_request->sensitivityTargets.isEmpty()) {
             const SensitivityResult result = evaluateSensitivity(*m_request->plan, m_request->sensitivityTargets,
-                m_request->literalValues, m_request->sensitivityRanges, [this]() { return m_cancelRequested->load(); },
+                m_request->inputValues, m_request->sensitivityRanges, [this]() { return m_cancelRequested->load(); },
                 m_request->modelParameters);
             emit sensitivityFinished(std::make_shared<const SensitivityResult>(result), m_generation);
             return;
         }
-        const SimulationRun result = SimulationRunner(*m_request->plan, m_request->literalValues,
+        const SimulationRun result = SimulationRunner(*m_request->plan, m_request->inputValues,
             m_request->randomSeedOverride).run([this]() {
             return m_cancelRequested->load();
         });
@@ -226,7 +226,7 @@ public:
                 emit experimentProgress(completed, total);
         };
         const ExperimentResult result = evaluateExperiment(*m_request->plan, m_request->spec,
-            m_request->literalValues, [this]() { return m_cancelRequested->load(); }, progress);
+            m_request->inputValues, [this]() { return m_cancelRequested->load(); }, progress);
         emit finished(std::make_shared<const ExperimentResult>(result), m_generation);
     }
 
@@ -488,7 +488,7 @@ std::shared_ptr<const ExperimentResult> SimulationController::runExperimentSync(
         QCoreApplication::processEvents();
     };
     const ExperimentResult result = evaluateExperiment(*request->plan, spec,
-        request->literalValues, cancelled, progress);
+        request->inputValues, cancelled, progress);
     if (guard.isNull() || generation != m_generation)
         return {};
     m_activeRequest.reset();

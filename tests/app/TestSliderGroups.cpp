@@ -36,7 +36,7 @@ using namespace qds::core;
 
 namespace {
 
-EntityId createLiteral(DocumentController &controller, const QString &name, const QString &value,
+EntityId createModelParameter(DocumentController &controller, const QString &name, const QString &value,
     const QPointF &position)
 {
     const EntityId id = controller.createVariable(ElementKind::Variable, position);
@@ -89,8 +89,8 @@ private slots:
 void TestSliderGroups::controllerLifecycle()
 {
     DocumentController controller;
-    const EntityId rate = createLiteral(controller, QStringLiteral("rate"), QStringLiteral("2"), QPointF());
-    const EntityId coverage = createLiteral(controller, QStringLiteral("coverage"), QStringLiteral("3"), QPointF(100.0, 0.0));
+    const EntityId rate = createModelParameter(controller, QStringLiteral("rate"), QStringLiteral("2"), QPointF());
+    const EntityId coverage = createModelParameter(controller, QStringLiteral("coverage"), QStringLiteral("3"), QPointF(100.0, 0.0));
     SliderGroupDefinition::Data data;
     data.parameterIds = {rate, coverage};
     const EntityId first = controller.createSliderGroup(data, QPointF(300.0, 200.0));
@@ -177,8 +177,8 @@ void TestSliderGroups::panelLayoutAndSynchronization()
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     auto *controller = window.findChild<DocumentController *>();
     auto *scene = window.findChild<DiagramScene *>();
-    const EntityId rate = createLiteral(*controller, QStringLiteral("rate"), QStringLiteral("2"), QPointF());
-    const EntityId coverage = createLiteral(*controller, QStringLiteral("coverage"), QStringLiteral("3"), QPointF(100.0, 0.0));
+    const EntityId rate = createModelParameter(*controller, QStringLiteral("rate"), QStringLiteral("2"), QPointF());
+    const EntityId coverage = createModelParameter(*controller, QStringLiteral("coverage"), QStringLiteral("3"), QPointF(100.0, 0.0));
     SliderGroupDefinition::Data data;
     data.parameterIds = {rate, coverage};
     const EntityId first = controller->createSliderGroup(data, QPointF(300.0, 200.0));
@@ -250,8 +250,8 @@ void TestSliderGroups::settingsAndLock()
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     auto *controller = window.findChild<DocumentController *>();
     auto *scene = window.findChild<DiagramScene *>();
-    const EntityId rate = createLiteral(*controller, QStringLiteral("rate"), QStringLiteral("2"), QPointF());
-    const EntityId coverage = createLiteral(*controller, QStringLiteral("coverage"), QStringLiteral("3"), QPointF(100.0, 0.0));
+    const EntityId rate = createModelParameter(*controller, QStringLiteral("rate"), QStringLiteral("2"), QPointF());
+    const EntityId coverage = createModelParameter(*controller, QStringLiteral("coverage"), QStringLiteral("3"), QPointF(100.0, 0.0));
     SliderGroupDefinition::Data data;
     data.parameterIds = {rate, coverage};
     const EntityId id = controller->createSliderGroup(data, QPointF(300.0, 200.0));
@@ -270,7 +270,7 @@ void TestSliderGroups::settingsAndLock()
         QTimer::singleShot(50, &window, [coverage]() {
             auto *dialog = qobject_cast<SliderGroupSettingsDialog *>(QApplication::activeModalWidget());
             QVERIFY(dialog);
-            auto *variables = dialog->findChild<QListWidget *>(QStringLiteral("sliderGroupVariableList"));
+            auto *variables = dialog->findChild<QListWidget *>(QStringLiteral("sliderGroupParameterList"));
             QVERIFY(variables && variables->count() == 2);
             for (int row = 0; row < variables->count(); ++row) {
                 QListWidgetItem *entry = variables->item(row);
@@ -334,8 +334,8 @@ void TestSliderGroups::creationAndPersistence()
     auto *controller = window.findChild<DocumentController *>();
     auto *scene = window.findChild<DiagramScene *>();
     auto *view = window.findChild<DiagramView *>();
-    createLiteral(*controller, QStringLiteral("rate"), QStringLiteral("2"), QPointF());
-    createLiteral(*controller, QStringLiteral("coverage"), QStringLiteral("3"), QPointF(100.0, 0.0));
+    createModelParameter(*controller, QStringLiteral("rate"), QStringLiteral("2"), QPointF());
+    createModelParameter(*controller, QStringLiteral("coverage"), QStringLiteral("3"), QPointF(100.0, 0.0));
     QAction *create = window.findChild<QAction *>(QStringLiteral("sliderGroupAction"));
     auto *chart = window.findChild<QAction *>(QStringLiteral("canvasChartAction"));
     auto *drawingToolBar = window.findChild<QToolBar *>(QStringLiteral("editToolBar"));
@@ -386,7 +386,7 @@ void TestSliderGroups::modelParameterTypesAndInvalidation()
     const EntityId flow = controller->createFlow(cloud, stock);
     controller->renameElement(flow, "Supply");
     controller->setEquation(flow, "2");
-    const EntityId rate = createLiteral(*controller, QStringLiteral("Rate"), QStringLiteral("1"), QPointF(0.0, 150.0));
+    const EntityId rate = createModelParameter(*controller, QStringLiteral("Rate"), QStringLiteral("1"), QPointF(0.0, 150.0));
     QVERIFY(!controller->document().isModelParameter(stock));
     QVERIFY(!controller->document().isModelParameter(flow));
     QVERIFY(controller->document().isModelParameter(rate));
