@@ -148,8 +148,8 @@ Model Parameter = false
 
 ### 7.1 元素 Slider 与画布 Slider 面板
 
-- 元素 Slider 只对 Model Parameter 在 Lock + 单选时显示。
-- 画布 Slider 面板新建和 Settings 只列出 Model Parameters。
+- 元素 Slider 只对 Model Parameter 在 Lock + 单选时显示。它采用两行布局：上行为 Slider，下行为 Minimum / Current value / Maximum；选中元素自身已经显示名称和参数值，因此 Slider 内不再显示名称或第二份紧凑当前值。画布面板专用的名称/紧凑当前值控件在元素 Slider 模式中必须隐藏，不能作为未加入主布局但仍可见的子控件叠加显示。
+- 画布 Slider 面板新建和 Settings 只列出 Model Parameters；其“名称 + 当前值 / Slider”的紧凑两行布局不受元素 Slider 模式影响。
 - 同一参数可出现在元素 Slider、多个面板和多个 View 中，共享同一 Document 值和 range。
 - 取消参数声明后，既有画布 Slider 面板成员保留但显示不可用并禁止编辑；恢复声明后可重新使用，不静默删除成员。
 - 参数 Stock/Constant Flow 在普通画布上以现有参数强调色持续显示初始值/固定流量，未选中时也可见，数值字号不缩小；非参数元素不使用参数专用外观。
