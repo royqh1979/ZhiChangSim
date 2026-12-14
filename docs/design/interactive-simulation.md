@@ -236,7 +236,7 @@ Intervention Log（唯一干预事实）
 - Replay 需要明确模型修订、时间网格和输入兼容规则，不把不兼容旧日志静默套用到新模型。
 - 场景编辑器如果以后实现，应是同一日志的可读/可编辑投影，不建立另一套干预执行算法或 RC 公式语言。
 
-## 12. HOLD：持续保持当前值（已定稿，分阶段实施）
+## 12. HOLD：持续保持当前值（已实现）
 
 HOLD 用于在连续 Forward 中固定某个合法标量的当前值，回答“该量若在一段时间内保持这个值，系统其它部分如何变化”。它是活动会话中的有序干预，不是模型属性，也不改变普通 Run、Live、Monte Carlo、Model Parameter 或 Document。
 
@@ -244,21 +244,21 @@ HOLD 用于在连续 Forward 中固定某个合法标量的当前值，回答“
 
 - 所有无维度 Stock、Variable、Flow 都可 Hold；数组、Data、Lookup 和其它对象不提供入口。Hold 不需要 Model Parameter，也不恢复已删除的逐元素 Interactive 权限。
 - Hold 记录操作发生时的当前值。之后每个实际积分步都以该值作为本轮输入，直到 Unhold；多步 Forward 和 Forward to End 不改变该规则。
-- Hold Stock 时，每个当前点的 Stock 都保持其 Hold 值，下游按该值重算；Stock 的积分输出不会在下一点累积成不同当前值。Hold Variable/Flow 时，每个当前点跳过其普通公式并使用保持值。
+- Hold Stock 时，每个当前点的 Stock 都保持其 Hold 值，下游按该值重算；Stock 的积分输出不会在下一点累积成不同当前值。Hold Variable/Flow 时，每个当前点跳过其普通公式并使用保持值。推进后的新当前点也必须使用同一 Hold 输入求值，不能只在积分阶段保持、随后显示未保持的公式结果。
 - Hold 期间仍可直接输入新值：SetValue 立即更新当前值，并把后续 Hold 使用的值同步改为新输入，保持状态不中断。无需先 Unhold，也不把 Hold 当作禁止编辑的锁。
 - Unhold 只解除后续保持，不把当前显示值立即改写为公式结果。下一次 Forward 先按当前分支恢复 Variable/Flow 公式并重算下游，再积分；Stock 从最后的保持值继续积分，不重跑 initialEquation。即使 Unhold 后没有其它手动输入，也必须执行这次当前点准备，不能沿用旧速率。
-- 同一步的 Set/Hold/Unhold 按日志顺序执行。重复 Hold 已处于 Hold 的元素或 Unhold 未保持的元素是无操作，不追加冗余日志。到 stopTime 后仍可 Hold/Unhold，但不能因此增加积分步。
+- 同一步同一元素只有一条净状态记录，同时包含 `previousValue/newValue` 和 `previousHeld/newHeld`。Hold、Unhold 是用户动作，不是独立日志类型；每次设值或切换保持状态都只更新这条记录的 new 字段，前后数值和保持状态都相同时删除整条记录。重复 Hold/Unhold 因而自然是无操作。到 stopTime 后仍可 Hold/Unhold，但不能因此增加积分步。
 - 只有 Hold 中的元素显示Hold 标记；该标记表示会话状态，与已删除的 Interactive 权限标记不同。取消、reset 或结束会话会释放全部 Hold。
 
 ### 12.2 日志与恢复模型
 
-现有 `InteractiveEditEntry` 增加事件类型：`SetValue`、`Hold`、`Unhold`。SetValue 保持现有 previous/new 数值语义；Hold 在 newValue 中保存操作时的当前值，Unhold 保持当前样本不变。Hold 期间的 SetValue 同时更新当前值和派生 Hold 值表，使后续步骤使用最新输入。事件仍使用实际 `stepIndex` 和日志中的先后顺序，不设置独立 `sequence` 字段，也不创建第二条事件通道。
+`InteractiveEditEntry` 扩展为同一净状态结构：`stepIndex + nameKey + previousValue/newValue + previousHeld/newHeld`。Hold 时 `newHeld=true`，Unhold 时为 false；Hold 期间的 SetValue 同时更新 `newValue` 和派生 Hold 值表，使后续步骤使用最新输入。同一实际步、同一元素始终只有一条记录，不设置事件类型或 `sequence` 字段，也不创建第二条事件通道。
 
 ```text
-有序 Intervention Log
-├─ SetValue：仅当前实际步
-├─ Hold：从当前步开始持续使用记录的 newValue
-└─ Unhold：从当前步的后续 Forward 起恢复普通求值
+Intervention Log（同步每元素一条净状态）
+├─ previousValue / newValue
+├─ previousHeld / newHeld
+└─ 净零时删除整条记录
         ↓
 当前 Hold 值表（日志前缀的派生状态）
         ↓
@@ -266,9 +266,9 @@ HOLD 用于在连续 Forward 中固定某个合法标量的当前值，回答“
 ```
 
 - Intervention Log 是唯一权威。当前 Hold 值表仅由当前日志前缀派生；不得在 Canvas、Controller、Results 或 Session 中各自保存可写的独立保持状态。
-- 常规 Forward 使用当前 Hold 表，不逐步从头扫描全部历史。Replay 只扫描尚未恢复的日志后缀；从 Checkpoint 恢复时可缓存对应的 Hold 表，但该表只是可丢弃缓存，必须与 appliedEntryCount 同步校验。
+- 常规 Forward 使用当前 Hold 表，不逐步从头扫描全部历史。Replay 从日志前缀重新推导 Hold 表，只扫描尚未恢复的日志后缀；首版不把 Hold 表复制进 Checkpoint，因此缓存格式不增加第二份保持状态。
 - Backward 到 Hold 之前会解除该 Hold；Backward 后形成新分支时截断后续 Set/Hold/Unhold。无 Checkpoint 完整重放与最近 Checkpoint 加后缀重放必须得到相同当前值、Hold 集合、输出和后续路径。
-- 当前值查询、画布Hold 标记和 Results 的编辑状态都来自同一会话投影。Snapshot 继续只是普通 Run；其 `interactive-log` 需要保存事件类型，使保存的分析历史完整，但仍不能用于恢复仿真过程。
+- 当前值查询、画布Hold 标记和 Results 的编辑状态都来自同一会话投影。Snapshot 继续只是普通 Run；其 `interactive-log` 保存前后数值和 Hold 状态，使分析历史完整，但仍不能用于恢复仿真过程。
 
 ### 12.3 界面
 
@@ -278,7 +278,7 @@ HOLD 用于在连续 Forward 中固定某个合法标量的当前值，回答“
 - 图钉切换时若文本已修改，先校验并提交，再在同一步执行 Hold/Unhold；非法输入不产生任何事件。Hold 期间仍可继续编辑，提交新值不改变 Hold 状态。
 - Results 的 Hold 列使用相同的两种图钉状态和统一切换接口，便于集中管理；画布和 Results 都调用 `holdCurrentValue()`、`unholdCurrentValue()`、`isCurrentValueHeld()`，不保存第二份状态。
 - 元素仅在 Hold 时由 Item 绘制按入图钉，Unhold 后不保留拔出标记；图钉不改变元素轮廓或当前值字号。画布不为每个元素建立长期 QWidget。
-- Edit history 增加 Action 列，区分 Set/Hold/Unhold；Hold 行可显示所保持的值，Unhold 行保留解除前的值。Backward 和分支截断同步更新表格。界面不新增模型级设置或 QDS 配置。
+- Edit history 增加 Action 列，由前后数值和 Held 状态推导 Set/Hold/Unhold，同时变化时显示组合动作；Hold 行显示所保持的值，Unhold 行保留解除前的值。Backward 和分支截断同步更新表格。界面不新增模型级设置或 QDS 配置。
 
 ### 12.4 非目标
 
@@ -289,5 +289,5 @@ HOLD 用于在连续 Forward 中固定某个合法标量的当前值，回答“
 - 分别验证 Stock、Variable、Flow 在单步/多步/Forward to End 中保持其 Hold 值，下游结果正确；Unhold 后下一 Forward 恢复公式，Stock 从保持值继续积分。
 - 同一步 Set/Hold/Unhold 的顺序、重复操作无日志、Hold 期间改值后续仍保持最新输入、stopTime 边界、非法名称/数组/非有限值、取消和 reset 均有回归。
 - Backward 到 Hold 前后、分支覆盖、无缓存完整重放和 Checkpoint 后缀重放一致；随机模型的原路径与重放路径仍一致。
-- 未选中元素首次点击只选择、单选后单击数值才打开编辑器、无独立双击入口、已有编辑器不被重复创建且不会产生额外日志、多选不打开编辑器；画布与 Results 同步、Hold 标记、Action 历史和 Snapshot 事件类型往返正确；普通 Run/Live/Monte Carlo 不受影响。
+- 未选中元素首次点击只选择、单选后单击数值才打开编辑器、无独立双击入口、已有编辑器不被重复创建且不会产生额外日志、多选不打开编辑器；画布与 Results 同步、Hold 标记、Action 历史和 Snapshot 前后数值/Hold 状态往返正确；普通 Run/Live/Monte Carlo 不受影响。
 - 扩展现有交互 profile，对相同长日志比较无 Hold 与 Hold 路径，记录实际求值、日志处理、完整/缓存重放次数和内存；不得逐步扫描全部历史或引入异常复制。完成后执行 Release 后 Debug 全量回归。

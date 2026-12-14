@@ -395,6 +395,10 @@ QByteArray metadataXml(const SimulationRun &run, const QVector<VariableColumns> 
         writer.writeAttribute(QStringLiteral("name"), entry.nameKey);
         writer.writeAttribute(QStringLiteral("previous"), number(entry.previousValue));
         writer.writeAttribute(QStringLiteral("new"), number(entry.newValue));
+        writer.writeAttribute(QStringLiteral("previous-held"), entry.previousHeld
+            ? QStringLiteral("true") : QStringLiteral("false"));
+        writer.writeAttribute(QStringLiteral("held"), entry.newHeld
+            ? QStringLiteral("true") : QStringLiteral("false"));
     }
     writer.writeEndElement();
     writer.writeStartElement(QStringLiteral("issues"));
@@ -632,6 +636,15 @@ bool parseMetadata(const QByteArray &xml, SimulationRunData &data, QStringList &
                     return false;
                 entry.previousValue = *previous;
                 entry.newValue = *value;
+                const QString previousHeld = attributes.value(QStringLiteral("previous-held")).toString();
+                const QString newHeld = attributes.value(QStringLiteral("held")).toString();
+                if ((!previousHeld.isEmpty() && previousHeld != QStringLiteral("true")
+                        && previousHeld != QStringLiteral("false"))
+                    || (!newHeld.isEmpty() && newHeld != QStringLiteral("true")
+                        && newHeld != QStringLiteral("false")))
+                    return false;
+                entry.previousHeld = previousHeld == QStringLiteral("true");
+                entry.newHeld = newHeld == QStringLiteral("true");
                 data.interactiveEditLog.push_back(std::move(entry));
                 reader.skipCurrentElement();
             }

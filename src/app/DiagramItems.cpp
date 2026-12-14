@@ -4,6 +4,7 @@
 
 #include <QFontMetrics>
 #include <QGraphicsScene>
+#include <QIcon>
 #include <QGraphicsSceneMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -353,6 +354,12 @@ int VariableItem::type() const
 
 namespace {
 
+void paintHeldMarker(QPainter *painter, const QRectF &rect)
+{
+    static const QIcon icon(QStringLiteral(":/icons/hold.svg"));
+    icon.paint(painter, rect.toRect());
+}
+
 QSizeF variableBodySize(qds::core::ElementKind kind, const QString &name,
     const std::optional<double> &literalValue, const QFont &font)
 {
@@ -454,6 +461,21 @@ void VariableItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *, QW
             Qt::ElideRight, static_cast<int>(value.width()));
         painter->drawText(value, Qt::AlignCenter, text);
     }
+    if (m_valueHeld)
+        paintHeldMarker(painter, heldMarkerRect());
+}
+
+void VariableItem::setValueHeld(bool held)
+{
+    if (m_valueHeld == held)
+        return;
+    m_valueHeld = held;
+    update();
+}
+
+QRectF VariableItem::heldMarkerRect() const
+{
+    return QRectF(bodyRect().right() - 16.0, bodyRect().top() + 2.0, 14.0, 14.0);
 }
 
 std::optional<double> VariableItem::currentDisplayValue() const
@@ -1077,6 +1099,20 @@ bool FlowItem::setSimulationValue(std::optional<double> value, bool active)
     return geometryChanged;
 }
 
+void FlowItem::setValueHeld(bool held)
+{
+    if (m_valueHeld == held)
+        return;
+    m_valueHeld = held;
+    update();
+}
+
+QRectF FlowItem::heldMarkerRect() const
+{
+    const QRectF label = labelRect();
+    return label.isEmpty() ? QRectF() : QRectF(label.right() - 16.0, label.top() + 2.0, 14.0, 14.0);
+}
+
 void FlowItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWidget *widget)
 {
     if (m_simulationActive)
@@ -1098,6 +1134,8 @@ void FlowItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option, 
             painter->drawText(valueRect(), Qt::AlignCenter, literalValueText(m_simulationValue));
         else if (!m_simulationActive && m_parameterValue)
             painter->drawText(valueRect(), Qt::AlignCenter, literalValueText(m_parameterValue));
+        if (m_valueHeld)
+            paintHeldMarker(painter, heldMarkerRect());
     }
 }
 

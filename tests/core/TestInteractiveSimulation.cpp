@@ -281,6 +281,9 @@ private slots:
     void manualInputAndBranchReplay();
     void manualInputDefinesCurrentStep();
     void coalescesCurrentStepEdits();
+    void holdKeepsCurrentValues();
+    void holdValidationAndReset();
+    void holdReplayMatchesFullReplay();
     void boundariesFailureAndCancellation();
     void resultValueSemantics();
     void invalidInputAndReset();
@@ -576,6 +579,142 @@ void TestInteractiveSimulation::coalescesCurrentStepEdits()
     QVERIFY(session.editLog().isEmpty());
     session.advance(1);
     QCOMPARE(session.currentValue(QStringLiteral("stock")), std::optional<double>(1.25));
+}
+
+void TestInteractiveSimulation::holdKeepsCurrentValues()
+{
+    Document document = exponentialDocument(IntegrationMethod::Euler);
+    const SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY(compiled.plan);
+    InteractiveSimulationSession session(*compiled.plan, {}, 1234);
+    session.initialize();
+
+    QVERIFY(!session.holdCurrentValue(QStringLiteral("stock")));
+    QVERIFY(session.isCurrentValueHeld(QStringLiteral("stock")));
+    QVERIFY(!session.holdCurrentValue(QStringLiteral("stock")));
+    QCOMPARE(session.editLog().size(), 1);
+    QVERIFY(!session.editLog().front().previousHeld);
+    QVERIFY(session.editLog().front().newHeld);
+    session.advance(4);
+    QCOMPARE(session.currentValue(QStringLiteral("stock")), std::optional<double>(1.0));
+    QCOMPARE(session.currentValue(QStringLiteral("growth")), std::optional<double>(1.0));
+
+    QVERIFY(!session.setCurrentValue(QStringLiteral("stock"), 10.0));
+    QCOMPARE(session.editLog().size(), 2);
+    QVERIFY(session.editLog().back().previousHeld);
+    QVERIFY(session.editLog().back().newHeld);
+    session.advance(1);
+    QCOMPARE(session.currentValue(QStringLiteral("stock")), std::optional<double>(10.0));
+    QCOMPARE(session.currentValue(QStringLiteral("growth")), std::optional<double>(10.0));
+    QVERIFY(!session.unholdCurrentValue(QStringLiteral("stock")));
+    QVERIFY(!session.isCurrentValueHeld(QStringLiteral("stock")));
+    QVERIFY(!session.unholdCurrentValue(QStringLiteral("stock")));
+    QCOMPARE(session.editLog().size(), 3);
+    session.advance(1);
+    QCOMPARE(session.currentValue(QStringLiteral("stock")), std::optional<double>(12.5));
+    QCOMPARE(session.currentValue(QStringLiteral("growth")), std::optional<double>(12.5));
+
+    QVERIFY(!session.holdCurrentValue(QStringLiteral("growth")));
+    session.advance(1);
+    QCOMPARE(session.currentValue(QStringLiteral("stock")), std::optional<double>(15.625));
+    QCOMPARE(session.currentValue(QStringLiteral("growth")), std::optional<double>(12.5));
+    QVERIFY(!session.unholdCurrentValue(QStringLiteral("growth")));
+    session.advance(1);
+    QCOMPARE(session.currentValue(QStringLiteral("stock")), std::optional<double>(19.53125));
+    QCOMPARE(session.currentValue(QStringLiteral("growth")), std::optional<double>(19.53125));
+
+    QVERIFY(!session.holdCurrentValue(QStringLiteral("stock")));
+    const SimulationRun final = session.currentResult();
+    expectSameRun(session.advance(1), final);
+    QVERIFY(!session.unholdCurrentValue(QStringLiteral("stock")));
+}
+
+void TestInteractiveSimulation::holdValidationAndReset()
+{
+    Document document = statefulDocument(IntegrationMethod::Euler);
+    const SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY(compiled.plan);
+    InteractiveSimulationSession session(*compiled.plan, {}, 1234);
+    session.initialize();
+    QVERIFY(session.holdCurrentValue(QStringLiteral("missing")).has_value());
+    QVERIFY(!session.holdCurrentValue(QStringLiteral("input")));
+    session.advance(4);
+    QCOMPARE(session.currentValue(QStringLiteral("input")), std::optional<double>(1.0));
+    QVERIFY(!session.setCurrentValue(QStringLiteral("input"), 5.0));
+    session.advance(1);
+    QCOMPARE(session.currentValue(QStringLiteral("input")), std::optional<double>(5.0));
+    QVERIFY(!session.unholdCurrentValue(QStringLiteral("input")));
+    const int logCount = session.editLog().size();
+    QVERIFY(!session.unholdCurrentValue(QStringLiteral("input")));
+    QCOMPARE(session.editLog().size(), logCount);
+    session.advance(1);
+    QCOMPARE(session.currentValue(QStringLiteral("input")), std::optional<double>(2.5));
+    QVERIFY(!session.holdCurrentValue(QStringLiteral("input")));
+    QCOMPARE(session.advance(1, [] { return true; }).status(), SimulationRunStatus::Cancelled);
+    QVERIFY(session.isCurrentValueHeld(QStringLiteral("input")));
+    session.reset();
+    QVERIFY(!session.isCurrentValueHeld(QStringLiteral("input")));
+    session.initialize();
+    QVERIFY(!session.holdCurrentValue(QStringLiteral("input")));
+    QVERIFY(!session.unholdCurrentValue(QStringLiteral("input")));
+    QVERIFY(session.editLog().isEmpty());
+
+    Document array = arrayDocument();
+    const SimulationCompileResult arrayCompiled = compileSimulation(array);
+    QVERIFY(arrayCompiled.plan);
+    InteractiveSimulationSession arraySession(*arrayCompiled.plan, {});
+    arraySession.initialize();
+    QVERIFY(arraySession.holdCurrentValue(QStringLiteral("stock")).has_value());
+    QVERIFY(arraySession.unholdCurrentValue(QStringLiteral("stock")).has_value());
+    QVERIFY(!arraySession.isCurrentValueHeld(QStringLiteral("stock")));
+}
+
+void TestInteractiveSimulation::holdReplayMatchesFullReplay()
+{
+    Document document = exponentialDocument(IntegrationMethod::Euler);
+    const SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY(compiled.plan);
+    InteractiveSimulationSession cached(*compiled.plan, {}, 1234, InteractiveSimulationSettings(1));
+    InteractiveSimulationSession uncached(*compiled.plan, {}, 1234, InteractiveSimulationSettings(0));
+    cached.initialize();
+    uncached.initialize();
+    expectSameRun(cached.advance(2), uncached.advance(2));
+    QVERIFY(!cached.holdCurrentValue(QStringLiteral("stock")));
+    QVERIFY(!uncached.holdCurrentValue(QStringLiteral("stock")));
+    const SimulationRun held = uncached.currentResult();
+    expectSameRun(cached.advance(2), uncached.advance(2));
+    QVERIFY(!cached.setCurrentValue(QStringLiteral("stock"), 10.0));
+    QVERIFY(!uncached.setCurrentValue(QStringLiteral("stock"), 10.0));
+    expectSameRun(cached.advance(2), uncached.advance(2));
+    QVERIFY(!cached.unholdCurrentValue(QStringLiteral("stock")));
+    QVERIFY(!uncached.unholdCurrentValue(QStringLiteral("stock")));
+    expectSameRun(cached.advance(2), uncached.advance(2));
+    expectSameRun(cached.rewind(6), uncached.rewind(6));
+    expectSameRun(cached.currentResult(), held);
+    QVERIFY(cached.isCurrentValueHeld(QStringLiteral("stock")));
+    QVERIFY(uncached.isCurrentValueHeld(QStringLiteral("stock")));
+    expectSameRun(cached.advance(6), uncached.advance(6));
+    expectSameRun(cached.rewind(8), uncached.rewind(8));
+    QVERIFY(!cached.isCurrentValueHeld(QStringLiteral("stock")));
+    QVERIFY(cached.editLog().isEmpty());
+
+    Document random = randomDocument();
+    const SimulationCompileResult randomCompiled = compileSimulation(random);
+    QVERIFY(randomCompiled.plan);
+    InteractiveSimulationSession randomCached(*randomCompiled.plan, {}, 9876, InteractiveSimulationSettings(1));
+    InteractiveSimulationSession randomUncached(*randomCompiled.plan, {}, 9876, InteractiveSimulationSettings(0));
+    randomCached.initialize();
+    randomUncached.initialize();
+    expectSameRun(randomCached.advance(2), randomUncached.advance(2));
+    QVERIFY(!randomCached.holdCurrentValue(QStringLiteral("uniform")));
+    QVERIFY(!randomUncached.holdCurrentValue(QStringLiteral("uniform")));
+    expectSameRun(randomCached.advance(2), randomUncached.advance(2));
+    QVERIFY(!randomCached.unholdCurrentValue(QStringLiteral("uniform")));
+    QVERIFY(!randomUncached.unholdCurrentValue(QStringLiteral("uniform")));
+    expectSameRun(randomCached.advance(2), randomUncached.advance(2));
+    expectSameRun(randomCached.rewind(4), randomUncached.rewind(4));
+    QVERIFY(randomCached.isCurrentValueHeld(QStringLiteral("uniform")));
+    expectSameRun(randomCached.advance(4), randomUncached.advance(4));
 }
 
 void TestInteractiveSimulation::boundariesFailureAndCancellation()

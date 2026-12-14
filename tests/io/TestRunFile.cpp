@@ -21,7 +21,11 @@ SimulationRun sampleRun(const QString &name = QStringLiteral("Baseline"))
     data.endTime = 2.0;
     data.causes = {{QStringLiteral("rate,\"odd\""), {QStringLiteral("input")}}};
     data.inputValues = {{QStringLiteral("rate,\"odd\""), 0.25}};
-    data.interactiveEditLog = {{1, QStringLiteral("rate,\"odd\""), 0.25, 0.5}};
+    data.interactiveEditLog = {
+        {1, QStringLiteral("rate,\"odd\""), 0.25, 0.5, false, false},
+        {2, QStringLiteral("rate,\"odd\""), 0.5, 0.5, false, true},
+        {3, QStringLiteral("rate,\"odd\""), 0.5, 0.5, true, false}
+    };
     data.issues = {{QStringLiteral("input"), IssueSeverity::Warning, QStringLiteral("Test warning"),
         QStringLiteral("test-warning"), {1, 3}, QStringLiteral("Input")}};
     SimulationRunVariableData scalar;
@@ -98,9 +102,13 @@ void TestRunFile::completeRoundTrip()
     QVERIFY(loaded->isArraySeries(QStringLiteral("array")));
     QCOMPARE(loaded->causes(QStringLiteral("rate,\"odd\"")), (QVector<QString> {QStringLiteral("input")}));
     QCOMPARE(loaded->inputValue(QStringLiteral("rate,\"odd\"")), std::optional<double>(0.25));
-    QCOMPARE(loaded->interactiveEditLog().size(), 1);
+    QCOMPARE(loaded->interactiveEditLog().size(), 3);
     QCOMPARE(loaded->interactiveEditLog().front().stepIndex, quint64(1));
     QCOMPARE(loaded->interactiveEditLog().front().newValue, 0.5);
+    QVERIFY(!loaded->interactiveEditLog().at(0).newHeld);
+    QVERIFY(loaded->interactiveEditLog().at(1).newHeld);
+    QVERIFY(loaded->interactiveEditLog().at(2).previousHeld);
+    QVERIFY(!loaded->interactiveEditLog().at(2).newHeld);
     QCOMPARE(loaded->issues().size(), 1);
     QCOMPARE(loaded->issues().front().message, QStringLiteral("Test warning"));
     QCOMPARE(loaded->issues().front().span.begin, 1);

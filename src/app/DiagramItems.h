@@ -70,6 +70,9 @@ public:
     QRectF valueRect() const;
     std::optional<double> currentDisplayValue() const;
     bool setSimulationValue(std::optional<double> value, bool active);
+    bool valueHeld() const { return m_valueHeld; }
+    void setValueHeld(bool held);
+    QRectF heldMarkerRect() const;
     QPointF boundaryPointToward(const QPointF &target) const override;
     void refresh(const qds::core::ModelElement &variable, const QPointF &position);
 
@@ -82,6 +85,7 @@ private:
     std::optional<double> m_parameterValue;
     std::optional<double> m_simulationValue;
     bool m_simulationActive = false;
+    bool m_valueHeld = false;
 };
 
 class ViewObjectItem : public DiagramItem
@@ -205,6 +209,9 @@ public:
     QRectF valueRect() const;
     std::optional<double> simulationValue() const { return m_simulationValue; }
     bool setSimulationValue(std::optional<double> value, bool active);
+    bool valueHeld() const { return m_valueHeld; }
+    void setValueHeld(bool held);
+    QRectF heldMarkerRect() const;
     void paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWidget *widget) override;
     qds::core::EntityId id() const override { return m_id; }
     QPointF center() const override;
@@ -221,6 +228,7 @@ private:
     std::optional<double> m_parameterValue;
     std::optional<double> m_simulationValue;
     bool m_simulationActive = false;
+    bool m_valueHeld = false;
 };
 
 class ControlPointHandle : public QGraphicsObject

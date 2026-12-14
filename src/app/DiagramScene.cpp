@@ -19,6 +19,7 @@
 #include <QGraphicsSceneContextMenuEvent>
 #include <QGraphicsSceneMouseEvent>
 #include <QGraphicsView>
+#include <QHBoxLayout>
 #include <QIcon>
 #include <QImage>
 #include <QKeyEvent>
@@ -29,6 +30,7 @@
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QStyleOptionGraphicsItem>
+#include <QToolButton>
 #include <QToolTip>
 #include <QtMath>
 
@@ -1539,12 +1541,14 @@ void DiagramScene::rebuildActiveView()
     syncParameterEditor();
 }
 
-void DiagramScene::setInteractiveSimulationValues(bool active, const QHash<EntityId, double> &values)
+void DiagramScene::setInteractiveSimulationValues(bool active, const QHash<EntityId, double> &values,
+    const QSet<EntityId> &heldIds)
 {
     if (m_interactiveValueEditor)
         finishInteractiveValueEdit(false);
     m_simulationValuesActive = active;
     m_simulationValues = values;
+    m_simulationHeldIds = heldIds;
     for (DiagramItem *item : m_items)
         updateItemSimulationValue(item);
 }
@@ -1556,10 +1560,13 @@ void DiagramScene::updateItemSimulationValue(DiagramItem *item)
     const EntityId id = item->id();
     const std::optional<double> value = m_simulationValuesActive && m_simulationValues.contains(id)
         ? std::optional<double>(m_simulationValues.value(id)) : std::nullopt;
+    const bool held = m_simulationValuesActive && m_simulationHeldIds.contains(id);
     if (auto *variable = dynamic_cast<VariableItem *>(item)) {
+        variable->setValueHeld(held);
         if (variable->setSimulationValue(value, m_simulationValuesActive))
             updateDependentRoutes(id);
     } else if (auto *flow = dynamic_cast<FlowItem *>(item)) {
+        flow->setValueHeld(held);
         if (flow->setSimulationValue(value, m_simulationValuesActive))
             updateDependentRoutes(id);
     }
@@ -1582,27 +1589,52 @@ void DiagramScene::beginInteractiveValueEdit(DiagramItem *item)
         return;
     finishInteractiveValueEdit(false);
     const QRectF editorRect = item->mapToScene(valueRect).boundingRect().adjusted(-2.0, -2.0, 2.0, 2.0);
-    auto *proxy = new QGraphicsProxyWidget;
-    auto *editor = new QLineEdit;
+    auto *panel = new QWidget;
+    auto *layout = new QHBoxLayout(panel);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(2);
+    auto *editor = new QLineEdit(panel);
     editor->setObjectName(QStringLiteral("interactiveValueEditor"));
     auto *validator = new QDoubleValidator(editor);
     validator->setLocale(QLocale::C);
     validator->setNotation(QDoubleValidator::ScientificNotation);
     editor->setValidator(validator);
     editor->setText(QString::number(*value, 'g', 15));
-    editor->resize(qMax(120, editorRect.size().toSize().width()), qMax(26, editorRect.size().toSize().height()));
-    proxy->setWidget(editor);
+    layout->addWidget(editor, 1);
+    auto *holdButton = new QToolButton(panel);
+    holdButton->setObjectName(QStringLiteral("interactiveHoldButton"));
+    holdButton->setCursor(Qt::PointingHandCursor);
+    const bool held = m_simulationHeldIds.contains(item->id());
+    holdButton->setCheckable(true);
+    holdButton->setChecked(held);
+    holdButton->setIcon(QIcon(held ? QStringLiteral(":/icons/hold.svg") : QStringLiteral(":/icons/unhold.svg")));
+    holdButton->setToolTip(held ? tr("Unhold current value") : tr("Hold current value"));
+    layout->addWidget(holdButton);
+    panel->resize(qMax(150, editorRect.size().toSize().width() + 28), qMax(28, editorRect.size().toSize().height()));
+    auto *proxy = new QGraphicsProxyWidget;
+    proxy->setWidget(panel);
     proxy->setPos(editorRect.topLeft());
     proxy->setZValue(40.0);
     addItem(proxy);
     m_interactiveValueEditor = proxy;
+    m_interactiveLineEdit = editor;
     m_interactiveValueEditId = item->id();
     m_interactiveValueReturnPressed = false;
     connect(editor, &QLineEdit::returnPressed, this, [this]() {
         m_interactiveValueReturnPressed = true;
     });
-    connect(editor, &QLineEdit::editingFinished, this, [this]() {
+    connect(editor, &QLineEdit::editingFinished, this, [this, holdButton]() {
+        if (QApplication::focusWidget() == holdButton)
+            return;
         finishInteractiveValueEdit(m_interactiveValueReturnPressed);
+    });
+    connect(holdButton, &QToolButton::clicked, this, [this, editor, held, id = item->id()]() {
+        bool valid = false;
+        const double value = editor->text().toDouble(&valid);
+        if (!valid || !std::isfinite(value))
+            return;
+        emit interactiveValueEdited(id, value);
+        emit interactiveHoldChanged(id, !held);
     });
     editor->installEventFilter(this);
     editor->setFocus(Qt::MouseFocusReason);
@@ -1614,11 +1646,13 @@ void DiagramScene::finishInteractiveValueEdit(bool commit)
     if (!m_interactiveValueEditor) {
         m_interactiveValueEditId = 0;
         m_interactiveValueReturnPressed = false;
+        m_interactiveLineEdit.clear();
         return;
     }
     QGraphicsProxyWidget *proxy = m_interactiveValueEditor;
+    QLineEdit *editor = m_interactiveLineEdit;
     m_interactiveValueEditor.clear();
-    auto *editor = qobject_cast<QLineEdit *>(proxy->widget());
+    m_interactiveLineEdit.clear();
     const EntityId id = m_interactiveValueEditId;
     m_interactiveValueEditId = 0;
     m_interactiveValueReturnPressed = false;
@@ -2127,7 +2161,7 @@ void DiagramScene::cancelEndpointPreview()
 
 bool DiagramScene::eventFilter(QObject *watched, QEvent *event)
 {
-    if (m_interactiveValueEditor && watched == m_interactiveValueEditor->widget()
+    if (m_interactiveValueEditor && watched == m_interactiveLineEdit
         && event->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(event)->key() == Qt::Key_Escape) {
         finishInteractiveValueEdit(false);
         return true;

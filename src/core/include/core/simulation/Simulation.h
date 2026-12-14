@@ -263,11 +263,14 @@ struct InteractiveEditEntry {
     QString nameKey;
     double previousValue = 0.0;
     double newValue = 0.0;
+    bool previousHeld = false;
+    bool newHeld = false;
 
     bool operator==(const InteractiveEditEntry &other) const
     {
         return stepIndex == other.stepIndex && nameKey == other.nameKey
-            && previousValue == other.previousValue && newValue == other.newValue;
+            && previousValue == other.previousValue && newValue == other.newValue
+            && previousHeld == other.previousHeld && newHeld == other.newHeld;
     }
 };
 
@@ -286,6 +289,9 @@ public:
     SimulationRun advance(quint64 stepCount, const Cancellation &cancelled = {});
     SimulationRun rewind(quint64 stepCount, const Cancellation &cancelled = {});
     std::optional<ModelIssue> setCurrentValue(const QString &nameKey, double value);
+    std::optional<ModelIssue> holdCurrentValue(const QString &nameKey);
+    std::optional<ModelIssue> unholdCurrentValue(const QString &nameKey);
+    bool isCurrentValueHeld(const QString &nameKey) const;
     std::optional<double> currentValue(const QString &nameKey) const;
     double currentTime() const;
     quint64 currentStepIndex() const;
@@ -296,6 +302,8 @@ public:
     void reset();
 
 private:
+    std::optional<ModelIssue> setCurrentState(const QString &nameKey, double value, bool held);
+
     class Impl;
     std::unique_ptr<Impl> m_impl;
 };

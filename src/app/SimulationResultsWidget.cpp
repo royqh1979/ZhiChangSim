@@ -22,6 +22,7 @@
 #include <QTableView>
 #include <QTableWidget>
 #include <QTabWidget>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -122,13 +123,13 @@ SimulationResultsWidget::SimulationResultsWidget(SimulationController *controlle
     m_runsCompareTable->horizontalHeader()->setStretchLastSection(true);
     m_tabs->addTab(m_runsCompareTable, tr("Compare"));
     m_interactiveResults->setObjectName(QStringLiteral("interactiveResultsTable"));
-    m_interactiveResults->setColumnCount(5);
+    m_interactiveResults->setColumnCount(6);
     m_interactiveResults->setHorizontalHeaderLabels({tr("Variable"), tr("Initial value"), tr("Current value"),
-        tr("Change"), tr("Unit")});
+        tr("Hold"), tr("Change"), tr("Unit")});
     m_interactiveResults->horizontalHeader()->setStretchLastSection(true);
     m_editHistory->setObjectName(QStringLiteral("interactiveEditHistoryTable"));
-    m_editHistory->setColumnCount(6);
-    m_editHistory->setHorizontalHeaderLabels({tr("Step"), tr("Time"), tr("Variable"), tr("Previous value"),
+    m_editHistory->setColumnCount(7);
+    m_editHistory->setHorizontalHeaderLabels({tr("Step"), tr("Time"), tr("Variable"), tr("Action"), tr("Previous value"),
         tr("New value"), tr("Unit")});
     m_editHistory->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_editHistory->horizontalHeader()->setStretchLastSection(true);
@@ -384,9 +385,27 @@ void SimulationResultsWidget::refreshInteractiveResults()
         auto *value = new QTableWidgetItem(current ? QString::number(*current, 'g', 12) : QString());
         value->setData(Qt::UserRole, static_cast<qulonglong>(element->id()));
         m_interactiveResults->setItem(row, 2, value);
-        m_interactiveResults->setItem(row, 3, new QTableWidgetItem(initial && current
+        const bool held = m_controller->isInteractiveCurrentValueHeld(element->id());
+        auto *hold = new QToolButton(m_interactiveResults);
+        hold->setObjectName(QStringLiteral("interactiveHoldButton"));
+        hold->setCursor(Qt::PointingHandCursor);
+        hold->setCheckable(true);
+        hold->setChecked(held);
+        hold->setIcon(QIcon(held ? QStringLiteral(":/icons/hold.svg") : QStringLiteral(":/icons/unhold.svg")));
+        hold->setToolTip(held ? tr("Unhold current value") : tr("Hold current value"));
+        m_interactiveResults->setCellWidget(row, 3, hold);
+        const qds::core::EntityId id = element->id();
+        connect(hold, &QToolButton::clicked, this, [this, id]() {
+            if (!m_controller)
+                return;
+            const auto issue = m_controller->isInteractiveCurrentValueHeld(id)
+                ? m_controller->unholdInteractiveCurrentValue(id) : m_controller->holdInteractiveCurrentValue(id);
+            if (issue)
+                m_runStatusLabel->setText(issue->message);
+        });
+        m_interactiveResults->setItem(row, 4, new QTableWidgetItem(initial && current
             ? QString::number(*current - *initial, 'g', 12) : QString()));
-        m_interactiveResults->setItem(row, 4, new QTableWidgetItem(variable.unit()));
+        m_interactiveResults->setItem(row, 5, new QTableWidgetItem(variable.unit()));
     }
     const QVector<qds::core::InteractiveEditEntry> entries = m_controller->interactiveEditLog();
     m_editHistory->setRowCount(entries.size());
@@ -395,12 +414,23 @@ void SimulationResultsWidget::refreshInteractiveResults()
         const auto &entry = entries[row];
         const qds::core::ModelElement *element = m_document->document().findByNameKey(entry.nameKey);
         const double time = std::min(settings.finalTime(), settings.initialTime() + entry.stepIndex * settings.timeStep());
+        QString action;
+        const bool valueChanged = entry.previousValue != entry.newValue;
+        if (entry.previousHeld != entry.newHeld) {
+            if (entry.newHeld)
+                action = valueChanged ? tr("Set + Hold") : tr("Hold");
+            else
+                action = valueChanged ? tr("Set + Unhold") : tr("Unhold");
+        } else {
+            action = tr("Set");
+        }
         m_editHistory->setItem(row, 0, new QTableWidgetItem(QString::number(entry.stepIndex)));
         m_editHistory->setItem(row, 1, new QTableWidgetItem(QString::number(time, 'g', 12)));
         m_editHistory->setItem(row, 2, new QTableWidgetItem(element ? element->displayName() : entry.nameKey));
-        m_editHistory->setItem(row, 3, new QTableWidgetItem(QString::number(entry.previousValue, 'g', 12)));
-        m_editHistory->setItem(row, 4, new QTableWidgetItem(QString::number(entry.newValue, 'g', 12)));
-        m_editHistory->setItem(row, 5, new QTableWidgetItem(element ? element->unit() : QString()));
+        m_editHistory->setItem(row, 3, new QTableWidgetItem(action));
+        m_editHistory->setItem(row, 4, new QTableWidgetItem(QString::number(entry.previousValue, 'g', 12)));
+        m_editHistory->setItem(row, 5, new QTableWidgetItem(QString::number(entry.newValue, 'g', 12)));
+        m_editHistory->setItem(row, 6, new QTableWidgetItem(element ? element->unit() : QString()));
     }
     m_refreshing = wasRefreshing;
 }

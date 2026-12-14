@@ -675,6 +675,41 @@ std::optional<ModelIssue> SimulationController::setInteractiveCurrentValue(Entit
     return issue;
 }
 
+std::optional<ModelIssue> SimulationController::holdInteractiveCurrentValue(EntityId id)
+{
+    return setInteractiveCurrentValueHeld(id, true);
+}
+
+std::optional<ModelIssue> SimulationController::unholdInteractiveCurrentValue(EntityId id)
+{
+    return setInteractiveCurrentValueHeld(id, false);
+}
+
+std::optional<ModelIssue> SimulationController::setInteractiveCurrentValueHeld(EntityId id, bool held)
+{
+    if (!m_interactiveSession || !m_documentController)
+        return ModelIssue {QString(), IssueSeverity::Error, "Interactive simulation is not active",
+            "simulation-not-initialized", {}};
+    const ModelElement *element = dynamic_cast<const ModelElement *>(m_documentController->document().find(id));
+    if (!element)
+        return ModelIssue {QString(), IssueSeverity::Error, "Interactive variable is unavailable",
+            "invalid-interactive-value", {}};
+    const std::optional<ModelIssue> issue = held
+        ? m_interactiveSession->holdCurrentValue(element->nameKey())
+        : m_interactiveSession->unholdCurrentValue(element->nameKey());
+    if (!issue)
+        publishInteractiveResult(m_interactiveSession->currentResult());
+    return issue;
+}
+
+bool SimulationController::isInteractiveCurrentValueHeld(EntityId id) const
+{
+    if (!m_interactiveSession || !m_documentController)
+        return false;
+    const ModelElement *element = dynamic_cast<const ModelElement *>(m_documentController->document().find(id));
+    return element && m_interactiveSession->isCurrentValueHeld(element->nameKey());
+}
+
 std::optional<double> SimulationController::interactiveCurrentValue(EntityId id) const
 {
     if (!m_interactiveSession || !m_documentController)

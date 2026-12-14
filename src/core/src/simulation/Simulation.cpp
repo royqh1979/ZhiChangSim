@@ -4125,7 +4125,8 @@ public:
     SimulationRun execute(const SimulationRunner::Cancellation &cancelled);
     bool initialize(const SimulationRunner::Cancellation &cancelled, bool evaluate = true);
     bool advanceOneStep(const SimulationRunner::Cancellation &cancelled,
-        const SimulationStepInputs *stepInputs = nullptr, SimulationCheckpoint *checkpoint = nullptr);
+        const SimulationStepInputs *stepInputs = nullptr, SimulationCheckpoint *checkpoint = nullptr,
+        const SimulationStepInputs *nextStepInputs = nullptr);
     SimulationCheckpoint captureCheckpoint() const;
     void restoreCheckpoint(const SimulationCheckpoint &checkpoint);
     bool evaluateCurrentPoint(const SimulationStepInputs *stepInputs = nullptr);
@@ -4518,6 +4519,14 @@ bool SimulationExecution::evaluateCurrentPoint(const SimulationStepInputs *stepI
         }
     }
     context.discreteBoundary = stepIndex != 0;
+    if (stepInputs) {
+        for (auto it = stepInputs->constBegin(); it != stepInputs->constEnd(); ++it) {
+            values.value(it.key()) = it.value();
+#ifdef QT_DEBUG
+            values.initialized[it.key()] = true;
+#endif
+        }
+    }
     const std::optional<SimulationIssue> evaluationIssue = evaluateScheduled(formulaEnvironment, resolved,
         delayPlans, conveyorPlans, planData(m_plan).m_evaluationTasks, currentTime, timeStep, values, delayState,
         integratedState, queueState, conveyorState, evaluationTime, false, stepInputs);
@@ -4986,7 +4995,8 @@ void SimulationExecution::restoreCheckpoint(const SimulationCheckpoint &checkpoi
 }
 
 bool SimulationExecution::advanceOneStep(const SimulationRunner::Cancellation &inputCancelled,
-    const SimulationStepInputs *stepInputs, SimulationCheckpoint *checkpoint)
+    const SimulationStepInputs *stepInputs, SimulationCheckpoint *checkpoint,
+    const SimulationStepInputs *nextStepInputs)
 {
     cancelled = inputCancelled;
     context.cancelled = &cancelled;
@@ -5001,7 +5011,7 @@ bool SimulationExecution::advanceOneStep(const SimulationRunner::Cancellation &i
     restoreInputValues(stepInputs);
     if (checkpoint)
         *checkpoint = captureCheckpoint();
-    return evaluateCurrentPoint();
+    return evaluateCurrentPoint(nextStepInputs);
 }
 
 void SimulationExecution::resume()
@@ -5081,23 +5091,36 @@ public:
         return std::make_unique<SimulationExecution>(plan, inputValues, randomSeed);
     }
 
-    SimulationStepInputs inputsAtStep(const QVector<InteractiveEditEntry> &entries, quint64 step) const
+    SimulationStepInputs inputsAtStep(const QVector<InteractiveEditEntry> &entries, quint64 step,
+        const SimulationStepInputs &heldValues) const
     {
-        SimulationStepInputs inputs;
-        for (const InteractiveEditEntry &entry : entries) {
-            if (entry.stepIndex != step)
-                continue;
+        SimulationStepInputs inputs = heldValues;
+        int first = entries.size();
+        while (first > 0 && entries[first - 1].stepIndex == step)
+            --first;
+        for (int index = first; index < entries.size(); ++index) {
+            const InteractiveEditEntry &entry = entries[index];
             const ExpandedVariable *element = planData(plan).m_model.findByName(entry.nameKey);
-            if (element)
-                inputs.insert(planData(plan).m_stateSlots.value(element->id()), entry.newValue);
+            if (!element)
+                continue;
+            const StateSlot slot = planData(plan).m_stateSlots.value(element->id());
+            if (entry.newHeld || !entry.previousHeld)
+                inputs.insert(slot, entry.newValue);
+            else
+                inputs.remove(slot);
         }
         return inputs;
     }
 
-    bool applyEntriesAtStep(SimulationExecution &execution, const QVector<InteractiveEditEntry> &entries,
-        quint64 step, int &position, SimulationStepInputs &inputs) const
+    bool hasEntriesAtStep(const QVector<InteractiveEditEntry> &entries, quint64 step) const
     {
-        inputs.clear();
+        return !entries.isEmpty() && entries.back().stepIndex == step;
+    }
+
+    bool applyEntriesAtStep(SimulationExecution &execution, const QVector<InteractiveEditEntry> &entries,
+        quint64 step, int &position, SimulationStepInputs &heldValues, SimulationStepInputs &inputs) const
+    {
+        inputs = heldValues;
         if (position < entries.size() && entries[position].stepIndex < step)
             return false;
         while (position < entries.size() && entries[position].stepIndex == step) {
@@ -5105,7 +5128,15 @@ public:
             const ExpandedVariable *element = planData(plan).m_model.findByName(entry.nameKey);
             if (!element || !execution.setCurrentScalarValue(entry.nameKey, entry.newValue))
                 return false;
-            inputs.insert(planData(plan).m_stateSlots.value(element->id()), entry.newValue);
+            const StateSlot slot = planData(plan).m_stateSlots.value(element->id());
+            if (entry.newHeld)
+                heldValues.insert(slot, entry.newValue);
+            else
+                heldValues.remove(slot);
+            if (entry.newHeld || !entry.previousHeld)
+                inputs.insert(slot, entry.newValue);
+            else
+                inputs.remove(slot);
         }
         return true;
     }
@@ -5124,7 +5155,8 @@ public:
     }
 
     std::unique_ptr<SimulationExecution> replay(quint64 target, const QVector<InteractiveEditEntry> &entries,
-        const SimulationRunner::Cancellation &cancelled, bool consumeTargetEntries) const
+        const SimulationRunner::Cancellation &cancelled, bool consumeTargetEntries,
+        SimulationStepInputs *restoredHeldValues = nullptr) const
     {
         const SimulationCheckpoint *selected = nullptr;
         for (int index = checkpoints.size() - 1; index >= 0; --index) {
@@ -5146,16 +5178,28 @@ public:
         } else {
             ++qds_checkpoint_profile::fullReplays;
         }
+        SimulationStepInputs heldValues;
+        for (int index = 0; index < entryPosition; ++index) {
+            const InteractiveEditEntry &entry = entries[index];
+            const ExpandedVariable *element = planData(plan).m_model.findByName(entry.nameKey);
+            if (!element)
+                return nullptr;
+            const StateSlot slot = planData(plan).m_stateSlots.value(element->id());
+            if (entry.newHeld)
+                heldValues.insert(slot, entry.newValue);
+            else
+                heldValues.remove(slot);
+        }
         qds_checkpoint_profile::replayedSteps += target - startStep;
         for (quint64 step = startStep; step <= target; ++step) {
             const bool consume = step < target || consumeTargetEntries;
-            SimulationStepInputs inputs;
-            if (consume && !applyEntriesAtStep(*candidate, entries, step, entryPosition, inputs))
+            SimulationStepInputs inputs = heldValues;
+            if (consume && !applyEntriesAtStep(*candidate, entries, step, entryPosition, heldValues, inputs))
                 return nullptr;
-            const SimulationStepInputs *activeInputs = consume && !inputs.isEmpty() ? &inputs : nullptr;
+            const SimulationStepInputs *activeInputs = !inputs.isEmpty() ? &inputs : nullptr;
             if (!candidate->evaluateCurrentPoint(activeInputs))
                 return nullptr;
-            if (!consume && !applyEntriesAtStep(*candidate, entries, step, entryPosition, inputs))
+            if (!consume && !applyEntriesAtStep(*candidate, entries, step, entryPosition, heldValues, inputs))
                 return nullptr;
             if (step < target) {
                 if (!candidate->integrateCurrentStep(activeInputs))
@@ -5163,6 +5207,8 @@ public:
                 candidate->restoreInputValues(activeInputs);
             }
         }
+        if (restoredHeldValues)
+            *restoredHeldValues = std::move(heldValues);
         return candidate;
     }
 
@@ -5209,6 +5255,7 @@ public:
     quint64 checkpointInterval = 1024;
     std::unique_ptr<SimulationExecution> execution;
     QVector<InteractiveEditEntry> entries;
+    SimulationStepInputs heldValues;
     QVector<SimulationCheckpoint> checkpoints;
     quint64 checkpointBytes = 0;
     quint64 currentStepIndex = 0;
@@ -5226,6 +5273,7 @@ SimulationRun InteractiveSimulationSession::initialize(const Cancellation &cance
 {
     m_impl->execution = m_impl->makeExecution();
     m_impl->entries.clear();
+    m_impl->heldValues.clear();
     m_impl->clearCheckpoints();
     m_impl->currentStepIndex = 0;
     m_impl->execution->initialize(cancelled);
@@ -5236,22 +5284,34 @@ SimulationRun InteractiveSimulationSession::advance(quint64 stepCount, const Can
 {
     if (!m_impl->execution)
         return currentResult();
-    SimulationStepInputs currentInputs = m_impl->inputsAtStep(m_impl->entries, m_impl->currentStepIndex);
-    if (stepCount > 0 && !currentInputs.isEmpty() && m_impl->execution->running()) {
+    SimulationStepInputs currentInputs = m_impl->inputsAtStep(m_impl->entries, m_impl->currentStepIndex,
+        m_impl->heldValues);
+    if (stepCount > 0 && m_impl->hasEntriesAtStep(m_impl->entries, m_impl->currentStepIndex)
+        && m_impl->execution->running()) {
         std::unique_ptr<SimulationExecution> prepared = m_impl->replay(m_impl->currentStepIndex,
             m_impl->entries, cancelled, true);
-        if (!prepared)
-            return currentResult();
+        if (!prepared) {
+            SimulationRun failure = currentResult();
+            if (cancelled && cancelled()) {
+                failure.m_status = SimulationRunStatus::Cancelled;
+                failure.m_issues.push_back({QString(), IssueSeverity::Error, "Simulation cancelled",
+                    "simulation-cancelled", {}});
+            }
+            return failure;
+        }
         m_impl->execution = std::move(prepared);
     }
     for (quint64 completed = 0; completed < stepCount && m_impl->execution->running(); ++completed) {
-        currentInputs = m_impl->inputsAtStep(m_impl->entries, m_impl->currentStepIndex);
+        currentInputs = m_impl->inputsAtStep(m_impl->entries, m_impl->currentStepIndex, m_impl->heldValues);
+        const SimulationStepInputs nextInputs = m_impl->inputsAtStep(m_impl->entries, m_impl->currentStepIndex + 1,
+            m_impl->heldValues);
         const SimulationStepInputs *activeInputs = currentInputs.isEmpty() ? nullptr : &currentInputs;
+        const SimulationStepInputs *nextActiveInputs = nextInputs.isEmpty() ? nullptr : &nextInputs;
         SimulationCheckpoint checkpoint;
         const quint64 nextStep = m_impl->currentStepIndex + 1;
         SimulationCheckpoint *pendingCheckpoint = m_impl->checkpointInterval > 0
             && nextStep % m_impl->checkpointInterval == 0 ? &checkpoint : nullptr;
-        if (!m_impl->execution->advanceOneStep(cancelled, activeInputs, pendingCheckpoint)) {
+        if (!m_impl->execution->advanceOneStep(cancelled, activeInputs, pendingCheckpoint, nextActiveInputs)) {
             const SimulationRun failure = m_impl->execution->interactiveResult();
             std::unique_ptr<SimulationExecution> valid = m_impl->replay(m_impl->currentStepIndex,
                 m_impl->entries, {}, false);
@@ -5273,7 +5333,9 @@ SimulationRun InteractiveSimulationSession::rewind(quint64 stepCount, const Canc
     if (stepCount == 0)
         return currentResult();
     const quint64 target = m_impl->currentStepIndex - stepCount;
-    std::unique_ptr<SimulationExecution> restored = m_impl->replay(target, m_impl->entries, cancelled, false);
+    SimulationStepInputs heldValues;
+    std::unique_ptr<SimulationExecution> restored = m_impl->replay(target, m_impl->entries, cancelled, false,
+        &heldValues);
     if (!restored)
         return currentResult();
     QVector<InteractiveEditEntry> retained;
@@ -5283,12 +5345,36 @@ SimulationRun InteractiveSimulationSession::rewind(quint64 stepCount, const Canc
     }
     m_impl->execution = std::move(restored);
     m_impl->entries = std::move(retained);
+    m_impl->heldValues = std::move(heldValues);
     m_impl->discardFutureCheckpoints(target);
     m_impl->currentStepIndex = target;
     return m_impl->execution->interactiveResult();
 }
 
 std::optional<ModelIssue> InteractiveSimulationSession::setCurrentValue(const QString &nameKey, double value)
+{
+    return setCurrentState(nameKey, value, isCurrentValueHeld(nameKey));
+}
+
+std::optional<ModelIssue> InteractiveSimulationSession::holdCurrentValue(const QString &nameKey)
+{
+    return setCurrentState(nameKey, currentValue(nameKey).value_or(0.0), true);
+}
+
+std::optional<ModelIssue> InteractiveSimulationSession::unholdCurrentValue(const QString &nameKey)
+{
+    return setCurrentState(nameKey, currentValue(nameKey).value_or(0.0), false);
+}
+
+bool InteractiveSimulationSession::isCurrentValueHeld(const QString &nameKey) const
+{
+    if (!currentValue(nameKey))
+        return false;
+    const ExpandedVariable *element = planData(m_impl->plan).m_model.findByName(nameKey);
+    return element && m_impl->heldValues.contains(planData(m_impl->plan).m_stateSlots.value(element->id()));
+}
+
+std::optional<ModelIssue> InteractiveSimulationSession::setCurrentState(const QString &nameKey, double value, bool held)
 {
     if (!m_impl->execution || !m_impl->execution->initialized()) {
         return ModelIssue {nameKey, IssueSeverity::Error, "Interactive simulation is not initialized",
@@ -5303,6 +5389,8 @@ std::optional<ModelIssue> InteractiveSimulationSession::setCurrentValue(const QS
         return ModelIssue {nameKey, IssueSeverity::Error, "Interactive value must be a scalar model variable",
             "invalid-interactive-value", {}};
     }
+    const ExpandedVariable *element = planData(m_impl->plan).m_model.findByName(nameKey);
+    const StateSlot slot = planData(m_impl->plan).m_stateSlots.value(element->id());
     int existing = -1;
     for (int index = m_impl->entries.size() - 1;
          index >= 0 && m_impl->entries[index].stepIndex == m_impl->currentStepIndex; --index) {
@@ -5311,17 +5399,24 @@ std::optional<ModelIssue> InteractiveSimulationSession::setCurrentValue(const QS
             break;
         }
     }
+    const double originalValue = existing >= 0 ? m_impl->entries[existing].previousValue : *previous;
+    const bool originalHeld = existing >= 0 ? m_impl->entries[existing].previousHeld : m_impl->heldValues.contains(slot);
     if (!m_impl->execution->setCurrentScalarValue(nameKey, value)) {
         return ModelIssue {nameKey, IssueSeverity::Error, "Cannot update interactive value",
             "invalid-interactive-value", {}};
     }
-    if (existing >= 0) {
-        if (m_impl->entries[existing].previousValue == value)
+    if (held)
+        m_impl->heldValues.insert(slot, value);
+    else
+        m_impl->heldValues.remove(slot);
+    if (originalValue == value && originalHeld == held) {
+        if (existing >= 0)
             m_impl->entries.remove(existing);
-        else
-            m_impl->entries[existing].newValue = value;
-    } else if (*previous != value) {
-        m_impl->entries.push_back({m_impl->currentStepIndex, nameKey, *previous, value});
+    } else if (existing >= 0) {
+        m_impl->entries[existing].newValue = value;
+        m_impl->entries[existing].newHeld = held;
+    } else {
+        m_impl->entries.push_back({m_impl->currentStepIndex, nameKey, originalValue, value, originalHeld, held});
     }
     return std::nullopt;
 }
@@ -5372,6 +5467,7 @@ void InteractiveSimulationSession::reset()
 {
     m_impl->execution.reset();
     m_impl->entries.clear();
+    m_impl->heldValues.clear();
     m_impl->clearCheckpoints();
     m_impl->currentStepIndex = 0;
 }

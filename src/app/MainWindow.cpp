@@ -279,6 +279,12 @@ MainWindow::MainWindow(QWidget *parent)
         if (issue)
             statusBar()->showMessage(issue->message, 5000);
     });
+    connect(m_scene, &DiagramScene::interactiveHoldChanged, this, [this](qds::core::EntityId id, bool held) {
+        const auto issue = held ? m_simulation->holdInteractiveCurrentValue(id)
+            : m_simulation->unholdInteractiveCurrentValue(id);
+        if (issue)
+            statusBar()->showMessage(issue->message, 5000);
+    });
     connect(m_scene, &QGraphicsScene::selectionChanged, this, &MainWindow::updateEditingControls);
 
     QSettings settings;
@@ -1617,6 +1623,7 @@ void MainWindow::refreshLiveCanvasCharts()
 void MainWindow::refreshInteractiveCanvas()
 {
     QHash<qds::core::EntityId, double> values;
+    QSet<qds::core::EntityId> heldIds;
     const bool active = m_simulation && m_simulation->interactiveSimulationEnabled();
     if (active) {
         for (const qds::core::ModelElement &element : m_controller->document().model().elements()) {
@@ -1628,9 +1635,11 @@ void MainWindow::refreshInteractiveCanvas()
             const std::optional<double> value = m_simulation->interactiveCurrentValue(element.id());
             if (value)
                 values.insert(element.id(), *value);
+            if (m_simulation->isInteractiveCurrentValueHeld(element.id()))
+                heldIds.insert(element.id());
         }
     }
-    m_scene->setInteractiveSimulationValues(active, values);
+    m_scene->setInteractiveSimulationValues(active, values, heldIds);
 }
 
 void MainWindow::ensureInteractiveToolBarRow()

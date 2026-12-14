@@ -58,6 +58,8 @@
         <file>icons/interactive-simulation.svg</file>
         <file>icons/forward-end.svg</file>
         <file>icons/snapshot.svg</file>
+        <file>icons/hold.svg</file>
+        <file>icons/unhold.svg</file>
         <file>icons/cancel.svg</file>
         <file>icons/simulation-settings.svg</file>
         <file>icons/graph.svg</file>
