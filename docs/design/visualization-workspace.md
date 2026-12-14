@@ -86,7 +86,7 @@ Stock、Variable、Flow、Data、Lookup、被 Flow 用作端点的 Cloud，以�
 - 所属 LayerId；
 - 由 Layer 派生的 Visible、Selectable 和当前 View 编辑门禁。
 
-模型名称、公式、单位、FlowEndpoints 和 Literal 值仍只有一份。Connector 的 from/to、Polarity 和 Delay 同样属于共享定义；Route 和 Layer 属于逐 View 投影。任一 View 修改共享语义，其它 View 同步；移动、隐藏、锁定或删除一个投影不影响其它 View。
+模型名称、公式、单位、FlowEndpoints 和参数值仍只有一份。Connector 的 from/to、Polarity 和 Delay 同样属于共享定义；Route 和 Layer 属于逐 View 投影。任一 View 修改共享语义，其它 View 同步；移动、隐藏、锁定或删除一个投影不影响其它 View。
 
 Connector 最后一个投影被移除时删除定义，避免留下无法管理的悬空标注；只要其它 View 仍有投影，定义就保留。模型实体和 Cloud 即使没有投影也仍由 Document/Model 管理。
 
@@ -96,7 +96,7 @@ Comment、LoopIdentifier、Chart 和 画布 Slider 面板 属于唯一 View。�
 
 - Loop Identifier 的连续显示序号以所属 View 的同类型组为范围；Duplicate View 可复制显示序号，但新 View 内增删只重排该 View，不影响其它 View。
 - Chart 保存显示配置，不保存 Run 数据副本。
-- 画布 Slider 面板 保存控件、布局和 Literal 绑定；它修改的 Literal 值属于共享模型，因此其它 View 的投影和 Chart 会观察同一值变化。
+- 画布 Slider 面板 保存控件、布局和参数绑定；它修改的参数值属于共享模型，因此其它 View 的投影和 Chart 会观察同一值变化。
 
 删除 View 只删除其中的投影和 View 私有对象，不删除模型实体、全局 Layer 以外的资源或 Run。真正删除模型实体时，Document 在一个原子 ChangeSet 中级联删除全部 View 的相关投影和连接。
 
@@ -208,7 +208,7 @@ Simulation → **Manage Runs...** 和 Chart 图例区的 Manage Runs 按钮打�
 - 每张 Chart 的应用会话保存 visibleRunIds 和首次载入记录，寿命超过活动 Scene；这些选择和临时缩放不写入 QDS。RunPresentation 由 SimulationController 的 RunCatalogEntry 持有，同样不持久化。
 - 图例列出 Loaded 且含当前可绘制绑定的 Run。首次 Loaded 默认加入各 Chart 可见集合；Unload 保留选择，重新 Loaded 恢复；Delete 或同名覆盖的新 RunId 不继承旧选择。
 - 图例使用独立 Flow Layout，而非 Qt Charts 默认 QLegend。每项含勾选框、颜色块和名称，按可用宽度自动换行；图例区最多约三行，超出后只显示竖向滚动条。勾选只修改本 Chart，不反写 Loaded 或影响其它结果视图。
-- RunPresentation 按 RunId 在同一会话内跨 Run results 与 Chart 一致，32 个预设颜色先用于实线、再以虚线形成第二组 32 个组合，超过后继续生成不冲突颜色；改名只刷新文字。tooltip 列出全部 Scalar Literal 输入并突出与当前 Document 不同的值。
+- RunPresentation 按 RunId 在同一会话内跨 Run results 与 Chart 一致，32 个预设颜色先用于实线、再以虚线形成第二组 32 个组合，超过后继续生成不冲突颜色；改名只刷新文字。tooltip 列出全部 Model Parameter 输入并突出与当前 Document 不同的值。
 - 图例区只显示 Run 条目，不含 Runs/Manage Runs header；模态管理器继续从 Simulation 菜单打开。所有 Run 隐藏时保留 Chart 和条目并显示明确空状态，不自动重新勾选。
 - 独立 Canvas Chart 主入口在活动 View 创建 Chart；Graph 主入口继续打开分析结果界面。普通 Run 成功继续自动显示当前 Graph 结果，但不自动创建 Chart。Graph、Table、Causes Strip 和 Runs Compare 暂按现有结构保留，后续迁移为非模态对话框，不新增画布 Chart 式图例。
 - TimeSeriesChartWidget 继续隔离官方 Qt Charts；Scene 通过受控 Item/代理承载 Graph 或 Causes Strip。标题属于 ChartItem 外框并可拖动，右键统一管理变量、类型和 Layer。Layer Locked 禁止持久对象编辑；全局 Lock model 禁止几何和模型编辑，但允许 Chart Settings 与 Run 勾选、图例滚动、曲线交互等分析操作。
@@ -216,12 +216,12 @@ Simulation → **Manage Runs...** 和 Chart 图例区的 Manage Runs 按钮打�
 
 ## 8. 画布 Slider 面板 与交互模拟
 
-画布 Slider 面板 是持久化 ViewElement，不是 Constants Dock 的替代品副本，而是 Literal 输入的另一种编辑投影：
+画布 Slider 面板 是持久化 ViewElement，不是 Constants Dock 的替代品副本，而是参数输入的另一种编辑投影：
 
-- 保存有序 Literal EntityId 绑定、位置和尺寸；组成员可来自用户选择或“全部 Scalar Literal”。每个 View 可创建任意多个面板，同一 Literal 可重复出现在同 View 的不同面板和不同 View 中，所有控件通过 DocumentController 修改同一个模型值。
+- 保存有序参数EntityId 绑定、位置和尺寸；组成员可来自用户选择或“全部 Model Parameter”。每个 View 可创建任意多个面板，同一参数可重复出现在同 View 的不同面板和不同 View 中，所有控件通过 DocumentController 修改同一个模型值。
 - 面板无标题，采用“变量名＋当前值”与单独 Slider 的两行紧凑布局；外边距 4px、行距 2px，无横向或纵向滚动条，内容按边界裁剪，用户通过八向手柄调整大小。只有 Slider 改值，变量名、数值、边框和空白都用于拖动面板。
-- 删除 Literal 时移除各组绑定并保留组对象；跨 View/文档复制只保留能合法重映射的绑定，不留悬空 EntityId。右键复用公共菜单，自己的设置对话框通过勾选列表决定显示变量。
-- 全局 Lock model 时仍允许合法 Literal Slider 为下一次/实时 Run 改值，但禁止几何和成员配置；所属 Layer Locked 时该组全部不可编辑。
+- 删除参数时移除各组绑定并保留组对象；跨 View/文档复制只保留能合法重映射的绑定，不留悬空 EntityId。右键复用公共菜单，自己的设置对话框通过勾选列表决定显示变量。
+- 全局 Lock model 时仍允许合法参数Slider 为下一次/实时 Run 改值，但禁止几何和成员配置；所属 Layer Locked 时该组全部不可编辑。
 - 单变量 Slider、输入变量颜色和未选中数值显示继续遵循交互式模拟设计。
 
 交互会话、latest-wins、会话种子和快照仍由 SimulationController 统一拥有。全部 View 的 Chart 观察同一个 Live Run；非活动 View 不在后台重复执行 Worker或重绘，激活时再刷新。Table 等分析对话框可以显示同一 Live Run，但不另建实时会话。
@@ -253,7 +253,7 @@ MDL/XMILE 的语义模型继续全局导入，当前单 Sketch/View 映射到一
 
 ### 10.3 撤销边界
 
-进入 Document undo/redo：View CRUD/排序、投影添加/移除、Layer 操作、View 私有对象和 Chart/画布 Slider 面板 持久配置、Literal 值编辑。
+进入 Document undo/redo：View CRUD/排序、投影添加/移除、Layer 操作、View 私有对象和 Chart/画布 Slider 面板 持久配置、参数值编辑。
 
 不进入 Document undo/redo：活动 View 切换、视口、选择/悬停、Run 发现/加载/卸载/改名/删除、逐 Chart Run 显隐、Live Run、建立快照及分析对话框状态。
 

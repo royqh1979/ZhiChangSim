@@ -1331,7 +1331,7 @@ int main(int argc, char **argv)
         return 72;
     sliderScene->item(sliderRate)->setSelected(true);
     lockAction->trigger();
-    sliderController->setSimulationRange(sliderRate, SimulationRange {0.0, 10.0, 0.5});
+    sliderController->setParameterRange(sliderRate, SimulationRange {0.0, 10.0, 0.5});
     const quint64 literalCompilationRevision = sliderController->compilationRevision();
     int literalDiagramUpdateCount = 0;
     QObject::connect(sliderController, &DocumentController::documentChanged, sliderController,
@@ -1341,7 +1341,7 @@ int main(int argc, char **argv)
     timer.restart();
     int literalUpdateCount = 0;
     for (int index = 0; index < 1000; ++index) {
-        sliderController->setScalarLiteralValue(sliderRate, 1.0 + index % 9);
+        sliderController->setModelParameterValue(sliderRate, 1.0 + index % 9);
         ++literalUpdateCount;
     }
     const qint64 literalUpdateNs = timer.nsecsElapsed();
@@ -1353,13 +1353,13 @@ int main(int argc, char **argv)
     int literalRangeCount = 0;
     for (int index = 0; index < 1000; ++index) {
         const double maximum = index % 2 == 0 ? 10.0 : 20.0;
-        sliderController->setSimulationRange(sliderRate, SimulationRange {0.0, maximum, 0.5});
+        sliderController->setParameterRange(sliderRate, SimulationRange {0.0, maximum, 0.5});
         ++literalRangeCount;
     }
     const qint64 literalRangeNs = timer.nsecsElapsed();
     const int literalRangeDiagramUpdateCount = literalDiagramUpdateCount - literalValueDiagramUpdateCount;
     const auto *literalModel = static_cast<const ModelElement *>(sliderController->document().find(sliderRate));
-    if (!literalModel || literalModel->simulationRange()->maximum != 20.0
+    if (!literalModel || literalModel->parameterRange()->maximum != 20.0
         || sliderController->compilationRevision() != literalCompilationRevision)
         return 80;
     timer.restart();

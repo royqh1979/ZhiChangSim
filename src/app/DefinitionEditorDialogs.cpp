@@ -148,7 +148,8 @@ ModelElementEditorDialog::ModelElementEditorDialog(DocumentController *controlle
     , m_flows(new QLineEdit(this))
     , m_unit(new QLineEdit(this))
     , m_comment(new QLineEdit(this))
-    , m_interactive(new QCheckBox(tr("Allow interactive current-value editing"), this))
+    , m_modelParameter(new QCheckBox(tr("Model parameter"), this))
+    , m_interactive(new QCheckBox(tr("Allow editing in interactive simulation"), this))
     , m_minimum(new NumericSpinBox(this))
     , m_maximum(new NumericSpinBox(this))
     , m_step(new NumericSpinBox(this))
@@ -177,7 +178,10 @@ ModelElementEditorDialog::ModelElementEditorDialog(DocumentController *controlle
     m_flows->setObjectName(QStringLiteral("flowsEdit"));
     m_unit->setObjectName(QStringLiteral("unitEdit"));
     m_comment->setObjectName(QStringLiteral("commentEdit"));
+    m_modelParameter->setObjectName(QStringLiteral("modelParameter"));
+    m_modelParameter->setToolTip(tr("Use this scalar literal as an adjustable input in Live, slider panels, sensitivity analysis, and Monte Carlo simulations."));
     m_interactive->setObjectName(QStringLiteral("interactiveElement"));
+    m_interactive->setToolTip(tr("Allow editing this element's current value during an interactive simulation. This does not make it a model parameter."));
     m_dataMode->setObjectName(QStringLiteral("dataMode"));
     m_dataTabs->setObjectName(QStringLiteral("dataTabs"));
     m_dataEquation->setObjectName(QStringLiteral("dataEquation"));
@@ -185,6 +189,7 @@ ModelElementEditorDialog::ModelElementEditorDialog(DocumentController *controlle
 
     const ModelElement *model = m_controller ? dynamic_cast<const ModelElement *>(m_controller->document().find(id)) : nullptr;
     m_interactive->setChecked(model && model->isInteractive());
+    m_modelParameter->setChecked(model && model->isModelParameter());
     if (model)
         m_originalKind = model->kind();
     const bool switchable = m_originalKind == ElementKind::Variable || m_originalKind == ElementKind::Data
@@ -234,15 +239,15 @@ ModelElementEditorDialog::ModelElementEditorDialog(DocumentController *controlle
     formulaForm->addRow(flowsLabel, m_flows);
     formulaForm->addRow(tr("Unit"), m_unit);
     formulaForm->addRow(tr("Comment"), m_comment);
-    formulaForm->addRow(m_interactive);
     auto *formulaPage = new QWidget(this);
     auto *formulaLayout = new QVBoxLayout(formulaPage);
     formulaLayout->addLayout(formulaForm, 1);
     m_formulaTabs->addTab(formulaPage, tr("Formula"));
 
-    const double currentValue = model ? numericLiteralValue(model->formula()).value_or(0.0) : 0.0;
+    const double currentValue = model ? numericLiteralValue(
+        stock ? stock->initialFormula() : model->formula()).value_or(0.0) : 0.0;
     const double span = std::max(1.0, std::abs(currentValue));
-    const SimulationRange range = model && model->simulationRange() ? *model->simulationRange()
+    const SimulationRange range = model && model->parameterRange() ? *model->parameterRange()
         : SimulationRange {currentValue - span, currentValue + span, span / 100.0};
     for (NumericSpinBox *spin : {m_minimum, m_maximum, m_step}) {
         spin->setDecimals(12);
@@ -256,12 +261,12 @@ ModelElementEditorDialog::ModelElementEditorDialog(DocumentController *controlle
     m_maximum->setValue(range.maximum);
     m_step->setValue(range.step);
     auto *rangePage = new QWidget(this);
-    rangePage->setObjectName(QStringLiteral("simulationRangeTab"));
+    rangePage->setObjectName(QStringLiteral("parameterRangeTab"));
     auto *rangeForm = new QFormLayout(rangePage);
     rangeForm->addRow(tr("Minimum"), m_minimum);
     rangeForm->addRow(tr("Maximum"), m_maximum);
     rangeForm->addRow(tr("Step"), m_step);
-    m_formulaTabs->addTab(rangePage, tr("Simulation range"));
+    m_formulaTabs->addTab(rangePage, tr("Parameter range"));
 
     m_dataMode->addItem(tr("Interpolate"));
     m_dataMode->addItem(tr("Hold backward"));
@@ -402,12 +407,15 @@ ModelElementEditorDialog::ModelElementEditorDialog(DocumentController *controlle
     auto *commonForm = new QFormLayout;
     commonForm->addRow(tr("Name"), m_name);
     commonForm->addRow(tr("Type"), m_type);
+    commonForm->addRow(m_modelParameter);
+    commonForm->addRow(m_interactive);
     auto *layout = new QVBoxLayout(this);
     layout->addLayout(commonForm);
     layout->addWidget(m_editors, 1);
     layout->addWidget(m_buttons);
     resize(600, 360);
     connect(m_type, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &ModelElementEditorDialog::changeType);
+    connect(m_modelParameter, &QCheckBox::toggled, this, &ModelElementEditorDialog::updateRangeAvailability);
     connect(m_equation, &QPlainTextEdit::textChanged, this, [this]() {
         if (!m_syncingFormula && currentKind() == ElementKind::Variable) {
             m_syncingFormula = true;
@@ -455,15 +463,17 @@ void ModelElementEditorDialog::updateRangeAvailability()
 {
     const ModelElement *model = m_controller
         ? dynamic_cast<const ModelElement *>(m_controller->document().find(m_id)) : nullptr;
-    const bool available = currentKind() == ElementKind::Variable && model && model->dimensions().isEmpty()
-        && isNumericLiteralFormula(analyzeFormula(m_equation->text()));
-    m_formulaTabs->setTabEnabled(1, available);
-    const bool interactiveAvailable = model && model->dimensions().isEmpty()
-        && (currentKind() == ElementKind::Stock || currentKind() == ElementKind::Variable
-            || currentKind() == ElementKind::Flow);
-    m_interactive->setEnabled(!m_readOnly && interactiveAvailable);
+    const ElementKind kind = currentKind();
+    const bool supported = kind == ElementKind::Stock || kind == ElementKind::Variable || kind == ElementKind::Flow;
+    const std::optional<double> literal = numericLiteralValue(analyzeFormula(m_equation->text()));
+    const bool literalAvailable = supported && model && model->dimensions().isEmpty()
+        && literal && std::isfinite(*literal);
+    const bool parameter = m_modelParameter->isChecked();
+    m_modelParameter->setEnabled(!m_readOnly && (parameter || (supported && literalAvailable)));
+    m_formulaTabs->setTabEnabled(1, literalAvailable && parameter);
+    m_interactive->setEnabled(!m_readOnly && supported && model && model->dimensions().isEmpty());
     for (NumericSpinBox *spin : {m_minimum, m_maximum, m_step})
-        spin->setEnabled(!m_readOnly && available);
+        spin->setEnabled(!m_readOnly && literalAvailable && parameter);
 }
 
 void ModelElementEditorDialog::setReadOnly(bool readOnly)
@@ -576,6 +586,7 @@ void ModelElementEditorDialog::accept()
     target.interactive = m_interactive->isChecked() && target.dimensions.isEmpty()
         && (target.kind == ElementKind::Stock || target.kind == ElementKind::Variable
             || target.kind == ElementKind::Flow);
+    target.modelParameter = m_modelParameter->isChecked();
 
     if (target.kind == ElementKind::Variable || target.kind == ElementKind::Stock || target.kind == ElementKind::Flow) {
         if (target.kind == ElementKind::Stock) {
@@ -589,15 +600,24 @@ void ModelElementEditorDialog::accept()
             target.rawSeries = {};
             target.dataInterpolation = DataInterpolationMode::Interpolate;
         }
-        if (target.kind == ElementKind::Variable && isNumericLiteralFormula(analyzeFormula(target.equation))
-            && target.dimensions.isEmpty()) {
+        const bool parameterKind = target.kind == ElementKind::Stock || target.kind == ElementKind::Variable
+            || target.kind == ElementKind::Flow;
+        const QString parameterSource = target.kind == ElementKind::Stock ? target.initialEquation : target.equation;
+        const std::optional<double> literal = numericLiteralValue(analyzeFormula(parameterSource));
+        if (target.modelParameter
+            && (!parameterKind || !target.dimensions.isEmpty() || !literal || !std::isfinite(*literal))) {
+            QMessageBox::warning(this, tr("Invalid model parameter"),
+                tr("Model parameters must use a scalar numeric literal equation. Clear Model parameter first."));
+            return;
+        }
+        if (target.modelParameter) {
             if (m_minimum->value() > m_maximum->value()) {
                 QMessageBox::warning(this, tr("Invalid range"), tr("The minimum cannot exceed the maximum."));
                 return;
             }
-            target.simulationRange = SimulationRange {m_minimum->value(), m_maximum->value(), m_step->value()};
+            target.parameterRange = SimulationRange {m_minimum->value(), m_maximum->value(), m_step->value()};
         } else {
-            target.simulationRange.reset();
+            target.parameterRange.reset();
         }
     } else if (target.kind == ElementKind::Lookup) {
         const QVector<QStringList> points = m_lookupPoints->rows();
@@ -628,7 +648,7 @@ void ModelElementEditorDialog::accept()
         target.equation.clear();
         target.rawSeries = {};
         target.dataInterpolation = DataInterpolationMode::Interpolate;
-        target.simulationRange.reset();
+        target.parameterRange.reset();
     } else {
         const int sourceTab = m_dataTabs->currentIndex();
         const bool raw = sourceTab == 1;
@@ -685,7 +705,7 @@ void ModelElementEditorDialog::accept()
         target.rawSeries = series;
         target.dataInterpolation = static_cast<DataInterpolationMode>(m_dataMode->currentIndex());
         target.lookup.reset();
-        target.simulationRange.reset();
+        target.parameterRange.reset();
     }
 
     if (discardsOriginalContent(target)) {

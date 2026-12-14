@@ -2,6 +2,7 @@
 #include "SimulationController.h"
 #include "SimulationIntegrationPage.h"
 #include "SimulationInteractivePage.h"
+#include "SimulationParametersPage.h"
 #include "SimulationRandomPage.h"
 #include "SimulationResultsPage.h"
 #include "SimulationTimeBoundsPage.h"
@@ -73,7 +74,7 @@ private slots:
     void randomSettingsPage();
     void settingsPageChangePrompt();
     void settingsUndoRedo();
-    void simulationRangeUndoRedo();
+    void parameterRangeUndoRedo();
     void definitionTypeUndoRedo();
     void namedRunsAndOverwrite();
     void scalarLiteralPlanReuse();
@@ -162,6 +163,7 @@ void TestSimulationController::settingsTooltips()
     dialog.addPage(new SimulationTimeBoundsPage(&document));
     dialog.addPage(new SimulationIntegrationPage(&document));
     dialog.addPage(new SimulationInteractivePage(&document));
+    dialog.addPage(new SimulationParametersPage(&document));
     dialog.addPage(new SimulationRandomPage(&document));
     dialog.addPage(new SimulationResultsPage(&simulation));
     const QStringList controlNames {
@@ -173,6 +175,9 @@ void TestSimulationController::settingsTooltips()
         QStringLiteral("savePeriod"),
         QStringLiteral("integrationMethod"),
         QStringLiteral("checkpointInterval"),
+        QStringLiteral("modelParameterFilter"),
+        QStringLiteral("modelParameterKindFilter"),
+        QStringLiteral("modelParameterList"),
         QStringLiteral("fixedNoiseSeed"),
         QStringLiteral("noiseSeed"),
         QStringLiteral("modelCompanionDirectory"),
@@ -339,27 +344,28 @@ void TestSimulationController::settingsUndoRedo()
     QCOMPARE(document.undoStack().count(), commands);
 }
 
-void TestSimulationController::simulationRangeUndoRedo()
+void TestSimulationController::parameterRangeUndoRedo()
 {
     DocumentController document;
     const EntityId rate = document.createVariable(ElementKind::Variable, QPointF());
     document.setEquation(rate, "2");
+    QVERIFY(document.setModelParameter(rate, true));
     const quint64 simulationRevision = document.simulationRevision();
     const quint64 compilationRevision = document.compilationRevision();
     const SimulationRange range {0.0, 10.0, 0.5};
-    QVERIFY(document.setSimulationRange(rate, range));
+    QVERIFY(document.setParameterRange(rate, range));
     const auto *model = static_cast<const ModelElement *>(document.document().find(rate));
-    QVERIFY(model->simulationRange());
-    QCOMPARE(*model->simulationRange(), range);
+    QVERIFY(model->parameterRange());
+    QCOMPARE(*model->parameterRange(), range);
     QCOMPARE(document.simulationRevision(), simulationRevision);
     QCOMPARE(document.compilationRevision(), compilationRevision);
     document.undoStack().undo();
-    QVERIFY(model->simulationRange());
-    QCOMPARE(*model->simulationRange(), (SimulationRange {0.0, 4.0, 0.02}));
+    QVERIFY(model->parameterRange());
+    QCOMPARE(*model->parameterRange(), (SimulationRange {0.0, 4.0, 0.02}));
     document.undoStack().redo();
-    QVERIFY(model->simulationRange());
-    QCOMPARE(*model->simulationRange(), range);
-    QVERIFY(!document.setSimulationRange(rate, SimulationRange {0.0, 10.0, 0.0}));
+    QVERIFY(model->parameterRange());
+    QCOMPARE(*model->parameterRange(), range);
+    QVERIFY(!document.setParameterRange(rate, SimulationRange {0.0, 10.0, 0.0}));
 }
 
 void TestSimulationController::definitionTypeUndoRedo()
@@ -468,7 +474,9 @@ void TestSimulationController::scalarLiteralPlanReuse()
     model.rename(rate, "rate");
     model.rename(stock, "stock");
     model.setEquation(initial, "2");
+    model.setModelParameter(initial, true);
     model.setEquation(rate, "3");
+    model.setModelParameter(rate, true);
     model.setInitialEquation(stock, "start_value");
     model.setEquation(flow, "rate");
     model.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
@@ -487,21 +495,21 @@ void TestSimulationController::scalarLiteralPlanReuse()
     waitCompleted(controller);
     QCOMPARE(controller.compilationCount(), quint64(1));
 
-    QVERIFY(document.setScalarLiteralValue(initial, 3.0));
-    QVERIFY(document.setScalarLiteralValue(rate, 4.0));
+    QVERIFY(document.setModelParameterValue(initial, 3.0));
+    QVERIFY(document.setModelParameterValue(rate, 4.0));
     QCOMPARE(document.compilationRevision(), originalCompilationRevision);
     QCOMPARE(document.simulationRevision(), originalSimulationRevision + 2);
     QVERIFY(controller.isOutdated(original));
-    QVERIFY(!document.setScalarLiteralValue(stock, 10.0));
-    QVERIFY(!document.setScalarLiteralValue(rate, std::numeric_limits<double>::infinity()));
+    QVERIFY(!document.setModelParameterValue(stock, 10.0));
+    QVERIFY(!document.setModelParameterValue(rate, std::numeric_limits<double>::infinity()));
     QVERIFY(controller.start("changed"));
     waitCompleted(controller);
     QCOMPARE(controller.compilationCount(), quint64(1));
     const SimulationRun changed = controller.runs().front();
     QCOMPARE(changed.series("stock"), (QVector<double> {3.0, 7.0, 11.0}));
-    QCOMPARE(changed.scalarLiteralValue("rate").value_or(0.0), 4.0);
+    QCOMPARE(changed.inputValue("rate").value_or(0.0), 4.0);
     QCOMPARE(original.series("stock"), (QVector<double> {2.0, 5.0, 8.0}));
-    QCOMPARE(original.scalarLiteralValue("rate").value_or(0.0), 3.0);
+    QCOMPARE(original.inputValue("rate").value_or(0.0), 3.0);
     document.undoStack().undo();
     QCOMPARE(document.compilationRevision(), originalCompilationRevision);
     QCOMPARE(document.document().findByName("rate")->equation(), QStringLiteral("3"));
@@ -649,6 +657,7 @@ void TestSimulationController::sensitivityWorkerLifecycle()
     document.setInitialEquation(stock, "10");
     document.setEquation(flow, "Rate");
     document.setEquation(rate, "2");
+    document.setModelParameter(rate, true);
     document.setEquation(output, "Stock * Rate");
     document.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
     SimulationController simulation(&document);

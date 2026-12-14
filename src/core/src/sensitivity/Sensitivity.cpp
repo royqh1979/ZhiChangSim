@@ -204,10 +204,12 @@ double SensitivityBar::scoreFor(SensitivityMetric metric) const
 }
 
 SensitivityResult evaluateSensitivity(const SimulationPlan &plan, const QStringList &targets,
-    const SimulationLiteralValues &baseValues, const SensitivityRanges &ranges,
-    const SimulationRunner::Cancellation &cancelled)
+    SimulationInputValues baseValues, const SensitivityRanges &ranges,
+    const SimulationRunner::Cancellation &cancelled, std::optional<QSet<QString>> modelParameters)
 {
     SensitivityResult result;
+    if (baseValues.isEmpty())
+        baseValues = plan.defaultInputValues();
     QVector<TargetWork> workItems;
     const TargetPublisher publisher(result, workItems);
     const QVector<RunVariableInfo> variables = plan.outputVariables();
@@ -275,7 +277,9 @@ SensitivityResult evaluateSensitivity(const SimulationPlan &plan, const QStringL
     }
 
     for (const QString &nameKey : plan.outputNameKeys()) {
-        if (!plan.isScalarLiteralVariable(nameKey))
+        const bool selected = modelParameters
+            ? modelParameters->contains(nameKey) : plan.isScalarLiteralVariable(nameKey);
+        if (!selected)
             continue;
         const RunVariableInfo *literal = findVariable(variables, nameKey);
         const auto value = baseValues.constFind(nameKey);
@@ -298,7 +302,7 @@ SensitivityResult evaluateSensitivity(const SimulationPlan &plan, const QStringL
             return result;
         }
 
-        SimulationLiteralValues lowerValues = baseValues;
+        SimulationInputValues lowerValues = baseValues;
         lowerValues[nameKey] = lower;
         const SimulationRun lowerRun = SimulationRunner(plan, lowerValues, batchSeed).run(cancelled);
         ++result.runCount;
@@ -311,7 +315,7 @@ SensitivityResult evaluateSensitivity(const SimulationPlan &plan, const QStringL
             return result;
         }
 
-        SimulationLiteralValues upperValues = baseValues;
+        SimulationInputValues upperValues = baseValues;
         upperValues[nameKey] = upper;
         const SimulationRun upperRun = SimulationRunner(plan, upperValues, batchSeed).run(cancelled);
         ++result.runCount;

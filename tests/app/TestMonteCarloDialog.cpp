@@ -47,6 +47,7 @@ void createModel(DocumentController &document)
     const EntityId rate = document.createVariable(ElementKind::Variable, QPointF());
     document.renameElement(rate, "rate");
     document.setEquation(rate, "2");
+    QVERIFY(document.setModelParameter(rate, true));
     const EntityId output = document.createVariable(ElementKind::Variable, QPointF(200.0, 0.0));
     document.renameElement(output, "output");
     document.setEquation(output, "rate");
@@ -90,6 +91,8 @@ private slots:
     void wfinvDistributionEditDoesNotRun();
     void wfinvProductionHistogram();
     void invalidDistributionAndRepeatedRun();
+    void invalidParameterConfiguration();
+    void mixedParameterConfiguration();
     void emptyTargetValidation();
     void cancelDuringRun();
     void controllerDestructionDuringRun();
@@ -562,6 +565,70 @@ void TestMonteCarloDialog::invalidDistributionAndRepeatedRun()
     QCOMPARE(simulation->compilationCount(), quint64(1));
     QVERIFY(simulation->runs().isEmpty());
     QVERIFY(!simulation->lastRun());
+}
+
+void TestMonteCarloDialog::invalidParameterConfiguration()
+{
+    DocumentController document;
+    SimulationController simulation(&document);
+    createModel(document);
+    const EntityId rate = document.document().findByName("rate")->id();
+    MonteCarloDialog initial(&document, &simulation);
+    initial.findChild<QSpinBox *>(QStringLiteral("sampleCount"))->setValue(10);
+    initial.findChild<QPushButton *>(QStringLiteral("monteCarloStart"))->click();
+    QVERIFY(document.document().monteCarloSettings().parameters.contains(QStringLiteral("rate")));
+    QVERIFY(document.setModelParameter(rate, false));
+    const quint64 compilationCount = simulation.compilationCount();
+
+    MonteCarloDialog dialog(&document, &simulation);
+    auto *parameters = dialog.findChild<QTableWidget *>(QStringLiteral("parametersTable"));
+    auto *remove = dialog.findChild<QPushButton *>(QStringLiteral("removeInvalidMonteCarloParameter"));
+    QVERIFY(parameters && remove);
+    QCOMPARE(parameters->rowCount(), 1);
+    QVERIFY(parameters->item(0, 0)->text().contains(QStringLiteral("unavailable")));
+    parameters->setCurrentCell(0, 0);
+    QVERIFY(remove->isEnabled());
+
+    QTimer::singleShot(0, &dialog, []() {
+        if (auto *warning = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+            warning->accept();
+    });
+    dialog.findChild<QPushButton *>(QStringLiteral("monteCarloStart"))->click();
+    QCOMPARE(simulation.compilationCount(), compilationCount);
+    QVERIFY(document.document().monteCarloSettings().parameters.contains(QStringLiteral("rate")));
+
+    remove->click();
+    QVERIFY(document.document().monteCarloSettings().parameters.isEmpty());
+    QCOMPARE(parameters->rowCount(), 0);
+    QVERIFY(document.setModelParameter(rate, true));
+    MonteCarloDialog restored(&document, &simulation);
+    QCOMPARE(restored.findChild<QTableWidget *>(QStringLiteral("parametersTable"))->rowCount(), 1);
+}
+
+void TestMonteCarloDialog::mixedParameterConfiguration()
+{
+    DocumentController document;
+    SimulationController simulation(&document);
+    const EntityId stock = document.createVariable(ElementKind::Stock, QPointF());
+    const EntityId cloud = document.createCloud(QPointF(-100.0, 0.0));
+    const EntityId flow = document.createFlow(cloud, stock);
+    document.renameElement(stock, "Stock");
+    document.renameElement(flow, "Supply");
+    document.setInitialEquation(stock, "10");
+    document.setEquation(flow, "2");
+    document.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
+    QVERIFY(document.setModelParameter(stock, true));
+    QVERIFY(document.setModelParameter(flow, true));
+
+    MonteCarloDialog dialog(&document, &simulation);
+    auto *parameters = dialog.findChild<QTableWidget *>(QStringLiteral("parametersTable"));
+    QVERIFY(parameters);
+    QCOMPARE(parameters->rowCount(), 2);
+    dialog.findChild<QSpinBox *>(QStringLiteral("sampleCount"))->setValue(10);
+    dialog.findChild<QPushButton *>(QStringLiteral("monteCarloStart"))->click();
+    QCOMPARE(simulation.status(), SimulationSessionStatus::Completed);
+    QCOMPARE(simulation.compilationCount(), quint64(1));
+    QCOMPARE(document.document().monteCarloSettings().parameters.size(), 2);
 }
 
 void TestMonteCarloDialog::emptyTargetValidation()

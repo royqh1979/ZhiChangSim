@@ -18,7 +18,7 @@ class QGraphicsLineItem;
 class QGraphicsProxyWidget;
 class QImage;
 class QMenu;
-class ScalarLiteralSlider;
+class ModelParameterSlider;
 
 class DiagramScene : public QGraphicsScene
 {
@@ -146,7 +146,7 @@ private:
     void updateCreationPreview(const QPointF &position);
     void clearCreationPreview();
     void addEditingLockAction(QMenu &menu);
-    void syncLiteralEditor();
+    void syncParameterEditor();
     void updateItemSimulationValue(DiagramItem *item);
     void beginInteractiveValueEdit(DiagramItem *item);
     void finishInteractiveValueEdit(bool commit);
@@ -165,8 +165,8 @@ private:
     QPointer<RoutedItem> m_endpointPreviewItem;
     QPointer<DiagramItem> m_endpointTarget;
     QPointer<QGraphicsProxyWidget> m_inlineEditor;
-    QPointer<QGraphicsProxyWidget> m_literalEditor;
-    ScalarLiteralSlider *m_literalSlider = nullptr;
+    QPointer<QGraphicsProxyWidget> m_parameterEditor;
+    ModelParameterSlider *m_parameterSlider = nullptr;
     QHash<qds::core::EntityId, double> m_simulationValues;
     QSet<qds::core::EntityId> m_interactiveIds;
     bool m_simulationValuesActive = false;

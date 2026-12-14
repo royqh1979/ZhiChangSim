@@ -74,7 +74,7 @@ bool waitForValue(SimulationController &controller, double value, CanvasChartWid
         QApplication::processEvents(QEventLoop::AllEvents, 1);
         const std::shared_ptr<const SimulationRun> run = controller.liveRun();
         const bool current = run && run->status() == SimulationRunStatus::Completed
-            && run->scalarLiteralValue(QStringLiteral("rate")).value_or(0.0) == value;
+            && run->inputValue(QStringLiteral("rate")).value_or(0.0) == value;
         const bool drawn = !chart || chart->seriesRebuildCount() >= minimumRebuilds;
         if (current && drawn && !controller.isBusy()) {
             QApplication::processEvents(QEventLoop::AllEvents, 1);
@@ -105,7 +105,7 @@ double runChecksum(const SimulationController &controller)
     if (!run)
         return -1.0;
     const QVector<double> values = run->series(QStringLiteral("output"));
-    double checksum = run->scalarLiteralValue(QStringLiteral("rate")).value_or(-1.0);
+    double checksum = run->inputValue(QStringLiteral("rate")).value_or(-1.0);
     for (int index = 0; index < values.size(); ++index)
         checksum += values[index] * (index + 1);
     return checksum;
@@ -150,7 +150,7 @@ Measurement measureSerial(DocumentController &document, SimulationController &co
         const int rebuilds = chart ? chart->seriesRebuildCount() : 0;
         QElapsedTimer latency;
         latency.start();
-        document.setScalarLiteralValue(rate, index + 3.0);
+        document.setModelParameterValue(rate, index + 3.0);
         if (!waitForValue(controller, index + 3.0, chart, rebuilds + 1))
             return {};
         measurement.latenciesNs.push_back(latency.nsecsElapsed());
@@ -236,7 +236,7 @@ int main(int argc, char **argv)
     QElapsedTimer burst;
     burst.start();
     for (int index = 0; index < changes; ++index)
-        document->setScalarLiteralValue(ids.rate, changes + index + 3.0);
+        document->setModelParameterValue(ids.rate, changes + index + 3.0);
     if (!waitForValue(*simulation, changes * 2 + 2.0, chart, rebuildsBeforeBurst + 1))
         return 10;
     Measurement burstMeasurement;

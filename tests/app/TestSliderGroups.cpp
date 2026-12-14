@@ -2,25 +2,34 @@
 #include "DiagramScene.h"
 #include "DiagramView.h"
 #include "MainWindow.h"
-#include "ScalarLiteralSlider.h"
+#include "ModelParameterSlider.h"
+#include "DefinitionEditorDialogs.h"
+#include "EquationEditor.h"
+#include "SimulationParametersPage.h"
 #include "SliderGroupItem.h"
 #include "SliderGroupSettingsDialog.h"
 #include "SliderGroupWidget.h"
 
 #include <QContextMenuEvent>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QDockWidget>
 #include <QGraphicsProxyWidget>
 #include <QGraphicsSceneContextMenuEvent>
 #include <QLabel>
 #include <QLayout>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QScrollArea>
 #include <QSlider>
+#include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QToolBar>
+#include <QTreeWidget>
+#include <QTreeWidgetItem>
 #include <QtTest>
 
 using namespace qds::core;
@@ -33,7 +42,19 @@ EntityId createLiteral(DocumentController &controller, const QString &name, cons
     const EntityId id = controller.createVariable(ElementKind::Variable, position);
     controller.renameElement(id, name);
     controller.setEquation(id, value);
+    if (!controller.setModelParameter(id, true))
+        return 0;
     return id;
+}
+
+ModelParameterSlider *elementParameterSlider(DiagramScene *scene)
+{
+    for (QGraphicsItem *item : scene->items()) {
+        auto *proxy = qgraphicsitem_cast<QGraphicsProxyWidget *>(item);
+        if (proxy && proxy->widget() && proxy->widget()->objectName() == QStringLiteral("modelParameterSliderWidget"))
+            return qobject_cast<ModelParameterSlider *>(proxy->widget());
+    }
+    return nullptr;
 }
 
 QList<SliderGroupItem *> sliderItems(DiagramScene *scene)
@@ -62,6 +83,7 @@ private slots:
     void panelLayoutAndSynchronization();
     void settingsAndLock();
     void creationAndPersistence();
+    void modelParameterTypesAndInvalidation();
 };
 
 void TestSliderGroups::controllerLifecycle()
@@ -70,13 +92,13 @@ void TestSliderGroups::controllerLifecycle()
     const EntityId rate = createLiteral(controller, QStringLiteral("rate"), QStringLiteral("2"), QPointF());
     const EntityId coverage = createLiteral(controller, QStringLiteral("coverage"), QStringLiteral("3"), QPointF(100.0, 0.0));
     SliderGroupDefinition::Data data;
-    data.literalIds = {rate, coverage};
+    data.parameterIds = {rate, coverage};
     const EntityId first = controller.createSliderGroup(data, QPointF(300.0, 200.0));
     const EntityId second = controller.createSliderGroup(data, QPointF(650.0, 200.0));
     QVERIFY(first != 0 && second != 0 && first != second);
 
     SliderGroupDefinition::Data updated = data;
-    updated.literalIds = {coverage};
+    updated.parameterIds = {coverage};
     updated.width = 420.0;
     updated.height = 220.0;
     QVERIFY(controller.setSliderGroup(first, updated));
@@ -123,10 +145,10 @@ void TestSliderGroups::controllerLifecycle()
             pastedGroup = static_cast<const SliderGroupDefinition *>(controller.document().find(id));
     }
     QVERIFY(pastedGroup);
-    QCOMPARE(pastedGroup->data().literalIds.size(), 2);
-    QVERIFY(!pastedGroup->data().literalIds.contains(rate));
-    QVERIFY(!pastedGroup->data().literalIds.contains(coverage));
-    for (EntityId literal : pastedGroup->data().literalIds)
+    QCOMPARE(pastedGroup->data().parameterIds.size(), 2);
+    QVERIFY(!pastedGroup->data().parameterIds.contains(rate));
+    QVERIFY(!pastedGroup->data().parameterIds.contains(coverage));
+    for (EntityId literal : pastedGroup->data().parameterIds)
         QVERIFY(controller.document().isScalarLiteralVariable(literal));
 
     controller.removeElements({rate});
@@ -135,17 +157,17 @@ void TestSliderGroups::controllerLifecycle()
             if (element->kind() != ElementKind::SliderGroup)
                 continue;
             const auto *group = static_cast<const SliderGroupDefinition *>(element);
-            QVERIFY(!group->data().literalIds.contains(rate));
+            QVERIFY(!group->data().parameterIds.contains(rate));
         }
     }
-    QVERIFY(static_cast<const SliderGroupDefinition *>(controller.document().find(first))->data().literalIds.contains(coverage));
-    QVERIFY(static_cast<const SliderGroupDefinition *>(controller.document().find(second))->data().literalIds.contains(coverage));
+    QVERIFY(static_cast<const SliderGroupDefinition *>(controller.document().find(first))->data().parameterIds.contains(coverage));
+    QVERIFY(static_cast<const SliderGroupDefinition *>(controller.document().find(second))->data().parameterIds.contains(coverage));
     controller.undoStack().undo();
     QVERIFY(controller.document().find(rate));
     QCOMPARE(static_cast<const SliderGroupDefinition *>(controller.document().find(second))->data(), data);
     controller.undoStack().redo();
     QVERIFY(!controller.document().find(rate));
-    QVERIFY(!static_cast<const SliderGroupDefinition *>(controller.document().find(second))->data().literalIds.contains(rate));
+    QVERIFY(!static_cast<const SliderGroupDefinition *>(controller.document().find(second))->data().parameterIds.contains(rate));
 }
 
 void TestSliderGroups::panelLayoutAndSynchronization()
@@ -158,7 +180,7 @@ void TestSliderGroups::panelLayoutAndSynchronization()
     const EntityId rate = createLiteral(*controller, QStringLiteral("rate"), QStringLiteral("2"), QPointF());
     const EntityId coverage = createLiteral(*controller, QStringLiteral("coverage"), QStringLiteral("3"), QPointF(100.0, 0.0));
     SliderGroupDefinition::Data data;
-    data.literalIds = {rate, coverage};
+    data.parameterIds = {rate, coverage};
     const EntityId first = controller->createSliderGroup(data, QPointF(300.0, 200.0));
     const EntityId second = controller->createSliderGroup(data, QPointF(700.0, 200.0));
     QVERIFY(first != 0 && second != 0);
@@ -182,24 +204,24 @@ void TestSliderGroups::panelLayoutAndSynchronization()
     QCOMPARE(items[0]->widget()->rowCount(), 2);
     QCOMPARE(items[1]->widget()->rowCount(), 2);
 
-    ScalarLiteralSlider *firstSlider = items[0]->widget()->sliderAt(0);
-    ScalarLiteralSlider *otherSlider = items[1]->widget()->sliderAt(0);
-    QSlider *input = firstSlider->findChild<QSlider *>(QStringLiteral("scalarLiteralSlider"));
-    QSlider *otherInput = otherSlider->findChild<QSlider *>(QStringLiteral("scalarLiteralSlider"));
+    ModelParameterSlider *firstSlider = items[0]->widget()->sliderAt(0);
+    ModelParameterSlider *otherSlider = items[1]->widget()->sliderAt(0);
+    QSlider *input = firstSlider->findChild<QSlider *>(QStringLiteral("modelParameterSlider"));
+    QSlider *otherInput = otherSlider->findChild<QSlider *>(QStringLiteral("modelParameterSlider"));
     QVERIFY(input && otherInput);
-    QLabel *name = firstSlider->findChild<QLabel *>(QStringLiteral("scalarLiteralName"));
+    QLabel *name = firstSlider->findChild<QLabel *>(QStringLiteral("modelParameterName"));
     QVERIFY(name);
     QCOMPARE(input->cursor().shape(), Qt::SizeHorCursor);
     QCOMPARE(name->cursor().shape(), Qt::OpenHandCursor);
     QCOMPARE(firstSlider->layout()->count(), 2);
-    QVERIFY(firstSlider->findChild<QLabel *>(QStringLiteral("scalarLiteralCompactValue"))->isVisible());
-    QVERIFY(!firstSlider->findChild<QLabel *>(QStringLiteral("scalarLiteralMinimum"))->isVisible());
-    QVERIFY(!firstSlider->findChild<QLabel *>(QStringLiteral("scalarLiteralMaximum"))->isVisible());
+    QVERIFY(firstSlider->findChild<QLabel *>(QStringLiteral("modelParameterCompactValue"))->isVisible());
+    QVERIFY(!firstSlider->findChild<QLabel *>(QStringLiteral("modelParameterMinimum"))->isVisible());
+    QVERIFY(!firstSlider->findChild<QLabel *>(QStringLiteral("modelParameterMaximum"))->isVisible());
     const quint64 compilationRevision = controller->compilationRevision();
     input->setValue(input->maximum());
     QCOMPARE(static_cast<const ModelElement *>(controller->document().find(rate))->equation(), QStringLiteral("4"));
     QCOMPARE(input->value(), otherInput->value());
-    QCOMPARE(otherSlider->findChild<QLabel *>(QStringLiteral("scalarLiteralCompactValue"))->text(), QStringLiteral("4"));
+    QCOMPARE(otherSlider->findChild<QLabel *>(QStringLiteral("modelParameterCompactValue"))->text(), QStringLiteral("4"));
     QCOMPARE(controller->compilationRevision(), compilationRevision);
 
     const QPointF originalPosition = items[0]->pos();
@@ -231,7 +253,7 @@ void TestSliderGroups::settingsAndLock()
     const EntityId rate = createLiteral(*controller, QStringLiteral("rate"), QStringLiteral("2"), QPointF());
     const EntityId coverage = createLiteral(*controller, QStringLiteral("coverage"), QStringLiteral("3"), QPointF(100.0, 0.0));
     SliderGroupDefinition::Data data;
-    data.literalIds = {rate, coverage};
+    data.parameterIds = {rate, coverage};
     const EntityId id = controller->createSliderGroup(data, QPointF(300.0, 200.0));
     SliderGroupItem *item = sliderItems(scene).front();
     QTimer::singleShot(50, &window, [&window, coverage]() {
@@ -264,17 +286,17 @@ void TestSliderGroups::settingsAndLock()
     context.setScreenPos(QPoint(100, 100));
     QApplication::sendEvent(scene, &context);
     QTRY_COMPARE(item->widget()->rowCount(), 1);
-    QCOMPARE(item->widget()->sliderAt(0)->variableId(), coverage);
-    QCOMPARE(static_cast<const SliderGroupDefinition *>(controller->document().find(id))->data().literalIds,
+    QCOMPARE(item->widget()->sliderAt(0)->parameterId(), coverage);
+    QCOMPARE(static_cast<const SliderGroupDefinition *>(controller->document().find(id))->data().parameterIds,
         (QVector<EntityId> {coverage}));
 
-    QSlider *slider = item->widget()->sliderAt(0)->findChild<QSlider *>(QStringLiteral("scalarLiteralSlider"));
+    QSlider *slider = item->widget()->sliderAt(0)->findChild<QSlider *>(QStringLiteral("modelParameterSlider"));
     QAction *lockAction = window.findChild<QAction *>(QStringLiteral("lockAction"));
     lockAction->trigger();
     QVERIFY(scene->editingLocked());
     QVERIFY(slider->isEnabled());
     const QPointF lockedPosition = item->pos();
-    QLabel *name = item->widget()->sliderAt(0)->findChild<QLabel *>(QStringLiteral("scalarLiteralName"));
+    QLabel *name = item->widget()->sliderAt(0)->findChild<QLabel *>(QStringLiteral("modelParameterName"));
     const QPoint center = name->rect().center();
     QMouseEvent press(QEvent::MouseButtonPress, center, name->mapToGlobal(center), Qt::LeftButton,
         Qt::LeftButton, Qt::NoModifier);
@@ -348,6 +370,141 @@ void TestSliderGroups::creationAndPersistence()
     QCOMPARE(restored[0]->widget()->rowCount(), 2);
     QCOMPARE(restored[1]->widget()->rowCount(), 2);
     QVERIFY(!reopened.findChild<QDockWidget *>(QStringLiteral("constantsDock")));
+}
+
+void TestSliderGroups::modelParameterTypesAndInvalidation()
+{
+    MainWindow window;
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto *controller = window.findChild<DocumentController *>();
+    auto *scene = window.findChild<DiagramScene *>();
+    const EntityId stock = controller->createVariable(ElementKind::Stock, QPointF());
+    controller->renameElement(stock, "Stock");
+    controller->setInitialEquation(stock, "10");
+    const EntityId cloud = controller->createCloud(QPointF(-200.0, 0.0));
+    const EntityId flow = controller->createFlow(cloud, stock);
+    controller->renameElement(flow, "Supply");
+    controller->setEquation(flow, "2");
+    const EntityId rate = createLiteral(*controller, QStringLiteral("Rate"), QStringLiteral("1"), QPointF(0.0, 150.0));
+    QVERIFY(!controller->document().isModelParameter(stock));
+    QVERIFY(!controller->document().isModelParameter(flow));
+    QVERIFY(controller->document().isModelParameter(rate));
+
+    SettingsDialog settings;
+    settings.addPage(new SimulationParametersPage(controller));
+    auto *list = settings.findChild<QTreeWidget *>(QStringLiteral("modelParameterList"));
+    QVERIFY(list);
+    bool foundStock = false;
+    for (int groupIndex = 0; groupIndex < list->topLevelItemCount(); ++groupIndex) {
+        for (int index = 0; index < list->topLevelItem(groupIndex)->childCount(); ++index) {
+            QTreeWidgetItem *item = list->topLevelItem(groupIndex)->child(index);
+            if (item->data(0, Qt::UserRole).toULongLong() == static_cast<qulonglong>(stock)) {
+                item->setCheckState(0, Qt::Checked);
+                foundStock = true;
+            }
+        }
+    }
+    QVERIFY(foundStock);
+    settings.findChild<QLineEdit *>(QStringLiteral("modelParameterFilter"))->setText(QStringLiteral("Stock"));
+    for (int groupIndex = 0; groupIndex < list->topLevelItemCount(); ++groupIndex) {
+        for (int index = 0; index < list->topLevelItem(groupIndex)->childCount(); ++index) {
+            QTreeWidgetItem *item = list->topLevelItem(groupIndex)->child(index);
+            QCOMPARE(!item->isHidden(), item->text(0) == QStringLiteral("Stock"));
+        }
+    }
+    settings.findChild<QLineEdit *>(QStringLiteral("modelParameterFilter"))->clear();
+    settings.accept();
+    QVERIFY(controller->document().isModelParameter(stock));
+    controller->undoStack().undo();
+    QVERIFY(!controller->document().isModelParameter(stock));
+    controller->undoStack().redo();
+    QVERIFY(controller->document().isModelParameter(stock));
+    QVERIFY(static_cast<const ModelElement *>(controller->document().find(stock))->parameterRange());
+
+    ModelElementEditorDialog editor(controller, flow);
+    auto *parameter = editor.findChild<QCheckBox *>(QStringLiteral("modelParameter"));
+    auto *interactive = editor.findChild<QCheckBox *>(QStringLiteral("interactiveElement"));
+    QVERIFY(parameter && interactive);
+    QVERIFY(!parameter->toolTip().isEmpty() && !interactive->toolTip().isEmpty());
+    QCOMPARE(interactive->text(), QStringLiteral("Allow editing in interactive simulation"));
+    auto *tabs = editor.findChild<QTabWidget *>(QStringLiteral("formulaTabs"));
+    QVERIFY(tabs);
+    QCOMPARE(tabs->tabText(1), QStringLiteral("Parameter range"));
+    parameter->setChecked(true);
+    interactive->setChecked(true);
+    editor.accept();
+    QVERIFY(controller->document().isModelParameter(flow));
+    QVERIFY(static_cast<const ModelElement *>(controller->document().find(flow))->isInteractive());
+    QVERIFY(static_cast<const ModelElement *>(controller->document().find(flow))->parameterRange());
+    ElementSnapshot invalidStock = *controller->document().capture(stock);
+    invalidStock.initialEquation = QStringLiteral("1 + 2");
+    QVERIFY(!controller->applyDefinition(invalidStock));
+    QCOMPARE(static_cast<const Stock *>(controller->document().find(stock))->initialEquation(), QStringLiteral("10"));
+
+    QAction *lock = window.findChild<QAction *>(QStringLiteral("lockAction"));
+    lock->trigger();
+    scene->item(stock)->setSelected(true);
+    auto *elementSlider = elementParameterSlider(scene);
+    QVERIFY(elementSlider && elementSlider->isVisible());
+    QCOMPARE(elementSlider->parameterId(), stock);
+    scene->clearSelection();
+    scene->item(flow)->setSelected(true);
+    QVERIFY(elementSlider->isVisible());
+    QCOMPARE(elementSlider->parameterId(), flow);
+    auto *flowItem = dynamic_cast<FlowItem *>(scene->item(flow));
+    QVERIFY(flowItem);
+    auto *proxy = dynamic_cast<QGraphicsProxyWidget *>(elementSlider->graphicsProxyWidget());
+    QVERIFY(proxy);
+    const QRectF anchor = flowItem->labelRect().united(flowItem->valueRect());
+    QCOMPARE(proxy->pos().y(), flowItem->mapToScene(QPointF(anchor.center().x(), anchor.bottom())).y() + 4.0);
+
+    SliderGroupDefinition::Data data;
+    data.parameterIds = {stock, flow};
+    const EntityId panel = controller->createSliderGroup(data, QPointF(400.0, 250.0));
+    QVERIFY(panel != 0);
+    SliderGroupItem *group = sliderItems(scene).front();
+    QCOMPARE(group->widget()->rowCount(), 2);
+    QSlider *stockSlider = group->widget()->sliderAt(0)->findChild<QSlider *>(QStringLiteral("modelParameterSlider"));
+    QVERIFY(stockSlider);
+    stockSlider->setValue(stockSlider->maximum());
+    QCOMPARE(static_cast<const Stock *>(controller->document().find(stock))->initialEquation(), QStringLiteral("20"));
+
+    scene->clearSelection();
+    scene->item(stock)->setSelected(true);
+    QVERIFY(controller->setModelParameter(stock, false));
+    QVERIFY(!elementSlider->isVisible());
+    QVERIFY(!stockSlider->isEnabled());
+    group->widget()->setReadOnly(true);
+    group->widget()->setReadOnly(false);
+    QVERIFY(!stockSlider->isEnabled());
+    QCOMPARE(group->widget()->sliderAt(0)->findChild<QLabel *>(QStringLiteral("modelParameterCompactValue"))->text(),
+        QStringLiteral("—"));
+    QVERIFY(controller->setModelParameter(stock, true));
+    QVERIFY(stockSlider->isEnabled());
+    scene->clearSelection();
+    scene->item(stock)->setSelected(true);
+    QVERIFY(elementSlider->isVisible());
+
+    ModelElementEditorDialog exitEditor(controller, stock);
+    exitEditor.findChild<QCheckBox *>(QStringLiteral("modelParameter"))->setChecked(false);
+    exitEditor.findChild<EquationEditor *>(QStringLiteral("equationEdit"))->setText(QStringLiteral("1 + 2"));
+    exitEditor.accept();
+    QVERIFY(!controller->document().isModelParameter(stock));
+    QVERIFY(!static_cast<const ModelElement *>(controller->document().find(stock))->parameterRange());
+    QCOMPARE(static_cast<const Stock *>(controller->document().find(stock))->initialEquation(), QStringLiteral("1 + 2"));
+    QVERIFY(!elementSlider->isVisible());
+
+    ModelElementEditorDialog typeEditor(controller, rate);
+    auto *type = typeEditor.findChild<QComboBox *>(QStringLiteral("definitionType"));
+    auto *typeParameter = typeEditor.findChild<QCheckBox *>(QStringLiteral("modelParameter"));
+    QVERIFY(type && typeParameter);
+    type->setCurrentIndex(type->findData(static_cast<int>(ElementKind::Data)));
+    QVERIFY(typeParameter->isEnabled());
+    typeParameter->setChecked(false);
+    typeEditor.accept();
+    QCOMPARE(controller->document().find(rate)->kind(), ElementKind::Data);
+    QVERIFY(!controller->document().isModelParameter(rate));
 }
 
 QObject *createTestSliderGroups()

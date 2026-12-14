@@ -15,7 +15,7 @@ namespace {
 struct Fixture {
     Document document;
     SimulationCompileResult compiled;
-    SimulationLiteralValues values;
+    SimulationInputValues values;
 };
 
 Fixture makeFixture()
@@ -37,7 +37,7 @@ Fixture makeFixture()
     result.document.setEquation(flow, "A + B");
     result.document.setEquation(output, "Stock * A");
     result.document.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
-    result.values = {{QStringLiteral("a"), 1.0}, {QStringLiteral("b"), 2.0}};
+    result.values = {{QStringLiteral("a"), 1.0}, {QStringLiteral("b"), 2.0}, {QStringLiteral("stock"), 10.0}};
     result.compiled = compileSimulation(result.document);
     return result;
 }
@@ -100,6 +100,7 @@ class TestExperiment : public QObject
 
 private slots:
     void independentMatrixAndExecution();
+    void stockAndConstantFlowParameters();
     void cartesianMatrixOrder();
     void rangeEndpoints();
     void validationAndMatrixCancellation();
@@ -140,9 +141,37 @@ void TestExperiment::independentMatrixAndExecution()
     QCOMPARE(result.cases[1].values.value("a"), 3.0);
 }
 
+void TestExperiment::stockAndConstantFlowParameters()
+{
+    Document document;
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId flow = document.createFlow(kDefaultViewId, cloud, stock);
+    document.rename(stock, "stock");
+    document.rename(flow, "supply");
+    document.setInitialEquation(stock, "10");
+    document.setEquation(flow, "2");
+    document.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
+    const SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY(compiled.plan);
+    ExperimentSpec spec;
+    spec.mode = ExperimentMode::Cartesian;
+    spec.parameters = {listParameter("stock", {10.0, 20.0}), listParameter("supply", {2.0, 3.0})};
+    spec.targets = QStringList {QStringLiteral("stock")};
+    const SimulationInputValues base {{QStringLiteral("stock"), 10.0}, {QStringLiteral("supply"), 2.0}};
+    const ExperimentResult result = evaluateExperiment(*compiled.plan, spec, base);
+    QCOMPARE(result.status, SimulationRunStatus::Completed);
+    QCOMPARE(result.runCount, 5);
+    QCOMPARE(result.cases.size(), 4);
+    const QVector<QVector<double>> expected {{10.0, 12.0, 14.0}, {10.0, 13.0, 16.0},
+        {20.0, 22.0, 24.0}, {20.0, 23.0, 26.0}};
+    for (int index = 0; index < expected.size(); ++index)
+        QCOMPARE(result.cases[index].run->series("stock"), expected[index]);
+}
+
 void TestExperiment::cartesianMatrixOrder()
 {
-    const SimulationLiteralValues base {{QStringLiteral("a"), 1.0}, {QStringLiteral("b"), 2.0}};
+    const SimulationInputValues base {{QStringLiteral("a"), 1.0}, {QStringLiteral("b"), 2.0}};
     ExperimentSpec spec;
     spec.mode = ExperimentMode::Cartesian;
     spec.parameters = {listParameter("a", {0.0, 1.0}), rangeParameter("b", 0.0, 2.0)};
@@ -157,7 +186,7 @@ void TestExperiment::cartesianMatrixOrder()
 
 void TestExperiment::rangeEndpoints()
 {
-    const SimulationLiteralValues base {{QStringLiteral("a"), 0.0}};
+    const SimulationInputValues base {{QStringLiteral("a"), 0.0}};
     ExperimentSpec spec;
     spec.parameters = {rangeParameter("a", 0.0, 0.3, 0.2)};
     ExperimentMatrixResult result = buildExperimentMatrix(spec, base);
@@ -181,7 +210,7 @@ void TestExperiment::rangeEndpoints()
 
 void TestExperiment::validationAndMatrixCancellation()
 {
-    const SimulationLiteralValues base {{QStringLiteral("a"), 1.0}};
+    const SimulationInputValues base {{QStringLiteral("a"), 1.0}};
     ExperimentSpec spec;
     QVERIFY(!buildExperimentMatrix(spec, base).issues.isEmpty());
     spec.parameters = {listParameter("a", {1.0}), listParameter("a", {2.0})};
@@ -214,7 +243,7 @@ void TestExperiment::validationAndMatrixCancellation()
 
 void TestExperiment::monteCarloGoldenSequence()
 {
-    const SimulationLiteralValues base {{QStringLiteral("a"), 0.5}, {QStringLiteral("b"), 0.0}};
+    const SimulationInputValues base {{QStringLiteral("a"), 0.5}, {QStringLiteral("b"), 0.0}};
     ExperimentSpec spec;
     spec.mode = ExperimentMode::MonteCarlo;
     spec.sampleCount = 8;
@@ -241,7 +270,7 @@ void TestExperiment::monteCarloGoldenSequence()
 
 void TestExperiment::latinHypercubeGoldenSequence()
 {
-    const SimulationLiteralValues base {{QStringLiteral("a"), 0.0}, {QStringLiteral("b"), 0.0}};
+    const SimulationInputValues base {{QStringLiteral("a"), 0.0}, {QStringLiteral("b"), 0.0}};
     ExperimentSpec spec;
     spec.mode = ExperimentMode::LatinHypercube;
     spec.sampleCount = 8;
@@ -410,7 +439,7 @@ void TestExperiment::cancellationAndTargetValidation()
     QVERIFY(longCompiled.plan);
     spec.targets = QStringList {QStringLiteral("stock")};
     int checks = 0;
-    result = evaluateExperiment(*longCompiled.plan, spec, {{QStringLiteral("a"), 1.0}},
+    result = evaluateExperiment(*longCompiled.plan, spec, {{QStringLiteral("a"), 1.0}, {QStringLiteral("stock"), 0.0}},
         [&checks]() { return ++checks > 100; });
     QCOMPARE(result.status, SimulationRunStatus::Cancelled);
     QVERIFY(result.cases.isEmpty());

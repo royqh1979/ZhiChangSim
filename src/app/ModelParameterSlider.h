@@ -11,22 +11,22 @@ class QHBoxLayout;
 class QLabel;
 class QSlider;
 
-class ScalarLiteralSlider : public QWidget
+class ModelParameterSlider : public QWidget
 {
     Q_OBJECT
 
 public:
-    explicit ScalarLiteralSlider(DocumentController *controller, QWidget *parent = nullptr);
-    ~ScalarLiteralSlider() override;
-    void selectVariable(qds::core::EntityId id);
+    explicit ModelParameterSlider(DocumentController *controller, QWidget *parent = nullptr);
+    ~ModelParameterSlider() override;
+    void selectParameter(qds::core::EntityId id);
     void setCompactMode(bool compact);
     void setReadOnly(bool readOnly);
-    qds::core::EntityId variableId() const { return m_id; }
+    qds::core::EntityId parameterId() const { return m_id; }
     int refreshCount() const { return m_refreshCount; }
 
 private:
     void refresh(const qds::core::ChangeNotification &notification = {});
-    void loadVariable();
+    void loadParameter();
     void sliderChanged(int position);
     void updateSlider(double value);
     void beginSliderMacro();

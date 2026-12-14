@@ -56,8 +56,9 @@ void TestViewFiles::multipleViewRoundTrip()
     chartData.valueRange = ChartDefinition::AxisRange {0.0, 100.0};
     document.createChart(kDefaultViewId, chartData, {400.0, 300.0});
     QVERIFY(document.setEquation(auxiliary, "2"));
+    QVERIFY(document.setModelParameter(auxiliary, true));
     SliderGroupDefinition::Data sliderData;
-    sliderData.literalIds = {auxiliary};
+    sliderData.parameterIds = {auxiliary};
     sliderData.width = 420.0;
     sliderData.height = 200.0;
     document.createSliderGroup(kDefaultViewId, sliderData, {450.0, 300.0});
@@ -189,7 +190,9 @@ void TestViewFiles::monteCarloSettingsRoundTrip()
     document.rename(tail, "tail");
     document.rename(pdf, "pdf");
     document.setEquation(rate, "2");
+    QVERIFY(document.setModelParameter(rate, true));
     document.setEquation(tail, "3");
+    QVERIFY(document.setModelParameter(tail, true));
     const auto definition = LookupDefinition::create({0.0, 1.0, 2.0}, {0.0, 1.0, 0.0}, LookupKind::Continuous);
     QVERIFY(definition);
     QVERIFY(document.setLookup(pdf, definition));
@@ -423,8 +426,9 @@ void TestViewFiles::invalidNativeCharts()
     Document sliderDocument;
     const EntityId literal = sliderDocument.createVariable(kDefaultViewId, ElementKind::Variable);
     sliderDocument.setEquation(literal, "2");
+    QVERIFY(sliderDocument.setModelParameter(literal, true));
     SliderGroupDefinition::Data sliderData;
-    sliderData.literalIds = {literal};
+    sliderData.parameterIds = {literal};
     sliderDocument.createSliderGroup(kDefaultViewId, sliderData);
     const QByteArray sliderXml = qds::io::DocumentFile::toXml(sliderDocument, workspace, &error);
     QVERIFY(!sliderXml.isEmpty());
@@ -433,11 +437,11 @@ void TestViewFiles::invalidNativeCharts()
     QVERIFY(invalid != sliderXml);
     expectInvalid(invalid);
     invalid = sliderXml;
-    invalid.replace("<literal ref=", "<literal ref=\"2\"/><literal ref=");
+    invalid.replace("<parameter ref=", "<parameter ref=\"2\"/><parameter ref=");
     QVERIFY(invalid != sliderXml);
     expectInvalid(invalid);
     invalid = sliderXml;
-    invalid.replace("<literal ref=", "<literal ref=\"999\"/><literal ref=");
+    invalid.replace("<parameter ref=", "<parameter ref=\"999\"/><parameter ref=");
     QVERIFY(invalid != sliderXml);
     expectInvalid(invalid);
 }

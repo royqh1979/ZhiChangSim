@@ -57,7 +57,7 @@
 **Workbench Variable**
 
 - 当前分析变量称为 Workbench Variable，与画布多选集合、Constants 当前项和图表可见变量集合分开保存。
-- 画布或 Model 面板单选元素只同步画布选择与 Constants 当前 Scalar Literal，不修改 Workbench；打开 Graph/Table/Causes/Compare 也不拾取当前画布元素。调整常量时结果图变量保持不变。Workbench 只由结果对话框自己的 Variable 选择器或显式代码接口设置，且不反向同步画布。
+- 画布或 Model 面板单选元素只同步画布选择，不修改 Workbench；打开 Graph/Table/Causes/Compare 也不拾取当前画布元素。调整参数时结果图变量保持不变。Workbench 只由结果对话框自己的 Variable 选择器或显式代码接口设置，且不反向同步画布。
 - 结果区 Variable Selection 与 Chart Settings 共用可编辑 VariableComboBox：可下拉选择，也可输入进行大小写不敏感的包含匹配筛选；只有确切列表项才提交，非法未完成输入不误清空 Workbench Variable。
 - 结果区标题和变量选择器直接显示当前 Workbench Variable，变量改名或文档替换后刷新。
 - Graph/Table 默认分析 Workbench Variable；若尚未设置则使用首个 Stock，再否则使用首个可输出变量。没有可用结果时提示先运行，不隐式启动新 Run。
@@ -81,7 +81,9 @@ Apply 或 OK 时一次性构造不可变 SimulationSettings 并由 DocumentContr
 
 模型设置属于 QDS 模型，不属于窗口 QSettings；窗口只记忆对话框几何等纯 UI 状态。配置对象读取旧文件时可以补齐缺省值，保存时无条件完整写出当前字段，不与默认值比较，也不因当前值等于默认值而省略配置节。空参数列表自然没有子项；固定随机种子“未设置”等具有独立语义的可选状态不按默认值处理。通用 SettingsPage 的 apply 返回是否成功，全部页面成功后 OK 才关闭。NOISE SEED 沿用 Document 内部配置变量，由 Random 页通过 DocumentController 专用入口维护；未设置时每次 Run 使用当前时间生成，显式设置才可复现。
 
-Random 是独立设置页，位于 Time Bounds、Integration Method、Interactive Simulation 之后。页面包含 `Use fixed random seed` 复选框和标签为 `RANDOM SEED` 的非负整数输入框；仅勾选时启用输入。未勾选保存 nullopt，勾选保存当前整数，当前有效范围为 0–2147483647。页面 Apply/OK 只更新 noiseSeed 并保留其它全部 SimulationSettings，复用通用 dirty、切换页提示和 undo 宏。
+Model Parameters 是独立设置页，位于 Interactive Simulation 与 Random 之间，逐元素声明模型参数；公式编辑器的公共属性区提供同一参数角色和 `Allow editing in interactive simulation`，Parameter range 页只编辑范围。详见 [Model Parameters](simulation-inputs.md)。
+
+Random 是独立设置页，位于 Time Bounds、Integration Method、Interactive Simulation、Model Parameters 之后。页面包含 `Use fixed random seed` 复选框和标签为 `RANDOM SEED` 的非负整数输入框；仅勾选时启用输入。未勾选保存 nullopt，勾选保存当前整数，当前有效范围为 0–2147483647。页面 Apply/OK 只更新 noiseSeed 并保留其它全部 SimulationSettings，复用通用 dirty、切换页提示和 undo 宏。
 
 Interactive Simulation 页编辑独立的 Document `InteractiveSimulationSettings`，不修改数值 SimulationSettings。Checkpoint interval 默认 1024 个实际积分步，0 表示禁用，范围 0–10,000,000；QDS 始终显式写入 `<interactive-simulation checkpoint-interval="...">`，包括默认值，旧文件缺失时使用 1024，MDL/XMILE 不保存。该配置只改变恢复缓存路径，不推进 simulation/compilation revision，不使 Plan/Run 过期。
 
@@ -118,7 +120,7 @@ Run results
 建模到模拟的界面必须显示“结构完成但尚不能运行”的状态，而不是等运行失败后才知道公式缺失。
 
 - 元素创建使用工具栏实体预览；Variable/Stock 点击放置并保持创建工具，Flow/Arrow 通过点击源、移动预览、点击目标完成并支持连续创建。Vensim 的单击起点/终点教程只说明流程，不改变本项目鼠标约定。
-- Equation Editor 动作打开当前元素的 ModelElementEditorDialog，不新增另一套可写公式存储。Formula 页保留名称、用户 source、单位和说明，Simulation range 页维护 Scalar Literal 的 min/max/step；Lock 时两页均只读且不能确认修改。公式编辑器随对话框双向伸缩，不再固定高度。内部 parsedSource、分类高亮、完整候选和 Tab/Enter 行为统一遵循 [公式编辑、显示与转换设计](formula-editing.md)。换行和空白只影响用户源文本，名称内部不能插入换行。
+- Equation Editor 动作打开当前元素的 ModelElementEditorDialog，不新增另一套可写公式存储。Formula 页保留用户 source、单位和说明；Name/Type 下方的公共属性区设置 Model parameter 与 `Allow editing in interactive simulation`，Parameter range 页维护参数的 min/max/step；Lock 时各页均只读且不能确认修改。公式编辑器随对话框双向伸缩，不再固定高度。内部 parsedSource、分类高亮、完整候选和 Tab/Enter 行为统一遵循 [公式编辑、显示与转换设计](formula-editing.md)。换行和空白只影响用户源文本，名称内部不能插入换行。
 - 缺少公式、公式不完整、缺少必要输入或存在诊断的元素在画布上有明确警告轮廓/标记；完成后立即清除。颜色不是唯一通道，还需图标或文本以支持可访问性。
 - Stock 编辑显示 Initial value 公式、单位和流入/流出关系；Flow 由端点方向自动决定加减。不得把 Stock 初值伪装成可自由编辑的 INTEG 表达式，也不要求用户手工维护净流入字符串。
 - Flow/Variable 编辑各自公式和单位；Flow 的方向与符号由 FlowEndpoints 决定，改变方向必须经过现有重连命令。
@@ -135,7 +137,7 @@ UI 不能让 Worker 持有正在编辑的 Document 引用。每次运行创建�
 ```text
 SimulationRunRequest（不可变、共享所有权）
 ├─ shared_ptr<const SimulationPlan>        自包含 ExpandedModel 和绑定 AST
-├─ SimulationLiteralValues                 本次 Run 的独立标量 Literal 值表
+├─ SimulationInputValues                 本次 Run 的独立标量 Literal 值表
 ├─ modelRevision                           源 Document 的 simulationRevision
 ├─ runName：QString                        本次运行的不可变名称
 ├─ QVector<RunVariableInfo>                nameKey、当时 displayName、unit
@@ -230,7 +232,7 @@ QDS 只保存当前 Document，不包含 SimulationRun。当前 Run 只存在于
 - Causes Strip 使用 Workbench Variable 在对应运行副本中的直接原因，显示该变量及 births/deaths 等原因；不能仅凭画面上的 Connector 猜测公式依赖。Variable/Flow 使用 SimulationPlan 在绑定时保存的公式引用（含宏传递依赖），Stock 使用与其端点相连的全部 Flow，不把 Stock 初值公式误当作运行期净流量；运行前不再重复调用 analyzeDocument。
 - 运行副本发布 SimulationRun 时同时保存 `EntityId → 直接原因 EntityId`，与 RunVariableInfo 一样不可变。不同历史 Run 的原因集合取并集，根变量固定为第一条，其余按当时 displayName 排序；某 Run 缺少对应原因序列时跳过该 Run，不用当前 Document 补齐或改写历史原因。数值常量原因也显示为水平线，即使它不在普通变量下拉框中。
 - `CausesStripWidget` 在非模态结果对话框 的 Causes 标签中按变量纵向组织独立 `TimeSeriesChartWidget`。每条使用自己的 Y 轴并叠加该变量的全部已加载 Run；X 轴范围、滚轮缩放和拖动平移在各条之间同步，双击任一条恢复全部条带的完整时间范围。Chart/Data/Causes 标签行为相互独立，不修改模型、命名结果、画布选择或加载状态。
-- Runs Compare 默认比较加载列表的前两个 Run。较新的 Run 作为新值列，次新的作为旧值列；按 nameKey 对齐数值 Constant，显示变量、单位、旧值、新值和 `new-old` 差值。仅比较 `RunVariableInfo.isLiteral()` 的 Variable，Stock 初值和非数值公式不混入 Constant 表。
+- Runs Compare 默认比较加载列表的前两个 Run。较新的 Run 作为新值列，次新的作为旧值列；按 nameKey 对齐数值 Constant，显示变量、单位、旧值、新值和 `new-old` 差值。仅比较 `RunVariableInfo.inputKind()==ScalarLiteralTargetKind::LiteralVariable` 的 Variable，Stock 初值和非数值公式不混入 Constant 表。
 - 两侧常量名称取并集并按 displayName 排序，任一侧缺失时对应单元格留空，只有两侧都有序列值时才计算差值。数值格式与现有数据表一致。少于两个已加载 Run 时模型为空，不伪造比较结果；Datasets 的加载变化只重建视图，不修改 Run。
 - Lookup 比较在 Lookup 模型实现后加入。这些工具只是分析视图，不修改模型、命名结果或加载状态。
 
@@ -292,8 +294,8 @@ QDS 只保存当前 Document，不包含 SimulationRun。当前 Run 只存在于
 ## 8. Lock、Slider 与连续运行
 
 - Lock 是 MainWindow 的编辑会话状态，不进入 Document、QDS、undo 或 Run。用户可手动 Lock/Unlock；模拟实际启动时自动 Lock，Compiling/Running/Cancelling 期间禁止 Unlock，完成、取消或失败后保持 Lock。Live simulation 会话从开启到关闭全程强制 Lock 并禁止 Unlock，而不依赖 Worker 的瞬态 busy。其它按钮、工具切换和文档操作均不隐式 Unlock。Lock 工具位于 Select 之前；空白画布、元素右键菜单以及 Model 面板的分类/元素/空白菜单共享同一 Lock QAction；其它 Dock 不提供重复的 Lock 菜单，运行中的解锁请求仍由 MainWindow 拒绝。
-- Lock 禁止普通模型和画布编辑。唯一例外是纯数字字面量 Variable 的 Slider；识别复用模型查询 `Document::isScalarLiteralVariable()`，不把 Slider 资格引入通用 Literal 分类，也不为 Slider 新建变量分类。运行中的 Slider 只影响后续 Run，不修改正在执行的请求或历史结果。
-- `SimulationRange{minimum,maximum,step}` 是可选的模型编辑元数据，不进入公式 AST，也不影响结果或编译修订。它只接受 `isScalarLiteralVariable()` 元素，三个数值有限且 min<=max、step>0；当前公式值继续通过 `setScalarLiteralValue()` 写入。范围通过 ElementSnapshot/ChangeSet 支持 undo/redo、复制粘贴和 QDS/MDL。Document 保存和校验 Range；`defaultSimulationRange(value)` 统一提供 `span=max(1,abs(value))`、`minimum=value-span`、`maximum=value+span`、`step=span/100`。`Document::setEquation()` 在公式成为标量 Literal 时自动维护 Range：没有则创建，新值仍在已有范围内则保留，超出范围则按新值重新生成；公式不再是标量 Literal 时删除失效 Range，之后重新成为标量 Literal 再按新值创建。MDL 导入标量 Literal 时若缺少 Range，也立即按导入值生成并保存默认范围，之后不随选择变化；其它来源遗留的无 Range Literal 仍可由 Slider 在展示层临时调用同一推导函数。ModelElementEditorDialog 在没有 Range 时按当前 Literal 值提供默认 min/max/step，用户确认后才通过 Controller 写回；取消、只读和未打开公式编辑器均不额外修改 Range。MDL 仅接受三个有限数值的 `[min,max,step]`，其它范围语法继续发出未保留警告。
-- Constants Dock 是迁移前实现；6B 验收后删除，集中常量编辑由 [画布 Slider 面板](slider-groups.md) 承担，不保留等价表格入口。画布在 Lock 且单选合法 Literal 时，于元素下方水平居中显示 Slider；有显式 SimulationRange 时使用保存值，没有时使用展示层临时默认范围 `defaultSimulationRange(value)`。因此 `productivity=1` 显示 0…2，`inventory coverage=3` 显示 0…6；MDL 导入和公式编辑时已生成并保存默认范围，其它临时默认范围不写回 Document，不产生 undo，也不进入 QDS。一次拖动手势期间保持手势开始时的范围，避免默认范围随当前值重算而使手柄和 min/max 跳动；公式编辑只有在新值超出已有范围时才重新生成，选择变量本身绝不改变范围。代理顶边与元素图形底边相距 4px，手柄宽 24px，Slider 下方分别显示最小值、当前值和最大值；解锁、多选、删除或 reset 时隐藏。Scene 对当前选中变量的 updated/removed/reset 通知重新同步 Slider 代理，因此选中期间首次设置 Range、进入/离开 Literal 和数值行几何变化无需重新选择；其它纯模型更新不重设代理。Slider 只跟随当前变量，鼠标按住期间不回写手柄位置。公式编辑器分为 Formula 和 Simulation range 两页，范围在后者编辑，Lock 时所有页只读。所有数值使用去尾随零格式。
+- Lock 禁止普通模型和画布编辑。Slider 例外只接受 `Document::isModelParameter()` 的元素，覆盖 Literal Variable、数值 Stock 初值和 Constant Flow；非参数 Literal 不提供 Slider。运行中的 Slider 只影响后续 Run，不修改正在执行的请求或历史结果。参数角色与 Interactive 属性无关。
+- `SimulationRange{minimum,maximum,step}` 作为 Parameter range 数值结构，不进入公式 AST，也不影响结果或编译修订。它只对 Model Parameter 有效，三个数值有限且 min<=max、step>0；当前公式值通过 `setModelParameterValue()` 写入。参数声明和范围通过 ElementSnapshot/ChangeSet 支持 undo/redo、复制和 QDS。声明参数时按当前值生成默认范围，值仍在范围内则保留，超出则重新生成；取消参数角色时删除范围，重新声明时生成新默认值。MDL/XMILE 导入的 Literal Variable 默认参数并生成或保留合法 range，数值 Stock 初值和 Constant Flow 默认非参数，声明时再生成范围。非法参数/range 组合明确拒绝，不自动修复。
+- Constants Dock 已删除，集中参数编辑由 [画布 Slider 面板](slider-groups.md) 承担，不保留等价表格入口。画布在 Lock 且单选 Model Parameter 时显示元素 Slider：Stock/Variable 位于元素下方，Constant Flow 位于名称/数值标签下方；Flow 不使用整条路径的 boundingRect。拖动期间保持手势开始时的范围，避免手柄与 min/max 跳动；其它 Slider 实例通过 documentChanged 同步。Stock/参数 Variable 使用名称+数值两行，Constant Flow 在名称附近显示固定输入值，未选中时也可见，字号不缩小；非参数不使用参数专用外观。解锁、多选、删除、取消参数角色或 reset 时隐藏元素 Slider。公式编辑器使用 Formula 和 Parameter range 页，Lock 时只读，数值使用去尾随零格式。
 - 连续 Run 的结构复用、常量输入和编译/结果修订分离按 [仿真引擎设计](simulation.md) 5.2 执行。字面量公式不进入执行 DAG，Run 开始前直接填写 Arena；但变量身份、Slot、输出顺序和结果元数据不能删除。Lock 不是缓存键，也不应使外部数据或结构变化被忽略。
 - 验收覆盖：手动 Lock/Unlock、运行中禁止 Unlock、结束后保持、其它工具不改变状态、Slider 在 Lock/运行中可用、活跃 Run 不被修改，以及第二次 Run 的编译调用次数和新旧常量结果。窗口析构时必须断开 UndoStack 回调，避免 Qt 子对象销毁期间访问已销毁的 MainWindow 成员。

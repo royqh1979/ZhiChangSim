@@ -49,6 +49,8 @@ WindowModel createWindowModel(MainWindow &window, double stop = 2.0)
     document->setInitialEquation(model.stock, "10");
     document->setEquation(model.flow, "Rate");
     document->setEquation(model.rate, "2");
+    if (!document->setModelParameter(model.rate, true))
+        return {};
     document->setEquation(model.output, "Stock * Rate");
     document->setSimulationSettings({0.0, stop, 1.0, 1.0});
     return model;
@@ -195,7 +197,7 @@ void TestSensitivityDialog::resultMetricsAndReport()
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
     const SensitivityResult value = evaluateSensitivity(*compiled.plan, {QStringLiteral("output"), QStringLiteral("stock")},
-        {{QStringLiteral("rate"), 2.0}, {QStringLiteral("unused"), 3.0}}, {});
+        {{QStringLiteral("rate"), 2.0}, {QStringLiteral("unused"), 3.0}, {QStringLiteral("stock"), 10.0}}, {});
     QCOMPARE(value.status, SimulationRunStatus::Completed);
     QCOMPARE(value.runCount, 5);
     auto result = std::make_shared<const SensitivityResult>(value);

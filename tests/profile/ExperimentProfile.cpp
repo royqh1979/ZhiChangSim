@@ -11,7 +11,7 @@ using namespace qds::core;
 struct ModelFixture {
     Document document;
     SimulationCompileResult compiled;
-    SimulationLiteralValues values;
+    SimulationInputValues values;
 };
 
 ModelFixture createModel(int literalCount, int targetCount, int steps)
@@ -115,7 +115,7 @@ int main(int argc, char **argv)
             const ExperimentMatrixResult matrix = buildExperimentMatrix(spec, fixture.values);
             if (!matrix.issues.isEmpty() || matrix.matrix.cases.size() != caseCount)
                 return 4;
-            for (const SimulationLiteralValues &values : matrix.matrix.cases)
+            for (const SimulationInputValues &values : matrix.matrix.cases)
                 for (const ExperimentParameter &parameter : spec.parameters)
                     matrixChecksum += values.value(parameter.nameKey);
         }

@@ -767,6 +767,7 @@ void TestCanvasCharts::contextMenuVariableAndType()
     const EntityId rate = document->createVariable(ElementKind::Variable, QPointF());
     document->renameElement(rate, QStringLiteral("rate"));
     document->setEquation(rate, QStringLiteral("2"));
+    QVERIFY(document->setModelParameter(rate, true));
     const EntityId output = document->createVariable(ElementKind::Variable, QPointF(200.0, 0.0));
     document->renameElement(output, QStringLiteral("output"));
     document->setEquation(output, QStringLiteral("rate"));
@@ -845,6 +846,7 @@ void TestCanvasCharts::lockedChartSettingsDuringLive()
     const EntityId rate = document->createVariable(ElementKind::Variable, QPointF());
     document->renameElement(rate, QStringLiteral("rate"));
     document->setEquation(rate, QStringLiteral("2"));
+    QVERIFY(document->setModelParameter(rate, true));
     const EntityId output = document->createVariable(ElementKind::Variable, QPointF(200.0, 0.0));
     document->renameElement(output, QStringLiteral("output"));
     document->setEquation(output, QStringLiteral("rate * 2"));
@@ -882,7 +884,7 @@ void TestCanvasCharts::lockedChartSettingsDuringLive()
     QCOMPARE(seriesForRun(chart, 0)->points().last().y(), 2.0);
     QVERIFY(scene->editingLocked());
 
-    document->setScalarLiteralValue(rate, 3.0);
+    document->setModelParameterValue(rate, 3.0);
     QTRY_VERIFY(seriesForRun(chart, 0) && seriesForRun(chart, 0)->points().last().y() == 3.0);
     QTRY_VERIFY(!simulation->isBusy());
     QCOMPARE(simulation->compilationCount(), quint64(1));
@@ -896,6 +898,7 @@ void TestCanvasCharts::seriesStylesAndTooltips()
     const EntityId rate = document->createVariable(ElementKind::Variable, QPointF());
     document->renameElement(rate, QStringLiteral("rate"));
     document->setEquation(rate, QStringLiteral("2"));
+    QVERIFY(document->setModelParameter(rate, true));
     const EntityId output = document->createVariable(ElementKind::Variable, QPointF(200.0, 0.0));
     document->renameElement(output, QStringLiteral("output"));
     document->setEquation(output, QStringLiteral("rate"));
@@ -980,6 +983,7 @@ void TestCanvasCharts::literalInputTooltips()
     const EntityId rate = document->createVariable(ElementKind::Variable, QPointF());
     document->renameElement(rate, QStringLiteral("rate"));
     document->setEquation(rate, QStringLiteral("2"));
+    QVERIFY(document->setModelParameter(rate, true));
     const EntityId output = document->createVariable(ElementKind::Variable, QPointF(200.0, 0.0));
     document->renameElement(output, QStringLiteral("output"));
     document->setEquation(output, QStringLiteral("rate"));

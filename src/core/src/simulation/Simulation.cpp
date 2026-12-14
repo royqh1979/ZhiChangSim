@@ -719,20 +719,24 @@ QVector<EntityId> topologicalOrder(const QVector<EntityId> &roots, const Expande
     return order;
 }
 
-void removeScalarLiteralDependencies(SimulationDependencyAnalysis &analysis, const QSet<EntityId> &literals)
+void removeScalarLiteralDependencies(SimulationDependencyAnalysis &analysis,
+    const QHash<EntityId, ScalarLiteralTargetKind> &literals)
 {
     const QVector<SimulationDependencyMap *> maps {&analysis.initialization, &analysis.evaluation, &analysis.rate,
         &analysis.commit, &analysis.scheduling, &analysis.exogenous};
+    QSet<EntityId> literalIds;
+    for (auto it = literals.constBegin(); it != literals.constEnd(); ++it)
+        literalIds.insert(it.key());
     for (SimulationDependencyMap *map : maps) {
-        for (EntityId id : literals)
+        for (const EntityId id : literalIds)
             map->remove(id);
         for (auto it = map->begin(); it != map->end(); ++it)
-            it.value().subtract(literals);
+            it.value().subtract(literalIds);
     }
     for (QVector<DelaySamplingAnalysis> *sampling : {&analysis.delaySampling, &analysis.delayInitialization}) {
         for (DelaySamplingAnalysis &entry : *sampling) {
-            entry.dependencies.subtract(literals);
-            entry.initializationDependencies.subtract(literals);
+            entry.dependencies.subtract(literalIds);
+            entry.initializationDependencies.subtract(literalIds);
         }
     }
 }
@@ -2470,7 +2474,7 @@ public:
         m_owner = 0;
         for (const ExpandedVariable &element : m_model.variables()) {
             if (element.kind() == ElementKind::Lookup || element.kind() == ElementKind::Data
-                || m_plan.isScalarLiteralVariable(element.id()))
+                || m_plan.scalarLiteralTargetKind(element.id()))
                 continue;
             m_owner = element.id();
             m_arrayCount = 1;
@@ -3532,7 +3536,7 @@ QVector<RunVariableInfo> SimulationPlan::outputVariables() const
         const ExpandedVariable *element = data.m_model.find(id);
         if (element)
             variables.push_back(RunVariableInfo(element->displayName(), element->nameKey(), element->unit(),
-                element->kind(), isLiteralVariable(id)));
+                element->kind(), scalarLiteralTargetKind(id)));
     }
     return variables;
 }
@@ -3555,13 +3559,25 @@ bool SimulationPlan::isLiteralVariable(const QString &nameKey) const
 
 bool SimulationPlan::isScalarLiteralVariable(EntityId id) const
 {
-    return planData(*this).m_scalarLiteralVariables.contains(id);
+    return scalarLiteralTargetKind(id) == ScalarLiteralTargetKind::LiteralVariable;
+}
+
+std::optional<ScalarLiteralTargetKind> SimulationPlan::scalarLiteralTargetKind(EntityId id) const
+{
+    const auto found = planData(*this).m_scalarLiteralTargets.constFind(id);
+    return found == planData(*this).m_scalarLiteralTargets.constEnd()
+        ? std::nullopt : std::optional<ScalarLiteralTargetKind>(found.value());
 }
 
 bool SimulationPlan::isScalarLiteralVariable(const QString &nameKey) const
 {
+    return scalarLiteralTargetKind(nameKey) == ScalarLiteralTargetKind::LiteralVariable;
+}
+
+std::optional<ScalarLiteralTargetKind> SimulationPlan::scalarLiteralTargetKind(const QString &nameKey) const
+{
     const ExpandedVariable *element = planData(*this).m_model.findByName(nameKey);
-    return element && isScalarLiteralVariable(element->id());
+    return element ? scalarLiteralTargetKind(element->id()) : std::nullopt;
 }
 
 const std::optional<quint32> &SimulationPlan::noiseSeed() const
@@ -3669,8 +3685,8 @@ SimulationCompileResult compileSimulation(const Document &document, quint64 comp
     for (const ModelElement &element : document.model().elements()) {
         if (document.isLiteralVariable(element.id()))
             planData(plan).m_literalVariables.insert(element.id());
-        if (document.isScalarLiteralVariable(element.id()))
-            planData(plan).m_scalarLiteralVariables.insert(element.id());
+        if (const auto kind = document.scalarLiteralTargetKind(element.id()))
+            planData(plan).m_scalarLiteralTargets.insert(element.id(), *kind);
     }
     ExpandedModel &model = planData(plan).m_model;
     const AnalysisReport sourceAnalysis = analyzeDocument(document);
@@ -3700,8 +3716,10 @@ SimulationCompileResult compileSimulation(const Document &document, quint64 comp
             outputs.push_back(id);
             continue;
         }
-        if (plan.isScalarLiteralVariable(id)) {
+        if (const auto input = plan.scalarLiteralTargetKind(id)) {
             outputs.push_back(id);
+            if (*input == ScalarLiteralTargetKind::StockInitialValue)
+                stocks.push_back(id);
             continue;
         }
         const Formula &definition = element.kind() == ElementKind::Stock ? element.initialFormula() : element.formula();
@@ -3788,7 +3806,7 @@ SimulationCompileResult compileSimulation(const Document &document, quint64 comp
     planData(plan).m_requiresSplitScheduling = binder.requiresSplitScheduling();
     const SimulationBindingView bindingView {&planData(plan).m_formulas, &outputProducers};
     SimulationDependencyAnalysis dependencies = analyzeSimulationDependencies(bindingView);
-    removeScalarLiteralDependencies(dependencies, planData(plan).m_scalarLiteralVariables);
+    removeScalarLiteralDependencies(dependencies, planData(plan).m_scalarLiteralTargets);
     SimulationScheduler scheduler(plan);
     const QHash<EntityId, int> simultaneousGroups = scheduler.createSolverGroups(model, binder.integralOwners(),
         dependencies, false, binder, result);
@@ -3811,12 +3829,16 @@ SimulationCompileResult compileSimulation(const Document &document, quint64 comp
         dependencies.initialization, true, result, simultaneousGroups);
     for (EntityId id : stockInitialization) {
         const StateSlot slot = planData(plan).m_stateSlots.value(id);
+        if (plan.scalarLiteralTargetKind(id))
+            continue;
         if (!planData(plan).m_initializationOrder.contains(slot))
             planData(plan).m_initializationOrder.push_back(slot);
     }
     if (planData(plan).m_requiresSplitScheduling && !dependencies.delayInitialization.isEmpty()) {
         QVector<EntityId> roots = initializationRoots;
         for (EntityId id : stockInitialization) {
+            if (plan.scalarLiteralTargetKind(id))
+                continue;
             if (!roots.contains(id))
                 roots.push_back(id);
         }
@@ -3886,12 +3908,13 @@ SimulationRun SimulationRun::withInteractiveEditLog(QVector<InteractiveEditEntry
     return copy;
 }
 
-RunVariableInfo::RunVariableInfo(QString displayName, QString nameKey, QString unit, ElementKind kind, bool literal)
+RunVariableInfo::RunVariableInfo(QString displayName, QString nameKey, QString unit, ElementKind kind,
+    std::optional<ScalarLiteralTargetKind> inputKind)
     : m_displayName(std::move(displayName))
     , m_nameKey(std::move(nameKey))
     , m_unit(std::move(unit))
     , m_kind(kind)
-    , m_literal(literal)
+    , m_inputKind(inputKind)
 {
 }
 
@@ -3913,7 +3936,7 @@ std::optional<SimulationRun> SimulationRun::fromData(SimulationRunData data)
     run.m_causes = std::move(data.causes);
     run.m_issues = std::move(data.issues);
     run.m_endTime = data.endTime;
-    run.m_scalarLiteralValues = std::move(data.scalarLiteralValues);
+    run.m_inputValues = std::move(data.inputValues);
     run.m_interactiveEditLog = std::move(data.interactiveEditLog);
     run.m_histories.resize(data.variables.size());
     for (int index = 0; index < data.variables.size(); ++index) {
@@ -3950,7 +3973,7 @@ std::optional<SimulationRun> SimulationRun::fromData(SimulationRunData data)
             history.scalar = variable.scalar;
         }
         run.m_variables.push_back(RunVariableInfo(variable.displayName, variable.nameKey,
-            variable.unit, variable.kind, variable.literal));
+            variable.unit, variable.kind, variable.inputKind));
         run.m_stateSlots.insert(variable.nameKey, static_cast<StateSlot>(index));
     }
     for (int index = 0; index < run.m_interactiveEditLog.size(); ++index) {
@@ -4002,25 +4025,24 @@ bool SimulationRun::isArraySeries(const QString &nameKey) const
         && m_histories[*slot].array;
 }
 
-std::optional<double> SimulationRun::scalarLiteralValue(const QString &nameKey) const
+std::optional<double> SimulationRun::inputValue(const QString &nameKey) const
 {
-    const auto found = m_scalarLiteralValues.constFind(nameKey);
-    return found == m_scalarLiteralValues.constEnd() ? std::nullopt : std::optional<double>(found.value());
+    const auto found = m_inputValues.constFind(nameKey);
+    return found == m_inputValues.constEnd() ? std::nullopt : std::optional<double>(found.value());
 }
 
 namespace {
 
-SimulationLiteralValues sourceScalarLiteralValues(const SimulationPlan &plan)
+SimulationInputValues sourceScalarInputValues(const SimulationPlan &plan)
 {
-    SimulationLiteralValues values;
+    SimulationInputValues values;
     const PlanData &data = planData(plan);
-    for (const EntityId id : data.m_outputOrder) {
-        if (!data.m_scalarLiteralVariables.contains(id))
-            continue;
-        const ExpandedVariable *element = data.m_model.find(id);
+    for (auto it = data.m_scalarLiteralTargets.constBegin(); it != data.m_scalarLiteralTargets.constEnd(); ++it) {
+        const ExpandedVariable *element = data.m_model.find(it.key());
         if (!element)
             continue;
-        const std::optional<double> value = numericLiteralValue(element->formula());
+        const std::optional<double> value = numericLiteralValue(
+            it.value() == ScalarLiteralTargetKind::StockInitialValue ? element->initialFormula() : element->formula());
         if (value)
             values.insert(element->nameKey(), *value);
     }
@@ -4028,6 +4050,11 @@ SimulationLiteralValues sourceScalarLiteralValues(const SimulationPlan &plan)
 }
 
 } // namespace
+
+SimulationInputValues SimulationPlan::defaultInputValues() const
+{
+    return sourceScalarInputValues(*this);
+}
 
 template <typename T>
 quint64 checkpointVectorBytes(const QVector<T> &values)
@@ -4084,7 +4111,7 @@ struct SimulationCheckpoint {
 class SimulationExecution
 {
 public:
-    SimulationExecution(const SimulationPlan &plan, SimulationLiteralValues literalValues,
+    SimulationExecution(const SimulationPlan &plan, SimulationInputValues literalValues,
         std::optional<quint32> randomSeedOverride)
         : m_plan(plan)
         , m_literalValues(std::move(literalValues))
@@ -4129,7 +4156,7 @@ private:
     };
 
     const SimulationPlan &m_plan;
-    SimulationLiteralValues m_literalValues;
+    SimulationInputValues m_literalValues;
     std::optional<quint32> m_randomSeedOverride;
     SimulationRunner::Cancellation cancelled;
     SimulationRun run;
@@ -4171,11 +4198,11 @@ private:
 };
 
 SimulationRunner::SimulationRunner(const SimulationPlan &plan)
-    : SimulationRunner(plan, sourceScalarLiteralValues(plan))
+    : SimulationRunner(plan, plan.defaultInputValues())
 {
 }
 
-SimulationRunner::SimulationRunner(const SimulationPlan &plan, SimulationLiteralValues literalValues,
+SimulationRunner::SimulationRunner(const SimulationPlan &plan, SimulationInputValues literalValues,
     std::optional<quint32> randomSeedOverride)
     : m_plan(plan)
     , m_literalValues(std::move(literalValues))
@@ -4245,7 +4272,7 @@ bool SimulationExecution::initialize(const SimulationRunner::Cancellation &input
             run.m_stateSlots.insert(element->nameKey(), planData(m_plan).m_stateSlots.value(id));
             run.m_histories[planData(m_plan).m_stateSlots.value(id)].array = planData(m_plan).m_arrayLayouts.contains(id);
             run.m_variables.push_back(RunVariableInfo(element->displayName(), element->nameKey(),
-                element->unit(), element->kind(), m_plan.isLiteralVariable(id)));
+                element->unit(), element->kind(), m_plan.scalarLiteralTargetKind(id)));
         }
     }
 
@@ -4260,18 +4287,23 @@ bool SimulationExecution::initialize(const SimulationRunner::Cancellation &input
 #ifdef QT_DEBUG
     values.initialized.fill(false, planData(m_plan).m_outputOrder.size());
 #endif
-    for (const EntityId id : planData(m_plan).m_scalarLiteralVariables) {
+    for (auto it = planData(m_plan).m_scalarLiteralTargets.constBegin();
+         it != planData(m_plan).m_scalarLiteralTargets.constEnd(); ++it) {
+        const EntityId id = it.key();
         const ExpandedVariable *element = planData(m_plan).m_model.find(id);
         const auto literal = element ? m_literalValues.constFind(element->nameKey()) : m_literalValues.constEnd();
         if (!element || literal == m_literalValues.constEnd() || !std::isfinite(literal.value())) {
-            const SourceSpan span = element && element->formula().root() ? element->formula().root()->span() : SourceSpan {};
+            const Formula *source = element
+                ? (it.value() == ScalarLiteralTargetKind::StockInitialValue ? &element->initialFormula() : &element->formula())
+                : nullptr;
+            const SourceSpan span = source && source->root() ? source->root()->span() : SourceSpan {};
             stopWithIssue(SimulationRunStatus::Failed, id,
                 "Scalar literal value is missing or not finite", "invalid-scalar-literal", span, m_plan.settings().initialTime());
             return false;
         }
         const StateSlot slot = planData(m_plan).m_stateSlots.value(id);
         values.value(slot) = literal.value();
-        run.m_scalarLiteralValues.insert(element->nameKey(), literal.value());
+        run.m_inputValues.insert(element->nameKey(), literal.value());
 #ifdef QT_DEBUG
         values.initialized[slot] = true;
 #endif
@@ -4807,7 +4839,8 @@ void SimulationExecution::restoreLiteralInputs(const SimulationStepInputs *stepI
         return;
     for (auto it = stepInputs->constBegin(); it != stepInputs->constEnd(); ++it) {
         const EntityId id = planData(m_plan).m_outputOrder[it.key()];
-        if (!m_plan.isScalarLiteralVariable(id))
+        const auto inputKind = m_plan.scalarLiteralTargetKind(id);
+        if (!inputKind || *inputKind == ScalarLiteralTargetKind::StockInitialValue)
             continue;
         const ExpandedVariable *element = planData(m_plan).m_model.find(id);
         const auto literal = element ? m_literalValues.constFind(element->nameKey()) : m_literalValues.constEnd();
@@ -5032,13 +5065,15 @@ bool SimulationExecution::setCurrentScalarValue(const QString &nameKey, double v
 class InteractiveSimulationSession::Impl
 {
 public:
-    Impl(const SimulationPlan &plan, SimulationLiteralValues literalValues, QSet<QString> interactiveNameKeys,
+    Impl(const SimulationPlan &plan, SimulationInputValues literalValues, QSet<QString> interactiveNameKeys,
         std::optional<quint32> randomSeedOverride, InteractiveSimulationSettings settings)
         : plan(plan)
         , literalValues(std::move(literalValues))
         , interactiveNameKeys(std::move(interactiveNameKeys))
         , checkpointInterval(settings.checkpointIntervalSteps())
     {
+        if (this->literalValues.isEmpty())
+            this->literalValues = plan.defaultInputValues();
         RandomStreamState streams;
         randomSeed = randomSeedOverride.value_or(plan.noiseSeed().value_or(streams.defaultSeed()));
     }
@@ -5171,7 +5206,7 @@ public:
     static constexpr quint64 maximumCheckpointBytes = 64 * 1024 * 1024;
 
     const SimulationPlan &plan;
-    SimulationLiteralValues literalValues;
+    SimulationInputValues literalValues;
     QSet<QString> interactiveNameKeys;
     quint32 randomSeed = 0;
     quint64 checkpointInterval = 1024;
@@ -5183,7 +5218,7 @@ public:
 };
 
 InteractiveSimulationSession::InteractiveSimulationSession(const SimulationPlan &plan,
-    SimulationLiteralValues literalValues, QSet<QString> interactiveNameKeys,
+    SimulationInputValues literalValues, QSet<QString> interactiveNameKeys,
     std::optional<quint32> randomSeedOverride, InteractiveSimulationSettings settings)
     : m_impl(std::make_unique<Impl>(plan, std::move(literalValues), std::move(interactiveNameKeys),
         randomSeedOverride, settings))

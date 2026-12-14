@@ -6,7 +6,7 @@
 #include <QWidget>
 
 class DocumentController;
-class ScalarLiteralSlider;
+class ModelParameterSlider;
 
 class SliderGroupWidget : public QWidget
 {
@@ -18,12 +18,12 @@ public:
     void setDefinition(const qds::core::SliderGroupDefinition::Data &data);
     void setReadOnly(bool readOnly);
     int rowCount() const { return m_sliders.size(); }
-    ScalarLiteralSlider *sliderAt(int index) const { return m_sliders.value(index); }
+    ModelParameterSlider *sliderAt(int index) const { return m_sliders.value(index); }
     int refreshCount() const;
 
 private:
     QPointer<DocumentController> m_controller;
     qds::core::SliderGroupDefinition::Data m_data;
-    QVector<ScalarLiteralSlider *> m_sliders;
+    QVector<ModelParameterSlider *> m_sliders;
     bool m_readOnly = false;
 };

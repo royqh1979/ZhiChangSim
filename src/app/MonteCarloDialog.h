@@ -33,6 +33,8 @@ private:
     qds::core::ExperimentSpec spec() const;
     void persistSettings();
     void start();
+    void removeInvalidParameter();
+    void updateRemoveInvalidEnabled();
     void clearResult();
     void exportResults();
     void refreshResult();
@@ -44,6 +46,7 @@ private:
     QPointer<SimulationController> m_simulation;
     QTableWidget *m_parameters;
     QSpinBox *m_sampleCount;
+    QPushButton *m_removeInvalid;
     QTabWidget *m_pages;
     QPushButton *m_export;
     QLabel *m_status;

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 新增逐元素 Model Parameter 角色：支持 Literal Variable、数值 Stock 初值和 Constant Flow，提供模型级 Model Parameters 设置页及公式编辑器公共参数/Interactive 属性区。参数可使用元素 Slider 与画布 Slider 面板，并可逐项进入 Sensitivity/Monte Carlo；三类输入共享 Plan 复用、Live 全量重算、Snapshot 和 `.qdsrun` 元数据，MDL/XMILE 导入自动应用明确默认转换。
+- 参数必须使用标量有限数值 Literal；取消参数角色会删除 Parameter range 并禁用既有面板成员，相关实验配置保留但需恢复声明或显式移除后才能再次执行。新建原生元素默认非参数。
 - 新增统一应用图标：反馈环与 Stock 标识用于窗口、对话框、Windows 可执行文件和 macOS Bundle，提供 SVG、多尺寸 ICO、ICNS 与主 PNG 资源。
 - 修复 Monte Carlo 对话框确认关闭后再次打开仍停留 Results 的问题；关闭清理后重设 Parameters，取消关闭继续保留当前结果页。
 - 修复 Monte Carlo 直方图按 bin 创建多个 Area Series 导致的 Count/C... 和省略文本重复绘制；改为单阶梯 Series，保持数值轴、无间隙柱体和逐 bin tooltip 不变。

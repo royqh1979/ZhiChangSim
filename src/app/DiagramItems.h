@@ -64,8 +64,8 @@ public:
     qds::core::EntityId id() const override { return m_id; }
     QString name() const { return m_name; }
     qds::core::ElementKind elementKind() const { return m_kind; }
-    bool isInputLiteral() const { return m_literalValue.has_value(); }
-    std::optional<double> literalValue() const { return m_literalValue; }
+    bool isModelParameter() const { return m_parameterValue.has_value(); }
+    std::optional<double> parameterValue() const { return m_parameterValue; }
     QRectF labelRect() const override;
     QRectF valueRect() const;
     std::optional<double> currentDisplayValue() const;
@@ -80,7 +80,7 @@ private:
     qds::core::EntityId m_id;
     QString m_name;
     qds::core::ElementKind m_kind;
-    std::optional<double> m_literalValue;
+    std::optional<double> m_parameterValue;
     std::optional<double> m_simulationValue;
     bool m_simulationActive = false;
     bool m_interactive = false;
@@ -221,6 +221,7 @@ public:
 private:
     qds::core::EntityId m_id;
     QString m_name;
+    std::optional<double> m_parameterValue;
     std::optional<double> m_simulationValue;
     bool m_simulationActive = false;
     bool m_interactive = false;

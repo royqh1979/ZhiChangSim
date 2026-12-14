@@ -49,6 +49,8 @@ ModelIds createModel(DocumentController &document, const QString &outputEquation
     ids.rate = document.createVariable(ElementKind::Variable, QPointF());
     document.renameElement(ids.rate, QStringLiteral("rate"));
     document.setEquation(ids.rate, QStringLiteral("2"));
+    if (!document.setModelParameter(ids.rate, true))
+        return {};
     ids.output = document.createVariable(ElementKind::Variable, QPointF(200.0, 0.0));
     document.renameElement(ids.output, QStringLiteral("output"));
     document.setEquation(ids.output, outputEquation);
@@ -125,7 +127,7 @@ QSlider *literalSlider(DiagramScene *scene)
         auto *proxy = qgraphicsitem_cast<QGraphicsProxyWidget *>(item);
         if (!proxy || !proxy->widget())
             continue;
-        if (QSlider *slider = proxy->widget()->findChild<QSlider *>(QStringLiteral("scalarLiteralSlider")))
+        if (QSlider *slider = proxy->widget()->findChild<QSlider *>(QStringLiteral("modelParameterSlider")))
             return slider;
     }
     return nullptr;
@@ -169,8 +171,8 @@ void TestLiveSimulation::liveSessionAndSnapshot()
     QVERIFY(!controller.lastRun());
     QCOMPARE(controller.compilationCount(), quint64(1));
 
-    document.setScalarLiteralValue(ids.rate, 3.0);
-    QTRY_VERIFY(controller.liveRun()->scalarLiteralValue(QStringLiteral("rate")).value_or(0.0) == 3.0);
+    document.setModelParameterValue(ids.rate, 3.0);
+    QTRY_VERIFY(controller.liveRun()->inputValue(QStringLiteral("rate")).value_or(0.0) == 3.0);
     QTRY_VERIFY(!controller.isBusy());
     QCOMPARE(controller.compilationCount(), quint64(1));
     QCOMPARE(controller.liveRun()->series(QStringLiteral("output")), (QVector<double> {3.0, 3.0, 3.0}));
@@ -178,7 +180,7 @@ void TestLiveSimulation::liveSessionAndSnapshot()
     const RunId snapshot = controller.takeSnapshot();
     QVERIFY(snapshot != 0);
     QCOMPARE(controller.runEntries().front().displayName, QStringLiteral("Snapshot1"));
-    QCOMPARE(controller.runEntries().front().run->scalarLiteralValue(QStringLiteral("rate")).value_or(0.0), 3.0);
+    QCOMPARE(controller.runEntries().front().run->inputValue(QStringLiteral("rate")).value_or(0.0), 3.0);
     QCOMPARE(document.undoStack().count(), undoCount);
     QVERIFY(!controller.lastRun());
     QVERIFY(ready.count() >= 2);
@@ -189,7 +191,7 @@ void TestLiveSimulation::liveSessionAndSnapshot()
     QVERIFY(!controller.runEntries().front().run);
     QVERIFY(controller.liveRun());
     QVERIFY(controller.setRunLoaded(snapshot, true));
-    QCOMPARE(controller.runEntries().front().run->scalarLiteralValue(QStringLiteral("rate")).value_or(0.0), 3.0);
+    QCOMPARE(controller.runEntries().front().run->inputValue(QStringLiteral("rate")).value_or(0.0), 3.0);
 
     const quint32 oldSeed = controller.liveSessionSeed();
     QVERIFY(controller.setLiveSimulationEnabled(false));
@@ -209,9 +211,9 @@ void TestLiveSimulation::latestValueWinsWithoutRecompilation()
     waitLive(controller);
     QSignalSpy ready(&controller, &SimulationController::liveRunReady);
     for (int index = 0; index < 30; ++index)
-        document.setScalarLiteralValue(ids.rate, index + 3.0);
+        document.setModelParameterValue(ids.rate, index + 3.0);
     QTRY_VERIFY(!controller.isBusy());
-    QTRY_VERIFY(controller.liveRun()->scalarLiteralValue(QStringLiteral("rate")).value_or(0.0) == 32.0);
+    QTRY_VERIFY(controller.liveRun()->inputValue(QStringLiteral("rate")).value_or(0.0) == 32.0);
     QCOMPARE(controller.liveRun()->series(QStringLiteral("output")).last(), 32.0);
     QCOMPARE(controller.compilationCount(), quint64(1));
     QVERIFY(ready.count() < 30);
@@ -235,7 +237,7 @@ void TestLiveSimulation::sessionSeedReproducesRandomRuns()
     waitLive(controller);
     QVERIFY(controller.liveSessionSeed() != firstSeed);
     QVERIFY(controller.liveRun()->series(QStringLiteral("output")) != first);
-    document.setScalarLiteralValue(ids.rate, 4.0);
+    document.setModelParameterValue(ids.rate, 4.0);
 }
 
 void TestLiveSimulation::explicitRunAndResetIsolation()
@@ -257,7 +259,7 @@ void TestLiveSimulation::explicitRunAndResetIsolation()
     QVERIFY(!controller.liveSimulationEnabled());
     QVERIFY(!controller.liveRun());
     QVERIFY(controller.runs().isEmpty());
-    document.setScalarLiteralValue(ids.rate, 5.0);
+    document.setModelParameterValue(ids.rate, 5.0);
 }
 
 void TestLiveSimulation::compilationFailureAndRecovery()
@@ -290,7 +292,7 @@ void TestLiveSimulation::cancelAndContinueLiveSession()
     QVERIFY(controller.liveSimulationEnabled());
     QVERIFY(!controller.liveRun());
     QVERIFY(document.setSimulationSettings({0.0, 2.0, 1.0, 1.0}));
-    document.setScalarLiteralValue(ids.rate, 3.0);
+    document.setModelParameterValue(ids.rate, 3.0);
     waitLive(controller);
     QCOMPARE(controller.liveRun()->series(QStringLiteral("output")).last(), 3.0);
     QCOMPARE(controller.compilationCount(), quint64(2));
@@ -414,8 +416,8 @@ void TestLiveSimulation::mainWindowActionsAndTable()
     QVERIFY(!(datasets->item(0)->flags() & Qt::ItemIsUserCheckable));
     QCOMPARE(datasets->item(1)->text(), QStringLiteral("Snapshot1"));
 
-    document->setScalarLiteralValue(ids.rate, 4.0);
-    QTRY_VERIFY(simulation->liveRun()->scalarLiteralValue(QStringLiteral("rate")).value_or(0.0) == 4.0);
+    document->setModelParameterValue(ids.rate, 4.0);
+    QTRY_VERIFY(simulation->liveRun()->inputValue(QStringLiteral("rate")).value_or(0.0) == 4.0);
     QTRY_VERIFY(table->item(0, 1) && table->item(0, 1)->text() == QStringLiteral("4"));
     QTRY_VERIFY(qobject_cast<QtCharts::QLineSeries *>(resultsChart->chart()->series().back())->points().last().y() == 4.0);
     QCOMPARE(simulation->runEntries().front().run->series(QStringLiteral("output")).first(), 2.0);
@@ -447,7 +449,7 @@ void TestLiveSimulation::mainWindowActionsAndTable()
     QCOMPARE(datasets->count(), 1);
     QVERIFY(datasets->item(0)->text().startsWith(QStringLiteral("Snapshot1")));
     QCOMPARE(compareModel->rowCount(), 0);
-    document->setScalarLiteralValue(ids.rate, 5.0);
+    document->setModelParameterValue(ids.rate, 5.0);
     QVERIFY(!simulation->liveRun());
 
     document->replaceDocument(Document());
@@ -496,7 +498,7 @@ void TestLiveSimulation::canvasLiveVisibilityAndViewport()
     const auto *valueAxis = qobject_cast<QtCharts::QValueAxis *>(
         charts[1]->chart()->chart()->axes(Qt::Vertical).front());
     const QPair<double, double> valueRange(valueAxis->min(), valueAxis->max());
-    document->setScalarLiteralValue(ids.rate, 3.0);
+    document->setModelParameterValue(ids.rate, 3.0);
     QTRY_VERIFY(liveSeries(charts[1]) && liveSeries(charts[1])->points().last().y() == 3.0);
     QTRY_VERIFY(!simulation->isBusy());
     QVERIFY(!liveSeries(charts[0]));
@@ -552,16 +554,16 @@ void TestLiveSimulation::literalAppearanceAndSlider()
     auto *rateItem = dynamic_cast<VariableItem *>(scene->item(ids.rate));
     auto *outputItem = dynamic_cast<VariableItem *>(scene->item(ids.output));
     QVERIFY(rateItem && outputItem);
-    QVERIFY(rateItem->isInputLiteral());
-    QCOMPARE(rateItem->literalValue().value_or(0.0), 2.0);
+    QVERIFY(rateItem->isModelParameter());
+    QCOMPARE(rateItem->parameterValue().value_or(0.0), 2.0);
     QVERIFY(!rateItem->valueRect().isEmpty());
-    QVERIFY(!outputItem->isInputLiteral());
+    QVERIFY(!outputItem->isModelParameter());
     QVERIFY(outputItem->valueRect().isEmpty());
     QVERIFY(colorPixelCount(*rateItem, diagram_palette::InputLiteralColor) > 0);
     QCOMPARE(colorPixelCount(*outputItem, diagram_palette::InputLiteralColor), 0);
 
-    document->setScalarLiteralValue(ids.rate, 3.5);
-    QCOMPARE(rateItem->literalValue().value_or(0.0), 3.5);
+    document->setModelParameterValue(ids.rate, 3.5);
+    QCOMPARE(rateItem->parameterValue().value_or(0.0), 3.5);
     QVERIFY(!rateItem->isSelected());
     window.findChild<QAction *>(QStringLiteral("liveSimulationAction"))->trigger();
     waitLive(*simulation);
@@ -576,20 +578,20 @@ void TestLiveSimulation::literalAppearanceAndSlider()
     QVERIFY(scene->editingLocked());
     auto *slider = literalSlider(scene);
     QVERIFY(slider && slider->isVisible());
-    auto *defaultMinimum = slider->parentWidget()->findChild<QLabel *>(QStringLiteral("scalarLiteralMinimum"));
-    auto *defaultMaximum = slider->parentWidget()->findChild<QLabel *>(QStringLiteral("scalarLiteralMaximum"));
+    auto *defaultMinimum = slider->parentWidget()->findChild<QLabel *>(QStringLiteral("modelParameterMinimum"));
+    auto *defaultMaximum = slider->parentWidget()->findChild<QLabel *>(QStringLiteral("modelParameterMaximum"));
     QVERIFY(defaultMinimum && defaultMaximum);
     QCOMPARE(defaultMinimum->text(), QStringLiteral("0"));
     QCOMPARE(defaultMaximum->text(), QStringLiteral("4"));
     const auto *rate = document->document().findByName("rate");
-    QVERIFY(rate && rate->simulationRange());
-    QCOMPARE(*rate->simulationRange(), (SimulationRange {0.0, 4.0, 0.02}));
-    QVERIFY(document->setSimulationRange(ids.rate, SimulationRange {0.0, 10.0, 0.5}));
+    QVERIFY(rate && rate->parameterRange());
+    QCOMPARE(*rate->parameterRange(), (SimulationRange {0.0, 4.0, 0.02}));
+    QVERIFY(document->setParameterRange(ids.rate, SimulationRange {0.0, 10.0, 0.5}));
     QCOMPARE(literalSlider(scene), slider);
     slider->setValue(7500);
     scene->clearSelection();
     QVERIFY(!rateItem->isSelected());
-    QCOMPARE(rateItem->literalValue().value_or(0.0), 7.5);
+    QCOMPARE(rateItem->parameterValue().value_or(0.0), 7.5);
     QTRY_VERIFY(simulation->liveRun()->series(QStringLiteral("output")).last() == 7.5);
     QTRY_VERIFY(!simulation->isBusy());
     QCOMPARE(simulation->compilationCount(), quint64(1));

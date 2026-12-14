@@ -51,7 +51,7 @@ private slots:
     void extendedRandomFunctions();
     void pulseSourceDisambiguation();
     void noiseSeedSetting();
-    void simulationRanges();
+    void parameterRanges();
     void gameFunction();
     void documentFileRoundTrip();
     void loopAnalysis();
@@ -951,7 +951,7 @@ void TestMdlFile::noiseSeedSetting()
     }));
 }
 
-void TestMdlFile::simulationRanges()
+void TestMdlFile::parameterRanges()
 {
     const QString text = QStringLiteral(
         "Range = 30\n"
@@ -975,14 +975,20 @@ void TestMdlFile::simulationRanges()
     QVector<ModelIssue> warnings;
     QVERIFY2(MdlFile::importText(text, document, &error, &warnings), qPrintable(error));
     const auto *range = static_cast<const ModelElement *>(document.findByName("Range"));
-    QVERIFY(range && range->simulationRange());
-    QCOMPARE(*range->simulationRange(), (SimulationRange {30.0, 300.0, 1.0}));
+    QVERIFY(range && range->parameterRange());
+    QVERIFY(range->isModelParameter());
+    QCOMPARE(*range->parameterRange(), (SimulationRange {30.0, 300.0, 1.0}));
     const auto *other = static_cast<const ModelElement *>(document.findByName("Other"));
-    QVERIFY(other && other->simulationRange());
-    QCOMPARE(*other->simulationRange(), (SimulationRange {0.0, 10.0, 0.05}));
+    QVERIFY(other && other->parameterRange());
+    QCOMPARE(*other->parameterRange(), (SimulationRange {0.0, 10.0, 0.05}));
     const auto *flow = static_cast<const ModelElement *>(document.findByName("FlowA"));
     QVERIFY(flow && flow->kind() == ElementKind::Flow);
-    QVERIFY(!flow->simulationRange());
+    QVERIFY(!flow->isModelParameter());
+    QVERIFY(document.scalarLiteralTargetKind(flow->id()) == ScalarLiteralTargetKind::ConstantFlow);
+    QVERIFY(!flow->parameterRange());
+    const auto *stock = static_cast<const ModelElement *>(document.findByName("Stock"));
+    QVERIFY(stock && !stock->isModelParameter());
+    QVERIFY(document.scalarLiteralTargetKind(stock->id()) == ScalarLiteralTargetKind::StockInitialValue);
     QVERIFY(std::any_of(warnings.begin(), warnings.end(), [](const ModelIssue &warning) {
         return warning.code == QStringLiteral("mdl-range-not-preserved");
     }));
@@ -996,11 +1002,12 @@ void TestMdlFile::simulationRanges()
     bool native = false;
     QVERIFY2(qds::io::DocumentFile::open(path, loaded, workspace, &error, &native), qPrintable(error));
     const auto *loadedRange = static_cast<const ModelElement *>(loaded.findByName("Range"));
-    QVERIFY(loadedRange && loadedRange->simulationRange());
-    QCOMPARE(*loadedRange->simulationRange(), *range->simulationRange());
+    QVERIFY(loadedRange && loadedRange->parameterRange());
+    QVERIFY(loadedRange->isModelParameter());
+    QCOMPARE(*loadedRange->parameterRange(), *range->parameterRange());
     const auto *loadedOther = static_cast<const ModelElement *>(loaded.findByName("Other"));
-    QVERIFY(loadedOther && loadedOther->simulationRange());
-    QCOMPARE(*loadedOther->simulationRange(), *other->simulationRange());
+    QVERIFY(loadedOther && loadedOther->parameterRange());
+    QCOMPARE(*loadedOther->parameterRange(), *other->parameterRange());
 }
 
 void TestMdlFile::gameFunction()
@@ -1022,10 +1029,10 @@ void TestMdlFile::gameFunction()
     QCOMPARE(direct.series("stock").back(), 1200.0);
     QCOMPARE(direct.series("gamed_equation").back(), 1203.0);
 
-    SimulationLiteralValues literals;
+    SimulationInputValues literals;
     for (const RunVariableInfo &variable : compiled.plan->outputVariables()) {
-        if (variable.isLiteral())
-            literals.insert(variable.nameKey(), *direct.scalarLiteralValue(variable.nameKey()));
+        if (variable.inputKind())
+            literals.insert(variable.nameKey(), *direct.inputValue(variable.nameKey()));
     }
     InteractiveSimulationSession session(*compiled.plan, literals, {QStringLiteral("gamed_variable")}, 1234);
     session.initialize();

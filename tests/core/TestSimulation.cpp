@@ -166,6 +166,7 @@ private slots:
     void runtimeErrorsUseUserSourceSpans();
     void unifiedRunMetadata();
     void scalarLiteralRunInputs();
+    void scalarStockAndFlowRunInputs();
     void seriesValueSemantics();
     void referenceBindingSemantics();
     void boundAstOwnershipAndMacroRecursion();
@@ -1274,8 +1275,8 @@ void TestSimulation::unifiedRunMetadata()
     metadata.id = 42;
     metadata.name = "experiment";
     metadata.modelRevision = 7;
-    metadata.variables = {RunVariableInfo("stock", "stock", "unit", ElementKind::Stock, false),
-        RunVariableInfo("Flow1", "flow1", "unit", ElementKind::Flow, false)};
+    metadata.variables = {RunVariableInfo("stock", "stock", "unit", ElementKind::Stock),
+        RunVariableInfo("Flow1", "flow1", "unit", ElementKind::Flow)};
     metadata.causes.insert(QStringLiteral("stock"), {QStringLiteral("flow1")});
     const SimulationRun identified = numerical.withMetadata(std::move(metadata));
 
@@ -1331,28 +1332,63 @@ void TestSimulation::scalarLiteralRunInputs()
         QCOMPARE(original.status(), SimulationRunStatus::Completed);
         QCOMPARE(original.series("stock"), (QVector<double> {2.0, 5.0, 8.0}));
         QCOMPARE(original.series("initial_rate"), (QVector<double> {3.0, 3.0, 3.0}));
-        QCOMPARE(original.scalarLiteralValue("rate").value_or(0.0), 3.0);
+        QCOMPARE(original.inputValue("rate").value_or(0.0), 3.0);
 
-        const SimulationLiteralValues updated {{QStringLiteral("start_value"), -1.0}, {QStringLiteral("rate"), 0.5}};
+        const SimulationInputValues updated {{QStringLiteral("start_value"), -1.0}, {QStringLiteral("rate"), 0.5}};
         const SimulationRun changed = SimulationRunner(*methodCompiled.plan, updated).run();
         QCOMPARE(changed.status(), SimulationRunStatus::Completed);
         QCOMPARE(changed.series("stock"), (QVector<double> {-1.0, -0.5, 0.0}));
         QCOMPARE(changed.series("initial_rate"), (QVector<double> {0.5, 0.5, 0.5}));
-        QCOMPARE(changed.scalarLiteralValue("start_value").value_or(0.0), -1.0);
-        QCOMPARE(changed.scalarLiteralValue("rate").value_or(0.0), 0.5);
-        QVERIFY(!changed.scalarLiteralValue("initial_rate"));
+        QCOMPARE(changed.inputValue("start_value").value_or(0.0), -1.0);
+        QCOMPARE(changed.inputValue("rate").value_or(0.0), 0.5);
+        QVERIFY(!changed.inputValue("initial_rate"));
         QCOMPARE(original.series("stock"), (QVector<double> {2.0, 5.0, 8.0}));
-        QCOMPARE(original.scalarLiteralValue("rate").value_or(0.0), 3.0);
+        QCOMPARE(original.inputValue("rate").value_or(0.0), 3.0);
 
         const SimulationRun missing = SimulationRunner(*methodCompiled.plan, {{QStringLiteral("rate"), 1.0}}).run();
         QCOMPARE(missing.status(), SimulationRunStatus::Failed);
         QVERIFY(!missing.issues().isEmpty());
         QCOMPARE(missing.issues().front().code, QStringLiteral("invalid-scalar-literal"));
-        SimulationLiteralValues nonFinite = updated;
+        SimulationInputValues nonFinite = updated;
         nonFinite[QStringLiteral("rate")] = std::numeric_limits<double>::infinity();
         const SimulationRun invalid = SimulationRunner(*methodCompiled.plan, nonFinite).run();
         QCOMPARE(invalid.status(), SimulationRunStatus::Failed);
         QCOMPARE(invalid.issues().front().code, QStringLiteral("invalid-scalar-literal"));
+    }
+}
+
+void TestSimulation::scalarStockAndFlowRunInputs()
+{
+    Document document;
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId flow = document.createFlow(kDefaultViewId, cloud, stock);
+    document.rename(stock, "stock");
+    document.rename(flow, "supply");
+    document.setInitialEquation(stock, "10");
+    document.setEquation(flow, "2");
+    for (const IntegrationMethod method : {IntegrationMethod::Euler, IntegrationMethod::RungeKutta4}) {
+        document.setSimulationSettings({0.0, 2.0, 1.0, 1.0, method});
+        const SimulationCompileResult compiled = compileSimulation(document);
+        QVERIFY(compiled.plan);
+        QVERIFY(compiled.plan->scalarLiteralTargetKind(QStringLiteral("stock"))
+            == ScalarLiteralTargetKind::StockInitialValue);
+        QVERIFY(compiled.plan->scalarLiteralTargetKind(QStringLiteral("supply"))
+            == ScalarLiteralTargetKind::ConstantFlow);
+        const SimulationRun original = SimulationRunner(*compiled.plan).run();
+        QVERIFY2(original.status() == SimulationRunStatus::Completed,
+            qPrintable(original.issues().isEmpty() ? QString() : original.issues().front().message));
+        QCOMPARE(original.series("stock"), (QVector<double> {10.0, 12.0, 14.0}));
+        QCOMPARE(original.series("supply"), (QVector<double> {2.0, 2.0, 2.0}));
+
+        const SimulationInputValues updated {{QStringLiteral("stock"), 20.0}, {QStringLiteral("supply"), 3.0}};
+        const SimulationRun changed = SimulationRunner(*compiled.plan, updated).run();
+        QCOMPARE(changed.status(), SimulationRunStatus::Completed);
+        QCOMPARE(changed.series("stock"), (QVector<double> {20.0, 23.0, 26.0}));
+        QCOMPARE(changed.series("supply"), (QVector<double> {3.0, 3.0, 3.0}));
+        QCOMPARE(changed.inputValue("stock").value_or(0.0), 20.0);
+        QCOMPARE(changed.inputValue("supply").value_or(0.0), 3.0);
+        QCOMPARE(original.series("stock"), (QVector<double> {10.0, 12.0, 14.0}));
     }
 }
 

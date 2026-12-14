@@ -7,7 +7,7 @@
 #include "SliderGroupItem.h"
 #include "SliderGroupSettingsDialog.h"
 #include "DocumentController.h"
-#include "ScalarLiteralSlider.h"
+#include "ModelParameterSlider.h"
 
 #include <QActionGroup>
 #include <QCheckBox>
@@ -64,12 +64,12 @@ SliderGroupDefinition::Data sliderGroupData(const Document &document, const QVec
 {
     QVector<const ModelElement *> candidates;
     for (const ModelElement &element : document.model().elements()) {
-        if (document.isScalarLiteralVariable(element.id()) && (selected.isEmpty() || selected.contains(element.id())))
+        if (document.isModelParameter(element.id()) && (selected.isEmpty() || selected.contains(element.id())))
             candidates.push_back(&element);
     }
     if (candidates.isEmpty()) {
         for (const ModelElement &element : document.model().elements()) {
-            if (document.isScalarLiteralVariable(element.id()))
+            if (document.isModelParameter(element.id()))
                 candidates.push_back(&element);
         }
     }
@@ -78,7 +78,7 @@ SliderGroupDefinition::Data sliderGroupData(const Document &document, const QVec
     });
     SliderGroupDefinition::Data data;
     for (const ModelElement *element : candidates)
-        data.literalIds.push_back(element->id());
+        data.parameterIds.push_back(element->id());
     return data;
 }
 
@@ -157,7 +157,7 @@ DiagramScene::DiagramScene(DocumentController *controller, QObject *parent)
     connect(m_controller, &DocumentController::documentChanged, this, &DiagramScene::applyChangeNotification);
     connect(this, &QGraphicsScene::selectionChanged, this, &DiagramScene::syncControlPoints);
     connect(this, &QGraphicsScene::selectionChanged, this, &DiagramScene::syncChartResizeHandles);
-    connect(this, &QGraphicsScene::selectionChanged, this, &DiagramScene::syncLiteralEditor);
+    connect(this, &QGraphicsScene::selectionChanged, this, &DiagramScene::syncParameterEditor);
     ChangeNotification reset;
     reset.documentReset = true;
     applyChangeNotification(reset);
@@ -169,8 +169,8 @@ DiagramScene::~DiagramScene()
     finishInlineEdit(false);
     clearCreationPreview();
     m_controlHandles.clear();
-    m_literalEditor.clear();
-    m_literalSlider = nullptr;
+    m_parameterEditor.clear();
+    m_parameterSlider = nullptr;
     m_items.clear();
     m_sceneLayers.clear();
     m_assistLayer = nullptr;
@@ -316,34 +316,37 @@ void DiagramScene::setEditingLocked(bool locked)
     refreshVisibility();
     syncChartResizeHandles();
     syncControlPoints();
-    syncLiteralEditor();
+    syncParameterEditor();
     emit editingFinished();
 }
 
-void DiagramScene::syncLiteralEditor()
+void DiagramScene::syncParameterEditor()
 {
-    auto *item = dynamic_cast<VariableItem *>(selectedItems().value(0));
+    auto *item = dynamic_cast<DiagramItem *>(selectedItems().value(0));
     const ModelElement *element = item && m_controller
         ? dynamic_cast<const ModelElement *>(m_controller->document().find(item->id())) : nullptr;
     const bool show = m_editingLocked && element
-        && m_controller->document().isScalarLiteralVariable(item->id())
+        && m_controller->document().isModelParameter(item->id())
         && m_controller->canEditFromCanvas(item->id());
     if (!show) {
-        if (m_literalEditor)
-            m_literalEditor->hide();
+        if (m_parameterEditor)
+            m_parameterEditor->hide();
         return;
     }
-    if (!m_literalEditor) {
-        m_literalSlider = new ScalarLiteralSlider(m_controller);
-        m_literalEditor = new QGraphicsProxyWidget;
-        m_literalEditor->setWidget(m_literalSlider);
-        m_literalEditor->setZValue(25.0);
-        addItem(m_literalEditor);
+    if (!m_parameterEditor) {
+        m_parameterSlider = new ModelParameterSlider(m_controller);
+        m_parameterEditor = new QGraphicsProxyWidget;
+        m_parameterEditor->setWidget(m_parameterSlider);
+        m_parameterEditor->setZValue(25.0);
+        addItem(m_parameterEditor);
     }
-    m_literalSlider->selectVariable(item->id());
-    m_literalEditor->setPos(item->pos() + QPointF(-m_literalEditor->size().width() / 2.0,
-        item->shape().boundingRect().bottom() + 4.0));
-    m_literalEditor->show();
+    m_parameterSlider->selectParameter(item->id());
+    QRectF anchor = item->shape().boundingRect();
+    if (auto *flow = dynamic_cast<FlowItem *>(item))
+        anchor = flow->labelRect().united(flow->valueRect());
+    const QPointF bottom = item->mapToScene(QPointF(anchor.center().x(), anchor.bottom()));
+    m_parameterEditor->setPos(bottom + QPointF(-m_parameterEditor->size().width() / 2.0, 4.0));
+    m_parameterEditor->show();
 }
 
 void DiagramScene::removeSelected()
@@ -577,7 +580,7 @@ QImage DiagramScene::renderImage(bool selectionOnly)
     const bool rubberVisible = m_rubberLine && m_rubberLine->isVisible();
     const bool creationPreviewVisible = m_creationPreview && m_creationPreview->isVisible();
     const bool editorVisible = m_inlineEditor && m_inlineEditor->isVisible();
-    const bool literalEditorVisible = m_literalEditor && m_literalEditor->isVisible();
+    const bool literalEditorVisible = m_parameterEditor && m_parameterEditor->isVisible();
     QWidget *editorWidget = m_inlineEditor ? m_inlineEditor->widget() : nullptr;
     const bool editorSignalsBlocked = editorWidget && editorWidget->blockSignals(true);
     if (m_rubberLine)
@@ -586,8 +589,8 @@ QImage DiagramScene::renderImage(bool selectionOnly)
         m_creationPreview->hide();
     if (m_inlineEditor)
         m_inlineEditor->hide();
-    if (m_literalEditor)
-        m_literalEditor->hide();
+    if (m_parameterEditor)
+        m_parameterEditor->hide();
     for (QGraphicsItem *item : m_linkHighlights)
         item->hide();
     clearSelection();
@@ -625,8 +628,8 @@ QImage DiagramScene::renderImage(bool selectionOnly)
         m_creationPreview->setVisible(creationPreviewVisible);
     if (m_inlineEditor)
         m_inlineEditor->setVisible(editorVisible);
-    if (m_literalEditor)
-        m_literalEditor->setVisible(literalEditorVisible);
+    if (m_parameterEditor)
+        m_parameterEditor->setVisible(literalEditorVisible);
     for (QGraphicsItem *item : m_linkHighlights)
         item->show();
     if (editorWidget)
@@ -647,7 +650,7 @@ void DiagramScene::refreshAppearance()
     }
     syncControlPoints();
     updateSceneRect();
-    syncLiteralEditor();
+    syncParameterEditor();
 }
 
 void DiagramScene::setSnapEnabled(bool enabled)
@@ -1464,8 +1467,8 @@ void DiagramScene::rebuildActiveView()
     m_rubberLine = nullptr;
     m_endpointPreviewItem.clear();
     m_endpointTarget.clear();
-    m_literalEditor.clear();
-    m_literalSlider = nullptr;
+    m_parameterEditor.clear();
+    m_parameterSlider = nullptr;
     clearCreationPreview();
     clearCopyGhosts();
     m_items.clear();
@@ -1482,7 +1485,7 @@ void DiagramScene::rebuildActiveView()
     createCanvasItems(std::move(ids));
     refreshVisibility();
     updateSceneRect();
-    syncLiteralEditor();
+    syncParameterEditor();
 }
 
 void DiagramScene::setInteractiveSimulationValues(bool active, const QHash<EntityId, double> &values,
@@ -1587,7 +1590,7 @@ void DiagramScene::applyChangeNotification(const ChangeNotification &notificatio
     const auto *selectedVariable = dynamic_cast<VariableItem *>(selectedItems().value(0));
     if (selectedVariable && (notification.updated.contains(selectedVariable->id())
             || notification.removed.contains(selectedVariable->id())))
-        syncLiteralEditor();
+        syncParameterEditor();
     if (notification.added.isEmpty() && notification.removed.isEmpty() && notification.diagramUpdated.isEmpty()
         && !notification.layersChanged)
         return;
@@ -1777,7 +1780,7 @@ DiagramItem *DiagramScene::createCanvasItem(EntityId id)
         m_obstacles.upsert(id, item->sceneBoundingRect().adjusted(-12.0, -12.0, 12.0, 12.0));
         connect(item, &DiagramItem::positionChanged, this, [this](EntityId id, const QPointF &) {
             updateDependentRoutes(id);
-            syncLiteralEditor();
+            syncParameterEditor();
         });
         connect(item, &DiagramItem::moveFinished, this, &DiagramScene::finishMove);
         if (auto *canvas = qobject_cast<CanvasWidgetItem *>(item)) {

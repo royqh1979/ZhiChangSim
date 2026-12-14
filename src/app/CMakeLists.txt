@@ -69,8 +69,8 @@ add_library(qds-editor STATIC
     RecentFiles.h
     Routing.cpp
     Routing.h
-    ScalarLiteralSlider.cpp
-    ScalarLiteralSlider.h
+    ModelParameterSlider.cpp
+    ModelParameterSlider.h
     SeriesTable.cpp
     SeriesTable.h
     SensitivityDialog.cpp
@@ -87,6 +87,8 @@ add_library(qds-editor STATIC
     SimulationIntegrationPage.h
     SimulationInteractivePage.cpp
     SimulationInteractivePage.h
+    SimulationParametersPage.cpp
+    SimulationParametersPage.h
     SimulationRandomPage.cpp
     SimulationRandomPage.h
     SimulationResultsPage.cpp

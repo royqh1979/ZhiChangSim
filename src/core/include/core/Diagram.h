@@ -262,13 +262,13 @@ class SliderGroupDefinition final : public ViewElement
 {
 public:
     struct Data {
-        QVector<EntityId> literalIds;
+        QVector<EntityId> parameterIds;
         double width = 320.0;
         double height = 160.0;
 
         bool operator==(const Data &other) const
         {
-            return literalIds == other.literalIds && width == other.width && height == other.height;
+            return parameterIds == other.parameterIds && width == other.width && height == other.height;
         }
     };
 

@@ -1,4 +1,4 @@
-#include "ScalarLiteralSlider.h"
+#include "ModelParameterSlider.h"
 
 #include "DocumentController.h"
 
@@ -22,7 +22,7 @@ QString displayNumber(double value)
 
 } // namespace
 
-ScalarLiteralSlider::ScalarLiteralSlider(DocumentController *controller, QWidget *parent)
+ModelParameterSlider::ModelParameterSlider(DocumentController *controller, QWidget *parent)
     : QWidget(parent)
     , m_controller(controller)
     , m_slider(new QSlider(Qt::Horizontal, this))
@@ -33,13 +33,13 @@ ScalarLiteralSlider::ScalarLiteralSlider(DocumentController *controller, QWidget
     , m_maximum(new QLabel(this))
     , m_value(new QLabel(this))
 {
-    setObjectName(QStringLiteral("scalarLiteralSliderWidget"));
-    m_slider->setObjectName(QStringLiteral("scalarLiteralSlider"));
-    m_name->setObjectName(QStringLiteral("scalarLiteralName"));
-    m_compactValue->setObjectName(QStringLiteral("scalarLiteralCompactValue"));
-    m_minimum->setObjectName(QStringLiteral("scalarLiteralMinimum"));
-    m_maximum->setObjectName(QStringLiteral("scalarLiteralMaximum"));
-    m_value->setObjectName(QStringLiteral("scalarLiteralValue"));
+    setObjectName(QStringLiteral("modelParameterSliderWidget"));
+    m_slider->setObjectName(QStringLiteral("modelParameterSlider"));
+    m_name->setObjectName(QStringLiteral("modelParameterName"));
+    m_compactValue->setObjectName(QStringLiteral("modelParameterCompactValue"));
+    m_minimum->setObjectName(QStringLiteral("modelParameterMinimum"));
+    m_maximum->setObjectName(QStringLiteral("modelParameterMaximum"));
+    m_value->setObjectName(QStringLiteral("modelParameterValue"));
     m_name->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     m_compactValue->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     m_minimum->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
@@ -65,28 +65,28 @@ ScalarLiteralSlider::ScalarLiteralSlider(DocumentController *controller, QWidget
     layout->addLayout(m_defaultLayout);
     setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
 
-    connect(m_slider, &QSlider::valueChanged, this, &ScalarLiteralSlider::sliderChanged);
-    connect(m_slider, &QSlider::sliderPressed, this, &ScalarLiteralSlider::beginSliderMacro);
-    connect(m_slider, &QSlider::sliderReleased, this, &ScalarLiteralSlider::endSliderMacro);
+    connect(m_slider, &QSlider::valueChanged, this, &ModelParameterSlider::sliderChanged);
+    connect(m_slider, &QSlider::sliderPressed, this, &ModelParameterSlider::beginSliderMacro);
+    connect(m_slider, &QSlider::sliderReleased, this, &ModelParameterSlider::endSliderMacro);
     if (m_controller) {
-        connect(m_controller, &DocumentController::documentChanged, this, &ScalarLiteralSlider::refresh);
+        connect(m_controller, &DocumentController::documentChanged, this, &ModelParameterSlider::refresh);
         connect(m_controller, &QObject::destroyed, this, [this]() { refresh(); });
     }
     hide();
 }
 
-ScalarLiteralSlider::~ScalarLiteralSlider()
+ModelParameterSlider::~ModelParameterSlider()
 {
     endSliderMacro();
 }
 
-void ScalarLiteralSlider::selectVariable(EntityId id)
+void ModelParameterSlider::selectParameter(EntityId id)
 {
     m_id = id;
-    loadVariable();
+    loadParameter();
 }
 
-void ScalarLiteralSlider::setCompactMode(bool compact)
+void ModelParameterSlider::setCompactMode(bool compact)
 {
     if (m_compact == compact)
         return;
@@ -109,33 +109,35 @@ void ScalarLiteralSlider::setCompactMode(bool compact)
         m_value->show();
         m_maximum->show();
     }
-    loadVariable();
+    loadParameter();
 }
 
-void ScalarLiteralSlider::setReadOnly(bool readOnly)
+void ModelParameterSlider::setReadOnly(bool readOnly)
 {
     m_readOnly = readOnly;
-    m_slider->setDisabled(m_readOnly);
+    const bool available = m_controller && m_controller->document().isModelParameter(m_id)
+        && m_controller->document().scalarLiteralTargetValue(m_id).has_value();
+    m_slider->setEnabled(!m_readOnly && available);
 }
 
-void ScalarLiteralSlider::refresh(const ChangeNotification &notification)
+void ModelParameterSlider::refresh(const ChangeNotification &notification)
 {
     if (notification.documentReset) {
         m_id = 0;
-        loadVariable();
+        loadParameter();
         return;
     }
     if (notification.updated.contains(m_id) || notification.removed.contains(m_id))
-        loadVariable();
+        loadParameter();
 }
 
-void ScalarLiteralSlider::loadVariable()
+void ModelParameterSlider::loadParameter()
 {
     ++m_refreshCount;
     const auto *element = m_controller
         ? dynamic_cast<const ModelElement *>(m_controller->document().find(m_id)) : nullptr;
-    const std::optional<double> literal = element && m_controller->document().isScalarLiteralVariable(m_id)
-        ? numericLiteralValue(element->formula()) : std::nullopt;
+    const std::optional<double> literal = element && m_controller->document().isModelParameter(m_id)
+        ? m_controller->document().scalarLiteralTargetValue(m_id) : std::nullopt;
     if (element) {
         m_name->setText(fontMetrics().elidedText(element->displayName(), Qt::ElideRight, 160));
         m_name->setToolTip(element->displayName());
@@ -151,7 +153,7 @@ void ScalarLiteralSlider::loadVariable()
         return;
     }
     if (!m_slider->isSliderDown())
-        m_range = element->simulationRange().value_or(defaultSimulationRange(*literal));
+        m_range = element->parameterRange().value_or(defaultSimulationRange(*literal));
     m_minimum->setText(displayNumber(m_range.minimum));
     m_maximum->setText(displayNumber(m_range.maximum));
     m_value->setText(displayNumber(*literal));
@@ -162,7 +164,7 @@ void ScalarLiteralSlider::loadVariable()
     show();
 }
 
-void ScalarLiteralSlider::sliderChanged(int position)
+void ModelParameterSlider::sliderChanged(int position)
 {
     if (m_updating || !m_controller || m_readOnly)
         return;
@@ -173,10 +175,10 @@ void ScalarLiteralSlider::sliderChanged(int position)
     m_value->setText(displayNumber(value));
     m_compactValue->setText(displayNumber(value));
     m_updating = false;
-    m_controller->setScalarLiteralValue(m_id, value);
+    m_controller->setModelParameterValue(m_id, value);
 }
 
-void ScalarLiteralSlider::updateSlider(double value)
+void ModelParameterSlider::updateSlider(double value)
 {
     if (m_slider->isSliderDown())
         return;
@@ -186,15 +188,15 @@ void ScalarLiteralSlider::updateSlider(double value)
     m_slider->setValue(static_cast<int>(std::round(std::clamp(fraction, 0.0, 1.0) * 10000.0)));
 }
 
-void ScalarLiteralSlider::beginSliderMacro()
+void ModelParameterSlider::beginSliderMacro()
 {
     if (m_sliderMacro || !m_controller || m_id == 0 || m_readOnly)
         return;
-    m_controller->undoStack().beginMacro(tr("Adjust scalar literal"));
+    m_controller->undoStack().beginMacro(tr("Adjust model parameter"));
     m_sliderMacro = true;
 }
 
-void ScalarLiteralSlider::endSliderMacro()
+void ModelParameterSlider::endSliderMacro()
 {
     if (!m_sliderMacro)
         return;

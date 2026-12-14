@@ -20,7 +20,7 @@ SimulationRun sampleRun(const QString &name = QStringLiteral("Baseline"))
     data.times = {-1.0, 0.0, 2.0};
     data.endTime = 2.0;
     data.causes = {{QStringLiteral("rate,\"odd\""), {QStringLiteral("input")}}};
-    data.scalarLiteralValues = {{QStringLiteral("rate,\"odd\""), 0.25}};
+    data.inputValues = {{QStringLiteral("rate,\"odd\""), 0.25}};
     data.interactiveEditLog = {{1, 0, QStringLiteral("rate,\"odd\""), 0.25, 0.5}};
     data.issues = {{QStringLiteral("input"), IssueSeverity::Warning, QStringLiteral("Test warning"),
         QStringLiteral("test-warning"), {1, 3}, QStringLiteral("Input")}};
@@ -29,7 +29,7 @@ SimulationRun sampleRun(const QString &name = QStringLiteral("Baseline"))
     scalar.nameKey = QStringLiteral("rate,\"odd\"");
     scalar.unit = QStringLiteral("unit");
     scalar.kind = ElementKind::Flow;
-    scalar.literal = true;
+    scalar.inputKind = ScalarLiteralTargetKind::ConstantFlow;
     scalar.scalar = {1.0, missingValue(), 3.0};
     SimulationRunVariableData array;
     array.displayName = QStringLiteral("Array");
@@ -87,12 +87,12 @@ void TestRunFile::completeRoundTrip()
     QCOMPARE(loaded->variables()[0].displayName(), QStringLiteral("Rate, \"odd\""));
     QCOMPARE(loaded->variables()[0].nameKey(), QStringLiteral("rate,\"odd\""));
     QCOMPARE(loaded->variables()[0].kind(), ElementKind::Flow);
-    QVERIFY(loaded->variables()[0].isLiteral());
+    QVERIFY(loaded->variables()[0].inputKind());
     QCOMPARE(loaded->series(QStringLiteral("rate,\"odd\"")), original.series(QStringLiteral("rate,\"odd\"")));
     QCOMPARE(loaded->arraySeries(QStringLiteral("array")), original.arraySeries(QStringLiteral("array")));
     QVERIFY(loaded->isArraySeries(QStringLiteral("array")));
     QCOMPARE(loaded->causes(QStringLiteral("rate,\"odd\"")), (QVector<QString> {QStringLiteral("input")}));
-    QCOMPARE(loaded->scalarLiteralValue(QStringLiteral("rate,\"odd\"")), std::optional<double>(0.25));
+    QCOMPARE(loaded->inputValue(QStringLiteral("rate,\"odd\"")), std::optional<double>(0.25));
     QCOMPARE(loaded->interactiveEditLog().size(), 1);
     QCOMPARE(loaded->interactiveEditLog().front().stepIndex, quint64(1));
     QCOMPARE(loaded->interactiveEditLog().front().newValue, 0.5);

@@ -1,6 +1,6 @@
 # Model Parameters 顶层设计
 
-状态：顶层设计已完成一致性自审，待用户评审定稿。本文先固定模型语义和用户可见行为；通过评审后，再重新设计 Core、持久化和 UI 实现，不沿用此前基于“公式失去 Literal 后自动删除角色”的实现草案。
+状态：顶层设计已定稿。本文固定模型语义和用户可见行为；Core、持久化和 UI 的实现边界见 [Model Parameters 实现设计](model-parameter-implementation.md)。
 
 ## 1. 功能定位
 

@@ -202,8 +202,8 @@ Stock 初值即使原公式是复杂表达式，也允许被显式场景值覆�
 ### 8.2 矩阵与执行
 
 - 复用参数实验的 Range/List、值去重、端点、溢出和取消规则；首版只做 Cartesian，不增加 Independent/MC/LHS 选择。
-- 每个 Case 保存完整的 Literal 覆盖表和 Stock-initial 覆盖表。未作为轴的输入保持当前模型值。
-- 两类输入使用不同值表，不能把 Stock nameKey 塞进 `SimulationLiteralValues` 冒充 Constant。
+- 每个 Case 保存完整 `SimulationInputValues`，Stock 初值由 Plan 中的 `ScalarLiteralTargetKind` 区分目标；未作为轴的输入保持当前模型值。
+- 两类输入共用统一值表和类型元数据，不能把 Stock 初值当作 Literal Variable 公式处理。
 - Runner 在初始化前应用 Stock 初值覆盖；同一 Plan 可被全部 Case 共享。覆盖表是每次 Run 的不可变输入，不写回 Document。
 - 默认所有输入固定，因此只有一个 Case。首轴最慢、末轴最快；执行前显示总 Case 数。
 - 全部 Case 使用同一 run seed，Case 间不共享 Arena、状态函数、历史或断言诊断。
