@@ -383,8 +383,6 @@ void SimulationResultsWidget::refreshInteractiveResults()
             ? QString::number(*initial, 'g', 12) : QString()));
         auto *value = new QTableWidgetItem(current ? QString::number(*current, 'g', 12) : QString());
         value->setData(Qt::UserRole, static_cast<qulonglong>(element->id()));
-        if (!element->isInteractive())
-            value->setFlags(value->flags() & ~Qt::ItemIsEditable);
         m_interactiveResults->setItem(row, 2, value);
         m_interactiveResults->setItem(row, 3, new QTableWidgetItem(initial && current
             ? QString::number(*current - *initial, 'g', 12) : QString()));

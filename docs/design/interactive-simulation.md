@@ -1,6 +1,6 @@
 # 交互式仿真设计
 
-状态：共享执行核心、有界 Checkpoint、配置和当前画布/工具栏 UI 均已实现；取消逐元素 Interactive 权限的目标规则待评审，见 [编辑资格重构计划](../history/2026-12-14-interactive-editing-eligibility.md)。等价性测试与 profile 见 [仿真共享执行状态与日志恢复重构计划](../history/2026-12-13-simulation-execution-state.md)及 [交互式仿真画布 Profile](../profile/interactive-simulation-ui.md)。
+状态：共享执行核心、有界 Checkpoint、配置和当前画布/工具栏 UI 均已实现；逐元素 Interactive 权限已删除，见 [编辑资格重构完成记录](../history/2026-12-14-interactive-editing-eligibility-done.md)。等价性测试与 profile 见 [仿真共享执行状态与日志恢复重构计划](../history/2026-12-13-simulation-execution-state.md)及 [交互式仿真画布 Profile](../profile/interactive-simulation-ui.md)。
 
 ## 1. 定位与既有功能边界
 
@@ -115,7 +115,7 @@ Checkpoint 是最终功能必须实现的第二阶段能力，不是可以无限
 
 ```text
 InteractiveSimulationSession
-├─ initialize(plan, inputValues, interactiveNameKeys, randomSeed)
+├─ initialize(plan, inputValues, randomSeed)
 ├─ advance(stepCount)
 ├─ rewind(stepCount)
 ├─ setCurrentValue(nameKey, value)
@@ -147,7 +147,7 @@ InteractiveSimulationSession
 - Interactive Simulation 工具栏按 Backward、Forward、步数 SpinBox、Forward to End、`current / total`、Take snapshot 的顺序紧凑排列。Forward to End 使用独立 `forward-end.svg`，不复用 Run 图标。无效边界动作禁用，长任务可取消。Take snapshot 仅在当前时间等于 stopTime 时可用。步数默认 1，总积分步数按起止时间和 DT 计算并包含最后短步，初始显示 `0 / total`，每次 Forward/Backward 后同步刷新；工具栏不重复显示当前时间或时间单位。工具栏只在会话活动时可见，不能通过 View → Toolbars 在无会话时单独打开。必须在创建、窗口布局恢复以及每次启动时确保它位于主工具栏之后的新行，不能只依赖创建时的一次 addToolBarBreak。
 - 进入会话后，当前 View 的全部无维度 Stock/Variable/Flow 都直接在画布元素上持续显示当前值，不要求选中或预先授权；初始化、Forward、Backward 和手动设值后同步刷新。数值使用与名称相同的字号，不缩小；显示数值不得扩大或改变原元素轮廓，非 Literal 的附加值可绘制在轮廓外侧，Literal 保持既有双行轮廓。当前值由 Item 文本绘制，不为每个元素创建长期 QWidget/Proxy。数组不以首元素伪装标量当前值。
 - 活动会话中的全部标量统一使用普通实体文字颜色，不使用 Model Parameter 专用色，也不显示 Interactive 专用颜色或圆点。选中、悬停和正在编辑继续使用既有视觉状态；非会话 Live 的 Model Parameter 颜色语义保持不变，Literal 当前值不缩小字号。
-- 仅在某个合法标量已单独选中时，单击其当前值才打开就地 Textbox；未选中元素先只执行选择，多选或点击其它区域不进入编辑。单击编辑必须同时低于 `QApplication::startDragDistance()` 和 `QApplication::startDragTime()`；达到任一阈值后释放只处理选择/拖动。名称和当前值都不保留独立的双击编辑分支；连续点击只按普通单击和当前选中状态处理，不重建已有编辑器或追加额外日志。只有满足上述条件且鼠标悬停当前值时才使用 `Qt::PointingHandCursor`，表示单击可编辑；实际进入 Textbox 后才使用 `Qt::IBeamCursor`。未选中、多选、数组和不可编辑状态使用普通拖动/选择光标。Enter 校验并提交一次 `setCurrentValue()`，Escape 或编辑焦点丢失取消并恢复原值；非有限值、非 Stock/Variable/Flow 和数组拒绝，不在每次按键时写编辑日志。
+- 仅在某个合法标量已单独选中时，单击其当前值才打开就地 Textbox；未选中元素先只执行选择，多选或点击其它区域不进入编辑。单击编辑必须同时低于 `QApplication::startDragDistance()` 和 `QApplication::startDragTime()`；达到任一阈值后释放只处理选择/拖动。名称和当前值都不保留独立的双击编辑分支；连续点击只按普通单击和当前选中状态处理，不重建已有编辑器或追加额外日志。只有满足上述条件且鼠标悬停当前值时才使用 `Qt::PointingHandCursor`，表示单击可编辑；实际进入 Textbox 后才使用 `Qt::IBeamCursor`。未选中、多选、数组和不可编辑状态使用普通拖动/选择光标。Textbox 使用 C locale、ScientificNotation 的 `QDoubleValidator` 过滤明显非数值输入，允许合法编辑中间状态，不自行逐键拦截。Enter 仍校验完整数值和有限性并提交一次 `setCurrentValue()`，Escape 或编辑焦点丢失取消并恢复原值；非有限值、非 Stock/Variable/Flow 和数组拒绝，不在每次按键时写编辑日志。
 - Scalar Literal 的辅助 Slider 输入是后续可选增强，当前实现使用 Textbox。后续 Slider 只能用于已经存在显式 Simulation Range 的 Literal，不为 Stock、Flow 或普通 Variable 伪造 min/max；拖动期间只维护待提交显示，不推进会话，释放或键盘编辑完成时通过同一 `setCurrentValue()` 提交一次，一次操作只产生一条有序手动输入。
 - Results Tab 的 Current value 与画布 Textbox 使用同一会话输入通道，不保存平行当前值。全部合法标量都可编辑，数组和非 Stock/Variable/Flow 不提供编辑入口。
 - 关闭 Run results 只隐藏界面，不停止会话；停止动作才固化最终结果，reset/关闭文档释放全部状态。
@@ -210,7 +210,7 @@ InteractiveSimulationSession
 
 ## 11. 后续设计讨论：直接 What-if、统一干预日志与场景
 
-状态：11.1–11.2 为后续场景设计讨论，未形成实施授权；直接 What-if 和编辑资格已由第 2、7、10 节及本次重构计划单独定义。
+状态：11.1–11.2 为后续场景设计讨论，未形成实施授权；直接 What-if 和编辑资格已由第 2、7、10 节及 [编辑资格重构完成记录](../history/2026-12-14-interactive-editing-eligibility-done.md) 单独定义。
 
 ### 11.1 直接交互与预先编写场景的取舍
 

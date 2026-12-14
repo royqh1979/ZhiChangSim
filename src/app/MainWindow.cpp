@@ -1617,7 +1617,6 @@ void MainWindow::refreshLiveCanvasCharts()
 void MainWindow::refreshInteractiveCanvas()
 {
     QHash<qds::core::EntityId, double> values;
-    QSet<qds::core::EntityId> interactiveIds;
     const bool active = m_simulation && m_simulation->interactiveSimulationEnabled();
     if (active) {
         for (const qds::core::ModelElement &element : m_controller->document().model().elements()) {
@@ -1629,11 +1628,9 @@ void MainWindow::refreshInteractiveCanvas()
             const std::optional<double> value = m_simulation->interactiveCurrentValue(element.id());
             if (value)
                 values.insert(element.id(), *value);
-            if (element.isInteractive())
-                interactiveIds.insert(element.id());
         }
     }
-    m_scene->setInteractiveSimulationValues(active, values, interactiveIds);
+    m_scene->setInteractiveSimulationValues(active, values);
 }
 
 void MainWindow::ensureInteractiveToolBarRow()

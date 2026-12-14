@@ -1,4 +1,3 @@
-#include "DefinitionEditorDialogs.h"
 #include "DiagramItems.h"
 #include "DiagramPalette.h"
 #include "DiagramScene.h"
@@ -10,8 +9,8 @@
 
 #include <QAction>
 #include <QApplication>
-#include <QCheckBox>
 #include <QDialog>
+#include <QDoubleValidator>
 #include <QGraphicsProxyWidget>
 #include <QImage>
 #include <QLabel>
@@ -52,13 +51,6 @@ ModelIds createModel(MainWindow &window)
         return {};
     document->setSimulationSettings({0.0, 2.0, 1.0, 1.0});
     return ids;
-}
-
-void setInteractive(DocumentController *document, EntityId id, bool interactive)
-{
-    ElementSnapshot snapshot = *document->document().capture(id);
-    snapshot.interactive = interactive;
-    QVERIFY(document->applyDefinition(snapshot));
 }
 
 QLineEdit *interactiveValueEditor(DiagramScene *scene)
@@ -116,6 +108,7 @@ class TestInteractiveSimulationUi : public QObject
 
 private slots:
     void sessionToolbarCanvasAndResults();
+    void allScalarElementsAcceptCurrentValues();
     void canvasTextboxCommitAndCancel();
     void automaticResultsForRunsAndLive();
     void wfinvStepBoundary();
@@ -130,23 +123,6 @@ void TestInteractiveSimulationUi::sessionToolbarCanvasAndResults()
     auto *simulation = window.findChild<SimulationController *>();
     auto *scene = window.findChild<DiagramScene *>();
     const ModelIds ids = createModel(window);
-    const quint64 simulationRevision = documents->simulationRevision();
-    const quint64 compilationRevision = documents->compilationRevision();
-    setInteractive(documents, ids.flow, true);
-    ModelElementEditorDialog definition(documents, ids.stock);
-    auto *interactive = definition.findChild<QCheckBox *>("interactiveElement");
-    QVERIFY(interactive);
-    interactive->setChecked(true);
-    definition.accept();
-    QVERIFY(documents->document().findByName("stock")->isInteractive());
-    QCOMPARE(definition.result(), QDialog::Accepted);
-    QCOMPARE(documents->simulationRevision(), simulationRevision);
-    QCOMPARE(documents->compilationRevision(), compilationRevision);
-    documents->undoStack().undo();
-    QVERIFY(!documents->document().findByName("stock")->isInteractive());
-    documents->undoStack().redo();
-    QVERIFY(documents->document().findByName("stock")->isInteractive());
-
     auto *action = window.findChild<QAction *>("interactiveSimulationAction");
     auto *toolBar = window.findChild<QToolBar *>("interactiveSimulationToolBar");
     QVERIFY(action && toolBar);
@@ -190,7 +166,10 @@ void TestInteractiveSimulationUi::sessionToolbarCanvasAndResults()
     QVERIFY(stockItem && flowItem);
     QCOMPARE(stockItem->currentDisplayValue(), std::optional<double>(1.0));
     QCOMPARE(flowItem->simulationValue(), std::optional<double>(1.0));
-    QVERIFY(stockItem->isInteractive());
+    scene->clearSelection();
+    rateItem->setSelected(true);
+    QVERIFY(!activeSlider(scene));
+    scene->clearSelection();
     QCOMPARE(window.findChild<QLabel *>("interactiveCurrentStep")->text(), QStringLiteral("0 / 2"));
     QVERIFY(simulation->runEntries().isEmpty());
     auto *tabs = window.findChild<QTabWidget *>("resultsTabs");
@@ -232,6 +211,26 @@ void TestInteractiveSimulationUi::sessionToolbarCanvasAndResults()
     QTRY_VERIFY(!simulation->interactiveSimulationEnabled());
 }
 
+void TestInteractiveSimulationUi::allScalarElementsAcceptCurrentValues()
+{
+    MainWindow window;
+    const ModelIds ids = createModel(window);
+    auto *documents = window.findChild<DocumentController *>();
+    auto *simulation = window.findChild<SimulationController *>();
+    const quint64 simulationRevision = documents->simulationRevision();
+    window.findChild<QAction *>("interactiveSimulationAction")->trigger();
+    QTRY_VERIFY(simulation->interactiveSimulationEnabled());
+    const QVector<QPair<EntityId, double>> edits {{ids.stock, 10.0}, {ids.rate, 3.0}, {ids.flow, 4.0}};
+    for (const auto &edit : edits)
+        QVERIFY(!simulation->setInteractiveCurrentValue(edit.first, edit.second));
+    QCOMPARE(simulation->interactiveEditLog().size(), 3);
+    auto *results = window.findChild<QTableWidget *>("interactiveResultsTable");
+    QVERIFY(results);
+    for (int row = 0; row < results->rowCount(); ++row)
+        QVERIFY(results->item(row, 2)->flags() & Qt::ItemIsEditable);
+    QCOMPARE(documents->simulationRevision(), simulationRevision);
+}
+
 void TestInteractiveSimulationUi::canvasTextboxCommitAndCancel()
 {
     MainWindow window;
@@ -243,7 +242,6 @@ void TestInteractiveSimulationUi::canvasTextboxCommitAndCancel()
     auto *scene = window.findChild<DiagramScene *>();
     auto *view = window.findChild<DiagramView *>();
     const ModelIds ids = createModel(window);
-    setInteractive(documents, ids.stock, true);
     window.findChild<QAction *>("interactiveSimulationAction")->trigger();
     auto *item = dynamic_cast<VariableItem *>(scene->item(ids.stock));
     view->centerOn(item);
@@ -260,8 +258,12 @@ void TestInteractiveSimulationUi::canvasTextboxCommitAndCancel()
     QTRY_VERIFY(interactiveValueEditor(scene));
     auto *editor = interactiveValueEditor(scene);
     QCOMPARE(editor->cursor().shape(), Qt::IBeamCursor);
+    QVERIFY(qobject_cast<const QDoubleValidator *>(editor->validator()));
+    QTest::keyClick(editor, 'x');
+    QCOMPARE(editor->text(), QStringLiteral("1"));
     QTest::keyClick(editor, '1');
     QTest::keyClick(editor, '0');
+    QTest::keyClick(editor, 'x');
     QCOMPARE(editor->text(), QStringLiteral("10"));
     QTest::keyClick(editor, Qt::Key_Return);
     QCOMPARE(simulation->interactiveCurrentValue(ids.stock), std::optional<double>(10.0));
@@ -283,6 +285,15 @@ void TestInteractiveSimulationUi::canvasTextboxCommitAndCancel()
     QCOMPARE(simulation->interactiveCurrentValue(ids.stock), std::optional<double>(10.0));
     QCOMPARE(simulation->interactiveEditLog().size(), 1);
 
+    QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, point);
+    QTRY_VERIFY(interactiveValueEditor(scene));
+    editor = interactiveValueEditor(scene);
+    QTest::keyClicks(editor, QStringLiteral("-1.5e2"));
+    QCOMPARE(editor->text(), QStringLiteral("-1.5e2"));
+    QTest::keyClick(editor, Qt::Key_Return);
+    QCOMPARE(simulation->interactiveCurrentValue(ids.stock), std::optional<double>(-150.0));
+    QCOMPARE(simulation->interactiveEditLog().size(), 2);
+
     scene->item(ids.rate)->setSelected(true);
     QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, point);
     QVERIFY(!interactiveValueEditor(scene));
@@ -293,7 +304,7 @@ void TestInteractiveSimulationUi::canvasTextboxCommitAndCancel()
     QTest::mouseRelease(view->viewport(), Qt::LeftButton, Qt::NoModifier,
         point + QPoint(QApplication::startDragDistance() + 4, 0));
     QVERIFY(!interactiveValueEditor(scene));
-    QCOMPARE(simulation->interactiveEditLog().size(), 1);
+    QCOMPARE(simulation->interactiveEditLog().size(), 2);
     simulation->reset();
     QTRY_VERIFY(!simulation->interactiveSimulationEnabled());
     QTRY_VERIFY(!window.findChild<QToolBar *>("interactiveSimulationToolBar")->isVisible());

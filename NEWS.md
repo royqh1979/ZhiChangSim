@@ -2,21 +2,22 @@
 
 ## Unreleased
 
-- 新增逐元素 Model Parameter 角色：支持 Literal Variable、数值 Stock 初值和 Constant Flow，提供模型级 Model Parameters 设置页及公式编辑器公共参数/Interactive 属性区。参数可使用元素 Slider 与画布 Slider 面板，并可逐项进入 Sensitivity/Monte Carlo；三类输入共享 Plan 复用、Live 全量重算、Snapshot 和 `.qdsrun` 元数据，MDL/XMILE 导入自动应用明确默认转换。
+- 新增逐元素 Model Parameter 角色：支持 Literal Variable、数值 Stock 初值和 Constant Flow，提供模型级 Model Parameters 设置页及公式编辑器公共参数属性区。参数可使用元素 Slider 与画布 Slider 面板，并可逐项进入 Sensitivity/Monte Carlo；三类输入共享 Plan 复用、Live 全量重算、Snapshot 和 `.qdsrun` 元数据，MDL/XMILE 导入自动应用明确默认转换。
 - 参数必须使用标量有限数值 Literal；取消参数角色会删除 Parameter range 并禁用既有面板成员，相关实验配置保留但需恢复声明或显式移除后才能再次执行。新建原生元素默认非参数。
 - 新增统一应用图标：反馈环与 Stock 标识用于窗口、对话框、Windows 可执行文件和 macOS Bundle，提供 SVG、多尺寸 ICO、ICNS 与主 PNG 资源。
 - 修复元素 Slider 默认模式未隐藏画布面板专用名称和紧凑当前值，导致多组文本叠加的问题；元素 Slider 仅显示最小值、当前值和最大值，画布面板紧凑布局不变。
-- 画布名称与交互式当前值统一为单选后单击文字进入编辑，提供手型光标提示，并使用 Qt 的距离/时间阈值区分拖动；不保留独立双击分支。Esc 由各编辑器或画布操作自行处理，Select 与仿真 Cancel 均不注册 Esc。
+- 交互式仿真取消逐元素 Interactive 权限：全部无维度 Stock/Variable/Flow 均可直接修改当前值，Results 使用同一入口；活动 Interactive 不显示普通参数 Slider。MDL GAME 只保留普通公式语义，不再生成权限属性；QDS 不再保存该字段，Checkpoint 与干预日志保持不变。
+- 画布名称与交互式当前值统一为单选后单击文字进入编辑，提供手型光标提示，并使用 Qt 的距离/时间阈值区分拖动；不保留独立双击分支。当前值 Textbox 使用支持科学计数法的 QDoubleValidator 过滤非数值输入，提交时仍检查完整有限数值。Esc 由各编辑器或画布操作自行处理，Select 与仿真 Cancel 均不注册 Esc。
 - 画布 Chart、Slider 面板及其它非模型图元现在直接执行 Remove from View，不再显示 Delete from Model 选择或受全局删除偏好影响；模型元素删除规则和 undo/redo 不变。
 - 修复 Monte Carlo 对话框确认关闭后再次打开仍停留 Results 的问题；关闭清理后重设 Parameters，取消关闭继续保留当前结果页。
 - 修复 Monte Carlo 直方图按 bin 创建多个 Area Series 导致的 Count/C... 和省略文本重复绘制；改为单阶梯 Series，保持数值轴、无间隙柱体和逐 bin tooltip 不变。
 - Model 面板外边距及搜索框与模型列表间距统一收紧为 5px，与 Layer 面板一致，不再依赖平台默认布局留白。
-- MDL 导入兼容整个方程右侧的 `GAME(expression)`：普通仿真按 expression 计算，并无维度 Variable/Flow/Stock 自动标记为 interactive；支持 `GAME(INTEG(...))`，嵌套、嵌入式、数组和 Data GAME 明确拒绝。GAME 属性经 QDS 持久化，可直接用于交互式仿真。
+- MDL 导入兼容整个方程右侧的 `GAME(expression)`：普通仿真按 expression 计算；支持 `GAME(INTEG(...))`，嵌套、嵌入式、数组和 Data GAME 明确拒绝。GAME 不再生成逐元素 Interactive 权限，全部合法标量均可在交互式仿真中直接修改当前值。
 - 修复 Qt 5.15.2/Linux 构建中 `QVector<SimulationRun>::prepend` 触发私有默认构造，以及 EntityId 写入 QVariant、QByteArray 数字转换的重载歧义，保持 Run 不可变约束、ID 和结果顺序不变。
 - 新增 Help → About ZhiChangSim 模态对话框，复用统一应用版本元数据，展示 Qt 运行时版本、项目主页与只读 GPL v3 说明，支持 Close、Escape 和窗口关闭。
 - 应用基础版本设为 1.0.0，Git 构建自动附加提交数构建号；主窗口标题显示完整版本，Windows 可执行文件写入一致的 FileVersion/ProductVersion，后续 About 对话框复用同一版本元数据。
 - Simulation Settings 与 App Settings 的每个配置控件均新增静态 tooltip，说明用途、默认值、关键约束和生效时机，中文界面同步提供翻译。
-- 新增交互式仿真界面：无维度 Stock/Variable/Flow 可持久标记为 interactive；主 Simulation 菜单/工具栏提供带独立图标的开关，专用步进工具栏默认隐藏并随会话在新一行显示，提供 Backward/Forward/Forward to End、相邻步数输入、当前步/总步数和独立前进到结束图标。画布在不扩大原元素轮廓的情况下以同字号持续显示全部标量当前值，以颜色和标记区分可交互元素，非交互常量使用普通实体颜色，支持就地 Textbox 精确输入；Run results 显示活动分支及 Results/Edit history 页，终点可保存含编辑日志的 Snapshot。
+- 新增交互式仿真界面：全部无维度 Stock/Variable/Flow 均可直接编辑当前值；主 Simulation 菜单/工具栏提供带独立图标的开关，专用步进工具栏默认隐藏并随会话在新一行显示，提供 Backward/Forward/Forward to End、相邻步数输入、当前步/总步数和独立前进到结束图标。画布在不扩大原元素轮廓的情况下以同字号持续显示全部标量当前值，统一使用普通实体颜色并支持就地 Textbox 精确输入；Run results 显示活动分支及 Results/Edit history 页，终点可保存含编辑日志的 Snapshot。
 - 普通 Run 和每个成功 Live 结果在当前 View 没有 Graph 画布对象时自动打开 Run results，即使用户此前关闭也会重新打开；自动位置避开活动 Slider。Interactive 因画布直接显示当前值而不自动弹出结果对话框。
 - 交互式仿真执行核心新增有界 Checkpoint：恢复时从最近求值前快照重放日志后缀，支持完整状态函数、随机流、分支截断、缓存淘汰和禁用后的完整重放。Simulation Settings 新增 Interactive Simulation 页，Checkpoint 间隔默认 1024 个实际积分步，可设为 0 禁用；配置支持 QDS 与 undo/redo，不改变普通 Run 或编译失效语义。
 - QDS 对 Simulation、Interactive Simulation、Monte Carlo 和 Results 配置始终完整写出当前字段，不再因等于默认值而省略；旧文件缺失字段仍按原默认值读取。

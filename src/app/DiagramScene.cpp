@@ -12,6 +12,7 @@
 #include <QActionGroup>
 #include <QApplication>
 #include <QCheckBox>
+#include <QDoubleValidator>
 #include <QGraphicsLineItem>
 #include <QGraphicsPathItem>
 #include <QGraphicsProxyWidget>
@@ -325,7 +326,7 @@ void DiagramScene::syncParameterEditor()
     auto *item = dynamic_cast<DiagramItem *>(selectedItems().value(0));
     const ModelElement *element = item && m_controller
         ? dynamic_cast<const ModelElement *>(m_controller->document().find(item->id())) : nullptr;
-    const bool show = m_editingLocked && element
+    const bool show = m_editingLocked && !m_simulationValuesActive && element
         && m_controller->document().isModelParameter(item->id())
         && m_controller->canEditFromCanvas(item->id());
     if (!show) {
@@ -912,7 +913,7 @@ DiagramScene::DirectEditTarget DiagramScene::directEditTargetAt(const QPointF &s
         return {item, DirectEditKind::Name};
     }
 
-    if (m_simulationValuesActive && m_interactiveIds.contains(item->id())) {
+    if (m_simulationValuesActive) {
         QRectF rect;
         if (auto *variable = dynamic_cast<VariableItem *>(item))
             rect = variable->valueRect();
@@ -1538,14 +1539,12 @@ void DiagramScene::rebuildActiveView()
     syncParameterEditor();
 }
 
-void DiagramScene::setInteractiveSimulationValues(bool active, const QHash<EntityId, double> &values,
-    const QSet<EntityId> &interactiveIds)
+void DiagramScene::setInteractiveSimulationValues(bool active, const QHash<EntityId, double> &values)
 {
     if (m_interactiveValueEditor)
         finishInteractiveValueEdit(false);
     m_simulationValuesActive = active;
     m_simulationValues = values;
-    m_interactiveIds = interactiveIds;
     for (DiagramItem *item : m_items)
         updateItemSimulationValue(item);
 }
@@ -1557,19 +1556,18 @@ void DiagramScene::updateItemSimulationValue(DiagramItem *item)
     const EntityId id = item->id();
     const std::optional<double> value = m_simulationValuesActive && m_simulationValues.contains(id)
         ? std::optional<double>(m_simulationValues.value(id)) : std::nullopt;
-    const bool interactive = m_simulationValuesActive && m_interactiveIds.contains(id);
     if (auto *variable = dynamic_cast<VariableItem *>(item)) {
-        if (variable->setSimulationValue(value, m_simulationValuesActive, interactive))
+        if (variable->setSimulationValue(value, m_simulationValuesActive))
             updateDependentRoutes(id);
     } else if (auto *flow = dynamic_cast<FlowItem *>(item)) {
-        if (flow->setSimulationValue(value, m_simulationValuesActive, interactive))
+        if (flow->setSimulationValue(value, m_simulationValuesActive))
             updateDependentRoutes(id);
     }
 }
 
 void DiagramScene::beginInteractiveValueEdit(DiagramItem *item)
 {
-    if (!m_simulationValuesActive || !item || !m_interactiveIds.contains(item->id()))
+    if (!m_simulationValuesActive || !item)
         return;
     std::optional<double> value;
     QRectF valueRect;
@@ -1587,6 +1585,10 @@ void DiagramScene::beginInteractiveValueEdit(DiagramItem *item)
     auto *proxy = new QGraphicsProxyWidget;
     auto *editor = new QLineEdit;
     editor->setObjectName(QStringLiteral("interactiveValueEditor"));
+    auto *validator = new QDoubleValidator(editor);
+    validator->setLocale(QLocale::C);
+    validator->setNotation(QDoubleValidator::ScientificNotation);
+    editor->setValidator(validator);
     editor->setText(QString::number(*value, 'g', 15));
     editor->resize(qMax(120, editorRect.size().toSize().width()), qMax(26, editorRect.size().toSize().height()));
     proxy->setWidget(editor);

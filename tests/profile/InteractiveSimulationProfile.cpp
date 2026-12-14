@@ -150,16 +150,14 @@ int main(int argc, char **argv)
         allocationCount.store(0);
         allocationBytes.store(0);
         timer.start();
-        InteractiveSimulationSession cached(*compiled.plan, SimulationInputValues {},
-            QSet<QString> {QStringLiteral("stock")}, seed, InteractiveSimulationSettings(4));
+        InteractiveSimulationSession cached(*compiled.plan, SimulationInputValues {}, seed, InteractiveSimulationSettings(4));
         SimulationRun middle = cached.currentResult();
         prepareSession(cached, middle);
         originalNs += timer.nsecsElapsed();
         originalAllocations += allocationCount.load();
         originalBytes += allocationBytes.load();
 
-        InteractiveSimulationSession uncached(*compiled.plan, SimulationInputValues {},
-            QSet<QString> {QStringLiteral("stock")}, seed, InteractiveSimulationSettings(0));
+        InteractiveSimulationSession uncached(*compiled.plan, SimulationInputValues {}, seed, InteractiveSimulationSettings(0));
         SimulationRun uncachedMiddle = uncached.currentResult();
         prepareSession(uncached, uncachedMiddle);
         if (!sameRun(middle, uncachedMiddle) || middle.times().isEmpty()

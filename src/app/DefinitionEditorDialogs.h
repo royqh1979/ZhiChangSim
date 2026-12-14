@@ -48,7 +48,6 @@ private:
     QLineEdit *m_unit;
     QLineEdit *m_comment;
     QCheckBox *m_modelParameter;
-    QCheckBox *m_interactive;
     NumericSpinBox *m_minimum;
     NumericSpinBox *m_maximum;
     NumericSpinBox *m_step;

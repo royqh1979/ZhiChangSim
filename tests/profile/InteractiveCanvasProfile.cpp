@@ -34,10 +34,6 @@ int main(int argc, char **argv)
             QPointF((index % 10) * 180.0, (index / 10) * 100.0));
         documents->renameElement(id, QStringLiteral("value%1").arg(index));
         documents->setEquation(id, QStringLiteral("TIME + %1").arg(index));
-        ElementSnapshot snapshot = *documents->document().capture(id);
-        snapshot.interactive = index % 2 == 0;
-        if (!documents->applyDefinition(snapshot))
-            return 3;
     }
     documents->setSimulationSettings({0.0, steps * 0.01, 0.01, 1.0});
     window.findChild<QAction *>("interactiveSimulationAction")->trigger();

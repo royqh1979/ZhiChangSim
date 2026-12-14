@@ -423,7 +423,7 @@ void VariableItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *, QW
         ++qds_interactive_canvas_profile::paints;
     painter->setRenderHint(QPainter::Antialiasing);
     painter->setFont(labelFont());
-    const QColor emphasis = isInteractive() ? diagram_palette::InteractiveColor : diagram_palette::EntityOutlineColor;
+    const QColor emphasis = diagram_palette::EntityOutlineColor;
     painter->setPen(outlinePen(emphasis, 1.4, 2.0));
     painter->setBrush(diagram_palette::EntityFillColor);
 
@@ -431,7 +431,7 @@ void VariableItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *, QW
     if (m_kind == qds::core::ElementKind::Stock)
         painter->drawRect(bodyRect());
     else {
-        QPen border = isSelected() || isEndpointTargetHighlighted() || isInteractive()
+        QPen border = isSelected() || isEndpointTargetHighlighted()
             ? outlinePen(emphasis, 1.4, 2.0) : QPen(Qt::NoPen);
         if (isSelected()) {
             border.setStyle(Qt::DashLine);
@@ -442,8 +442,7 @@ void VariableItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *, QW
         painter->drawRect(bodyRect());
     }
 
-    painter->setPen(isInteractive() ? diagram_palette::InteractiveColor
-        : m_simulationActive ? diagram_palette::EntityTextColor
+    painter->setPen(m_simulationActive ? diagram_palette::EntityTextColor
         : m_parameterValue ? diagram_palette::ModelParameterColor : diagram_palette::EntityTextColor);
     const QString label = painter->fontMetrics().elidedText(m_name, Qt::ElideRight, static_cast<int>(textRect.width()));
     painter->drawText(textRect, Qt::AlignCenter, label);
@@ -453,12 +452,6 @@ void VariableItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *, QW
             Qt::ElideRight, static_cast<int>(value.width()));
         painter->drawText(value, Qt::AlignCenter, text);
     }
-    if (isInteractive()) {
-        painter->setBrush(diagram_palette::InteractiveColor);
-        painter->setPen(Qt::NoPen);
-        const QPointF marker = bodyRect().topRight() + QPointF(-6.0, 6.0);
-        painter->drawEllipse(marker, 2.5, 2.5);
-    }
 }
 
 std::optional<double> VariableItem::currentDisplayValue() const
@@ -466,7 +459,7 @@ std::optional<double> VariableItem::currentDisplayValue() const
     return m_simulationActive ? m_simulationValue : m_parameterValue;
 }
 
-bool VariableItem::setSimulationValue(std::optional<double> value, bool active, bool interactive)
+bool VariableItem::setSimulationValue(std::optional<double> value, bool active)
 {
     ++qds_interactive_canvas_profile::valueUpdates;
     const bool geometryChanged = (m_simulationActive && m_simulationValue && !m_parameterValue)
@@ -477,7 +470,6 @@ bool VariableItem::setSimulationValue(std::optional<double> value, bool active, 
     }
     m_simulationValue = value;
     m_simulationActive = active;
-    m_interactive = interactive;
     update();
     return geometryChanged;
 }
@@ -1069,7 +1061,7 @@ QRectF FlowItem::valueRect() const
     return rect;
 }
 
-bool FlowItem::setSimulationValue(std::optional<double> value, bool active, bool interactive)
+bool FlowItem::setSimulationValue(std::optional<double> value, bool active)
 {
     ++qds_interactive_canvas_profile::valueUpdates;
     const bool geometryChanged = (m_simulationActive && m_simulationValue.has_value()) != (active && value.has_value());
@@ -1079,7 +1071,6 @@ bool FlowItem::setSimulationValue(std::optional<double> value, bool active, bool
     }
     m_simulationValue = value;
     m_simulationActive = active;
-    m_interactive = interactive;
     update();
     return geometryChanged;
 }
@@ -1095,8 +1086,8 @@ void FlowItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option, 
         painter->drawPolygon(polygon);
     const QPainterPath path = geometryPath();
     if (!path.isEmpty()) {
-        painter->setPen(isInteractive() ? diagram_palette::InteractiveColor
-            : !m_simulationActive && m_parameterValue ? diagram_palette::ModelParameterColor : diagram_palette::EntityTextColor);
+        painter->setPen(!m_simulationActive && m_parameterValue
+            ? diagram_palette::ModelParameterColor : diagram_palette::EntityTextColor);
         QRectF textRect = labelRect();
         textRect.setHeight(24.0);
         painter->drawText(textRect, Qt::AlignCenter, painter->fontMetrics().elidedText(m_name, Qt::ElideRight, 120));
@@ -1104,11 +1095,6 @@ void FlowItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option, 
             painter->drawText(valueRect(), Qt::AlignCenter, literalValueText(m_simulationValue));
         else if (!m_simulationActive && m_parameterValue)
             painter->drawText(valueRect(), Qt::AlignCenter, literalValueText(m_parameterValue));
-        if (isInteractive()) {
-            painter->setBrush(diagram_palette::InteractiveColor);
-            painter->setPen(Qt::NoPen);
-            painter->drawEllipse(textRect.topRight() + QPointF(-5.0, 5.0), 2.5, 2.5);
-        }
     }
 }
 

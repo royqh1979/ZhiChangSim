@@ -495,8 +495,6 @@ QByteArray writeNativeXml(const core::Document &document, const Workspace &works
         writer.writeAttribute(QStringLiteral("name"), (element.displayName()));
         if (element.kind() == core::ElementKind::Stock || element.kind() == core::ElementKind::Variable
             || element.kind() == core::ElementKind::Flow) {
-            writer.writeAttribute(QStringLiteral("interactive"), element.isInteractive()
-                ? QStringLiteral("true") : QStringLiteral("false"));
             writer.writeAttribute(QStringLiteral("parameter"), element.isModelParameter()
                 ? QStringLiteral("true") : QStringLiteral("false"));
         }
@@ -824,15 +822,6 @@ bool parseNativeElement(QXmlStreamReader &reader, NativeRecord &record, const co
     if (!uidOk || record.uid == 0 || (requireProjection && (!xOk || !yOk)))
         return false;
     record.data.displayName = attributes.value(QStringLiteral("name")).toString();
-    const QString interactive = attributes.value(QStringLiteral("interactive")).toString();
-    if (!interactive.isEmpty()) {
-        if ((record.data.kind != core::ElementKind::Stock && record.data.kind != core::ElementKind::Variable
-                && record.data.kind != core::ElementKind::Flow)
-            || (interactive != QStringLiteral("true") && interactive != QStringLiteral("false")
-                && interactive != QStringLiteral("1") && interactive != QStringLiteral("0")))
-            return false;
-        record.data.interactive = interactive == QStringLiteral("true") || interactive == QStringLiteral("1");
-    }
     const QString parameter = attributes.value(QStringLiteral("parameter")).toString();
     if (!parameter.isEmpty()) {
         if ((record.data.kind != core::ElementKind::Stock && record.data.kind != core::ElementKind::Variable

@@ -454,18 +454,15 @@ void TestSliderGroups::modelParameterTypesAndInvalidation()
 
     ModelElementEditorDialog editor(controller, flow);
     auto *parameter = editor.findChild<QCheckBox *>(QStringLiteral("modelParameter"));
-    auto *interactive = editor.findChild<QCheckBox *>(QStringLiteral("interactiveElement"));
-    QVERIFY(parameter && interactive);
-    QVERIFY(!parameter->toolTip().isEmpty() && !interactive->toolTip().isEmpty());
-    QCOMPARE(interactive->text(), QStringLiteral("Allow editing in interactive simulation"));
+    QVERIFY(parameter);
+    QVERIFY(!parameter->toolTip().isEmpty());
+    QVERIFY(!editor.findChild<QCheckBox *>(QStringLiteral("interactiveElement")));
     auto *tabs = editor.findChild<QTabWidget *>(QStringLiteral("formulaTabs"));
     QVERIFY(tabs);
     QCOMPARE(tabs->tabText(1), QStringLiteral("Parameter range"));
     parameter->setChecked(true);
-    interactive->setChecked(true);
     editor.accept();
     QVERIFY(controller->document().isModelParameter(flow));
-    QVERIFY(static_cast<const ModelElement *>(controller->document().find(flow))->isInteractive());
     QVERIFY(static_cast<const ModelElement *>(controller->document().find(flow))->parameterRange());
     ElementSnapshot invalidStock = *controller->document().capture(stock);
     invalidStock.initialEquation = QStringLiteral("1 + 2");

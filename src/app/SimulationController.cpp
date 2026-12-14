@@ -605,17 +605,10 @@ bool SimulationController::setInteractiveSimulationEnabled(bool enabled)
         return false;
     if (!prepareSimulationPlan(m_modelFileName.isEmpty() ? QString() : QFileInfo(m_modelFileName).absolutePath()))
         return false;
-    QSet<QString> interactiveNames;
-    for (const ModelElement &element : m_documentController->document().model().elements()) {
-        if (element.isInteractive() && element.dimensions().isEmpty()
-            && (element.kind() == ElementKind::Stock || element.kind() == ElementKind::Variable
-                || element.kind() == ElementKind::Flow))
-            interactiveNames.insert(element.nameKey());
-    }
     const quint64 clock = static_cast<quint64>(QDateTime::currentMSecsSinceEpoch());
     const quint32 seed = static_cast<quint32>(clock ^ (clock >> 32)) ^ (++m_liveSessionSerial * quint32(0x9e3779b9));
     auto session = std::make_unique<InteractiveSimulationSession>(*m_cachedPlan,
-        currentScalarInputValues(m_documentController->document()), interactiveNames, seed,
+        currentScalarInputValues(m_documentController->document()), seed,
         m_documentController->document().interactiveSimulationSettings());
     const SimulationRun initial = session->initialize();
     if (initial.status() != SimulationRunStatus::Completed) {

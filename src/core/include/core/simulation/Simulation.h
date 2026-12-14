@@ -272,8 +272,7 @@ public:
     using Cancellation = SimulationRunner::Cancellation;
 
     InteractiveSimulationSession(const SimulationPlan &plan, SimulationInputValues inputValues,
-        QSet<QString> interactiveNameKeys, std::optional<quint32> randomSeedOverride = std::nullopt,
-        InteractiveSimulationSettings settings = {});
+        std::optional<quint32> randomSeedOverride = std::nullopt, InteractiveSimulationSettings settings = {});
     ~InteractiveSimulationSession();
     InteractiveSimulationSession(const InteractiveSimulationSession &) = delete;
     InteractiveSimulationSession &operator=(const InteractiveSimulationSession &) = delete;

@@ -20,14 +20,6 @@ int elementCount(const Document &document)
     return result;
 }
 
-int interactiveCount(const Document &document)
-{
-    int result = 0;
-    for (const ModelElement &element : document.model().elements())
-        result += element.isInteractive() ? 1 : 0;
-    return result;
-}
-
 QString mediumModel()
 {
     QString text;
@@ -54,7 +46,6 @@ bool profileText(const QString &name, const QString &text, int count)
     QElapsedTimer timer;
     timer.start();
     int elements = 0;
-    int interactive = 0;
     int warningCount = 0;
     for (int index = 0; index < count; ++index) {
         Document document;
@@ -63,12 +54,11 @@ bool profileText(const QString &name, const QString &text, int count)
             return false;
         }
         elements = elementCount(document);
-        interactive = interactiveCount(document);
         warningCount = warnings.size();
     }
     const qint64 elapsed = timer.nsecsElapsed();
     QTextStream(stdout) << name << ',' << count << ',' << elapsed / 1.0e6 << ','
-                        << elapsed / 1000.0 / count << ',' << elements << ',' << interactive << ',' << warningCount << "\n";
+                        << elapsed / 1000.0 / count << ',' << elements << ',' << warningCount << "\n";
     return true;
 }
 
@@ -89,7 +79,7 @@ int main(int argc, char **argv)
     const int count = argc > 1 ? QString(argv[1]).toInt() : 50;
     if (count <= 0)
         return 2;
-    QTextStream(stdout) << "operation,count,total_ms,per_operation_us,model_elements,interactive_elements,warnings\n";
+    QTextStream(stdout) << "operation,count,total_ms,per_operation_us,model_elements,warnings\n";
     if (argc > 2) {
         const QString path = QString::fromLocal8Bit(argv[2]);
         return profileFile("custom_" + QFileInfo(path).completeBaseName(), path, count) ? 0 : 3;

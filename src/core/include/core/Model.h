@@ -86,7 +86,6 @@ public:
     const std::optional<LookupDefinition> &lookup() const { return m_lookup; }
     const std::optional<SimulationRange> &parameterRange() const { return m_parameterRange; }
     bool isModelParameter() const { return m_modelParameter; }
-    bool isInteractive() const { return m_interactive; }
 
 protected:
     ModelElement(EntityId id, ElementKind kind)
@@ -129,7 +128,6 @@ private:
     void setLookup(std::optional<LookupDefinition> lookup) { m_lookup = std::move(lookup); }
     void setParameterRange(std::optional<SimulationRange> range) { m_parameterRange = range; }
     void setModelParameter(bool parameter) { m_modelParameter = parameter; }
-    void setInteractive(bool interactive) { m_interactive = interactive; }
 
     QVector<ArrayElementEquation> elementEquationData() const
     {
@@ -149,7 +147,6 @@ private:
     std::optional<LookupDefinition> m_lookup;
     std::optional<SimulationRange> m_parameterRange;
     bool m_modelParameter = false;
-    bool m_interactive = false;
 };
 
 class Stock final : public ModelElement

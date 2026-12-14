@@ -55,8 +55,7 @@ public:
     void clearSpacePressed() { m_spacePressed = false; }
     qds::core::EntityId createElementAt(qds::core::ElementKind kind, const QPointF &position);
     void rebuildActiveView();
-    void setInteractiveSimulationValues(bool active, const QHash<qds::core::EntityId, double> &values,
-        const QSet<qds::core::EntityId> &interactiveIds);
+    void setInteractiveSimulationValues(bool active, const QHash<qds::core::EntityId, double> &values);
 
 signals:
     void editingFinished();
@@ -178,7 +177,6 @@ private:
     QPointer<QGraphicsProxyWidget> m_parameterEditor;
     ModelParameterSlider *m_parameterSlider = nullptr;
     QHash<qds::core::EntityId, double> m_simulationValues;
-    QSet<qds::core::EntityId> m_interactiveIds;
     bool m_simulationValuesActive = false;
     QPointer<QGraphicsProxyWidget> m_interactiveValueEditor;
     qds::core::EntityId m_interactiveValueEditId = 0;
