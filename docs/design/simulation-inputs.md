@@ -49,7 +49,7 @@ Model Parameter = false
 - 公式变为非 Literal 不得自动删除参数角色，因为这条路径本身不允许发生。
 - 非参数元素即使当前是数值 Literal，也没有任何 Slider 入口。
 - 非参数 Literal 仍按当前公式作为普通固定值参与 Run，普通数值语义不变。
-- `interactive` 与 Model Parameter 完全独立，不互相推导。
+- 交互式仿真不再使用逐元素 `interactive` 属性；全部合法标量都可直接 what-if。Model Parameter 不控制该编辑资格。
 
 ## 3. 公式编辑约束
 
@@ -92,15 +92,14 @@ Model Parameter = false
 
 ### 4.2 公式编辑器公共属性区与 Parameter range
 
-- Name/Type 下方的公共属性区提供两个彼此独立的复选框：`Model parameter` 和 `Allow editing in interactive simulation`。
-- 现有 Interactive 复选框从 Formula 页移到该公共属性区；后者使用上述完整名称，tooltip 明确它只允许编辑交互式仿真的当前值，不改变普通 Run、Live 或参数分析资格。
-- `Model parameter` tooltip 说明它用于普通画布/Live Slider 与 Sensitivity/Monte Carlo，并要求标量数值 Literal；两个复选框的状态和校验互不依赖。
+- Name/Type 下方的公共属性区提供 `Model parameter` 复选框，不再提供逐元素 Interactive 权限复选框。
+- `Model parameter` tooltip 说明它用于普通画布/Live Slider 与 Sensitivity/Monte Carlo，并要求标量数值 Literal；它不控制交互式仿真的当前值编辑资格。
 - 现有 Simulation range 页重构并更名为 **Parameter range**，只包含 Minimum/Maximum/Step，不承担参数角色声明，也不增加平行范围页。
 - `Model parameter` 勾选后启用 Parameter range，并执行数值 Literal 约束。
 - 控件状态由对话框中待提交的公式决定：待提交公式不是合法 Literal 时不能新声明参数，但可继续编辑公式；改成合法 Literal 后即可声明。
 - 已经是参数时，待提交非 Literal 会显示第 3 节错误并阻止 OK；用户无需切换 Tab 即可取消 `Model parameter` 后提交。
 - 取消勾选后不再提供 Slider，Parameter range 页禁用但不隐藏，避免对话框尺寸跳动。
-- 参数和交互角色都对 Data/Lookup 禁用；从参数 Variable 切换类型时可在同一次 OK 中取消参数声明。
+- Model parameter 对 Data/Lookup 禁用；从参数 Variable 切换类型时可在同一次 OK 中取消参数声明。
 - 总配置页与公式编辑器操作同一参数属性、同一 Controller 和同一 ChangeSet/undo 机制，不保存第二份状态。
 
 ## 5. Parameter range 生命周期
@@ -190,7 +189,7 @@ Model Parameter = false
 6. MDL/XMILE 的三类 Literal 按第 6 节自动转换，复杂公式不误转。
 7. Stock 初值只应用一次，Constant Flow 整个 Run 固定，三类纯值修改均复用 Plan。
 8. 两个配置入口、QDS、undo/redo 和历史 Run 始终一致。
-9. Interactive 属性和当前值编辑完全不受 Model Parameter 影响。
+9. 全部合法标量均可直接进行交互式当前值编辑，不需要或不受 Model Parameter 权限标记影响。
 10. 当前 QDS 的显式非法参数/range 状态明确拒绝，不设置旧 QDS 专用迁移验收。
 11. 参数声明、range 和公式在复制、undo/redo、文档重开后保持同一不变量。
 

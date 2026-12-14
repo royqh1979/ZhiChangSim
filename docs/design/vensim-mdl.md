@@ -91,4 +91,4 @@ Heat Loss to Room / Characteristic Time
 
 ## GAME 表达式
 
-MDL 导入将外层 `GAME(expression)` 还原为 expression，并把无维度 Variable/Flow/Stock 标记为 interactive；普通 Run 数值与 expression 相同。支持 `GAME(INTEG(net,initial))` Stock，先剥离 GAME 再复用既有 INTEG/Flow 转换。嵌入式、嵌套、数组、Data/Lookup 和宏内部 GAME 明确拒绝。当前项目只有 MDL 导入通道，本功能不新增 MDL 导出器；QDS 只保存普通公式和 interactive 属性。详见 [交互式仿真设计](interactive-simulation.md)。
+MDL 导入将外层 `GAME(expression)` 还原为 expression，普通 Run 数值与 expression 相同；不再映射逐元素 interactive 权限，因为全部合法标量都可直接 what-if。支持 `GAME(INTEG(net,initial))` Stock，先剥离 GAME 再复用既有 INTEG/Flow 转换。嵌入式、嵌套、数组、Data/Lookup 和宏内部 GAME 明确拒绝。当前项目只有 MDL 导入通道，本功能不新增 MDL 导出器；QDS 只保存普通公式。详见 [交互式仿真设计](interactive-simulation.md)。
