@@ -826,7 +826,6 @@ void MainWindow::createActions()
     m_selectAction = addToolAction(toolGroup, nullptr, editToolBar, tr("Select"), DiagramScene::Tool::Select, "select");
     m_selectAction->setObjectName(QStringLiteral("selectAction"));
     m_selectAction->setChecked(true);
-    m_selectAction->setShortcut(QKeySequence(Qt::Key_Escape));
     QAction *variableAction = addToolAction(toolGroup, nullptr, editToolBar, tr("Variable"), DiagramScene::Tool::AddVariable, "variable");
     variableAction->setShortcut(QKeySequence(Qt::Key_3));
     QAction *stockAction = addToolAction(toolGroup, nullptr, editToolBar, tr("Stock"), DiagramScene::Tool::AddStock, "stock");
@@ -1059,7 +1058,6 @@ void MainWindow::createActions()
     m_runAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_R));
     m_cancelAction = new QAction(actionIcon("cancel"), tr("Cancel"), this);
     m_cancelAction->setObjectName(QStringLiteral("cancelAction"));
-    m_cancelAction->setShortcut(QKeySequence(Qt::Key_Escape));
     m_liveSimulationAction = new QAction(actionIcon("live-simulation"), tr("Live simulation"), this);
     m_liveSimulationAction->setObjectName(QStringLiteral("liveSimulationAction"));
     m_liveSimulationAction->setCheckable(true);

@@ -24,3 +24,11 @@ cmake --build <RELEASE_BUILD_DIR> --target profile-interactive-canvas --parallel
 | 3 | 3.7190 | 9.6098 | 185.950 | 0 | 100 | 0 | 5150 |
 
 结论：每个 Forward 只按当前变量集合更新一次 Item；数值以同字号绘制且不改变原元素轮廓，本负载没有布局重排。完整 render 每个变量只绘制一次，没有按值创建 QWidget/Proxy。推进耗时包含 Core 求值、Run 投影和画布更新，不能把总耗时解释为单纯 paint 时间。当前没有证据支持引入第二套数值缓存或逐项控件优化。
+
+## 2026-12-14 选择后单击输入与 cursor
+
+本项统一名称/当前值的单选后单击编辑、距离/时间阈值和 PointingHand 提示，不保留独立双击分支；Select 与仿真 Cancel 均不注册 Esc。真实 GUI 回归覆盖首次选择、再次单击、Flow/Comment、实际数字键入、Enter、Escape、拖动、长按、多选、undo/redo 和 reset。
+
+`profile-interactive-canvas 100 200` 保留原推进/绘制校验，并新增 1000 次当前值命中与 cursor 切换。修改前一次受环境负载影响的轮次为 advance 19.069 ms、render 66.3258 ms；修改后为 advance 3.5978 ms、render 10.6424 ms，20000 更新、0 几何变化、100 paints、0 Proxy、checksum 5150 均不变。该前后差异不归因为本 UI 改动，也不替代文档中的既有三轮结果。
+
+cursor 场景曾用 Scene 直接调用记录 269.148 ms；最终改为向真实 View 显式发送完整 QMouseEvent，1000 次为 498.248 ms，即 498247.900 ns/次。两种路径不直接比较。最终轮次没有新增 Proxy 或 paint，包含 Scene 命中、选中状态查询和 Qt cursor 更新，不宣称是 self-time。当前没有证据支持增加命中缓存或全场景遍历优化；后续若实际拖动/悬停性能异常，再按同一场景复核。

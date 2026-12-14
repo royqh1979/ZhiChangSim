@@ -8,6 +8,7 @@
 #include <core/Document.h>
 #include <core/LoopAnalysis.h>
 
+#include <QElapsedTimer>
 #include <QGraphicsScene>
 #include <QHash>
 #include <QPointer>
@@ -73,6 +74,7 @@ public:
     bool setSelectedEquation(const QString &equation);
     const qds::core::ModelElement *selectedModelElement() const;
     const qds::core::Comment *selectedComment() const;
+    bool isDirectEditTextAt(const QPointF &scenePos) const;
     QVector<qds::core::EntityId> selectedElementIds() const;
     QVector<qds::core::EntityId> findElements(const QString &text) const;
     void selectAllItems();
@@ -112,6 +114,14 @@ protected:
     void drawBackground(QPainter *painter, const QRectF &rect) override;
 
 private:
+    enum class DirectEditKind { None, Name, Value };
+
+    struct DirectEditTarget {
+        DiagramItem *item = nullptr;
+        DirectEditKind kind = DirectEditKind::None;
+    };
+
+    DirectEditTarget directEditTargetAt(const QPointF &scenePos) const;
     void applyChangeNotification(const qds::core::ChangeNotification &notification);
     void refreshVisibility();
     bool elementVisible(qds::core::EntityId id) const;
@@ -187,6 +197,10 @@ private:
     bool m_variableDragging = false;
     bool m_bulkClear = false;
     QPointF m_dragStart;
+    QPoint m_pressScreenPos;
+    QElapsedTimer m_pressTimer;
+    qds::core::EntityId m_pressEditId = 0;
+    DirectEditKind m_pressEditKind = DirectEditKind::None;
     QPointer<DiagramItem> m_dragCursorItem;
     QHash<qds::core::EntityId, QPointF> m_dragOrigins;
     QHash<qds::core::EntityId, QPointer<DiagramItem>> m_copyGhosts;

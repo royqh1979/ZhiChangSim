@@ -39,8 +39,10 @@ private:
     void zoomBy(double factor);
     void updateSelection(const QPoint &position);
     void finishSelection();
+    void updateMouseCursor();
 
     bool m_panning = false;
+    QPoint m_mousePosition;
     QPoint m_lastPanPosition;
     QFrame *m_selectionFrame = nullptr;
     QPoint m_selectionStart;

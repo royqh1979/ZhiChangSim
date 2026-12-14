@@ -147,7 +147,7 @@ InteractiveSimulationSession
 - Interactive Simulation 工具栏按 Backward、Forward、步数 SpinBox、Forward to End、`current / total`、Take snapshot 的顺序紧凑排列。Forward to End 使用独立 `forward-end.svg`，不复用 Run 图标。无效边界动作禁用，长任务可取消。Take snapshot 仅在当前时间等于 stopTime 时可用。步数默认 1，总积分步数按起止时间和 DT 计算并包含最后短步，初始显示 `0 / total`，每次 Forward/Backward 后同步刷新；工具栏不重复显示当前时间或时间单位。工具栏只在会话活动时可见，不能通过 View → Toolbars 在无会话时单独打开。必须在创建、窗口布局恢复以及每次启动时确保它位于主工具栏之后的新行，不能只依赖创建时的一次 addToolBarBreak。
 - 进入会话后，当前 View 的全部无维度 Stock/Variable/Flow 都直接在画布元素上持续显示当前值，不要求选中或预先授权；初始化、Forward、Backward 和手动设值后同步刷新。数值使用与名称相同的字号，不缩小；显示数值不得扩大或改变原元素轮廓，非 Literal 的附加值可绘制在轮廓外侧，Literal 保持既有双行轮廓。当前值由 Item 文本绘制，不为每个元素创建长期 QWidget/Proxy。数组不以首元素伪装标量当前值。
 - 活动会话中的全部标量统一使用普通实体文字颜色，不使用 Model Parameter 专用色，也不显示 Interactive 专用颜色或圆点。选中、悬停和正在编辑继续使用既有视觉状态；非会话 Live 的 Model Parameter 颜色语义保持不变，Literal 当前值不缩小字号。
-- 点击任意合法标量的当前值后，使用就地 Textbox 精确编辑。Enter 校验并提交一次 `setCurrentValue()`，Escape 或编辑焦点丢失取消并恢复原值；非有限值、非 Stock/Variable/Flow 和数组拒绝，不在每次按键时写编辑日志。
+- 仅在某个合法标量已单独选中时，单击其当前值才打开就地 Textbox；未选中元素先只执行选择，多选或点击其它区域不进入编辑。单击编辑必须同时低于 `QApplication::startDragDistance()` 和 `QApplication::startDragTime()`；达到任一阈值后释放只处理选择/拖动。名称和当前值都不保留独立的双击编辑分支；连续点击只按普通单击和当前选中状态处理，不重建已有编辑器或追加额外日志。只有满足上述条件且鼠标悬停当前值时才使用 `Qt::PointingHandCursor`，表示单击可编辑；实际进入 Textbox 后才使用 `Qt::IBeamCursor`。未选中、多选、数组和不可编辑状态使用普通拖动/选择光标。Enter 校验并提交一次 `setCurrentValue()`，Escape 或编辑焦点丢失取消并恢复原值；非有限值、非 Stock/Variable/Flow 和数组拒绝，不在每次按键时写编辑日志。
 - Scalar Literal 的辅助 Slider 输入是后续可选增强，当前实现使用 Textbox。后续 Slider 只能用于已经存在显式 Simulation Range 的 Literal，不为 Stock、Flow 或普通 Variable 伪造 min/max；拖动期间只维护待提交显示，不推进会话，释放或键盘编辑完成时通过同一 `setCurrentValue()` 提交一次，一次操作只产生一条有序手动输入。
 - Results Tab 的 Current value 与画布 Textbox 使用同一会话输入通道，不保存平行当前值。全部合法标量都可编辑，数组和非 Stock/Variable/Flow 不提供编辑入口。
 - 关闭 Run results 只隐藏界面，不停止会话；停止动作才固化最终结果，reset/关闭文档释放全部状态。
@@ -234,3 +234,59 @@ Intervention Log（唯一干预事实）
 - Snapshot 继续只是普通 Run，不负责恢复仿真过程；可恢复会话/场景需要显式日志、初始输入、实际随机种子和模型兼容信息。
 - Replay 需要明确模型修订、时间网格和输入兼容规则，不把不兼容旧日志静默套用到新模型。
 - 场景编辑器如果以后实现，应是同一日志的可读/可编辑投影，不建立另一套干预执行算法或 RC 公式语言。
+
+## 12. HOLD：持续保持当前值（已定稿，分阶段实施）
+
+HOLD 用于在连续 Forward 中固定某个合法标量的当前值，回答“该量若在一段时间内保持这个值，系统其它部分如何变化”。它是活动会话中的有序干预，不是模型属性，也不改变普通 Run、Live、Monte Carlo、Model Parameter 或 Document。
+
+### 12.1 用户语义
+
+- 所有无维度 Stock、Variable、Flow 都可 Hold；数组、Data、Lookup 和其它对象不提供入口。Hold 不需要 Model Parameter，也不恢复已删除的逐元素 Interactive 权限。
+- Hold 记录操作发生时的当前值。之后每个实际积分步都以该值作为本轮输入，直到 Unhold；多步 Forward 和 Forward to End 不改变该规则。
+- Hold Stock 时，每个当前点的 Stock 都保持其 Hold 值，下游按该值重算；Stock 的积分输出不会在下一点累积成不同当前值。Hold Variable/Flow 时，每个当前点跳过其普通公式并使用保持值。
+- Hold 期间仍可直接输入新值：SetValue 立即更新当前值，并把后续 Hold 使用的值同步改为新输入，保持状态不中断。无需先 Unhold，也不把 Hold 当作禁止编辑的锁。
+- Unhold 只解除后续保持，不把当前显示值立即改写为公式结果。下一次 Forward 先按当前分支恢复 Variable/Flow 公式并重算下游，再积分；Stock 从最后的保持值继续积分，不重跑 initialEquation。即使 Unhold 后没有其它手动输入，也必须执行这次当前点准备，不能沿用旧速率。
+- 同一步的 Set/Hold/Unhold 按日志顺序执行。重复 Hold 已处于 Hold 的元素或 Unhold 未保持的元素是无操作，不追加冗余日志。到 stopTime 后仍可 Hold/Unhold，但不能因此增加积分步。
+- 只有 Hold 中的元素显示Hold 标记；该标记表示会话状态，与已删除的 Interactive 权限标记不同。取消、reset 或结束会话会释放全部 Hold。
+
+### 12.2 日志与恢复模型
+
+现有 `InteractiveEditEntry` 增加事件类型：`SetValue`、`Hold`、`Unhold`。SetValue 保持现有 previous/new 数值语义；Hold 在 newValue 中保存操作时的当前值，Unhold 保持当前样本不变。Hold 期间的 SetValue 同时更新当前值和派生 Hold 值表，使后续步骤使用最新输入。事件仍使用实际 `stepIndex` 和全局递增 `sequence`，不创建第二条事件通道。
+
+```text
+有序 Intervention Log
+├─ SetValue：仅当前实际步
+├─ Hold：从当前步开始持续使用记录的 newValue
+└─ Unhold：从当前步的后续 Forward 起恢复普通求值
+        ↓
+当前 Hold 值表（日志前缀的派生状态）
+        ↓
+每步 SimulationStepInputs / 日志重放 / Checkpoint
+```
+
+- Intervention Log 是唯一权威。当前 Hold 值表仅由当前日志前缀派生；不得在 Canvas、Controller、Results 或 Session 中各自保存可写的独立保持状态。
+- 常规 Forward 使用当前 Hold 表，不逐步从头扫描全部历史。Replay 只扫描尚未恢复的日志后缀；从 Checkpoint 恢复时可缓存对应的 Hold 表，但该表只是可丢弃缓存，必须与 appliedEntryCount 同步校验。
+- Backward 到 Hold 之前会解除该 Hold；Backward 后形成新分支时截断后续 Set/Hold/Unhold。无 Checkpoint 完整重放与最近 Checkpoint 加后缀重放必须得到相同当前值、Hold 集合、输出和后续路径。
+- 当前值查询、画布Hold 标记和 Results 的编辑状态都来自同一会话投影。Snapshot 继续只是普通 Run；其 `interactive-log` 需要保存事件类型，使保存的分析历史完整，但仍不能用于恢复仿真过程。
+
+### 12.3 界面
+
+- 修改入口统一定位到当前值：仅在元素单独选中状态下，单击其当前值才打开临时编辑器；其它元素的首次点击只负责选择，多选不提供编辑器。名称与当前值共用同一选择后单击规则，并同时检查 `startDragDistance()` 与 `startDragTime()`，达到任一阈值后不打开编辑器；不保留独立的双击编辑分支；已有编辑器只处理后续普通输入，不重建或追加额外事件。临时编辑器包含 Textbox 和图钉切换按钮，不增加右键菜单或常驻画布按钮。Enter 只提交数值且不改变 Hold 状态，Escape/失焦沿用现有取消规则。
+- 图钉使用两个明确的视觉状态：**Hold 为按入的图钉，Unhold 为拔出的图钉**。它们表达当前状态；按钮 tooltip 分别为 `Hold current value` / `Unhold current value`。不使用锁或暂停图标，不额外使用带斜杠图标。
+- 单选后悬停可编辑名称/当前值以及图钉按钮时使用 `Qt::PointingHandCursor`，提示单击操作；只有实际 Textbox 编辑区使用 `Qt::IBeamCursor`。未选中、多选、不可编辑状态和普通元素区域继续使用普通选择/拖动光标，拖动仍使用既有 OpenHand/ClosedHand 规则。
+- 图钉切换时若文本已修改，先校验并提交，再在同一步执行 Hold/Unhold；非法输入不产生任何事件。Hold 期间仍可继续编辑，提交新值不改变 Hold 状态。
+- Results 的 Hold 列使用相同的两种图钉状态和统一切换接口，便于集中管理；画布和 Results 都调用 `holdCurrentValue()`、`unholdCurrentValue()`、`isCurrentValueHeld()`，不保存第二份状态。
+- 元素仅在 Hold 时由 Item 绘制按入图钉，Unhold 后不保留拔出标记；图钉不改变元素轮廓或当前值字号。画布不为每个元素建立长期 QWidget。
+- Edit history 增加 Action 列，区分 Set/Hold/Unhold；Hold 行可显示所保持的值，Unhold 行保留解除前的值。Backward 和分支截断同步更新表格。界面不新增模型级设置或 QDS 配置。
+
+### 12.4 非目标
+
+数组 Hold、区间/计划表 Hold、按绝对时间持久化场景、自动循环播放、普通模型公式覆盖和跨会话恢复均不属于本功能。Scenario 持久化仍由后续独立设计处理。
+
+### 12.5 验收与 profile
+
+- 分别验证 Stock、Variable、Flow 在单步/多步/Forward to End 中保持其 Hold 值，下游结果正确；Unhold 后下一 Forward 恢复公式，Stock 从保持值继续积分。
+- 同一步 Set/Hold/Unhold 的顺序、重复操作无日志、Hold 期间改值后续仍保持最新输入、stopTime 边界、非法名称/数组/非有限值、取消和 reset 均有回归。
+- Backward 到 Hold 前后、分支覆盖、无缓存完整重放和 Checkpoint 后缀重放一致；随机模型的原路径与重放路径仍一致。
+- 未选中元素首次点击只选择、单选后单击数值才打开编辑器、无独立双击入口、已有编辑器不被重复创建且不会产生额外日志、多选不打开编辑器；画布与 Results 同步、Hold 标记、Action 历史和 Snapshot 事件类型往返正确；普通 Run/Live/Monte Carlo 不受影响。
+- 扩展现有交互 profile，对相同长日志比较无 Hold 与 Hold 路径，记录实际求值、日志处理、完整/缓存重放次数和内存；不得逐步扫描全部历史或引入异常复制。完成后执行 Release 后 Debug 全量回归。

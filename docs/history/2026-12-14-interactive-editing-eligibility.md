@@ -40,7 +40,7 @@ Model Parameter 已独立决定普通画布 Slider 和参数分析资格，不�
 
 ## 5. 非目标
 
-- 数组当前值编辑、交互 Slider、自动播放、Redo 时间线或并行分支。
+- 数组当前值编辑、交互 Slider、持续 HOLD、自动播放、Redo 时间线或并行分支。HOLD 由后续独立功能设计。
 - Scenario 的保存/载入实现、GAME 新表达式位置或 XMILE 私有扩展。
 - Model Parameter 资格、普通 Slider、NOISE SEED 或 Monte Carlo 种子变化。
 - 积分/模型执行算法优化及与权限无关的 UI 重排。

@@ -72,6 +72,13 @@ QLineEdit *interactiveValueEditor(DiagramScene *scene)
     return nullptr;
 }
 
+void sendViewMouseMove(DiagramView &view, const QPoint &position)
+{
+    QMouseEvent event(QEvent::MouseMove, position, view.viewport()->mapToGlobal(position),
+        Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(view.viewport(), &event);
+}
+
 ModelParameterSlider *activeSlider(DiagramScene *scene)
 {
     for (QWidget *widget : QApplication::allWidgets()) {
@@ -242,21 +249,50 @@ void TestInteractiveSimulationUi::canvasTextboxCommitAndCancel()
     view->centerOn(item);
     QApplication::processEvents();
     const QPoint point = view->mapFromScene(item->mapToScene(item->valueRect().center()));
-    QTest::mouseDClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, point);
+    sendViewMouseMove(*view, point);
+    QTRY_COMPARE(view->viewport()->cursor().shape(), Qt::OpenHandCursor);
+    QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, point);
+    QVERIFY(item->isSelected());
+    QVERIFY(!interactiveValueEditor(scene));
+    sendViewMouseMove(*view, point);
+    QTRY_COMPARE(view->viewport()->cursor().shape(), Qt::PointingHandCursor);
+    QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, point);
     QTRY_VERIFY(interactiveValueEditor(scene));
     auto *editor = interactiveValueEditor(scene);
-    editor->setText("10");
+    QCOMPARE(editor->cursor().shape(), Qt::IBeamCursor);
+    QTest::keyClick(editor, '1');
+    QTest::keyClick(editor, '0');
+    QCOMPARE(editor->text(), QStringLiteral("10"));
     QTest::keyClick(editor, Qt::Key_Return);
     QCOMPARE(simulation->interactiveCurrentValue(ids.stock), std::optional<double>(10.0));
     QCOMPARE(simulation->interactiveEditLog().size(), 1);
     QCOMPARE(static_cast<const Stock *>(documents->document().findByName("stock"))->initialEquation(), QStringLiteral("1"));
 
-    QTest::mouseDClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, point);
+    QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, point);
     QTRY_VERIFY(interactiveValueEditor(scene));
     editor = interactiveValueEditor(scene);
-    editor->setText("20");
-    QTest::keyClick(editor, Qt::Key_Escape);
+    QVERIFY(editor->hasFocus());
+    QTest::keyClick(editor, '1');
+    QTest::keyClick(editor, '2');
+    QTest::keyClick(editor, '3');
+    QCOMPARE(editor->text(), QStringLiteral("123"));
+    QApplication::processEvents();
+    QKeyEvent cancelEvent(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    QApplication::sendEvent(editor, &cancelEvent);
+    QVERIFY(!interactiveValueEditor(scene));
     QCOMPARE(simulation->interactiveCurrentValue(ids.stock), std::optional<double>(10.0));
+    QCOMPARE(simulation->interactiveEditLog().size(), 1);
+
+    scene->item(ids.rate)->setSelected(true);
+    QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, point);
+    QVERIFY(!interactiveValueEditor(scene));
+    scene->clearSelection();
+    item->setSelected(true);
+    QTest::mousePress(view->viewport(), Qt::LeftButton, Qt::NoModifier, point);
+    QTest::mouseMove(view->viewport(), point + QPoint(QApplication::startDragDistance() + 4, 0));
+    QTest::mouseRelease(view->viewport(), Qt::LeftButton, Qt::NoModifier,
+        point + QPoint(QApplication::startDragDistance() + 4, 0));
+    QVERIFY(!interactiveValueEditor(scene));
     QCOMPARE(simulation->interactiveEditLog().size(), 1);
     simulation->reset();
     QTRY_VERIFY(!simulation->interactiveSimulationEnabled());
