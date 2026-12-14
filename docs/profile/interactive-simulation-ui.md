@@ -40,3 +40,7 @@ cursor 场景曾用 Scene 直接调用记录 269.148 ms；最终改为向真实 
 ## 2026-12-14 当前值校验器复测
 
 当前值编辑器改为 C locale、ScientificNotation 的 `QDoubleValidator` 后，前台 `profile-interactive-canvas 100 200`：advance 3.1669 ms、render 9.9951 ms、1000 次真实 View 鼠标移动/cursor 更新 516.6296 ms。20000 更新、0 几何变化、100 paints、0 常驻 Proxy、checksum 5150 均保持不变。校验器只在用户创建临时编辑器时构造一个，推进、绘制和 cursor 路径不执行格式校验；没有新增逐元素长期对象、重复遍历或复制。
+
+## 2026-12-14 选中态外部文字颜色复测
+
+选中时仅切换轮廓外名称/当前值的画笔颜色后，前台 `profile-interactive-canvas 100 200`：advance 3.7965 ms、render 10.0612 ms、1000 次真实 View 鼠标移动/cursor 更新 516.8162 ms。20000 更新、0 几何变化、100 paints、0 常驻 Proxy、checksum 5150 均不变；没有新增布局、命中、分配或额外绘制路径。

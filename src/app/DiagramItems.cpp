@@ -447,6 +447,8 @@ void VariableItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *, QW
     const QString label = painter->fontMetrics().elidedText(m_name, Qt::ElideRight, static_cast<int>(textRect.width()));
     painter->drawText(textRect, Qt::AlignCenter, label);
     if (currentDisplayValue()) {
+        if (isSelected() && !m_parameterValue)
+            painter->setPen(diagram_palette::SelectionColor);
         const QRectF value = valueRect();
         const QString text = painter->fontMetrics().elidedText(literalValueText(currentDisplayValue()),
             Qt::ElideRight, static_cast<int>(value.width()));
@@ -1086,8 +1088,9 @@ void FlowItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option, 
         painter->drawPolygon(polygon);
     const QPainterPath path = geometryPath();
     if (!path.isEmpty()) {
-        painter->setPen(!m_simulationActive && m_parameterValue
-            ? diagram_palette::ModelParameterColor : diagram_palette::EntityTextColor);
+        painter->setPen(isSelected() ? diagram_palette::SelectionColor
+            : !m_simulationActive && m_parameterValue
+                ? diagram_palette::ModelParameterColor : diagram_palette::EntityTextColor);
         QRectF textRect = labelRect();
         textRect.setHeight(24.0);
         painter->drawText(textRect, Qt::AlignCenter, painter->fontMetrics().elidedText(m_name, Qt::ElideRight, 120));
