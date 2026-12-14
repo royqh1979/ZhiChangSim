@@ -57,7 +57,7 @@ struct PlanData {
     QVector<EntityId> m_outputOnly;
     QSet<EntityId> m_assignmentTargets;
     QSet<EntityId> m_literalVariables;
-    QSet<EntityId> m_scalarLiteralVariables;
+    QHash<EntityId, ScalarLiteralTargetKind> m_scalarLiteralTargets;
     QHash<EntityId, StateSlot> m_stateSlots;
     bool m_requiresSplitScheduling = false;
     QHash<EntityId, QSet<EntityId>> m_references;

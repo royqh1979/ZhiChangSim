@@ -50,7 +50,7 @@ struct ExperimentSpec {
 };
 
 struct ExperimentMatrix {
-    QVector<SimulationLiteralValues> cases;
+    QVector<SimulationInputValues> cases;
     std::optional<quint32> designSeed;
 };
 ```
@@ -69,7 +69,7 @@ struct ExperimentMatrix {
 
 ```cpp
 ExperimentMatrix buildExperimentMatrix(const ExperimentSpec &spec,
-    const SimulationLiteralValues &baseValues);
+    const SimulationInputValues &baseValues);
 ```
 
 校验失败需要返回带错误码的值结果，例如 `ExperimentMatrixResult {matrix, issues}`，不直接抛到 UI，也不以空矩阵冒充成功。
@@ -97,7 +97,7 @@ ExperimentMatrix buildExperimentMatrix(const ExperimentSpec &spec,
 
 ```cpp
 ExperimentResult evaluateExperiment(const SimulationPlan &plan, const ExperimentSpec &spec,
-    const SimulationLiteralValues &baseValues,
+    const SimulationInputValues &baseValues,
     const SimulationRunner::Cancellation &cancelled = {});
 ```
 

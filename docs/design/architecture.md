@@ -58,7 +58,8 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [参数实验执行器](parameter-experiment-executor.md)：参数校验、实验矩阵、共享 Plan 的 Run 编排、不可变结果、摘要和 Controller variant 请求边界；先于 UI 验收。
 - [参数扫描 UI 设计](parameter-experiment-ui.md)：Independent/Cartesian 设置对话框、矩阵预览、逐 Case 摘要表与 Case 曲线视图；待评审。
 - [实时仿真设计](live-simulation.md)：slider 实时重算、latest-wins 会话、快照提升命名 Run、临时曲线叠加、输入变量画布外观区分与数值显示；待评审。
-- [Simulation Initial Inputs](simulation-inputs.md)：Literal Variable、Literal Stock 初值与 Literal Flow 的运行前固定输入语义，与 Live 全量重算、Interactive 当前值及 Boundary 的边界；后续功能，未排期。
+- [Model Parameters 顶层设计](simulation-inputs.md)：逐元素参数声明、Literal 约束、设置页/公式编辑器双入口、元素 Slider、画布 Slider 面板、Sensitivity/Monte Carlo 与导入转换；顶层设计已定稿。
+- [Model Parameters 实现设计](model-parameter-implementation.md)：统一 Literal 固定输入、参数角色快照、Plan/I/O/App 迁移和测试/profile 基线；已实现并完成双构建验收。
 - [系统行为阈值与长期行为分析议题](behavior-analysis.md)：行为分类、暂态/观察窗口、步长复核、阈值搜索、局部运行边界和不可判定语义的想法记录；未评审。
 - [Run 持久化、RunCatalog 与模态管理器设计](run-persistence.md)：单文件 `.qdsrun`、唯一目录、文件失败原子性、External/Unknown、独立 Load Runs、多选卸载/重载/删除、可配置目录与模态管理；已实现并合并。
 - [画布 Chart 与 Flow Run 图例设计](canvas-charts.md)：View 私有 ChartDefinition、逐图 visibleRunIds、Flow Layout 图例、竖向滚动、RunPresentation、输入 tooltip 和 Scene 会话生命周期；Graph 分析结果与独立 Canvas Chart 入口并存，已实现并完成双构建验收。
@@ -77,8 +78,8 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [View Level / Hide Level 旧设计（已废弃）](hide-depth.md)：仅保留 MDL/旧 QDS 的 Layer 导入迁移边界。
 - [Layer 核心模型、面板与分析投影](layers.md)：View 局部 Layer、Visible/Selectable/Locked、Scene 渲染容器、MDL 导入迁移和 View Level 退役；已实现并验收。
 - [多 View 核心与管理详细设计](views.md)：显式 ViewId、ViewProjection、ElementSnapshot/ElementViewSnapshot、ViewSnapshot undo、活动 Scene、QDS views 集合和分析定位；已定稿，实施中。
-- [可视化工作区、Run 管理与多 View](visualization-workspace.md)：三个常驻 Dock、模态 Run 管理器、逐 Chart 图例、Chart/Slider Group 画布对象及共享模型多 View；已定稿，分阶段实施。
-- [可视化工作区与多 View 重构计划](../history/2026-12-10-visualization-workspace.md)：RunCatalog、画布 Chart/图例、Slider Group、分析对话框迁移与多 View 的分阶段边界；分阶段实施中。
+- [可视化工作区、Run 管理与多 View](visualization-workspace.md)：三个常驻 Dock、模态 Run 管理器、逐 Chart 图例、Chart/画布 Slider 面板 画布对象及共享模型多 View；已定稿，分阶段实施。
+- [可视化工作区与多 View 重构计划](../history/2026-12-10-visualization-workspace.md)：RunCatalog、画布 Chart/图例、画布 Slider 面板、分析对话框迁移与多 View 的分阶段边界；分阶段实施中。
 - [Monte Carlo 分布计算设计](monte-carlo-analysis.md)：逐参数固定值或随机分布、默认 N=10000、同步进度、lazy 分布结果、时间分位数带、参数配置 QDS 持久化和 CSV 导出；已定稿，实施中。
 - [交互式仿真设计](interactive-simulation.md)：标量交互属性、专用步进工具栏、画布当前值与编辑、Checkpoint 日志恢复、分支结果与 Snapshot；执行核心和当前 UI 已实现。
-- [持久 Slider Group 画布面板设计](slider-groups.md)：同 View 多面板、紧凑两行控件、勾选成员、共享 CanvasWidgetItem、Layer/QDS/undo 和 Live 同步；已定稿，6B 实施中。
+- [画布 Slider 面板设计](slider-groups.md)：同 View 多面板、紧凑两行控件、勾选成员、共享 CanvasWidgetItem、Layer/QDS/undo 和 Live 同步；已定稿，6B 实施中。

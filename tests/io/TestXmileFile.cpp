@@ -123,6 +123,7 @@ private slots:
     void invalidInput();
     void duplicateNames();
     void missingFile();
+    void modelParameterImportDefaults();
 };
 
 void TestXmileFile::nativeRoundTrip()
@@ -882,6 +883,39 @@ void TestXmileFile::missingFile()
     QString error;
     QVERIFY(!qds::io::DocumentFile::open(QStringLiteral("R:/definitely-missing-qds-model.xmile"), document, workspace, &error));
     QVERIFY(!error.isEmpty());
+}
+
+void TestXmileFile::modelParameterImportDefaults()
+{
+    Document document;
+    const EntityId stock = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId flow = document.createFlow(kDefaultViewId, cloud, stock);
+    const EntityId rate = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    document.rename(stock, "stock");
+    document.rename(flow, "supply");
+    document.rename(rate, "rate");
+    document.setInitialEquation(stock, "10");
+    document.setEquation(flow, "2");
+    document.setEquation(rate, "2");
+    document.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("parameters.xmile"));
+    QString error;
+    QVERIFY2(qds::io::XmileFile::exportFile(path, document, kDefaultViewId, &error), qPrintable(error));
+
+    Document imported;
+    QVERIFY2(qds::io::XmileFile::importFile(path, imported, &error), qPrintable(error));
+    QVERIFY(imported.isModelParameter(imported.findByName("rate")->id()));
+    QVERIFY(imported.findByName("rate")->parameterRange());
+    const ModelElement *importedStock = imported.findByName("stock");
+    const ModelElement *importedFlow = imported.findByName("supply");
+    QVERIFY(importedStock && importedFlow);
+    QVERIFY(!importedStock->isModelParameter() && !importedFlow->isModelParameter());
+    QVERIFY(!importedStock->parameterRange() && !importedFlow->parameterRange());
+    QVERIFY(imported.scalarLiteralTargetKind(importedStock->id()) == ScalarLiteralTargetKind::StockInitialValue);
+    QVERIFY(imported.scalarLiteralTargetKind(importedFlow->id()) == ScalarLiteralTargetKind::ConstantFlow);
 }
 
 QObject *createTestXmileFile()

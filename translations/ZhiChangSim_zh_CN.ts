@@ -122,39 +122,39 @@
         <translation type="vanished">管理 Run...</translation>
     </message>
     <message>
-        <location filename="../src/app/CanvasChartWidget.cpp" line="156"/>
+        <location filename="../src/app/CanvasChartWidget.cpp" line="157"/>
         <source> (unavailable)</source>
         <translation>（不可用）</translation>
     </message>
     <message>
-        <location filename="../src/app/CanvasChartWidget.cpp" line="161"/>
+        <location filename="../src/app/CanvasChartWidget.cpp" line="162"/>
         <source>No scalar Literal inputs</source>
         <translation>没有标量 Literal 输入</translation>
     </message>
     <message>
-        <location filename="../src/app/CanvasChartWidget.cpp" line="164"/>
+        <location filename="../src/app/CanvasChartWidget.cpp" line="165"/>
         <source>... and %1 more inputs</source>
         <translation>……另有 %1 个输入</translation>
     </message>
     <message>
-        <location filename="../src/app/CanvasChartWidget.cpp" line="229"/>
-        <location filename="../src/app/CanvasChartWidget.cpp" line="234"/>
+        <location filename="../src/app/CanvasChartWidget.cpp" line="230"/>
+        <location filename="../src/app/CanvasChartWidget.cpp" line="235"/>
         <source>Select a variable to plot</source>
         <translation>请选择要绘制的变量</translation>
     </message>
     <message>
-        <location filename="../src/app/CanvasChartWidget.cpp" line="230"/>
-        <location filename="../src/app/CanvasChartWidget.cpp" line="235"/>
+        <location filename="../src/app/CanvasChartWidget.cpp" line="231"/>
+        <location filename="../src/app/CanvasChartWidget.cpp" line="236"/>
         <source>No loaded runs for this chart</source>
         <translation>此图没有已载入的 Run</translation>
     </message>
     <message>
-        <location filename="../src/app/CanvasChartWidget.cpp" line="236"/>
+        <location filename="../src/app/CanvasChartWidget.cpp" line="237"/>
         <source>All runs are hidden</source>
         <translation>所有 Run 均已隐藏</translation>
     </message>
     <message>
-        <location filename="../src/app/CanvasChartWidget.cpp" line="236"/>
+        <location filename="../src/app/CanvasChartWidget.cpp" line="237"/>
         <source>No drawable samples for the selected runs</source>
         <translation>所选 Run 没有可绘制的样本</translation>
     </message>
@@ -558,43 +558,43 @@
         <translation>注释</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="360"/>
+        <location filename="../src/app/DiagramScene.cpp" line="363"/>
         <source>Delete selection</source>
         <translation>删除所选内容</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="361"/>
+        <location filename="../src/app/DiagramScene.cpp" line="364"/>
         <source>Remove the selection from this view or delete it from the model?</source>
         <translation>仅从当前视图移除所选内容，还是从模型中删除？</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="362"/>
+        <location filename="../src/app/DiagramScene.cpp" line="365"/>
         <source>Deleting from the model removes the elements from every view.</source>
         <translation>从模型删除会在所有视图中移除这些元素。</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="363"/>
-        <location filename="../src/app/DiagramScene.cpp" line="1375"/>
+        <location filename="../src/app/DiagramScene.cpp" line="366"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1378"/>
         <source>Remove from View</source>
         <translation>从视图移除</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="364"/>
+        <location filename="../src/app/DiagramScene.cpp" line="367"/>
         <source>Delete from Model</source>
         <translation>从模型删除</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="368"/>
+        <location filename="../src/app/DiagramScene.cpp" line="371"/>
         <source>Remember this choice and do not ask again</source>
         <translation>记住此选择，不再询问</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="401"/>
+        <location filename="../src/app/DiagramScene.cpp" line="404"/>
         <source>Use existing model element</source>
         <translation>使用已有模型元素</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="402"/>
+        <location filename="../src/app/DiagramScene.cpp" line="405"/>
         <source>A model element named &apos;%1&apos; already exists but is not shown in this view.
 
 Use the existing model element?</source>
@@ -603,37 +603,37 @@ Use the existing model element?</source>
 是否使用已有模型元素？</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="793"/>
+        <location filename="../src/app/DiagramScene.cpp" line="796"/>
         <source>Highlighting %1 items (%2 hidden or missing projections).</source>
         <translation>正在高亮 %1 个元素（%2 个为隐藏或缺失投影）。</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="819"/>
+        <location filename="../src/app/DiagramScene.cpp" line="822"/>
         <source>No visible loop elements to select.</source>
         <translation>没有可选择的可见回路元素。</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="826"/>
+        <location filename="../src/app/DiagramScene.cpp" line="829"/>
         <source>Selected %1 items (%2 hidden or unavailable).</source>
         <translation>已选中 %1 个元素（%2 个隐藏或不可用）。</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="844"/>
+        <location filename="../src/app/DiagramScene.cpp" line="847"/>
         <source>The link or one of its endpoints is missing or hidden.</source>
         <translation>连接或其中一个端点缺失或隐藏。</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="852"/>
+        <location filename="../src/app/DiagramScene.cpp" line="855"/>
         <source>Selected the link and both endpoint variables.</source>
         <translation>已选中连接及两端变量。</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1103"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1106"/>
         <source>Could not copy the selection. Check the target View&apos;s active Layer.</source>
         <translation>无法复制所选元素。请检查目标视图的活动图层。</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1114"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1117"/>
         <source>Delete from model</source>
         <translation>从模型删除</translation>
     </message>
@@ -642,117 +642,117 @@ Use the existing model element?</source>
         <translation type="vanished">从模型及所有视图中删除所选模型元素吗？</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1115"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1118"/>
         <source>Delete the selected model elements from the model and every view?</source>
         <translation>要从模型及所有视图中删除所选模型元素吗？</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1161"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1164"/>
         <source>Formula editor...</source>
         <translation>公式编辑器...</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1168"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1171"/>
         <source>Display properties...</source>
         <translation>显示属性...</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1175"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1178"/>
         <source>Chart Settings...</source>
         <translation>图表设置...</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1189"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1192"/>
         <source>Slider Group Settings...</source>
         <translation>滑块面板设置...</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1206"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1209"/>
         <source>Polarity</source>
         <translation>极性</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1215"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1218"/>
         <source>None</source>
         <translation>无</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1216"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1219"/>
         <source>Positive (+)</source>
         <translation>正 (+)</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1217"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1220"/>
         <source>Negative (-)</source>
         <translation>负 (-)</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1229"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1232"/>
         <source>Delay mark</source>
         <translation>延迟记号</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1241"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1244"/>
         <source>Route type</source>
         <translation>布线类型</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1251"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1254"/>
         <source>Straight</source>
         <translation>直线</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1252"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1255"/>
         <source>Orthogonal</source>
         <translation>直角线</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1253"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1256"/>
         <source>Bezier</source>
         <translation>贝塞尔曲线</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1267"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1270"/>
         <source>Reset automatic route</source>
         <translation>重置自动布线</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1270"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1273"/>
         <source>Lock route</source>
         <translation>锁定路径</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1284"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1287"/>
         <source>Loop type</source>
         <translation>环类型</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1293"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1296"/>
         <source>Loop identifier</source>
         <translation>环标记</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1294"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1297"/>
         <source>Reinforcing loop</source>
         <translation>正反馈环</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1295"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1298"/>
         <source>Balancing loop</source>
         <translation>负反馈环</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1307"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1310"/>
         <source>Loop direction</source>
         <translation>环方向</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1316"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1319"/>
         <source>Clockwise</source>
         <translation>顺时针</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1317"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1320"/>
         <source>Counterclockwise</source>
         <translation>逆时针</translation>
     </message>
@@ -761,37 +761,37 @@ Use the existing model element?</source>
         <translation type="vanished">删除</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1124"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1127"/>
         <source>Unlock model</source>
         <translation>解锁模型</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1124"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1127"/>
         <source>Lock model</source>
         <translation>锁定模型</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1331"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1334"/>
         <source>Move to Layer</source>
         <translation>移动到图层</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1344"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1347"/>
         <source>Copy to Layer</source>
         <translation>复制到层</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1361"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1364"/>
         <source>Copy to View</source>
         <translation>复制到视图</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1385"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1388"/>
         <source>Delete from Model...</source>
         <translation>从模型删除...</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="2138"/>
+        <location filename="../src/app/DiagramScene.cpp" line="2141"/>
         <source>The name cannot be empty or duplicate another variable.</source>
         <translation>名称不能为空或与其他变量重名。</translation>
     </message>
@@ -842,17 +842,17 @@ Use the existing model element?</source>
 <context>
     <name>DocumentController</name>
     <message>
-        <location filename="../src/app/DocumentController.cpp" line="1075"/>
+        <location filename="../src/app/DocumentController.cpp" line="1080"/>
         <source>Define macro</source>
         <translation>定义宏</translation>
     </message>
     <message>
-        <location filename="../src/app/DocumentController.cpp" line="1098"/>
+        <location filename="../src/app/DocumentController.cpp" line="1103"/>
         <source>Edit macro</source>
         <translation>编辑宏</translation>
     </message>
     <message>
-        <location filename="../src/app/DocumentController.cpp" line="1119"/>
+        <location filename="../src/app/DocumentController.cpp" line="1124"/>
         <source>Remove macro</source>
         <translation>删除宏</translation>
     </message>
@@ -1372,7 +1372,7 @@ Use the existing model element?</source>
         <translation type="vanished">方程</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="752"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="772"/>
         <source>Macro Editor</source>
         <translation>宏编辑器</translation>
     </message>
@@ -1405,7 +1405,7 @@ Use the existing model element?</source>
         <translation type="vanished">删除输出</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="768"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="788"/>
         <source>Equations</source>
         <translation>方程</translation>
     </message>
@@ -1418,22 +1418,22 @@ Use the existing model element?</source>
         <translation type="vanished">删除方程</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="766"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="786"/>
         <source>Declaration</source>
         <translation>声明</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="782"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="802"/>
         <source>The text must contain exactly one complete macro definition.</source>
         <translation>文本必须恰好包含一个完整的宏定义。</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="797"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="817"/>
         <source>Invalid macro</source>
         <translation>无效宏</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="797"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="817"/>
         <source>The macro definition is invalid.</source>
         <translation>宏定义无效。</translation>
     </message>
@@ -1441,108 +1441,108 @@ Use the existing model element?</source>
 <context>
     <name>MainWindow</name>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="296"/>
+        <location filename="../src/app/MainWindow.cpp" line="297"/>
         <source>Drag elements with Select; zoom with the mouse wheel</source>
         <translation>使用选择工具拖动元素；使用滚轮缩放</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="405"/>
-        <location filename="../src/app/MainWindow.cpp" line="504"/>
+        <location filename="../src/app/MainWindow.cpp" line="406"/>
+        <location filename="../src/app/MainWindow.cpp" line="505"/>
         <source>Delete View</source>
         <translation>删除视图</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="505"/>
+        <location filename="../src/app/MainWindow.cpp" line="506"/>
         <source>Delete view &apos;%1&apos;? Its projections, layers, and view-private objects will be removed. You can undo this operation.</source>
         <translation>确定删除视图“%1”吗？其投影、图层和视图私有对象将被删除。此操作可以撤销。</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="654"/>
+        <location filename="../src/app/MainWindow.cpp" line="655"/>
         <source>Open failed</source>
         <translation>打开失败</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="746"/>
+        <location filename="../src/app/MainWindow.cpp" line="747"/>
         <source>&amp;File</source>
         <translation>文件(&amp;F)</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="747"/>
+        <location filename="../src/app/MainWindow.cpp" line="748"/>
         <source>File</source>
         <translation>文件</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="750"/>
+        <location filename="../src/app/MainWindow.cpp" line="751"/>
         <source>&amp;New</source>
         <translation>新建(&amp;N)</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="758"/>
+        <location filename="../src/app/MainWindow.cpp" line="759"/>
         <source>&amp;Open...</source>
         <translation>打开(&amp;O)...</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="764"/>
+        <location filename="../src/app/MainWindow.cpp" line="765"/>
         <source>Recent files</source>
         <translation>最近文件</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="766"/>
+        <location filename="../src/app/MainWindow.cpp" line="767"/>
         <source>&amp;Save</source>
         <translation>保存(&amp;S)</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="774"/>
+        <location filename="../src/app/MainWindow.cpp" line="775"/>
         <source>Save &amp;As...</source>
         <translation>另存为(&amp;A)...</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="782"/>
+        <location filename="../src/app/MainWindow.cpp" line="783"/>
         <source>Export XMILE...</source>
         <translation>导出 XMILE...</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="785"/>
+        <location filename="../src/app/MainWindow.cpp" line="786"/>
         <source>Export PNG...</source>
         <translation>导出 PNG...</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="793"/>
+        <location filename="../src/app/MainWindow.cpp" line="794"/>
         <source>E&amp;xit</source>
         <translation>退出(&amp;X)</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="798"/>
+        <location filename="../src/app/MainWindow.cpp" line="799"/>
         <source>&amp;Edit</source>
         <translation>编辑(&amp;E)</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="799"/>
+        <location filename="../src/app/MainWindow.cpp" line="800"/>
         <source>Edit</source>
         <translation>编辑</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="801"/>
+        <location filename="../src/app/MainWindow.cpp" line="802"/>
         <source>&amp;Undo</source>
         <translation>撤销(&amp;U)</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="805"/>
+        <location filename="../src/app/MainWindow.cpp" line="806"/>
         <source>&amp;Redo</source>
         <translation>重做(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="825"/>
+        <location filename="../src/app/MainWindow.cpp" line="826"/>
         <source>Select</source>
         <translation>选择</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="831"/>
+        <location filename="../src/app/MainWindow.cpp" line="832"/>
         <source>Stock</source>
         <translation>存量</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="833"/>
+        <location filename="../src/app/MainWindow.cpp" line="834"/>
         <source>Flow</source>
         <translation>流量</translation>
     </message>
@@ -1563,7 +1563,7 @@ Use the existing model element?</source>
         <translation type="vanished">云团</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="867"/>
+        <location filename="../src/app/MainWindow.cpp" line="868"/>
         <source>Comment</source>
         <translation>注释</translation>
     </message>
@@ -1572,17 +1572,17 @@ Use the existing model element?</source>
         <translation type="vanished">连接线</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="127"/>
+        <location filename="../src/app/MainWindow.cpp" line="128"/>
         <source>[%1] %2: %3</source>
         <translation>[%1] %2：%3</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="907"/>
+        <location filename="../src/app/MainWindow.cpp" line="908"/>
         <source>Formula editor...</source>
         <translation>公式编辑器...</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="911"/>
+        <location filename="../src/app/MainWindow.cpp" line="912"/>
         <source>Display properties...</source>
         <translation>显示属性...</translation>
     </message>
@@ -1611,62 +1611,62 @@ Use the existing model element?</source>
         <translation type="vanished">删除</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1013"/>
+        <location filename="../src/app/MainWindow.cpp" line="1014"/>
         <source>Select all</source>
         <translation>全选</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="968"/>
+        <location filename="../src/app/MainWindow.cpp" line="969"/>
         <source>Copy</source>
         <translation>复制</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="971"/>
+        <location filename="../src/app/MainWindow.cpp" line="972"/>
         <source>Copy as PNG</source>
         <translation>复制为 PNG</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="951"/>
+        <location filename="../src/app/MainWindow.cpp" line="952"/>
         <source>Cut</source>
         <translation>剪切</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="126"/>
+        <location filename="../src/app/MainWindow.cpp" line="127"/>
         <source>Note</source>
         <translation>提示</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="845"/>
+        <location filename="../src/app/MainWindow.cpp" line="846"/>
         <source>Connector</source>
         <translation>连接线</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="846"/>
+        <location filename="../src/app/MainWindow.cpp" line="847"/>
         <source>Connector+</source>
         <translation>连接线+</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="847"/>
+        <location filename="../src/app/MainWindow.cpp" line="848"/>
         <source>Connector-</source>
         <translation>连接线-</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="879"/>
+        <location filename="../src/app/MainWindow.cpp" line="880"/>
         <source>Loop Identifier</source>
         <translation>环标记</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="880"/>
+        <location filename="../src/app/MainWindow.cpp" line="881"/>
         <source>Reinforcing Loop</source>
         <translation>正反馈环</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="881"/>
+        <location filename="../src/app/MainWindow.cpp" line="882"/>
         <source>Balancing Loop</source>
         <translation>负反馈环</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="959"/>
+        <location filename="../src/app/MainWindow.cpp" line="960"/>
         <source>Cut model elements</source>
         <translation>剪切模型元素</translation>
     </message>
@@ -1675,159 +1675,159 @@ Use the existing model element?</source>
         <translation type="vanished">剪切会从所有视图中移除所选模型元素。是否继续？</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="974"/>
+        <location filename="../src/app/MainWindow.cpp" line="975"/>
         <source>Paste</source>
         <translation>粘贴</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="979"/>
+        <location filename="../src/app/MainWindow.cpp" line="980"/>
         <source>Duplicate</source>
         <translation>创建副本</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="986"/>
+        <location filename="../src/app/MainWindow.cpp" line="987"/>
         <source>Remove from View</source>
         <translation>从视图移除</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1022"/>
+        <location filename="../src/app/MainWindow.cpp" line="1023"/>
         <source>Layout</source>
         <translation>布局</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1024"/>
+        <location filename="../src/app/MainWindow.cpp" line="1025"/>
         <source>Align left</source>
         <translation>左对齐</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1025"/>
+        <location filename="../src/app/MainWindow.cpp" line="1026"/>
         <source>Align horizontal centers</source>
         <translation>水平居中对齐</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1026"/>
+        <location filename="../src/app/MainWindow.cpp" line="1027"/>
         <source>Align right</source>
         <translation>右对齐</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1027"/>
+        <location filename="../src/app/MainWindow.cpp" line="1028"/>
         <source>Align top</source>
         <translation>顶部对齐</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1028"/>
+        <location filename="../src/app/MainWindow.cpp" line="1029"/>
         <source>Align vertical centers</source>
         <translation>垂直居中对齐</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1029"/>
+        <location filename="../src/app/MainWindow.cpp" line="1030"/>
         <source>Align bottom</source>
         <translation>底部对齐</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1031"/>
+        <location filename="../src/app/MainWindow.cpp" line="1032"/>
         <source>Distribute horizontally</source>
         <translation>水平等距分布</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1037"/>
+        <location filename="../src/app/MainWindow.cpp" line="1038"/>
         <source>Distribute vertically</source>
         <translation>垂直等距分布</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1044"/>
+        <location filename="../src/app/MainWindow.cpp" line="1045"/>
         <source>&amp;Simulation</source>
         <translation>模拟(&amp;S)</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1045"/>
+        <location filename="../src/app/MainWindow.cpp" line="1046"/>
         <source>Simulation</source>
         <translation>模拟</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1047"/>
+        <location filename="../src/app/MainWindow.cpp" line="1048"/>
         <source>Run name:</source>
         <translation>运行名称:</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1056"/>
+        <location filename="../src/app/MainWindow.cpp" line="1057"/>
         <source>Run</source>
         <translation>运行</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1059"/>
+        <location filename="../src/app/MainWindow.cpp" line="1060"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1062"/>
+        <location filename="../src/app/MainWindow.cpp" line="1063"/>
         <source>Live simulation</source>
         <translation>实时仿真</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1065"/>
-        <location filename="../src/app/MainWindow.cpp" line="1162"/>
+        <location filename="../src/app/MainWindow.cpp" line="1066"/>
+        <location filename="../src/app/MainWindow.cpp" line="1163"/>
         <source>Interactive simulation</source>
         <translation>交互式仿真</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1068"/>
+        <location filename="../src/app/MainWindow.cpp" line="1069"/>
         <source>Take snapshot</source>
         <translation>建立快照</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1071"/>
+        <location filename="../src/app/MainWindow.cpp" line="1072"/>
         <source>Graph</source>
         <translation>折线图</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1073"/>
+        <location filename="../src/app/MainWindow.cpp" line="1074"/>
         <source>Causes Strip</source>
         <translation>原因图</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1075"/>
+        <location filename="../src/app/MainWindow.cpp" line="1076"/>
         <source>Runs Compare</source>
         <translation>运行比较</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1077"/>
+        <location filename="../src/app/MainWindow.cpp" line="1078"/>
         <source>Table</source>
         <translation>表格</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1091"/>
+        <location filename="../src/app/MainWindow.cpp" line="1092"/>
         <source>Sensitivity to all...</source>
         <translation>全参数敏感性分析...</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1094"/>
+        <location filename="../src/app/MainWindow.cpp" line="1095"/>
         <source>Monte Carlo...</source>
         <translation>蒙特卡洛模拟...</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1096"/>
-        <location filename="../src/app/MainWindow.cpp" line="1778"/>
+        <location filename="../src/app/MainWindow.cpp" line="1097"/>
+        <location filename="../src/app/MainWindow.cpp" line="1779"/>
         <source>Simulation settings</source>
         <translation>模拟设置</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1269"/>
+        <location filename="../src/app/MainWindow.cpp" line="1270"/>
         <source>&amp;Help</source>
         <translation>帮助(&amp;H)</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1271"/>
+        <location filename="../src/app/MainWindow.cpp" line="1272"/>
         <source>About ZhiChangSim...</source>
         <translation>关于知常仿真...</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1660"/>
+        <location filename="../src/app/MainWindow.cpp" line="1661"/>
         <source>%1 / %2</source>
         <translation>%1 / %2</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2224"/>
+        <location filename="../src/app/MainWindow.cpp" line="2226"/>
         <source>%1[*] - ZhiChangSim %2</source>
         <translation>%1[*] - 知常仿真 %2</translation>
     </message>
@@ -1836,32 +1836,32 @@ Use the existing model element?</source>
         <translation type="vanished">显示层级</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1220"/>
+        <location filename="../src/app/MainWindow.cpp" line="1221"/>
         <source>Panels</source>
         <translation>面板</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1222"/>
+        <location filename="../src/app/MainWindow.cpp" line="1223"/>
         <source>Toolbars</source>
         <translation>工具栏</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1277"/>
+        <location filename="../src/app/MainWindow.cpp" line="1278"/>
         <source>&amp;Model</source>
         <translation>模型(&amp;M)</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1278"/>
+        <location filename="../src/app/MainWindow.cpp" line="1279"/>
         <source>Check Model</source>
         <translation>检查模型</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1286"/>
+        <location filename="../src/app/MainWindow.cpp" line="1287"/>
         <source>Units Check</source>
         <translation>单位检查</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1490"/>
+        <location filename="../src/app/MainWindow.cpp" line="1491"/>
         <source>Zoom: %1%</source>
         <translation>缩放：%1%</translation>
     </message>
@@ -1870,118 +1870,118 @@ Use the existing model element?</source>
         <translation type="vanished">层级：%1</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2102"/>
+        <location filename="../src/app/MainWindow.cpp" line="2104"/>
         <source>All supported models (*.qds *.xmile *.xml *.mdl);;QDS documents (*.qds);;XMILE models (*.xmile *.xml);;Vensim models (*.mdl);;All files (*)</source>
         <translation>所有支持的模型 (*.qds *.xmile *.xml *.mdl);;QDS 文档 (*.qds);;XMILE 模型 (*.xmile *.xml);;Vensim 模型 (*.mdl);;所有文件 (*)</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="818"/>
-        <location filename="../src/app/MainWindow.cpp" line="2022"/>
+        <location filename="../src/app/MainWindow.cpp" line="819"/>
+        <location filename="../src/app/MainWindow.cpp" line="2024"/>
         <source>Lock model</source>
         <translation>锁定模型</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="903"/>
+        <location filename="../src/app/MainWindow.cpp" line="904"/>
         <source>Slider Group</source>
         <translation>滑块面板</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1113"/>
+        <location filename="../src/app/MainWindow.cpp" line="1114"/>
         <source>Interactive Simulation</source>
         <translation>交互式仿真</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1115"/>
+        <location filename="../src/app/MainWindow.cpp" line="1116"/>
         <source>Backward</source>
         <translation>后退</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1117"/>
+        <location filename="../src/app/MainWindow.cpp" line="1118"/>
         <source>Forward</source>
         <translation>前进</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1119"/>
+        <location filename="../src/app/MainWindow.cpp" line="1120"/>
         <source>Forward to End</source>
         <translation>前进到结束时间</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1163"/>
+        <location filename="../src/app/MainWindow.cpp" line="1164"/>
         <source>Create a snapshot of the current branch before stopping?</source>
         <translation>停止前是否为当前分支创建快照？</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1219"/>
+        <location filename="../src/app/MainWindow.cpp" line="1220"/>
         <source>&amp;View</source>
         <translation>视图(&amp;V)</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1229"/>
+        <location filename="../src/app/MainWindow.cpp" line="1230"/>
         <source>Zoom in</source>
         <translation>放大</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1230"/>
+        <location filename="../src/app/MainWindow.cpp" line="1231"/>
         <source>Zoom out</source>
         <translation>缩小</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1231"/>
+        <location filename="../src/app/MainWindow.cpp" line="1232"/>
         <source>Actual size</source>
         <translation>实际大小</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1232"/>
+        <location filename="../src/app/MainWindow.cpp" line="1233"/>
         <source>Fit all</source>
         <translation>适应全部元素</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1233"/>
+        <location filename="../src/app/MainWindow.cpp" line="1234"/>
         <source>Fit selection</source>
         <translation>适应选中元素</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1235"/>
+        <location filename="../src/app/MainWindow.cpp" line="1236"/>
         <source>Show grid</source>
         <translation>显示网格</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1240"/>
+        <location filename="../src/app/MainWindow.cpp" line="1241"/>
         <source>Snap to grid</source>
         <translation>吸附到网格</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1246"/>
+        <location filename="../src/app/MainWindow.cpp" line="1247"/>
         <source>&amp;Routing</source>
         <translation>布线(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1247"/>
+        <location filename="../src/app/MainWindow.cpp" line="1248"/>
         <source>Straight</source>
         <translation>直线</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1248"/>
+        <location filename="../src/app/MainWindow.cpp" line="1249"/>
         <source>Orthogonal</source>
         <translation>直角线</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1249"/>
+        <location filename="../src/app/MainWindow.cpp" line="1250"/>
         <source>Bezier</source>
         <translation>贝塞尔曲线</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1250"/>
+        <location filename="../src/app/MainWindow.cpp" line="1251"/>
         <source>Reset automatic route</source>
         <translation>重置自动布线</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1254"/>
+        <location filename="../src/app/MainWindow.cpp" line="1255"/>
         <source>Lock/unlock route</source>
         <translation>锁定/解锁路径</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1258"/>
+        <location filename="../src/app/MainWindow.cpp" line="1259"/>
         <source>Reroute all</source>
         <translation>全部重新布线</translation>
     </message>
@@ -1994,7 +1994,7 @@ Use the existing model element?</source>
         <translation type="vanished">属性</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1354"/>
+        <location filename="../src/app/MainWindow.cpp" line="1355"/>
         <source>Model validation</source>
         <translation>模型检查</translation>
     </message>
@@ -2007,7 +2007,7 @@ Use the existing model element?</source>
         <translation type="vanished">搜索变量名称</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1366"/>
+        <location filename="../src/app/MainWindow.cpp" line="1367"/>
         <source>Run results</source>
         <translation>运行结果</translation>
     </message>
@@ -2016,12 +2016,12 @@ Use the existing model element?</source>
         <translation type="vanished">光标: %1, %2  视口: %3, %4  缩放: %5%</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1674"/>
+        <location filename="../src/app/MainWindow.cpp" line="1675"/>
         <source>Overwrite run</source>
         <translation>覆盖运行</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1675"/>
+        <location filename="../src/app/MainWindow.cpp" line="1676"/>
         <source>Run &apos;%1&apos; already exists. Overwrite its dataset?</source>
         <translation>运行 &apos;%1&apos; 已存在。是否覆盖其数据集？</translation>
     </message>
@@ -2030,12 +2030,12 @@ Use the existing model element?</source>
         <translation type="vanished">%1: %2</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2080"/>
+        <location filename="../src/app/MainWindow.cpp" line="2082"/>
         <source>Simulation compilation failed</source>
         <translation>模拟编译失败</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2100"/>
+        <location filename="../src/app/MainWindow.cpp" line="2102"/>
         <source>Open model</source>
         <translation>打开模型</translation>
     </message>
@@ -2044,39 +2044,39 @@ Use the existing model element?</source>
         <translation type="vanished">QDS 文档 (*.qds);;XMILE 模型 (*.xmile *.xml);;所有文件 (*)</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2116"/>
+        <location filename="../src/app/MainWindow.cpp" line="2118"/>
         <source>Save QDS document</source>
         <translation>保存 QDS 文档</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2118"/>
+        <location filename="../src/app/MainWindow.cpp" line="2120"/>
         <source>QDS documents (*.qds);;All files (*)</source>
         <translation>QDS 文档 (*.qds);;所有文件 (*)</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2130"/>
+        <location filename="../src/app/MainWindow.cpp" line="2132"/>
         <source>Export XMILE model</source>
         <translation>导出 XMILE 模型</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2132"/>
+        <location filename="../src/app/MainWindow.cpp" line="2134"/>
         <source>XMILE models (*.xmile);;All files (*)</source>
         <translation>XMILE 模型 (*.xmile);;所有文件 (*)</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2139"/>
-        <location filename="../src/app/MainWindow.cpp" line="2170"/>
+        <location filename="../src/app/MainWindow.cpp" line="2141"/>
+        <location filename="../src/app/MainWindow.cpp" line="2172"/>
         <source>Export failed</source>
         <translation>导出失败</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2142"/>
-        <location filename="../src/app/MainWindow.cpp" line="2173"/>
+        <location filename="../src/app/MainWindow.cpp" line="2144"/>
+        <location filename="../src/app/MainWindow.cpp" line="2175"/>
         <source>Exported %1</source>
         <translation>已导出 %1</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2145"/>
+        <location filename="../src/app/MainWindow.cpp" line="2147"/>
         <source>Export XMILE</source>
         <translation>导出 XMILE</translation>
     </message>
@@ -2085,22 +2085,22 @@ Use the existing model element?</source>
         <translation type="vanished">画布图表属于特定视图，不包含在 XMILE 导出中。</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2157"/>
+        <location filename="../src/app/MainWindow.cpp" line="2159"/>
         <source>Export PNG image</source>
         <translation>导出 PNG 图像</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2159"/>
+        <location filename="../src/app/MainWindow.cpp" line="2161"/>
         <source>PNG images (*.png);;All files (*)</source>
         <translation>PNG 图像 (*.png);;所有文件 (*)</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2170"/>
+        <location filename="../src/app/MainWindow.cpp" line="2172"/>
         <source>Could not write the PNG image.</source>
         <translation>无法写入 PNG 图像。</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2181"/>
+        <location filename="../src/app/MainWindow.cpp" line="2183"/>
         <source>Select one or more elements to copy as PNG</source>
         <translation>请选择一个或多个元素以复制为 PNG</translation>
     </message>
@@ -2117,13 +2117,13 @@ Use the existing model element?</source>
         <translation type="vanished">已将 PNG 图像复制到剪贴板</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2191"/>
+        <location filename="../src/app/MainWindow.cpp" line="2193"/>
         <source>Save failed</source>
         <translation>保存失败</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1212"/>
-        <location filename="../src/app/MainWindow.cpp" line="2201"/>
+        <location filename="../src/app/MainWindow.cpp" line="1213"/>
+        <location filename="../src/app/MainWindow.cpp" line="2203"/>
         <source>Saved %1</source>
         <translation>已保存 %1</translation>
     </message>
@@ -2140,17 +2140,17 @@ Use the existing model element?</source>
         <translation type="vanished">时间 %1 %2</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2146"/>
+        <location filename="../src/app/MainWindow.cpp" line="2148"/>
         <source>Canvas charts and slider groups are view-specific and are not included in the XMILE export.</source>
         <translation>画布图表和滑块面板属于特定视图，不包含在 XMILE 导出中。</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2211"/>
+        <location filename="../src/app/MainWindow.cpp" line="2213"/>
         <source>Unsaved changes</source>
         <translation>未保存的修改</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2212"/>
+        <location filename="../src/app/MainWindow.cpp" line="2214"/>
         <source>The current model has been modified. Save it?</source>
         <translation>当前模型已修改，是否保存？</translation>
     </message>
@@ -2163,22 +2163,22 @@ Use the existing model element?</source>
         <translation type="vanished">%1[*] - 知常仿真</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2231"/>
+        <location filename="../src/app/MainWindow.cpp" line="2233"/>
         <source>Untitled %1</source>
         <translation>未命名 %1</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2248"/>
+        <location filename="../src/app/MainWindow.cpp" line="2250"/>
         <source>Drag to move, rubber-band to select, Delete to remove</source>
         <translation>拖动以移动，框选以选择，按 Delete 删除</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2251"/>
+        <location filename="../src/app/MainWindow.cpp" line="2253"/>
         <source>Click on the canvas to create a stock</source>
         <translation>单击画布以创建存量</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2254"/>
+        <location filename="../src/app/MainWindow.cpp" line="2256"/>
         <source>Drag from a stock, cloud, or blank point to create a flow</source>
         <translation>从存量、云团或空白位置拖动以创建流量</translation>
     </message>
@@ -2195,125 +2195,125 @@ Use the existing model element?</source>
         <translation type="vanished">单击画布以创建数据</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2260"/>
+        <location filename="../src/app/MainWindow.cpp" line="2262"/>
         <source>Click on the canvas to create a source/sink cloud</source>
         <translation>单击画布以创建源/汇云团</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2263"/>
+        <location filename="../src/app/MainWindow.cpp" line="2265"/>
         <source>Click on the canvas to create a comment</source>
         <translation>单击画布以创建注释</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2266"/>
+        <location filename="../src/app/MainWindow.cpp" line="2268"/>
         <source>Click on the canvas to create a loop identifier</source>
         <translation>点击画布创建环标记</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2269"/>
+        <location filename="../src/app/MainWindow.cpp" line="2271"/>
         <source>Click on the canvas to create a chart</source>
         <translation>点击画布以创建图表</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2272"/>
+        <location filename="../src/app/MainWindow.cpp" line="2274"/>
         <source>Click on the canvas to create a slider group</source>
         <translation>点击画布以创建滑块面板</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2275"/>
+        <location filename="../src/app/MainWindow.cpp" line="2277"/>
         <source>Drag from source to target to create an arrow; right-click to cancel</source>
         <translation>从源对象拖到目标对象以创建连接线；右键取消</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2313"/>
+        <location filename="../src/app/MainWindow.cpp" line="2315"/>
         <source>Auto-save failed: %1</source>
         <translation>自动保存失败：%1</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2324"/>
+        <location filename="../src/app/MainWindow.cpp" line="2326"/>
         <source>Restore model</source>
         <translation>恢复模型</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2324"/>
+        <location filename="../src/app/MainWindow.cpp" line="2326"/>
         <source>An auto-saved copy from the previous session was found. Restore it?</source>
         <translation>发现上次会话的自动保存副本，是否恢复？</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2331"/>
+        <location filename="../src/app/MainWindow.cpp" line="2333"/>
         <source>Restore failed</source>
         <translation>恢复失败</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="122"/>
-        <location filename="../src/app/MainWindow.cpp" line="1321"/>
+        <location filename="../src/app/MainWindow.cpp" line="123"/>
+        <location filename="../src/app/MainWindow.cpp" line="1322"/>
         <source>Model</source>
         <translation>模型</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="232"/>
+        <location filename="../src/app/MainWindow.cpp" line="233"/>
         <source>Ready</source>
         <translation>就绪</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="233"/>
+        <location filename="../src/app/MainWindow.cpp" line="234"/>
         <source>Compiling</source>
         <translation>正在编译</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="234"/>
+        <location filename="../src/app/MainWindow.cpp" line="235"/>
         <source>Running</source>
         <translation>正在运行</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="235"/>
+        <location filename="../src/app/MainWindow.cpp" line="236"/>
         <source>Cancelling</source>
         <translation>正在取消</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="236"/>
+        <location filename="../src/app/MainWindow.cpp" line="237"/>
         <source>Completed</source>
         <translation>已完成</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="237"/>
+        <location filename="../src/app/MainWindow.cpp" line="238"/>
         <source>Cancelled</source>
         <translation>已取消</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="238"/>
+        <location filename="../src/app/MainWindow.cpp" line="239"/>
         <source>Failed</source>
         <translation>失败</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="250"/>
+        <location filename="../src/app/MainWindow.cpp" line="251"/>
         <source>Completed %1: %2 samples</source>
         <translation>已完成 %1：%2 个样本</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="381"/>
+        <location filename="../src/app/MainWindow.cpp" line="382"/>
         <source>Next View</source>
         <translation>下一个视图</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="386"/>
+        <location filename="../src/app/MainWindow.cpp" line="387"/>
         <source>Previous View</source>
         <translation>上一个视图</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="392"/>
-        <location filename="../src/app/MainWindow.cpp" line="432"/>
+        <location filename="../src/app/MainWindow.cpp" line="393"/>
+        <location filename="../src/app/MainWindow.cpp" line="433"/>
         <source>New View</source>
         <translation>新建视图</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="395"/>
+        <location filename="../src/app/MainWindow.cpp" line="396"/>
         <source>Duplicate View</source>
         <translation>复制视图</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="400"/>
-        <location filename="../src/app/MainWindow.cpp" line="487"/>
+        <location filename="../src/app/MainWindow.cpp" line="401"/>
+        <location filename="../src/app/MainWindow.cpp" line="488"/>
         <source>Rename View</source>
         <translation>重命名视图</translation>
     </message>
@@ -2330,7 +2330,7 @@ Use the existing model element?</source>
         <translation type="vanished">右移</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="487"/>
+        <location filename="../src/app/MainWindow.cpp" line="488"/>
         <source>View name:</source>
         <translation>视图名称：</translation>
     </message>
@@ -2339,77 +2339,77 @@ Use the existing model element?</source>
         <translation type="vanished">确定关闭视图“%1”吗？其投影、图层和视图私有对象将被删除。此操作可以撤销。</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="829"/>
+        <location filename="../src/app/MainWindow.cpp" line="830"/>
         <source>Variable</source>
         <translation>变量</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="960"/>
+        <location filename="../src/app/MainWindow.cpp" line="961"/>
         <source>Cutting deletes the selected elements from the model. Continue?</source>
         <translation>剪切会从模型中删除所选元素。是否继续？</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="992"/>
+        <location filename="../src/app/MainWindow.cpp" line="993"/>
         <source>Delete from Model...</source>
         <translation>从模型删除...</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="996"/>
+        <location filename="../src/app/MainWindow.cpp" line="997"/>
         <source>Copy to View</source>
         <translation>复制到视图</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="899"/>
+        <location filename="../src/app/MainWindow.cpp" line="900"/>
         <source>Canvas Chart</source>
         <translation>画布图表</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1098"/>
+        <location filename="../src/app/MainWindow.cpp" line="1099"/>
         <source>Manage Runs...</source>
         <translation>管理 Run...</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1263"/>
+        <location filename="../src/app/MainWindow.cpp" line="1264"/>
         <source>&amp;Tools</source>
         <translation>工具(&amp;T)</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1264"/>
+        <location filename="../src/app/MainWindow.cpp" line="1265"/>
         <source>Settings...</source>
         <translation>设置...</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1284"/>
+        <location filename="../src/app/MainWindow.cpp" line="1285"/>
         <source>Model check completed: no issues found.</source>
         <translation>模型检查完成：未发现问题。</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1292"/>
+        <location filename="../src/app/MainWindow.cpp" line="1293"/>
         <source>Units check completed: no issues found.</source>
         <translation>单位检查完成：未发现问题。</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1295"/>
+        <location filename="../src/app/MainWindow.cpp" line="1296"/>
         <source>Causes Tree</source>
         <translation>因果树</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1300"/>
+        <location filename="../src/app/MainWindow.cpp" line="1301"/>
         <source>Uses Tree</source>
         <translation>使用树</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1305"/>
+        <location filename="../src/app/MainWindow.cpp" line="1306"/>
         <source>Causal Chain</source>
         <translation>因果链</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1310"/>
+        <location filename="../src/app/MainWindow.cpp" line="1311"/>
         <source>Loop Analysis</source>
         <translation>回路分析</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1343"/>
+        <location filename="../src/app/MainWindow.cpp" line="1344"/>
         <source>Layer</source>
         <translation>图层</translation>
     </message>
@@ -2418,12 +2418,12 @@ Use the existing model element?</source>
         <translation type="vanished">常量</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1415"/>
+        <location filename="../src/app/MainWindow.cpp" line="1416"/>
         <source>Create lookup</source>
         <translation>创建 Lookup</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1437"/>
+        <location filename="../src/app/MainWindow.cpp" line="1438"/>
         <source>Create data</source>
         <translation>创建数据</translation>
     </message>
@@ -2436,7 +2436,7 @@ Use the existing model element?</source>
         <translation type="vanished">显示层级：%1</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2022"/>
+        <location filename="../src/app/MainWindow.cpp" line="2024"/>
         <source>Unlock model</source>
         <translation>解锁模型</translation>
     </message>
@@ -2445,17 +2445,17 @@ Use the existing model element?</source>
         <translation type="vanished">QDS 文档 (*.qds);;XMILE 模型 (*.xmile *.xml);;Vensim 模型 (*.mdl);;所有文件 (*)</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2257"/>
+        <location filename="../src/app/MainWindow.cpp" line="2259"/>
         <source>Click on the canvas to create a variable</source>
         <translation>在画布上单击以创建变量</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="124"/>
+        <location filename="../src/app/MainWindow.cpp" line="125"/>
         <source>Error</source>
         <translation>错误</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="126"/>
+        <location filename="../src/app/MainWindow.cpp" line="127"/>
         <source>Warning</source>
         <translation>警告</translation>
     </message>
@@ -2467,325 +2467,358 @@ Use the existing model element?</source>
 <context>
     <name>ModelElementEditorDialog</name>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="151"/>
         <source>Allow interactive current-value editing</source>
-        <translation>允许交互式编辑当前值</translation>
+        <translation type="vanished">允许交互式编辑当前值</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="158"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="159"/>
         <source>Time</source>
         <translation>时间</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="158"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="159"/>
         <source>Value</source>
         <translation>数值</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="166"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="167"/>
         <source>X</source>
         <translation>X</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="166"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="167"/>
         <source>Y</source>
         <translation>Y</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="169"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="170"/>
         <source>Definition Editor</source>
         <translation>定义编辑器</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="203"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="208"/>
         <source>Initial value</source>
         <translation>初值</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="203"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="208"/>
         <source>Equation</source>
         <translation>方程</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="205"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="210"/>
         <source>Connected flows</source>
         <translation>关联流量</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="221"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="226"/>
         <source>In: %1  Out: %2</source>
         <translation>流入：%1  流出：%2</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="235"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="240"/>
         <source>Unit</source>
         <translation>单位</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="236"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="241"/>
         <source>Comment</source>
         <translation>注释</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="241"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="245"/>
         <source>Formula</source>
         <translation>公式</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="261"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="266"/>
         <source>Minimum</source>
         <translation>最小值</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="262"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="267"/>
         <source>Maximum</source>
         <translation>最大值</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="263"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="268"/>
         <source>Step</source>
         <translation>步长</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="264"/>
         <source>Simulation range</source>
-        <translation>模拟范围</translation>
+        <translation type="vanished">模拟范围</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="266"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="151"/>
+        <source>Model parameter</source>
+        <translation>模型参数</translation>
+    </message>
+    <message>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="152"/>
+        <source>Allow editing in interactive simulation</source>
+        <translation>允许在交互式仿真中编辑</translation>
+    </message>
+    <message>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="182"/>
+        <source>Use this scalar literal as an adjustable input in Live, slider panels, sensitivity analysis, and Monte Carlo simulations.</source>
+        <translation>将此标量字面量作为可在实时仿真、画布 Slider 面板、敏感性分析和蒙特卡洛模拟中调整的模型参数。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="184"/>
+        <source>Allow editing this element&apos;s current value during an interactive simulation. This does not make it a model parameter.</source>
+        <translation>允许在交互式仿真中编辑此元素的当前值。这不会将其设为模型参数。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="269"/>
+        <source>Parameter range</source>
+        <translation>参数范围</translation>
+    </message>
+    <message>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="271"/>
         <source>Interpolate</source>
         <translation>插值</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="267"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="272"/>
         <source>Hold backward</source>
         <translation>向后保持</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="268"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="273"/>
         <source>Look forward</source>
         <translation>向前取值</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="269"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="274"/>
         <source>Raw</source>
         <translation>原始值</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="276"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="281"/>
         <source>Interpolation</source>
         <translation>插值方式</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="299"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="304"/>
         <source>Automatic</source>
         <translation>自动</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="300"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="305"/>
         <source>TAB</source>
         <translation>TAB</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="301"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="306"/>
         <source>Comma</source>
         <translation>逗号</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="302"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="307"/>
         <source>Semicolon</source>
         <translation>分号</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="307"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="312"/>
         <source>Browse...</source>
         <translation>浏览...</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="311"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="316"/>
         <source>File path</source>
         <translation>文件路径</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="312"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="317"/>
         <source>Delimiter</source>
         <translation>分隔符</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="313"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="318"/>
         <source>Time row or column</source>
         <translation>时间行或列</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="314"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="319"/>
         <source>First data cell</source>
         <translation>首个数据单元格</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="318"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="323"/>
         <source>Refresh preview</source>
         <translation>刷新预览</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="322"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="327"/>
         <source>Open data file</source>
         <translation>打开数据文件</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="323"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="328"/>
         <source>Delimited text (*.csv *.tab *.tsv *.txt);;All files (*)</source>
         <translation>分隔文本 (*.csv *.tab *.tsv *.txt);;所有文件 (*)</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="330"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="335"/>
         <source>Derived equation</source>
         <translation>派生公式</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="331"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="336"/>
         <source>Raw series</source>
         <translation>原始序列</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="332"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="337"/>
         <source>File</source>
         <translation>文件</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="342"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="347"/>
         <source>&lt;array&gt;</source>
         <translation>&lt;数组&gt;</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="374"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="379"/>
         <source>Continuous</source>
         <translation>连续</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="375"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="380"/>
         <source>Extrapolate</source>
         <translation>外推</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="376"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="381"/>
         <source>Discrete</source>
         <translation>离散</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="394"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="399"/>
         <source>Kind</source>
         <translation>类型</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="403"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="408"/>
         <source>Name</source>
         <translation>名称</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="404"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="409"/>
         <source>Type</source>
         <translation>类型</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="520"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="530"/>
         <source>Cannot read file: %1</source>
         <translation>无法读取文件：%1</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="532"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="542"/>
         <source>Preview limited to the first 64 rows and 256 KiB.</source>
         <translation>预览仅显示前 64 行，最多读取 256 KiB。</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="595"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="609"/>
+        <source>Invalid model parameter</source>
+        <translation>模型参数无效</translation>
+    </message>
+    <message>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="610"/>
+        <source>Model parameters must use a scalar numeric literal equation. Clear Model parameter first.</source>
+        <translation>模型参数必须使用标量数值字面量公式。请先取消“模型参数”。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="615"/>
         <source>Invalid range</source>
         <translation>范围无效</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="595"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="615"/>
         <source>The minimum cannot exceed the maximum.</source>
         <translation>最小值不能大于最大值。</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="614"/>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="624"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="634"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="644"/>
         <source>Invalid points</source>
         <translation>无效点表</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="614"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="634"/>
         <source>Every X and Y cell must contain a finite number.</source>
         <translation>每个 X 和 Y 单元格都必须包含有限数值。</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="624"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="644"/>
         <source>The lookup points are invalid.</source>
         <translation>Lookup 点表无效。</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="639"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="659"/>
         <source>Invalid file source</source>
         <translation>文件来源无效</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="640"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="660"/>
         <source>Select a readable file and specify the time axis and first data cell.</source>
         <translation>请选择可读取的文件，并指定时间轴和首个数据单元格。</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="645"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="665"/>
         <source>Unsupported raw data</source>
         <translation>不支持的原始数据</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="645"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="665"/>
         <source>Array raw series cannot be edited in this table.</source>
         <translation>不能在此表格中编辑数组原始序列。</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="660"/>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="670"/>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="679"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="680"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="690"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="699"/>
         <source>Invalid series</source>
         <translation>无效序列</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="660"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="680"/>
         <source>Every time cell must contain a finite number.</source>
         <translation>每个时间单元格都必须包含有限数值。</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="670"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="690"/>
         <source>Every value must be finite or :NA:.</source>
         <translation>每个值都必须是有限数值或 :NA:。</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="679"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="699"/>
         <source>The raw series is invalid.</source>
         <translation>原始序列无效。</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="692"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="712"/>
         <source>Discard original content?</source>
         <translation>丢弃原有内容？</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="693"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="713"/>
         <source>The new type cannot preserve all original content. Switch and discard it?</source>
         <translation>新类型无法保留全部原有内容。是否切换并丢弃？</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="694"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="714"/>
         <source>Switch and discard</source>
         <translation>切换并丢弃</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="701"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="721"/>
         <source>Invalid definition</source>
         <translation>无效定义</translation>
     </message>
     <message>
-        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="701"/>
+        <location filename="../src/app/DefinitionEditorDialogs.cpp" line="721"/>
         <source>The definition cannot be applied.</source>
         <translation>无法应用该定义。</translation>
     </message>
@@ -2807,27 +2840,27 @@ Use the existing model element?</source>
         <translation>模型</translation>
     </message>
     <message>
-        <location filename="../src/app/ModelPanel.cpp" line="67"/>
+        <location filename="../src/app/ModelPanel.cpp" line="69"/>
         <source>Stocks</source>
         <translation>存量</translation>
     </message>
     <message>
-        <location filename="../src/app/ModelPanel.cpp" line="69"/>
+        <location filename="../src/app/ModelPanel.cpp" line="71"/>
         <source>Variables</source>
         <translation>变量</translation>
     </message>
     <message>
-        <location filename="../src/app/ModelPanel.cpp" line="73"/>
+        <location filename="../src/app/ModelPanel.cpp" line="75"/>
         <source>Lookups</source>
         <translation>查找表</translation>
     </message>
     <message>
-        <location filename="../src/app/ModelPanel.cpp" line="75"/>
+        <location filename="../src/app/ModelPanel.cpp" line="77"/>
         <source>Data</source>
         <translation>数据</translation>
     </message>
     <message>
-        <location filename="../src/app/ModelPanel.cpp" line="77"/>
+        <location filename="../src/app/ModelPanel.cpp" line="79"/>
         <source>Macros</source>
         <translation>宏</translation>
     </message>
@@ -2852,12 +2885,12 @@ Use the existing model element?</source>
         <translation type="vanished">删除</translation>
     </message>
     <message>
-        <location filename="../src/app/ModelPanel.cpp" line="273"/>
+        <location filename="../src/app/ModelPanel.cpp" line="275"/>
         <source>%1 (%2/%3)</source>
         <translation>%1 (%2/%3)</translation>
     </message>
     <message>
-        <location filename="../src/app/ModelPanel.cpp" line="71"/>
+        <location filename="../src/app/ModelPanel.cpp" line="73"/>
         <source>Flows</source>
         <translation>流量</translation>
     </message>
@@ -2874,7 +2907,7 @@ Use the existing model element?</source>
         <translation type="vanished">注释</translation>
     </message>
     <message>
-        <location filename="../src/app/ModelPanel.cpp" line="79"/>
+        <location filename="../src/app/ModelPanel.cpp" line="81"/>
         <source>Other</source>
         <translation>其它</translation>
     </message>
@@ -2883,7 +2916,7 @@ Use the existing model element?</source>
         <translation type="vanished">注释 %1</translation>
     </message>
     <message>
-        <location filename="../src/app/ModelPanel.cpp" line="86"/>
+        <location filename="../src/app/ModelPanel.cpp" line="88"/>
         <source>%1 %2</source>
         <translation>%1 %2</translation>
     </message>
@@ -2896,44 +2929,52 @@ Use the existing model element?</source>
         <translation type="vanished">新建数据...</translation>
     </message>
     <message>
-        <location filename="../src/app/ModelPanel.cpp" line="118"/>
+        <location filename="../src/app/ModelPanel.cpp" line="120"/>
         <source>New Macro...</source>
         <translation>新建宏...</translation>
     </message>
     <message>
-        <location filename="../src/app/ModelPanel.cpp" line="127"/>
+        <location filename="../src/app/ModelPanel.cpp" line="129"/>
         <source>Remove from Current View</source>
         <translation>从当前视图移除</translation>
     </message>
     <message>
-        <location filename="../src/app/ModelPanel.cpp" line="127"/>
+        <location filename="../src/app/ModelPanel.cpp" line="129"/>
         <source>Add to Current View</source>
         <translation>添加到当前视图</translation>
     </message>
     <message>
-        <location filename="../src/app/ModelPanel.cpp" line="139"/>
+        <location filename="../src/app/ModelPanel.cpp" line="141"/>
         <source>Edit...</source>
         <translation>编辑...</translation>
     </message>
     <message>
-        <location filename="../src/app/ModelPanel.cpp" line="153"/>
+        <location filename="../src/app/ModelPanel.cpp" line="155"/>
         <source>Delete from Model...</source>
         <translation>从模型删除...</translation>
     </message>
     <message>
-        <location filename="../src/app/ModelPanel.cpp" line="159"/>
+        <location filename="../src/app/ModelPanel.cpp" line="161"/>
         <source>Delete from model</source>
         <translation>从模型删除</translation>
     </message>
     <message>
-        <location filename="../src/app/ModelPanel.cpp" line="160"/>
+        <location filename="../src/app/ModelPanel.cpp" line="162"/>
         <source>Delete this definition from the model and every view?</source>
         <translation>从模型及所有视图中删除此定义吗？</translation>
     </message>
     <message>
-        <location filename="../src/app/ModelPanel.cpp" line="240"/>
+        <location filename="../src/app/ModelPanel.cpp" line="242"/>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
+    </message>
+</context>
+<context>
+    <name>ModelParameterSlider</name>
+    <message>
+        <location filename="../src/app/ModelParameterSlider.cpp" line="193"/>
+        <source>Adjust model parameter</source>
+        <translation>调整模型参数</translation>
     </message>
 </context>
 <context>
@@ -2943,43 +2984,43 @@ Use the existing model element?</source>
         <translation type="vanished">开始</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="245"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="299"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="47"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="49"/>
         <source>Export...</source>
         <translation>导出...</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="245"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="299"/>
         <source>Running Monte Carlo simulation</source>
         <translation>正在运行蒙特卡洛模拟</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="57"/>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="239"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="59"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="293"/>
         <source>Monte Carlo simulation</source>
         <translation>蒙特卡洛模拟</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="86"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="90"/>
         <source>Variable</source>
         <translation>变量</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="86"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="90"/>
         <source>Distribution</source>
         <translation>分布</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="86"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="90"/>
         <source>Distribution parameters</source>
         <translation>分布参数</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="106"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="112"/>
         <source>Parameters</source>
         <translation>参数</translation>
     </message>
@@ -2988,188 +3029,213 @@ Use the existing model element?</source>
         <translation type="vanished">目标变量</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="96"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="101"/>
         <source>Sample count:</source>
         <translation>样本数：</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="113"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="119"/>
         <source>Target:</source>
         <translation>目标变量：</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="118"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="124"/>
         <source>Summary</source>
         <translation>统计摘要</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="119"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="125"/>
         <source>Histogram</source>
         <translation>直方图</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="120"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="126"/>
         <source>Box plot</source>
         <translation>箱线图</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="121"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="127"/>
         <source>Time bands</source>
         <translation>时间分位数带</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="123"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="129"/>
         <source>Results</source>
         <translation>结果</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="135"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="141"/>
         <source>Metric</source>
         <translation>指标</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="135"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="141"/>
         <source>Value</source>
         <translation>数值</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="198"/>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="361"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="227"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="415"/>
         <source>Configure the experiment and start.</source>
         <translation>配置实验并开始。</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="239"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="293"/>
         <source>Select at least one target variable.</source>
         <translation>请至少选择一个目标变量。</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="257"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="311"/>
         <source>Cases: 0 / %1</source>
         <translation>样本：0 / %1</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="266"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="320"/>
         <source>Running the experiment...</source>
         <translation>正在运行实验...</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="262"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="316"/>
         <source>Cases: %1 / %2</source>
         <translation>样本：%1 / %2</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="59"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="47"/>
+        <source>Remove Invalid Parameter</source>
+        <translation>移除无效参数</translation>
+    </message>
+    <message>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="61"/>
         <source>Start Simulation</source>
         <translation>开始模拟</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="282"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="66"/>
+        <source>Remove the selected unavailable parameter from the saved Monte Carlo configuration.</source>
+        <translation>从已保存的蒙特卡洛配置中移除选中的不可用参数。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="185"/>
+        <source> (unavailable)</source>
+        <translation>（不可用）</translation>
+    </message>
+    <message>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="284"/>
+        <source>Invalid model parameter</source>
+        <translation>模型参数无效</translation>
+    </message>
+    <message>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="285"/>
+        <source>%1 is no longer a model parameter. Restore the declaration or remove the invalid parameter before starting.</source>
+        <translation>%1 已不再是模型参数。请恢复参数声明，或在开始前移除无效参数。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="336"/>
         <source>No experiment result.</source>
         <translation>没有实验结果。</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="284"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="338"/>
         <source>The experiment was cancelled. No partial distribution is shown.</source>
         <translation>实验已取消，不显示部分分布结果。</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="291"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="345"/>
         <source>%1: %2 successful samples, %3 failed.</source>
         <translation>%1：成功样本 %2 个，失败 %3 个。</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="292"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="346"/>
         <source>Completed</source>
         <translation>已完成</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="292"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="346"/>
         <source>Completed with failures</source>
         <translation>已完成，但有失败</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="329"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="383"/>
         <source>Count</source>
         <translation>样本数</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="329"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="383"/>
         <source>Mean</source>
         <translation>均值</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="329"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="383"/>
         <source>Std. deviation</source>
         <translation>标准差</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="330"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="384"/>
         <source>Standard error</source>
         <translation>标准误</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="330"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="384"/>
         <source>Minimum</source>
         <translation>最小值</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="330"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="384"/>
         <source>P05</source>
         <translation>P05（第 5 百分位数）</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="331"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="385"/>
         <source>P25</source>
         <translation>P25（第 25 百分位数）</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="331"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="385"/>
         <source>Median (P50)</source>
         <translation>中位数（P50）</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="331"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="385"/>
         <source>P75</source>
         <translation>P75（第 75 百分位数）</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="331"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="385"/>
         <source>P95</source>
         <translation>P95（第 95 百分位数）</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="332"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="386"/>
         <source>Maximum</source>
         <translation>最大值</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="368"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="422"/>
         <source>Export Monte Carlo results</source>
         <translation>导出蒙特卡洛结果</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="369"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="423"/>
         <source>CSV files (*.csv);;All files (*)</source>
         <translation>CSV 文件 (*.csv);;所有文件 (*)</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="382"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="436"/>
         <source>Export failed</source>
         <translation>导出失败</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="385"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="439"/>
         <source>Exported Monte Carlo CSV files.</source>
         <translation>已导出蒙特卡洛 CSV 文件。</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="391"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="445"/>
         <source>Close Monte Carlo simulation</source>
         <translation>关闭蒙特卡洛模拟</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="392"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="446"/>
         <source>Closing will clear the experiment results. Close anyway?</source>
         <translation>关闭将清除实验结果。仍要关闭吗？</translation>
     </message>
@@ -3182,24 +3248,24 @@ Use the existing model element?</source>
         <translation>没有分布数据</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloPlotWidget.cpp" line="134"/>
+        <location filename="../src/app/MonteCarloPlotWidget.cpp" line="141"/>
         <source>Count</source>
         <translation>样本数</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloPlotWidget.cpp" line="116"/>
+        <location filename="../src/app/MonteCarloPlotWidget.cpp" line="124"/>
         <source>%1
 Count: %2</source>
         <translation>%1
 样本数：%2</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloPlotWidget.cpp" line="192"/>
+        <location filename="../src/app/MonteCarloPlotWidget.cpp" line="199"/>
         <source>Time</source>
         <translation>时间</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloPlotWidget.cpp" line="192"/>
+        <location filename="../src/app/MonteCarloPlotWidget.cpp" line="199"/>
         <source>Time: %1</source>
         <translation>时间：%1</translation>
     </message>
@@ -3477,7 +3543,7 @@ Count: %2</source>
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1785"/>
+        <location filename="../src/app/MainWindow.cpp" line="1787"/>
         <source>Edit simulation settings</source>
         <translation>编辑模拟设置</translation>
     </message>
@@ -3621,90 +3687,90 @@ Count: %2</source>
 <context>
     <name>RunFile</name>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="273"/>
+        <location filename="../src/io/src/RunFile.cpp" line="288"/>
         <source>The scalar history does not match the Time column.</source>
         <translation>标量历史与 Time 列的长度不一致。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="279"/>
+        <location filename="../src/io/src/RunFile.cpp" line="294"/>
         <source>The array history does not match the Time column.</source>
         <translation>数组历史与 Time 列的长度不一致。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="288"/>
+        <location filename="../src/io/src/RunFile.cpp" line="303"/>
         <source>The array history has inconsistent dimensions.</source>
         <translation>数组历史的维度不一致。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="720"/>
+        <location filename="../src/io/src/RunFile.cpp" line="744"/>
         <source>Could not create the Run file directory.</source>
         <translation>无法创建 Run 文件目录。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="725"/>
+        <location filename="../src/io/src/RunFile.cpp" line="749"/>
         <source>Could not open the Run file for writing: %1</source>
         <translation>无法打开 Run 文件进行写入：%1</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="729"/>
+        <location filename="../src/io/src/RunFile.cpp" line="753"/>
         <source>Could not write the Run file: %1</source>
         <translation>无法写入 Run 文件：%1</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="739"/>
+        <location filename="../src/io/src/RunFile.cpp" line="763"/>
         <source>Could not open the Run file: %1</source>
         <translation>无法打开 Run 文件：%1</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="754"/>
+        <location filename="../src/io/src/RunFile.cpp" line="778"/>
         <source>The Run metadata is invalid.</source>
         <translation>Run 元数据无效。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="760"/>
+        <location filename="../src/io/src/RunFile.cpp" line="784"/>
         <source>The Run CSV data is invalid.</source>
         <translation>Run 的 CSV 数据无效。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="765"/>
-        <location filename="../src/io/src/RunFile.cpp" line="810"/>
+        <location filename="../src/io/src/RunFile.cpp" line="789"/>
+        <location filename="../src/io/src/RunFile.cpp" line="834"/>
         <source>The Run CSV columns do not match the metadata.</source>
         <translation>Run 的 CSV 列与元数据不匹配。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="772"/>
+        <location filename="../src/io/src/RunFile.cpp" line="796"/>
         <source>The Run Time column is invalid.</source>
         <translation>Run 的 Time 列无效。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="783"/>
+        <location filename="../src/io/src/RunFile.cpp" line="807"/>
         <source>The Run scalar column mapping is invalid.</source>
         <translation>Run 的标量列映射无效。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="792"/>
-        <location filename="../src/io/src/RunFile.cpp" line="797"/>
-        <location filename="../src/io/src/RunFile.cpp" line="802"/>
+        <location filename="../src/io/src/RunFile.cpp" line="816"/>
+        <location filename="../src/io/src/RunFile.cpp" line="821"/>
+        <location filename="../src/io/src/RunFile.cpp" line="826"/>
         <source>The Run array column mapping is invalid.</source>
         <translation>Run 的数组列映射无效。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="820"/>
+        <location filename="../src/io/src/RunFile.cpp" line="844"/>
         <source>The Run CSV data contains an invalid number.</source>
         <translation>Run 的 CSV 数据包含无效数值。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="840"/>
+        <location filename="../src/io/src/RunFile.cpp" line="864"/>
         <source>The Run data is inconsistent.</source>
         <translation>Run 数据不一致。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="851"/>
+        <location filename="../src/io/src/RunFile.cpp" line="875"/>
         <source>The Run directory path is not a directory.</source>
         <translation>Run 目录路径不是目录。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="863"/>
+        <location filename="../src/io/src/RunFile.cpp" line="887"/>
         <source>The Run file name is not a valid encoded Run name.</source>
         <translation>Run 文件名不是有效的编码 Run 名称。</translation>
     </message>
@@ -3872,9 +3938,8 @@ Count: %2</source>
         <translation type="vanished">步长</translation>
     </message>
     <message>
-        <location filename="../src/app/ScalarLiteralSlider.cpp" line="193"/>
         <source>Adjust scalar literal</source>
-        <translation>调整标量字面量</translation>
+        <translation type="vanished">调整标量字面量</translation>
     </message>
 </context>
 <context>
@@ -4094,101 +4159,101 @@ Count: %2</source>
 <context>
     <name>SimulationController</name>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="308"/>
+        <location filename="../src/app/SimulationController.cpp" line="320"/>
         <source>Select model variables for sensitivity analysis.</source>
         <translation>请选择要进行敏感性分析的模型变量。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="331"/>
+        <location filename="../src/app/SimulationController.cpp" line="343"/>
         <source>A simulation is already running.</source>
         <translation>已有模拟正在运行。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="312"/>
-        <location filename="../src/app/SimulationController.cpp" line="336"/>
+        <location filename="../src/app/SimulationController.cpp" line="324"/>
+        <location filename="../src/app/SimulationController.cpp" line="348"/>
         <source>The document is no longer available.</source>
         <translation>文档已不可用。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="318"/>
+        <location filename="../src/app/SimulationController.cpp" line="330"/>
         <source>Sensitivity target is not present in the model: %1</source>
         <translation>敏感性分析目标不在模型中：%1</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="327"/>
+        <location filename="../src/app/SimulationController.cpp" line="339"/>
         <source>Interactive simulation is active.</source>
         <translation>交互式仿真正在运行。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="383"/>
+        <location filename="../src/app/SimulationController.cpp" line="395"/>
         <source>Run name cannot be empty.</source>
         <translation>运行名称不能为空。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="387"/>
+        <location filename="../src/app/SimulationController.cpp" line="399"/>
         <source>A run with this name already exists.</source>
         <translation>已存在同名运行。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="937"/>
+        <location filename="../src/app/SimulationController.cpp" line="950"/>
         <source>The memory-only Run has no file to reload.</source>
         <translation>仅内存的 Run 没有可重新载入的文件。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="981"/>
+        <location filename="../src/app/SimulationController.cpp" line="994"/>
         <source>A memory-only Run cannot be unloaded. Save the document first.</source>
         <translation>仅内存的 Run 不能卸载。请先保存文档。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1024"/>
+        <location filename="../src/app/SimulationController.cpp" line="1037"/>
         <source>The Run name is empty or already in use.</source>
         <translation>Run 名称为空或已被使用。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1034"/>
+        <location filename="../src/app/SimulationController.cpp" line="1047"/>
         <source>The target Run file already exists.</source>
         <translation>目标 Run 文件已存在。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1039"/>
+        <location filename="../src/app/SimulationController.cpp" line="1052"/>
         <source>Could not rename the Run file.</source>
         <translation>无法重命名 Run 文件。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1069"/>
+        <location filename="../src/app/SimulationController.cpp" line="1082"/>
         <source>Could not delete the Run file: %1</source>
         <translation>无法删除 Run 文件：%1</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1135"/>
+        <location filename="../src/app/SimulationController.cpp" line="1148"/>
         <source>External change</source>
         <translation>外部修改</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1152"/>
-        <location filename="../src/app/SimulationController.cpp" line="1160"/>
+        <location filename="../src/app/SimulationController.cpp" line="1165"/>
+        <location filename="../src/app/SimulationController.cpp" line="1173"/>
         <source>Missing file</source>
         <translation>文件缺失</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1195"/>
+        <location filename="../src/app/SimulationController.cpp" line="1208"/>
         <source>A Run file with this name already exists.</source>
         <translation>已存在同名 Run 文件。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="889"/>
-        <location filename="../src/app/SimulationController.cpp" line="1201"/>
-        <location filename="../src/app/SimulationController.cpp" line="1296"/>
+        <location filename="../src/app/SimulationController.cpp" line="902"/>
+        <location filename="../src/app/SimulationController.cpp" line="1214"/>
+        <location filename="../src/app/SimulationController.cpp" line="1309"/>
         <source>Could not create the Run directory.</source>
         <translation>无法创建 Run 目录。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1224"/>
+        <location filename="../src/app/SimulationController.cpp" line="1237"/>
         <source>Select a custom Run directory.</source>
         <translation>请选择自定义 Run 目录。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1293"/>
+        <location filename="../src/app/SimulationController.cpp" line="1306"/>
         <source>A different Run file already uses this name.</source>
         <translation>另一个 Run 文件已使用此名称。</translation>
     </message>
@@ -4232,6 +4297,79 @@ Count: %2</source>
         <location filename="../src/app/SimulationInteractivePage.cpp" line="20"/>
         <source>Checkpoint interval (steps)</source>
         <translation>检查点间隔（步）</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationParametersPage</name>
+    <message>
+        <location filename="../src/app/SimulationParametersPage.cpp" line="16"/>
+        <source>Model Parameters</source>
+        <translation>模型参数</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SimulationParametersPage.cpp" line="24"/>
+        <source>Filter parameters</source>
+        <translation>筛选参数</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SimulationParametersPage.cpp" line="25"/>
+        <source>Filter the parameter list by display name. This does not change the model.</source>
+        <translation>按显示名称筛选参数列表。这不会修改模型。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SimulationParametersPage.cpp" line="27"/>
+        <source>Show only the selected kind of model parameter. This does not change parameter declarations.</source>
+        <translation>仅显示所选类型的模型参数。这不会修改参数声明。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SimulationParametersPage.cpp" line="28"/>
+        <source>All types</source>
+        <translation>全部类型</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SimulationParametersPage.cpp" line="37"/>
+        <source>Model parameter</source>
+        <translation>模型参数</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SimulationParametersPage.cpp" line="37"/>
+        <source>Current value</source>
+        <translation>当前值</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SimulationParametersPage.cpp" line="38"/>
+        <source>Select the scalar literals that are independent model parameters usable by sliders and parameter analyses.</source>
+        <translation>选择可作为自变量并用于 Slider 和参数分析的标量字面量。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SimulationParametersPage.cpp" line="45"/>
+        <source>Search</source>
+        <translation>搜索</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SimulationParametersPage.cpp" line="46"/>
+        <source>Type</source>
+        <translation>类型</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SimulationParametersPage.cpp" line="63"/>
+        <source>Literal Variables</source>
+        <translation>字面量变量</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SimulationParametersPage.cpp" line="65"/>
+        <source>Stock Initial Values</source>
+        <translation>Stock 初值</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SimulationParametersPage.cpp" line="67"/>
+        <source>Constant Flows</source>
+        <translation>恒定 Flow</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SimulationParametersPage.cpp" line="91"/>
+        <source>Declare %1 as an independent model parameter.</source>
+        <translation>将 %1 声明为独立模型参数。</translation>
     </message>
 </context>
 <context>

@@ -183,14 +183,14 @@ Document makeScenario(int scenario, IntegrationMethod method)
     }
 }
 
-SimulationLiteralValues sourceLiteralValues(const SimulationPlan &plan)
+SimulationInputValues sourceLiteralValues(const SimulationPlan &plan)
 {
     const SimulationRun source = SimulationRunner(plan).run();
-    SimulationLiteralValues values;
+    SimulationInputValues values;
     for (const RunVariableInfo &variable : plan.outputVariables()) {
-        if (!variable.isLiteral())
+        if (!variable.inputKind())
             continue;
-        const std::optional<double> value = source.scalarLiteralValue(variable.nameKey());
+        const std::optional<double> value = source.inputValue(variable.nameKey());
         if (value)
             values.insert(variable.nameKey(), *value);
     }
@@ -246,10 +246,10 @@ void expectSameRun(const SimulationRun &actual, const SimulationRun &expected)
         QCOMPARE(variable.nameKey(), expectedVariable.nameKey());
         QCOMPARE(variable.unit(), expectedVariable.unit());
         QCOMPARE(variable.kind(), expectedVariable.kind());
-        QCOMPARE(variable.isLiteral(), expectedVariable.isLiteral());
+        QCOMPARE(variable.inputKind(), expectedVariable.inputKind());
         QCOMPARE(actual.isArraySeries(variable.nameKey()), expected.isArraySeries(variable.nameKey()));
-        if (variable.isLiteral())
-            QCOMPARE(actual.scalarLiteralValue(variable.nameKey()), expected.scalarLiteralValue(variable.nameKey()));
+        if (variable.inputKind())
+            QCOMPARE(actual.inputValue(variable.nameKey()), expected.inputValue(variable.nameKey()));
         if (actual.isArraySeries(variable.nameKey())) {
             const QVector<ArrayValue> actualValues = actual.arraySeries(variable.nameKey());
             const QVector<ArrayValue> expectedValues = expected.arraySeries(variable.nameKey());
@@ -300,7 +300,7 @@ void TestInteractiveSimulation::steppingMatchesDirectRun()
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY2(compiled.plan, "Scenario must compile");
     constexpr quint32 seed = 748392;
-    const SimulationLiteralValues literals = sourceLiteralValues(*compiled.plan);
+    const SimulationInputValues literals = sourceLiteralValues(*compiled.plan);
     const SimulationRun direct = SimulationRunner(*compiled.plan, literals, seed).run();
 
     InteractiveSimulationSession multi(*compiled.plan, literals, {}, seed);
@@ -357,7 +357,7 @@ void TestInteractiveSimulation::checkpointReplayMatchesFullReplay()
     QVERIFY2(compiled.plan, "Scenario must compile");
     qds_checkpoint_profile::reset();
     constexpr quint32 seed = 748392;
-    const SimulationLiteralValues literals = sourceLiteralValues(*compiled.plan);
+    const SimulationInputValues literals = sourceLiteralValues(*compiled.plan);
     InteractiveSimulationSession cached(*compiled.plan, literals, {}, seed, InteractiveSimulationSettings(4));
     InteractiveSimulationSession uncached(*compiled.plan, literals, {}, seed, InteractiveSimulationSettings(0));
     cached.initialize();
@@ -522,7 +522,7 @@ void TestInteractiveSimulation::manualInputDefinesCurrentStep()
     literalDocument.setSimulationSettings({0.0, 1.0, 0.25, 0.25});
     const SimulationCompileResult literalCompiled = compileSimulation(literalDocument);
     QVERIFY(literalCompiled.plan);
-    InteractiveSimulationSession literalSession(*literalCompiled.plan, {{QStringLiteral("input"), 1.0}},
+    InteractiveSimulationSession literalSession(*literalCompiled.plan, {{QStringLiteral("input"), 1.0}, {QStringLiteral("stock"), 0.0}},
         {QStringLiteral("input")});
     literalSession.initialize();
     QVERIFY(literalSession.setCurrentValue(QStringLiteral("input"), 3.0) == std::nullopt);

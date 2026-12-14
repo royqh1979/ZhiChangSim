@@ -1,6 +1,6 @@
 #include "DiagramScene.h"
 #include "DocumentController.h"
-#include "ScalarLiteralSlider.h"
+#include "ModelParameterSlider.h"
 #include "SliderGroupItem.h"
 #include "SliderGroupWidget.h"
 #include <io/DocumentFile.h>
@@ -152,7 +152,9 @@ int main(int argc, char **argv)
         const EntityId id = controller.createVariable(ElementKind::Variable, QPointF(index * 180.0, 0.0));
         controller.renameElement(id, QStringLiteral("Input %1").arg(index));
         controller.setEquation(id, "2");
-        data.literalIds.push_back(id);
+        if (!controller.setModelParameter(id, true))
+            return 1;
+        data.parameterIds.push_back(id);
     }
     QTextStream(stdout) << "operation,operations,total_ms,per_operation_us,allocations,allocation_bytes,"
                            "target_refreshes,other_refreshes,sliders,proxies,handles,compilation_revisions,checksum\n";
@@ -173,7 +175,7 @@ int main(int argc, char **argv)
     timer.restart();
     before = measure(items);
     for (int index = 0; index < updates; ++index)
-        controller.setScalarLiteralValue(data.literalIds.front(), index + 3.0);
+        controller.setModelParameterValue(data.parameterIds.front(), index + 3.0);
     if (controller.compilationRevision() != compilationRevision)
         return 5;
     const int expectedRefreshes = updates * panelCount;
@@ -225,7 +227,7 @@ int main(int argc, char **argv)
     quint64 bindingChecksum = 0;
     for (const SliderGroupItem *item : items) {
         const auto *group = static_cast<const SliderGroupDefinition *>(controller.document().find(item->id()));
-        bindingChecksum += group->data().literalIds.size();
+        bindingChecksum += group->data().parameterIds.size();
     }
     if (bindingChecksum != static_cast<quint64>(panelCount * literalsPerPanel))
         return 14;

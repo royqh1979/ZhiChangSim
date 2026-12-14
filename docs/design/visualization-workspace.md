@@ -1,6 +1,6 @@
 # 可视化工作区、Run 管理与多 View 设计
 
-状态：已定稿，分阶段实施中。Layer、完整多 View 核心、View 标签管理、单活动 Scene、QDS version 2、逐 View Workspace、RunCatalog/模态 Run 管理器、画布 Chart 与 Flow Run 图例、Run results 非模态对话框和 6A/6B 实时仿真均已实现并完成双构建回归，详细规则见 [持久 Slider Group 画布面板设计](slider-groups.md)。
+状态：已定稿，分阶段实施中。Layer、完整多 View 核心、View 标签管理、单活动 Scene、QDS version 2、逐 View Workspace、RunCatalog/模态 Run 管理器、画布 Chart 与 Flow Run 图例、Run results 非模态对话框和 6A/6B 实时仿真均已实现并完成双构建回归，详细规则见 [画布 Slider 面板设计](slider-groups.md)。
 
 ## 1. 目标与基本原则
 
@@ -9,7 +9,7 @@
 - 少量全局资源浏览器使用常驻 Dock；
 - 集中管理任务使用模态对话框；
 - 只读分析和临时结果使用非模态对话框；
-- 需要保留、排版和反复交互的 Chart 与 Slider Group 使用持久化画布对象；
+- 需要保留、排版和反复交互的 Chart 与 画布 Slider 面板 使用持久化画布对象；
 - 多 View 组织模型结构、交互实验和结果分析等不同构图，共享同一模型与 Run 会话。
 
 唯一权威原则：
@@ -39,7 +39,7 @@
 | Run results / Datasets | 模态 RunManagerDialog；各分析对话框自己的 Run 控件；Chart 自己的图例 |
 | Graph | 非模态分析结果对话框；持久化 Chart 是另一种独立画布对象 |
 | Table、Causes Strip、Runs Compare | 非模态分析对话框，沿用各自现有 Run 控件 |
-| Constants | 可持久化 Slider Group；单变量 Slider 和公式编辑器继续存在 |
+| Constants | 可持久化 画布 Slider 面板；单变量 Slider 和公式编辑器继续存在 |
 | 编译及模型诊断 | Model Check Dock |
 | Loop、因果树/链、参数扫描、分布计算 | 非模态分析对话框；需要时操作对应 View 的 AssistLayer |
 
@@ -65,7 +65,7 @@ Document
       ├─ ViewDefinition
       │  ├─ 模型 / Cloud / Connector 的共享定义投影及逐 View 布局
       │  ├─ Comment / LoopIdentifier 等 View 私有对象
-      │  └─ Chart / Slider Group 定义
+      │  └─ Chart / 画布 Slider 面板 定义
       └─ 有序用户 Layer 集合
 
 SimulationController（文档会话，不进入 Document undo）
@@ -86,17 +86,17 @@ Stock、Variable、Flow、Data、Lookup、被 Flow 用作端点的 Cloud，以�
 - 所属 LayerId；
 - 由 Layer 派生的 Visible、Selectable 和当前 View 编辑门禁。
 
-模型名称、公式、单位、FlowEndpoints 和 Literal 值仍只有一份。Connector 的 from/to、Polarity 和 Delay 同样属于共享定义；Route 和 Layer 属于逐 View 投影。任一 View 修改共享语义，其它 View 同步；移动、隐藏、锁定或删除一个投影不影响其它 View。
+模型名称、公式、单位、FlowEndpoints 和参数值仍只有一份。Connector 的 from/to、Polarity 和 Delay 同样属于共享定义；Route 和 Layer 属于逐 View 投影。任一 View 修改共享语义，其它 View 同步；移动、隐藏、锁定或删除一个投影不影响其它 View。
 
 Connector 最后一个投影被移除时删除定义，避免留下无法管理的悬空标注；只要其它 View 仍有投影，定义就保留。模型实体和 Cloud 即使没有投影也仍由 Document/Model 管理。
 
 ### 3.3 View 私有对象
 
-Comment、LoopIdentifier、Chart 和 Slider Group 属于唯一 View。复制或 Duplicate View 时分配新 EntityId，后续编辑不跨 View 自动同步。Connector 不属于这一类：它使用共享定义和逐 View 投影，Duplicate View 只复制投影与布局，不复制 from/to、Polarity 或 Delay 定义。
+Comment、LoopIdentifier、Chart 和 画布 Slider 面板 属于唯一 View。复制或 Duplicate View 时分配新 EntityId，后续编辑不跨 View 自动同步。Connector 不属于这一类：它使用共享定义和逐 View 投影，Duplicate View 只复制投影与布局，不复制 from/to、Polarity 或 Delay 定义。
 
 - Loop Identifier 的连续显示序号以所属 View 的同类型组为范围；Duplicate View 可复制显示序号，但新 View 内增删只重排该 View，不影响其它 View。
 - Chart 保存显示配置，不保存 Run 数据副本。
-- Slider Group 保存控件、布局和 Literal 绑定；它修改的 Literal 值属于共享模型，因此其它 View 的投影和 Chart 会观察同一值变化。
+- 画布 Slider 面板 保存控件、布局和参数绑定；它修改的参数值属于共享模型，因此其它 View 的投影和 Chart 会观察同一值变化。
 
 删除 View 只删除其中的投影和 View 私有对象，不删除模型实体、全局 Layer 以外的资源或 Run。真正删除模型实体时，Document 在一个原子 ChangeSet 中级联删除全部 View 的相关投影和连接。
 
@@ -108,7 +108,7 @@ Comment、LoopIdentifier、Chart 和 Slider Group 属于唯一 View。复制或 
 
 - 每个标签显示 View 名称，点击切换活动 View；标签栏末尾 `+` 创建 View。真实 View 标签可通过拖拽调整持久顺序，`+` 始终恢复在末尾且不能成为排序对象；`tabMoved` 只调用 DocumentController::moveView，undo/redo 后标签顺序同步。标签不显示内联关闭按钮，双击标签最大化/恢复画布区，双击空白处和 `+` 不执行操作；Rename 只通过菜单/右键。
 - 最大化画布只隐藏进入该状态前记录的 Dock 和工具栏，并保留标签栏、菜单栏与状态栏；恢复时还原各控件原先显隐，包括原本隐藏的 Dock。该状态不修改 Document、逐 View 视口或 Undo，也不是操作系统全屏。状态栏已有 Tab Bar 后不重复显示当前 View 名称或切换控件。
-- 不设置独立 View 工具栏；标签栏、标签右键和 View 菜单共享管理动作，Chart 与 Slider Group 创建都使用绘图工具栏，Slider Group 按钮紧跟 Canvas Chart。
+- 不设置独立 View 工具栏；标签栏、标签右键和 View 菜单共享管理动作，Chart 与 画布 Slider 面板 创建都使用绘图工具栏，画布 Slider 面板 按钮紧跟 Canvas Chart。
 - `Ctrl+Tab` / `Ctrl+Shift+Tab` 按持久顺序切换下一个/上一个 View。
 - 每个 View 保存自己的 zoom、中心点和滚动信息；切换时恢复自己的视口。
 - 选择、悬停、工具预览和 AssistLayer 内容按 View/Scene 分离；切回时不把另一 View 的选择或高亮投射过来。
@@ -208,25 +208,25 @@ Simulation → **Manage Runs...** 和 Chart 图例区的 Manage Runs 按钮打�
 - 每张 Chart 的应用会话保存 visibleRunIds 和首次载入记录，寿命超过活动 Scene；这些选择和临时缩放不写入 QDS。RunPresentation 由 SimulationController 的 RunCatalogEntry 持有，同样不持久化。
 - 图例列出 Loaded 且含当前可绘制绑定的 Run。首次 Loaded 默认加入各 Chart 可见集合；Unload 保留选择，重新 Loaded 恢复；Delete 或同名覆盖的新 RunId 不继承旧选择。
 - 图例使用独立 Flow Layout，而非 Qt Charts 默认 QLegend。每项含勾选框、颜色块和名称，按可用宽度自动换行；图例区最多约三行，超出后只显示竖向滚动条。勾选只修改本 Chart，不反写 Loaded 或影响其它结果视图。
-- RunPresentation 按 RunId 在同一会话内跨 Run results 与 Chart 一致，32 个预设颜色先用于实线、再以虚线形成第二组 32 个组合，超过后继续生成不冲突颜色；改名只刷新文字。tooltip 列出全部 Scalar Literal 输入并突出与当前 Document 不同的值。
+- RunPresentation 按 RunId 在同一会话内跨 Run results 与 Chart 一致，32 个预设颜色先用于实线、再以虚线形成第二组 32 个组合，超过后继续生成不冲突颜色；改名只刷新文字。tooltip 列出全部 Model Parameter 输入并突出与当前 Document 不同的值。
 - 图例区只显示 Run 条目，不含 Runs/Manage Runs header；模态管理器继续从 Simulation 菜单打开。所有 Run 隐藏时保留 Chart 和条目并显示明确空状态，不自动重新勾选。
 - 独立 Canvas Chart 主入口在活动 View 创建 Chart；Graph 主入口继续打开分析结果界面。普通 Run 成功继续自动显示当前 Graph 结果，但不自动创建 Chart。Graph、Table、Causes Strip 和 Runs Compare 暂按现有结构保留，后续迁移为非模态对话框，不新增画布 Chart 式图例。
 - TimeSeriesChartWidget 继续隔离官方 Qt Charts；Scene 通过受控 Item/代理承载 Graph 或 Causes Strip。标题属于 ChartItem 外框并可拖动，右键统一管理变量、类型和 Layer。Layer Locked 禁止持久对象编辑；全局 Lock model 禁止几何和模型编辑，但允许 Chart Settings 与 Run 勾选、图例滚动、曲线交互等分析操作。
 - Live 作为图例独立临时项固定置首，与已勾选命名 Run 同时显示；命名序列先添加、Live 最后添加并覆盖其它曲线。参数实验 Case 仍由其结果对话框管理，只有显式提升后才成为普通命名 Run。
 
-## 8. Slider Group 与交互模拟
+## 8. 画布 Slider 面板 与交互模拟
 
-Slider Group 是持久化 ViewElement，不是 Constants Dock 的替代品副本，而是 Literal 输入的另一种编辑投影：
+画布 Slider 面板 是持久化 ViewElement，不是 Constants Dock 的替代品副本，而是参数输入的另一种编辑投影：
 
-- 保存有序 Literal EntityId 绑定、位置和尺寸；组成员可来自用户选择或“全部 Scalar Literal”。每个 View 可创建任意多个面板，同一 Literal 可重复出现在同 View 的不同面板和不同 View 中，所有控件通过 DocumentController 修改同一个模型值。
+- 保存有序参数EntityId 绑定、位置和尺寸；组成员可来自用户选择或“全部 Model Parameter”。每个 View 可创建任意多个面板，同一参数可重复出现在同 View 的不同面板和不同 View 中，所有控件通过 DocumentController 修改同一个模型值。
 - 面板无标题，采用“变量名＋当前值”与单独 Slider 的两行紧凑布局；外边距 4px、行距 2px，无横向或纵向滚动条，内容按边界裁剪，用户通过八向手柄调整大小。只有 Slider 改值，变量名、数值、边框和空白都用于拖动面板。
-- 删除 Literal 时移除各组绑定并保留组对象；跨 View/文档复制只保留能合法重映射的绑定，不留悬空 EntityId。右键复用公共菜单，自己的设置对话框通过勾选列表决定显示变量。
-- 全局 Lock model 时仍允许合法 Literal Slider 为下一次/实时 Run 改值，但禁止几何和成员配置；所属 Layer Locked 时该组全部不可编辑。
+- 删除参数时移除各组绑定并保留组对象；跨 View/文档复制只保留能合法重映射的绑定，不留悬空 EntityId。右键复用公共菜单，自己的设置对话框通过勾选列表决定显示变量。
+- 全局 Lock model 时仍允许合法参数Slider 为下一次/实时 Run 改值，但禁止几何和成员配置；所属 Layer Locked 时该组全部不可编辑。
 - 单变量 Slider、输入变量颜色和未选中数值显示继续遵循交互式模拟设计。
 
 交互会话、latest-wins、会话种子和快照仍由 SimulationController 统一拥有。全部 View 的 Chart 观察同一个 Live Run；非活动 View 不在后台重复执行 Worker或重绘，激活时再刷新。Table 等分析对话框可以显示同一 Live Run，但不另建实时会话。
 
-实施拆分为 6A/6B：6A 先以现有单变量 Slider 完成实时会话、临时曲线、输入显示和快照，保留 Constants；6B 再实现持久 Slider Group 并移除 Constants。详细边界以 [交互式模拟设计](live-simulation.md) §1.1 为准。
+实施拆分为 6A/6B：6A 先以现有单变量 Slider 完成实时会话、临时曲线、输入显示和快照，保留 Constants；6B 再实现持久画布 Slider 面板 并移除 Constants。详细边界以 [交互式模拟设计](live-simulation.md) §1.1 为准。
 
 ## 9. 分析对话框与 View 联动
 
@@ -241,7 +241,7 @@ Slider Group 是持久化 ViewElement，不是 Constants Dock 的替代品副本
 
 ### 10.1 QDS
 
-QDS 完整保存有序 View、ViewId/名称、逐 View ViewDefinition、用户 Layer、投影归属、View 私有对象、Chart/Slider Group 定义，以及 Workspace 中的活动 View 和逐 View 视口。
+QDS 完整保存有序 View、ViewId/名称、逐 View ViewDefinition、用户 Layer、投影归属、View 私有对象、Chart/画布 Slider 面板 定义，以及 Workspace 中的活动 View 和逐 View 视口。
 
 旧单视图 QDS 在 I/O 边界一次性升级为一个 Default View；当前 hideLevel/exactLevel 的升级仍遵循 Layer 设计。运行时不得同时保留单 Diagram 与多 View 两套可写路径。
 
@@ -249,11 +249,11 @@ Run 文件仍位于伴生目录，不嵌入 QDS。RunCatalog、Loaded 状态、R
 
 ### 10.2 MDL / XMILE
 
-MDL/XMILE 的语义模型继续全局导入，当前单 Sketch/View 映射到一个 Default View。Chart、Slider Group、Layer 和额外 View 在格式没有等价表达时按明确警告丢弃；不得反写 hid 或伪造标准 XMILE 对象。多 View 的 MDL/XMILE 往返不是首版目标，需要单独评审格式映射。
+MDL/XMILE 的语义模型继续全局导入，当前单 Sketch/View 映射到一个 Default View。Chart、画布 Slider 面板、Layer 和额外 View 在格式没有等价表达时按明确警告丢弃；不得反写 hid 或伪造标准 XMILE 对象。多 View 的 MDL/XMILE 往返不是首版目标，需要单独评审格式映射。
 
 ### 10.3 撤销边界
 
-进入 Document undo/redo：View CRUD/排序、投影添加/移除、Layer 操作、View 私有对象和 Chart/Slider Group 持久配置、Literal 值编辑。
+进入 Document undo/redo：View CRUD/排序、投影添加/移除、Layer 操作、View 私有对象和 Chart/画布 Slider 面板 持久配置、参数值编辑。
 
 不进入 Document undo/redo：活动 View 切换、视口、选择/悬停、Run 发现/加载/卸载/改名/删除、逐 Chart Run 显隐、Live Run、建立快照及分析对话框状态。
 
@@ -274,7 +274,7 @@ MDL/XMILE 的语义模型继续全局导入，当前单 Sketch/View 映射到一
 - 同一模型实体在两个 View 中语义同步、布局/Layer/锁定独立；Duplicate View 不增加模型变量或 Run。
 - View 私有对象编辑不跨 View 自动同步；Loop 序号只在所属 View 内重排。
 - Layer Locked 与 Lock model 的范围不混淆；全局模型级联不被局部锁截断。
-- Chart/Slider Group 完整覆盖增删改、复制粘贴、undo/redo、QDS 往返、缺失绑定和文档 reset。
+- Chart/画布 Slider 面板 完整覆盖增删改、复制粘贴、undo/redo、QDS 往返、缺失绑定和文档 reset。
 - 多 View 的 Model Check 定位、Loop AssistLayer、关闭 View/文档和 Worker 销毁顺序无悬挂更新。
 - 每个实施阶段完成正式 Qt Test、适用 profile、Release 后 Debug 全量回归和自审，再停止等待用户审核。
 

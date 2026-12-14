@@ -62,6 +62,7 @@ python tests/profile/check_random_samples.py random-samples.csv
 - [多目标敏感性分析共享 Run](sensitivity.md)。
 - [参数实验执行器](parameter-experiments.md)：Independent/Cartesian、Monte Carlo/LHS 的矩阵、Run、摘要和分阶段耗时。
 - [标量 Literal 输入、Plan 复用与 Lock/Slider](literal-plan-reuse.md)。
+- [Model Parameters 与 Plan/画布 Slider 面板](model-parameters.md)：三类固定输入的 Plan 复用、checksum 和多面板刷新计数。
 - [应用设置对话框](app-settings.md)。
 - [About 对话框](about-dialog.md)：真实对话框构造、完整版本/Qt/链接校验计数及模态交互测试边界。
 - [Model 定义编辑器](model-definition-editors.md)。
@@ -77,7 +78,7 @@ python tests/profile/check_random_samples.py random-samples.csv
 - [画布 Chart 与 Flow Run 图例](canvas-charts.md)：10 Chart、200 Run、2000 勾选项的创建、独立切换、Flow 重排、改名和 View 恢复；消除新增图重复重建。
 - [交互式仿真画布](interactive-simulation-ui.md)：100 标量元素、200 次 Forward 的值投影、几何变化、真实 paint 和长期 ProxyWidget 审查。
 - [实时仿真](live-simulation.md)：30 次串行/突发 Literal 输入、2001 样本 Live Run、活动 Chart 端到端延迟、latest-wins 发布计数和 Plan 复用。
-- [Slider Group 画布面板](slider-groups.md)：10 面板×20 Literal 的创建、目标刷新、缩放、View 恢复和 QDS 往返。
+- [画布 Slider 面板](slider-groups.md)：10 面板×20 Literal 的创建、目标刷新、缩放、View 恢复和 QDS 往返。
 - [会话恢复与布局性能](recovery-layout.md)：100 次真实打开、中心恢复和结果面板显隐检查。
 - [单位分析性能](unit-analysis.md)：500 个带单位变量的完整检查、诊断计数和单位字符串缓存审查。
 - [Loop 分析性能](loop-analysis.md)：500 元素的依赖分析、极性映射、Johnson 回路枚举、scope、结果截断及纯 Connector 的 Sketch 对照。

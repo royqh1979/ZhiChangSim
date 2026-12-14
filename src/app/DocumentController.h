@@ -66,7 +66,7 @@ public:
     void removeElements(const QVector<qds::core::EntityId> &ids);
     bool renameElement(qds::core::EntityId id, const QString &name);
     void setEquation(qds::core::EntityId id, const QString &equation);
-    bool setScalarLiteralValue(qds::core::EntityId id, double value);
+    bool setModelParameterValue(qds::core::EntityId id, double value);
     void setInitialEquation(qds::core::EntityId id, const QString &equation);
     void setUnit(qds::core::EntityId id, const QString &unit);
     void setComment(qds::core::EntityId id, const QString &comment);
@@ -80,7 +80,8 @@ public:
     bool defineMacro(const qds::core::MacroDefinitionData &macro);
     bool setMacro(const qds::core::MacroSignature &signature, const qds::core::MacroDefinitionData &macro);
     bool removeMacro(const qds::core::MacroSignature &signature);
-    bool setSimulationRange(qds::core::EntityId id, const std::optional<qds::core::SimulationRange> &range);
+    bool setParameterRange(qds::core::EntityId id, const std::optional<qds::core::SimulationRange> &range);
+    bool setModelParameter(qds::core::EntityId id, bool parameter);
     bool setSimulationSettings(const qds::core::SimulationSettings &settings);
     bool setInteractiveSimulationSettings(const qds::core::InteractiveSimulationSettings &settings);
     bool setMonteCarloSettings(const qds::core::MonteCarloSettings &settings);

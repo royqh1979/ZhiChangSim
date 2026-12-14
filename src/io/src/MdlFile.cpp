@@ -636,9 +636,9 @@ QList<QPointF> parsePoints(const QString &text)
     return result;
 }
 
-QString unitAndRange(const QString &metadata, bool &hasRange, std::optional<SimulationRange> &simulationRange)
+QString unitAndRange(const QString &metadata, bool &hasRange, std::optional<SimulationRange> &parameterRange)
 {
-    simulationRange.reset();
+    parameterRange.reset();
     const int bracket = findOutside(metadata, '[');
     hasRange = bracket >= 0;
     if (bracket < 0)
@@ -657,7 +657,7 @@ QString unitAndRange(const QString &metadata, bool &hasRange, std::optional<Simu
         if (minimumOk && maximumOk && stepOk) {
             const SimulationRange candidate {minimum, maximum, step};
             if (candidate.isValid())
-                simulationRange = candidate;
+                parameterRange = candidate;
         }
     }
     return metadata.left(bracket).trimmed();
@@ -799,10 +799,10 @@ bool parseVariableRecord(const QString &record, VariableDef &definition, bool &s
     definition.data.kind = stock ? ElementKind::Stock
         : assignment.operation == QStringLiteral(":=") ? ElementKind::Data : ElementKind::Variable;
     if (parts.size() > 1)
-        definition.data.unit = unitAndRange(parts[1], hasRange, definition.data.simulationRange);
-    if (definition.data.simulationRange) {
+        definition.data.unit = unitAndRange(parts[1], hasRange, definition.data.parameterRange);
+    if (definition.data.parameterRange) {
         if (stock || !isNumericLiteralFormula(analyzeFormula(right)))
-            definition.data.simulationRange.reset();
+            definition.data.parameterRange.reset();
         else
             hasRange = false;
     }
@@ -1028,18 +1028,13 @@ bool mergeDefinitions(QVector<VariableDef> &definitions, QString *errorMessage)
     return true;
 }
 
-bool restoreElement(Document &document, const ElementSnapshot &data, QHash<QString, EntityId> &ids, QString *errorMessage)
+bool restoreElement(Document &document, ElementSnapshot data, QHash<QString, EntityId> &ids, QString *errorMessage)
 {
     const QString name = data.displayName;
+    applyImportedParameterDefaults(data);
     if (!document.restore(data))
         return fail(errorMessage, QStringLiteral("Cannot restore model element: %1").arg(name));
     const EntityId id = document.findByName(name)->id();
-    const auto *model = dynamic_cast<const ModelElement *>(document.find(id));
-    if (model && document.isScalarLiteralVariable(id) && !model->simulationRange()) {
-        const std::optional<double> literal = numericLiteralValue(model->formula());
-        if (!literal || !document.setSimulationRange(id, defaultSimulationRange(*literal)))
-            return fail(errorMessage, QStringLiteral("Cannot create default simulation range: %1").arg(name));
-    }
     ViewProjection projection;
     projection.layerId = document.view(kDefaultViewId).defaultLayerId();
     if (!document.addProjection(kDefaultViewId, id, projection))
@@ -1628,7 +1623,7 @@ bool MdlFile::importText(const QString &text, Document &document, QString *error
             continue;
         ElementSnapshot data = definition.data;
         data.kind = ElementKind::Flow;
-        data.simulationRange.reset();
+        data.parameterRange.reset();
         const FlowConnection connection = connections.value(nameKey);
         const EntityId open = parsed.createCloud(kDefaultViewId);
         if (open == 0)

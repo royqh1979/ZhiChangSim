@@ -24,10 +24,11 @@ using namespace qds::core;
 class SimulationRunRequest
 {
 public:
-    SimulationRunRequest(std::shared_ptr<const SimulationPlan> plan, SimulationLiteralValues literalValues,
+    SimulationRunRequest(std::shared_ptr<const SimulationPlan> plan, SimulationInputValues literalValues,
         QString runName, quint64 modelRevision, QVector<RunVariableInfo> variables,
         QHash<QString, QVector<QString>> causes, QStringList sensitivityTargets = {},
-        SensitivityRanges sensitivityRanges = {}, std::optional<quint32> randomSeedOverride = std::nullopt)
+        SensitivityRanges sensitivityRanges = {}, std::optional<quint32> randomSeedOverride = std::nullopt,
+        QSet<QString> modelParameters = {})
         : plan(std::move(plan))
         , literalValues(std::move(literalValues))
         , runName(std::move(runName))
@@ -37,11 +38,12 @@ public:
         , sensitivityTargets(std::move(sensitivityTargets))
         , sensitivityRanges(std::move(sensitivityRanges))
         , randomSeedOverride(randomSeedOverride)
+        , modelParameters(std::move(modelParameters))
     {
     }
 
     std::shared_ptr<const SimulationPlan> plan;
-    SimulationLiteralValues literalValues;
+    SimulationInputValues literalValues;
     QString runName;
     quint64 modelRevision = 0;
     QVector<RunVariableInfo> variables;
@@ -49,13 +51,14 @@ public:
     QStringList sensitivityTargets;
     SensitivityRanges sensitivityRanges;
     std::optional<quint32> randomSeedOverride;
+    QSet<QString> modelParameters;
 };
 
 class ExperimentRunRequest
 {
 public:
     ExperimentRunRequest(std::shared_ptr<const SimulationPlan> plan, ExperimentSpec spec,
-        SimulationLiteralValues literalValues)
+        SimulationInputValues literalValues)
         : plan(std::move(plan))
         , spec(std::move(spec))
         , literalValues(std::move(literalValues))
@@ -64,7 +67,7 @@ public:
 
     std::shared_ptr<const SimulationPlan> plan;
     ExperimentSpec spec;
-    SimulationLiteralValues literalValues;
+    SimulationInputValues literalValues;
 };
 
 namespace {
@@ -102,13 +105,11 @@ RunPresentation generatedRunPresentation(quint64 serial)
     return {QColor::fromHsvF(hue, saturation, value), serial % 2 == 0 ? Qt::SolidLine : Qt::DashLine};
 }
 
-SimulationLiteralValues currentScalarLiteralValues(const Document &document)
+SimulationInputValues currentScalarInputValues(const Document &document)
 {
-    SimulationLiteralValues values;
+    SimulationInputValues values;
     for (const ModelElement &element : document.model().elements()) {
-        if (!document.isScalarLiteralVariable(element.id()))
-            continue;
-        const std::optional<double> value = numericLiteralValue(element.formula());
+        const std::optional<double> value = document.scalarLiteralTargetValue(element.id());
         if (value)
             values.insert(element.nameKey(), *value);
     }
@@ -134,10 +135,20 @@ SensitivityRanges currentSensitivityRanges(const Document &document)
 {
     SensitivityRanges ranges;
     for (const ModelElement &element : document.model().elements()) {
-        if (document.isScalarLiteralVariable(element.id()) && element.simulationRange())
-            ranges.insert(element.nameKey(), *element.simulationRange());
+        if (document.isModelParameter(element.id()) && element.parameterRange())
+            ranges.insert(element.nameKey(), *element.parameterRange());
     }
     return ranges;
+}
+
+QSet<QString> currentModelParameters(const Document &document)
+{
+    QSet<QString> parameters;
+    for (const ModelElement &element : document.model().elements()) {
+        if (document.isModelParameter(element.id()))
+            parameters.insert(element.nameKey());
+    }
+    return parameters;
 }
 
 QVector<RunVariableInfo> planVariables(const SimulationPlan &plan)
@@ -170,7 +181,8 @@ public:
     {
         if (!m_request->sensitivityTargets.isEmpty()) {
             const SensitivityResult result = evaluateSensitivity(*m_request->plan, m_request->sensitivityTargets,
-                m_request->literalValues, m_request->sensitivityRanges, [this]() { return m_cancelRequested->load(); });
+                m_request->literalValues, m_request->sensitivityRanges, [this]() { return m_cancelRequested->load(); },
+                m_request->modelParameters);
             emit sensitivityFinished(std::make_shared<const SensitivityResult>(result), m_generation);
             return;
         }
@@ -396,10 +408,11 @@ bool SimulationController::startInternal(const QString &runName, bool overwrite,
         m_lastRunName = name;
 
     m_activeRequest = std::make_shared<SimulationRunRequest>(m_cachedPlan,
-        currentScalarLiteralValues(m_documentController->document()), name,
+        currentScalarInputValues(m_documentController->document()), name,
         m_documentController->simulationRevision(), m_cachedVariables, m_cachedCauses, sensitivityTargets,
         !sensitivityTargets.isEmpty() ? currentSensitivityRanges(m_documentController->document())
-                          : SensitivityRanges {});
+                          : SensitivityRanges {}, std::nullopt,
+        !sensitivityTargets.isEmpty() ? currentModelParameters(m_documentController->document()) : QSet<QString> {});
     m_cancelRequested = std::make_shared<std::atomic_bool>(false);
     const quint64 generation = ++m_generation;
 
@@ -429,7 +442,7 @@ bool SimulationController::startExperiment(const ExperimentSpec &spec, const QSt
         return false;
     m_taskKind = TaskKind::Experiment;
     auto request = std::make_shared<ExperimentRunRequest>(m_cachedPlan, spec,
-        currentScalarLiteralValues(m_documentController->document()));
+        currentScalarInputValues(m_documentController->document()));
     m_cancelRequested = std::make_shared<std::atomic_bool>(false);
     const quint64 generation = ++m_generation;
     auto *thread = new QThread(this);
@@ -457,7 +470,7 @@ std::shared_ptr<const ExperimentResult> SimulationController::runExperimentSync(
         return {};
     m_taskKind = TaskKind::Experiment;
     const auto request = std::make_shared<ExperimentRunRequest>(m_cachedPlan, spec,
-        currentScalarLiteralValues(m_documentController->document()));
+        currentScalarInputValues(m_documentController->document()));
     m_cancelRequested = std::make_shared<std::atomic_bool>(false);
     const quint64 generation = ++m_generation;
     const auto cancelFlag = m_cancelRequested;
@@ -555,7 +568,7 @@ bool SimulationController::requestLiveRun()
     m_taskKind = TaskKind::Live;
     m_liveInputRevision = m_documentController->simulationRevision();
     m_activeRequest = std::make_shared<SimulationRunRequest>(m_cachedPlan,
-        currentScalarLiteralValues(m_documentController->document()), QStringLiteral("Live"),
+        currentScalarInputValues(m_documentController->document()), QStringLiteral("Live"),
         m_liveInputRevision, m_cachedVariables, m_cachedCauses, QStringList(), SensitivityRanges {}, m_liveSessionSeed);
     m_cancelRequested = std::make_shared<std::atomic_bool>(false);
     const quint64 generation = ++m_generation;
@@ -602,7 +615,7 @@ bool SimulationController::setInteractiveSimulationEnabled(bool enabled)
     const quint64 clock = static_cast<quint64>(QDateTime::currentMSecsSinceEpoch());
     const quint32 seed = static_cast<quint32>(clock ^ (clock >> 32)) ^ (++m_liveSessionSerial * quint32(0x9e3779b9));
     auto session = std::make_unique<InteractiveSimulationSession>(*m_cachedPlan,
-        currentScalarLiteralValues(m_documentController->document()), interactiveNames, seed,
+        currentScalarInputValues(m_documentController->document()), interactiveNames, seed,
         m_documentController->document().interactiveSimulationSettings());
     const SimulationRun initial = session->initialize();
     if (initial.status() != SimulationRunStatus::Completed) {

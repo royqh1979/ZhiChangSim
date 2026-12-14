@@ -234,13 +234,15 @@ void prependSliderGroupUpdates(const Document &document, const QHash<EntityId, E
     }
 }
 
-bool isScalarLiteralData(const ElementSnapshot &data);
-
 bool diagramChanged(const ElementSnapshot &before, const ElementSnapshot &after)
 {
     return before.kind != after.kind || before.displayName != after.displayName
         || before.content != after.content || before.flowEndpoints != after.flowEndpoints
-        || (before.equation != after.equation && (isScalarLiteralData(before) || isScalarLiteralData(after)))
+        || (before.equation != after.equation
+            && (scalarLiteralTargetKind(before) || scalarLiteralTargetKind(after)))
+        || (before.initialEquation != after.initialEquation
+            && (scalarLiteralTargetKind(before) || scalarLiteralTargetKind(after)))
+        || before.modelParameter != after.modelParameter
         || before.loopKind != after.loopKind || before.loopDirection != after.loopDirection
         || before.loopName != after.loopName || before.loopSerial != after.loopSerial
         || !(before.chartData == after.chartData) || !(before.sliderGroupData == after.sliderGroupData)
@@ -313,13 +315,6 @@ enum class SimulationChange {
     Structural
 };
 
-bool isScalarLiteralData(const ElementSnapshot &data)
-{
-    return data.kind == ElementKind::Variable && data.dimensions.isEmpty()
-        && normalizeIdentifier(data.displayName) != QStringLiteral("noise_seed")
-        && isNumericLiteralFormula(analyzeFormula(data.equation));
-}
-
 SimulationChange simulationChange(const ElementChangeRecord &record)
 {
     if (record.kind >= ElementKind::Connector)
@@ -332,13 +327,20 @@ SimulationChange simulationChange(const ElementChangeRecord &record)
     const ElementSnapshot &after = *record.after;
     if (before.kind != after.kind || before.displayName != after.displayName
         || before.dimensions != after.dimensions || before.elementEquations != after.elementEquations
-        || before.unit != after.unit || before.initialEquation != after.initialEquation
-        || before.flowEndpoints != after.flowEndpoints)
+        || before.unit != after.unit || before.flowEndpoints != after.flowEndpoints) {
         return SimulationChange::Structural;
-    if (before.equation == after.equation)
+    }
+    const bool equationChanged = before.equation != after.equation;
+    const bool initialChanged = before.initialEquation != after.initialEquation;
+    if (!equationChanged && !initialChanged)
         return SimulationChange::None;
-    return isScalarLiteralData(before) && isScalarLiteralData(after)
-        ? SimulationChange::ScalarLiteral : SimulationChange::Structural;
+    const auto beforeInput = qds::core::scalarLiteralTargetKind(before);
+    const auto afterInput = qds::core::scalarLiteralTargetKind(after);
+    if (!beforeInput || !afterInput || *beforeInput != *afterInput)
+        return SimulationChange::Structural;
+    if (*beforeInput == ScalarLiteralTargetKind::StockInitialValue)
+        return initialChanged && !equationChanged ? SimulationChange::ScalarLiteral : SimulationChange::Structural;
+    return equationChanged && !initialChanged ? SimulationChange::ScalarLiteral : SimulationChange::Structural;
 }
 
 SimulationChange combinedSimulationChange(const ChangeSet &changes)
@@ -926,11 +928,14 @@ void DocumentController::setEquation(EntityId id, const QString &equation)
     pushChanges(ChangeSet {{std::move(record)}}, true);
 }
 
-bool DocumentController::setScalarLiteralValue(EntityId id, double value)
+bool DocumentController::setModelParameterValue(EntityId id, double value)
 {
-    if (!std::isfinite(value) || !m_document.isScalarLiteralVariable(id))
+    if (!std::isfinite(value) || !m_document.isModelParameter(id))
         return false;
-    setEquation(id, QString::number(value, 'g', 17));
+    if (m_document.scalarLiteralTargetKind(id) == ScalarLiteralTargetKind::StockInitialValue)
+        setInitialEquation(id, QString::number(value, 'g', 17));
+    else
+        setEquation(id, QString::number(value, 'g', 17));
     return true;
 }
 
@@ -1129,7 +1134,7 @@ void DocumentController::notifyMacroChange()
     notify(ChangeNotification {});
 }
 
-bool DocumentController::setSimulationRange(EntityId id, const std::optional<SimulationRange> &range)
+bool DocumentController::setParameterRange(EntityId id, const std::optional<SimulationRange> &range)
 {
     if (!m_document.find(id))
         return false;
@@ -1137,7 +1142,24 @@ bool DocumentController::setSimulationRange(EntityId id, const std::optional<Sim
     record.id = id;
     record.kind = m_document.find(id)->kind();
     record.before = m_document.capture(id);
-    if (!m_document.setSimulationRange(id, range))
+    if (!m_document.setParameterRange(id, range))
+        return false;
+    record.after = m_document.capture(id);
+    if (*record.before == *record.after)
+        return true;
+    pushChanges(ChangeSet {{std::move(record)}}, true);
+    return true;
+}
+
+bool DocumentController::setModelParameter(EntityId id, bool parameter)
+{
+    if (!m_document.find(id))
+        return false;
+    ElementChangeRecord record;
+    record.id = id;
+    record.kind = m_document.find(id)->kind();
+    record.before = m_document.capture(id);
+    if (!m_document.setModelParameter(id, parameter))
         return false;
     record.after = m_document.capture(id);
     if (*record.before == *record.after)
@@ -1885,7 +1907,7 @@ QVector<EntityId> DocumentController::pasteClipboard(const ClipboardData &clipbo
             const Vec2 position = sourceProjection.position + Vec2({offset.x(), offset.y()});
             EntityId id = 0;
             SliderGroupDefinition::Data sliderData = source.sliderGroupData;
-            sliderData.literalIds.clear();
+            sliderData.parameterIds.clear();
             if (source.kind == ElementKind::Flow) {
                 if (!idMap.count(source.flowEndpoints.from) || !idMap.count(source.flowEndpoints.to))
                     continue;
@@ -1904,10 +1926,10 @@ QVector<EntityId> DocumentController::pasteClipboard(const ClipboardData &clipbo
             } else if (source.kind == ElementKind::Chart) {
                 id = m_document.createChart(m_activeViewId, source.chartData, position);
             } else if (source.kind == ElementKind::SliderGroup) {
-                for (EntityId sourceLiteral : source.sliderGroupData.literalIds) {
-                    const auto mapped = idMap.find(sourceLiteral);
-                    if (mapped != idMap.end() && m_document.isScalarLiteralVariable(mapped->second))
-                        sliderData.literalIds.push_back(mapped->second);
+                for (EntityId sourceParameter : source.sliderGroupData.parameterIds) {
+                    const auto mapped = idMap.find(sourceParameter);
+                    if (mapped != idMap.end() && m_document.isModelParameter(mapped->second))
+                        sliderData.parameterIds.push_back(mapped->second);
                 }
                 id = m_document.createSliderGroup(m_activeViewId, sliderData, position);
             } else if (source.kind == ElementKind::Lookup) {

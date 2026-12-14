@@ -27,6 +27,7 @@ void createModel(DocumentController &document, double stop = 2.0)
     model.rename(rate, "Rate");
     model.setInitialEquation(stock, "0");
     model.setEquation(rate, "1");
+    model.setModelParameter(rate, true);
     model.setEquation(flow, "Rate");
     model.setSimulationSettings({0.0, stop, 1.0, 1.0});
     document.replaceDocument(std::move(model));
@@ -77,7 +78,7 @@ void TestExperimentController::lifecycleAndPlanReuse()
     QCOMPARE(controller.lastRunName(), QStringLiteral("ordinary"));
 
     const EntityId rate = document.document().findByName("Rate")->id();
-    QVERIFY(document.setScalarLiteralValue(rate, 3.0));
+    QVERIFY(document.setModelParameterValue(rate, 3.0));
     QVERIFY(controller.startExperiment(experimentSpec()));
     waitFinished(controller, SimulationSessionStatus::Completed);
     QCOMPARE(controller.compilationCount(), quint64(1));

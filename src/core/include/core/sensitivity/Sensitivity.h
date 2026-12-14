@@ -3,6 +3,7 @@
 #include <core/simulation/Simulation.h>
 
 #include <QHash>
+#include <QSet>
 #include <QStringList>
 #include <QVector>
 
@@ -57,7 +58,8 @@ struct SensitivityResult {
 };
 
 SensitivityResult evaluateSensitivity(const SimulationPlan &plan, const QStringList &targets,
-    const SimulationLiteralValues &baseValues, const SensitivityRanges &ranges,
-    const SimulationRunner::Cancellation &cancelled = {});
+    SimulationInputValues baseValues, const SensitivityRanges &ranges,
+    const SimulationRunner::Cancellation &cancelled = {},
+    std::optional<QSet<QString>> modelParameters = std::nullopt);
 
 } // namespace qds::core

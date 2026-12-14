@@ -1,8 +1,8 @@
-# Slider Group 画布面板 Profile
+# 画布 Slider 面板 Profile
 
 ## 目的与固定负载
 
-`profile-slider-groups` 用于发现持久 Slider Group 的重复控件创建、无效刷新和 View 切换成本。使用 Windows、MinGW GCC 8.1、Qt 5.15.18 静态 Release，前台直接运行：
+`profile-slider-groups` 用于发现持久 画布 Slider 面板 的重复控件创建、无效刷新和 View 切换成本。使用 Windows、MinGW GCC 8.1、Qt 5.15.18 静态 Release，前台直接运行：
 
 ```bash
 cmake --build <RELEASE_BUILD_DIR> --target profile-slider-groups --parallel

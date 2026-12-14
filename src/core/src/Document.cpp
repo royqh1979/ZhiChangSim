@@ -9,6 +9,51 @@
 #include <unordered_set>
 
 namespace qds::core {
+
+static std::optional<double> finiteNumericLiteralValue(const QString &source)
+{
+    const std::optional<double> value = numericLiteralValue(analyzeFormula(source));
+    return value && std::isfinite(*value) ? value : std::nullopt;
+}
+
+std::optional<ScalarLiteralTargetKind> scalarLiteralTargetKind(const ElementSnapshot &data)
+{
+    if (!data.dimensions.isEmpty())
+        return std::nullopt;
+    if (data.kind == ElementKind::Variable
+        && normalizeIdentifier(trimDisplayName(data.displayName)) != QStringLiteral("noise_seed")
+        && finiteNumericLiteralValue(data.equation)) {
+        return ScalarLiteralTargetKind::LiteralVariable;
+    }
+    if (data.kind == ElementKind::Stock && finiteNumericLiteralValue(data.initialEquation))
+        return ScalarLiteralTargetKind::StockInitialValue;
+    if (data.kind == ElementKind::Flow && finiteNumericLiteralValue(data.equation))
+        return ScalarLiteralTargetKind::ConstantFlow;
+    return std::nullopt;
+}
+
+std::optional<double> scalarLiteralTargetValue(const ElementSnapshot &data)
+{
+    const auto kind = scalarLiteralTargetKind(data);
+    if (!kind)
+        return std::nullopt;
+    return finiteNumericLiteralValue(
+        *kind == ScalarLiteralTargetKind::StockInitialValue ? data.initialEquation : data.equation);
+}
+
+void applyImportedParameterDefaults(ElementSnapshot &data)
+{
+    const auto kind = scalarLiteralTargetKind(data);
+    data.modelParameter = kind && *kind == ScalarLiteralTargetKind::LiteralVariable;
+    if (!data.modelParameter) {
+        data.parameterRange.reset();
+        return;
+    }
+    const double value = *scalarLiteralTargetValue(data);
+    if (!data.parameterRange || !data.parameterRange->isValid())
+        data.parameterRange = defaultSimulationRange(value);
+}
+
 namespace {
 
 QString defaultName(ElementKind kind)
@@ -71,13 +116,12 @@ bool validLookupData(ElementKind kind, const std::optional<LookupDefinition> &lo
     return !lookup || kind == ElementKind::Variable || kind == ElementKind::Flow;
 }
 
-bool validSimulationRangeData(const ElementSnapshot &data)
+bool validParameterData(const ElementSnapshot &data)
 {
-    if (!data.simulationRange)
-        return true;
-    return data.kind == ElementKind::Variable && data.dimensions.isEmpty()
-        && normalizeIdentifier(trimDisplayName(data.displayName)) != QStringLiteral("noise_seed")
-        && isNumericLiteralFormula(analyzeFormula(data.equation)) && data.simulationRange->isValid();
+    const auto kind = qds::core::scalarLiteralTargetKind(data);
+    if (!data.modelParameter)
+        return !data.parameterRange;
+    return kind && data.parameterRange && data.parameterRange->isValid();
 }
 
 QVector<QString> displayDimensions(const Document &document, const QVector<QString> &keys)
@@ -222,6 +266,45 @@ bool Document::isScalarLiteralVariable(EntityId id) const
     const auto *element = dynamic_cast<const ModelElement *>(find(id));
     return element && isLiteralVariable(id) && element->dimensions().isEmpty()
         && isNumericLiteralFormula(element->formula());
+}
+
+std::optional<ScalarLiteralTargetKind> Document::scalarLiteralTargetKind(EntityId id) const
+{
+    const auto *element = dynamic_cast<const ModelElement *>(find(id));
+    if (!element || !element->dimensions().isEmpty())
+        return std::nullopt;
+    if (element->kind() == ElementKind::Stock) {
+        const std::optional<double> value = numericLiteralValue(static_cast<const Stock *>(element)->initialFormula());
+        return value && std::isfinite(*value)
+            ? std::optional<ScalarLiteralTargetKind>(ScalarLiteralTargetKind::StockInitialValue) : std::nullopt;
+    }
+    if (element->kind() == ElementKind::Flow) {
+        const std::optional<double> value = numericLiteralValue(element->formula());
+        return value && std::isfinite(*value)
+            ? std::optional<ScalarLiteralTargetKind>(ScalarLiteralTargetKind::ConstantFlow) : std::nullopt;
+    }
+    if (isScalarLiteralVariable(id)) {
+        const std::optional<double> value = numericLiteralValue(element->formula());
+        if (value && std::isfinite(*value))
+            return ScalarLiteralTargetKind::LiteralVariable;
+    }
+    return std::nullopt;
+}
+
+std::optional<double> Document::scalarLiteralTargetValue(EntityId id) const
+{
+    const auto *element = dynamic_cast<const ModelElement *>(find(id));
+    const auto kind = scalarLiteralTargetKind(id);
+    if (!element || !kind)
+        return std::nullopt;
+    return numericLiteralValue(*kind == ScalarLiteralTargetKind::StockInitialValue
+        ? static_cast<const Stock *>(element)->initialFormula() : element->formula());
+}
+
+bool Document::isModelParameter(EntityId id) const
+{
+    const auto *element = dynamic_cast<const ModelElement *>(find(id));
+    return element && element->isModelParameter() && scalarLiteralTargetKind(id).has_value();
 }
 
 std::optional<quint32> Document::noiseSeed() const
@@ -1099,6 +1182,10 @@ EntityId Document::createSliderGroup(ViewId viewId, SliderGroupDefinition::Data 
 {
     if (!validSliderGroupData(data))
         return 0;
+    for (const EntityId id : data.parameterIds) {
+        if (!isModelParameter(id))
+            return 0;
+    }
     return insert(viewId, std::make_unique<SliderGroupDefinition>(m_nextId++, std::move(data)), position);
 }
 
@@ -1168,7 +1255,7 @@ QVector<EntityId> Document::remove(EntityId id)
             continue;
         SliderGroupDefinition::Data data = group->data();
         for (EntityId removedId : removed)
-            data.literalIds.removeAll(removedId);
+            data.parameterIds.removeAll(removedId);
         group->setData(std::move(data));
     }
     for (auto &view : m_views) {
@@ -1194,7 +1281,8 @@ std::optional<ElementSnapshot> Document::capture(EntityId id) const
         data.unit = model->unit();
         data.comment = model->comment();
         data.lookup = model->lookup();
-        data.simulationRange = model->simulationRange();
+        data.parameterRange = model->parameterRange();
+        data.modelParameter = model->isModelParameter();
         data.interactive = model->isInteractive();
         if (const auto *dataVariable = dynamic_cast<const DataVariable *>(model)) {
             data.dataInterpolation = dataVariable->interpolationMode();
@@ -1240,7 +1328,7 @@ std::unique_ptr<DocumentElement> Document::makeElement(const ElementSnapshot &da
         || (data.kind == ElementKind::SliderGroup && !validSliderGroupData(data.sliderGroupData)))
         return nullptr;
     if (!validLookupData(data.kind, data.lookup)
-        || !validSimulationRangeData(data)
+        || !validParameterData(data)
         || !validDataDefinition(*this, data.kind, data.equation, data.dimensions, data.rawSeries))
         return nullptr;
     std::unique_ptr<DocumentElement> element;
@@ -1291,7 +1379,8 @@ std::unique_ptr<DocumentElement> Document::makeElement(const ElementSnapshot &da
         model->setUnit(data.unit);
         model->setComment(data.comment);
         model->setLookup(data.lookup);
-        model->setSimulationRange(data.simulationRange);
+        model->setParameterRange(data.parameterRange);
+        model->setModelParameter(data.modelParameter);
         model->setInteractive(data.interactive && data.dimensions.isEmpty()
             && (data.kind == ElementKind::Stock || data.kind == ElementKind::Variable || data.kind == ElementKind::Flow));
         if (auto *stock = dynamic_cast<Stock *>(element.get()))
@@ -1367,7 +1456,7 @@ bool Document::apply(const ElementSnapshot &data)
         || (data.kind == ElementKind::Chart && !validChartData(data.chartData))
         || (data.kind == ElementKind::SliderGroup && !validSliderGroupData(data.sliderGroupData)))
         return false;
-    if (!validLookupData(data.kind, data.lookup) || !validSimulationRangeData(data))
+    if (!validLookupData(data.kind, data.lookup) || !validParameterData(data))
         return false;
     if (dynamic_cast<ModelElement *>(element)
         && (!validArrayData(data.dimensions, data.elementEquations,
@@ -1391,7 +1480,8 @@ bool Document::apply(const ElementSnapshot &data)
         model->setUnit(data.unit);
         model->setComment(data.comment);
         model->setLookup(data.lookup);
-        model->setSimulationRange(data.simulationRange);
+        model->setParameterRange(data.parameterRange);
+        model->setModelParameter(data.modelParameter);
         model->setInteractive(data.interactive && data.dimensions.isEmpty()
             && (data.kind == ElementKind::Stock || data.kind == ElementKind::Variable || data.kind == ElementKind::Flow));
         if (auto *stock = dynamic_cast<Stock *>(element))
@@ -1478,15 +1568,17 @@ bool Document::setEquation(EntityId id, const QString &equation)
                 displayDimensions(*this, model->dimensions()), data->rawSeries()))
             return false;
     }
-    model->setEquation(makeFormula(equation));
-    const std::optional<double> literal = isScalarLiteralVariable(id)
-        ? numericLiteralValue(model->formula()) : std::nullopt;
-    if (!literal) {
-        model->setSimulationRange(std::nullopt);
-    } else {
-        const auto &range = model->simulationRange();
+    Formula formula = makeFormula(equation);
+    const std::optional<double> literal = numericLiteralValue(formula);
+    if (model->isModelParameter()
+        && (!model->dimensions().isEmpty() || !literal || !std::isfinite(*literal))) {
+        return false;
+    }
+    model->setEquation(std::move(formula));
+    if (model->isModelParameter()) {
+        const auto &range = model->parameterRange();
         if (!range || *literal < range->minimum || *literal > range->maximum)
-            model->setSimulationRange(defaultSimulationRange(*literal));
+            model->setParameterRange(defaultSimulationRange(*literal));
     }
     return true;
 }
@@ -1496,15 +1588,28 @@ bool Document::setInitialEquation(EntityId id, const QString &equation)
     auto *stock = dynamic_cast<Stock *>(findMutable(id));
     if (!stock)
         return false;
-    stock->setInitialEquation(makeFormula(equation));
+    Formula formula = makeFormula(equation);
+    const std::optional<double> literal = numericLiteralValue(formula);
+    if (stock->isModelParameter()
+        && (!stock->dimensions().isEmpty() || !literal || !std::isfinite(*literal))) {
+        return false;
+    }
+    stock->setInitialEquation(std::move(formula));
+    if (stock->isModelParameter()) {
+        const auto &range = stock->parameterRange();
+        if (!range || *literal < range->minimum || *literal > range->maximum)
+            stock->setParameterRange(defaultSimulationRange(*literal));
+    }
     return true;
 }
 
 bool Document::setDimensions(EntityId id, const QVector<QString> &dimensions)
 {
     auto *model = dynamic_cast<ModelElement *>(findMutable(id));
-    if (!model || model->kind() == ElementKind::Lookup)
+    if (!model || model->kind() == ElementKind::Lookup
+        || (model->isModelParameter() && !dimensions.isEmpty())) {
         return false;
+    }
     if (!validArrayData(dimensions, {}, model->kind() == ElementKind::Stock
             ? static_cast<Stock *>(model)->initialEquation() : model->equation()))
         return false;
@@ -1523,7 +1628,7 @@ bool Document::setDimensions(EntityId id, const QVector<QString> &dimensions)
 bool Document::setElementEquation(EntityId id, const QVector<std::size_t> &indices, const QString &equation)
 {
     auto *model = dynamic_cast<ModelElement *>(findMutable(id));
-    if (!model)
+    if (!model || model->isModelParameter())
         return false;
     QVector<ArrayElementEquation> updated = model->elementEquationData();
     const auto found = std::find_if(updated.begin(), updated.end(), [&indices](const ArrayElementEquation &entry) {
@@ -1653,12 +1758,31 @@ bool Document::setLookup(EntityId id, const std::optional<LookupDefinition> &loo
     return true;
 }
 
-bool Document::setSimulationRange(EntityId id, const std::optional<SimulationRange> &range)
+bool Document::setParameterRange(EntityId id, const std::optional<SimulationRange> &range)
 {
     auto *model = dynamic_cast<ModelElement *>(findMutable(id));
-    if (!model || !isScalarLiteralVariable(id) || (range && !range->isValid()))
+    if (!model || !model->isModelParameter() || !range || !range->isValid())
         return false;
-    model->setSimulationRange(range);
+    model->setParameterRange(range);
+    return true;
+}
+
+bool Document::setModelParameter(EntityId id, bool parameter)
+{
+    auto *model = dynamic_cast<ModelElement *>(findMutable(id));
+    if (!model)
+        return false;
+    if (!parameter) {
+        model->setModelParameter(false);
+        model->setParameterRange(std::nullopt);
+        return true;
+    }
+    const auto kind = scalarLiteralTargetKind(id);
+    const std::optional<double> value = scalarLiteralTargetValue(id);
+    if (!kind || !value)
+        return false;
+    model->setModelParameter(true);
+    model->setParameterRange(defaultSimulationRange(*value));
     return true;
 }
 
@@ -1759,7 +1883,7 @@ bool Document::setMonteCarloSettings(const MonteCarloSettings &settings)
         return false;
     for (auto it = settings.parameters.constBegin(); it != settings.parameters.constEnd(); ++it) {
         const ModelElement *parameter = findByNameKey(it.key());
-        if (!parameter || !isScalarLiteralVariable(parameter->id())
+        if (!parameter || !isModelParameter(parameter->id())
             || !validateDistributionSpec(it.value()).isEmpty())
             return false;
         if (it.value().kind == DistributionKind::Lookup) {
@@ -1835,7 +1959,7 @@ bool Document::validSliderGroupData(const SliderGroupDefinition::Data &data) con
     if (!std::isfinite(data.width) || !std::isfinite(data.height) || data.width < 200.0 || data.height < 60.0)
         return false;
     QSet<EntityId> unique;
-    for (EntityId id : data.literalIds) {
+    for (EntityId id : data.parameterIds) {
         if (id == 0 || !find(id) || unique.contains(id))
             return false;
         unique.insert(id);

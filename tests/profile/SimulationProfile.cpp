@@ -581,7 +581,7 @@ int main(int argc, char **argv)
     int literalReuseCount = 0;
     double literalReuseChecksum = 0.0;
     for (int index = 0; index < count; ++index) {
-        const SimulationLiteralValues values {{QStringLiteral("start_value"), 2.0}, {QStringLiteral("rate"), 3.0 + index % 2}};
+        const SimulationInputValues values {{QStringLiteral("start_value"), 2.0}, {QStringLiteral("rate"), 3.0 + index % 2}};
         const SimulationRun run = SimulationRunner(*literalReusedPlan.plan, values).run();
         if (run.status() != SimulationRunStatus::Completed)
             return 41;
@@ -591,6 +591,33 @@ int main(int argc, char **argv)
     const qint64 literalReuseNs = timer.nsecsElapsed();
     if (literalFullChecksum != literalReuseChecksum)
         return 42;
+
+    Document stockFlowDocument;
+    const EntityId inputStock = stockFlowDocument.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId inputCloud = stockFlowDocument.createCloud(kDefaultViewId);
+    const EntityId inputFlow = stockFlowDocument.createFlow(kDefaultViewId, inputCloud, inputStock);
+    stockFlowDocument.rename(inputStock, "stock");
+    stockFlowDocument.rename(inputFlow, "supply");
+    stockFlowDocument.setInitialEquation(inputStock, "2");
+    stockFlowDocument.setEquation(inputFlow, "3");
+    stockFlowDocument.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
+    const SimulationCompileResult stockFlowPlan = compileSimulation(stockFlowDocument);
+    if (!stockFlowPlan.plan)
+        return 43;
+    timer.restart();
+    double stockFlowChecksum = 0.0;
+    for (int index = 0; index < count; ++index) {
+        const SimulationInputValues values {{QStringLiteral("stock"), 2.0 + index % 2},
+            {QStringLiteral("supply"), 3.0 + index % 2}};
+        const SimulationRun run = SimulationRunner(*stockFlowPlan.plan, values).run();
+        if (run.status() != SimulationRunStatus::Completed)
+            return 44;
+        stockFlowChecksum += run.series("stock").back();
+    }
+    const qint64 stockFlowNs = timer.nsecsElapsed();
+    const double stockFlowExpected = (count / 2) * 19.0 + (count % 2 ? 11.0 : 0.0);
+    if (stockFlowChecksum != stockFlowExpected)
+        return 45;
 
     output << "operation,count,total_ms,per_operation_us\n";
     output << "settings_validate," << validationCount << ',' << validationNs / 1.0e6 << ','
@@ -662,5 +689,9 @@ int main(int argc, char **argv)
            << literalReuseNs / 1000.0 / literalReuseCount << "\n";
     output << "simulation_literal_reused_compilations,1,\n";
     output << "simulation_literal_reused_checksum," << literalReuseChecksum << ",\n";
+    output << "simulation_stock_flow_reused_cycle," << count << ',' << stockFlowNs / 1.0e6 << ','
+           << stockFlowNs / 1000.0 / count << "\n";
+    output << "simulation_stock_flow_reused_compilations,1,\n";
+    output << "simulation_stock_flow_reused_checksum," << stockFlowChecksum << ",\n";
     return 0;
 }

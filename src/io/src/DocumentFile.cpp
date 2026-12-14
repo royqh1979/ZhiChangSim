@@ -497,8 +497,10 @@ QByteArray writeNativeXml(const core::Document &document, const Workspace &works
             || element.kind() == core::ElementKind::Flow) {
             writer.writeAttribute(QStringLiteral("interactive"), element.isInteractive()
                 ? QStringLiteral("true") : QStringLiteral("false"));
+            writer.writeAttribute(QStringLiteral("parameter"), element.isModelParameter()
+                ? QStringLiteral("true") : QStringLiteral("false"));
         }
-        if (const auto &range = element.simulationRange()) {
+        if (const auto &range = element.parameterRange()) {
             writer.writeAttribute(QStringLiteral("range"),
                 QStringLiteral("%1,%2,%3").arg(QString::number(range->minimum, 'g', 17),
                     QString::number(range->maximum, 'g', 17), QString::number(range->step, 'g', 17)));
@@ -617,8 +619,8 @@ QByteArray writeNativeXml(const core::Document &document, const Workspace &works
                 const auto &group = static_cast<const core::SliderGroupDefinition &>(*element).data();
                 writer.writeAttribute(QStringLiteral("width"), QString::number(group.width, 'g', 15));
                 writer.writeAttribute(QStringLiteral("height"), QString::number(group.height, 'g', 15));
-                for (const core::EntityId literal : group.literalIds) {
-                    writer.writeEmptyElement(QStringLiteral("literal"));
+                for (const core::EntityId literal : group.parameterIds) {
+                    writer.writeEmptyElement(QStringLiteral("parameter"));
                     writer.writeAttribute(QStringLiteral("ref"), QString::number(literal));
                 }
             }
@@ -831,6 +833,16 @@ bool parseNativeElement(QXmlStreamReader &reader, NativeRecord &record, const co
             return false;
         record.data.interactive = interactive == QStringLiteral("true") || interactive == QStringLiteral("1");
     }
+    const QString parameter = attributes.value(QStringLiteral("parameter")).toString();
+    if (!parameter.isEmpty()) {
+        if ((record.data.kind != core::ElementKind::Stock && record.data.kind != core::ElementKind::Variable
+                && record.data.kind != core::ElementKind::Flow)
+            || (parameter != QStringLiteral("true") && parameter != QStringLiteral("false")
+                && parameter != QStringLiteral("1") && parameter != QStringLiteral("0"))) {
+            return false;
+        }
+        record.data.modelParameter = parameter == QStringLiteral("true") || parameter == QStringLiteral("1");
+    }
     if (attributes.hasAttribute(QStringLiteral("range"))) {
         const QStringList fields = attributes.value(QStringLiteral("range")).toString().split(',');
         if (fields.size() != 3)
@@ -843,7 +855,7 @@ bool parseNativeElement(QXmlStreamReader &reader, NativeRecord &record, const co
         const double step = fields[2].toDouble(&stepOk);
         if (!minimumOk || !maximumOk || !stepOk)
             return false;
-        record.data.simulationRange = core::SimulationRange {minimum, maximum, step};
+        record.data.parameterRange = core::SimulationRange {minimum, maximum, step};
     }
     record.projection.font.family = attributes.value(QStringLiteral("font-family")).toString();
     if (attributes.hasAttribute(QStringLiteral("projected"))) {
@@ -1002,13 +1014,13 @@ bool parseNativeElement(QXmlStreamReader &reader, NativeRecord &record, const co
                 return true;
             if (!reader.isStartElement())
                 continue;
-            if (reader.name() != QStringLiteral("literal"))
+            if (reader.name() != QStringLiteral("parameter"))
                 return false;
             bool idOk = false;
             const core::EntityId id = reader.attributes().value(QStringLiteral("ref")).toULongLong(&idOk);
             if (!idOk || id == 0)
                 return false;
-            group.literalIds.push_back(id);
+            group.parameterIds.push_back(id);
             reader.skipCurrentElement();
         }
         return false;

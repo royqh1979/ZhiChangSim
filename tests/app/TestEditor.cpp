@@ -15,7 +15,7 @@
 #include "ModelPanel.h"
 #include "RecentFiles.h"
 #include "Routing.h"
-#include "ScalarLiteralSlider.h"
+#include "ModelParameterSlider.h"
 #include "SeriesTable.h"
 #include "SettingsDialog.h"
 #include "SessionSettingsPage.h"
@@ -185,7 +185,7 @@ QGraphicsProxyWidget *literalEditorProxy(QGraphicsScene &scene)
 {
     for (QGraphicsItem *item : scene.items()) {
         auto *proxy = qgraphicsitem_cast<QGraphicsProxyWidget *>(item);
-        if (proxy && proxy->widget() && proxy->widget()->objectName() == QStringLiteral("scalarLiteralSliderWidget"))
+        if (proxy && proxy->widget() && proxy->widget()->objectName() == QStringLiteral("modelParameterSliderWidget"))
             return proxy;
     }
     return nullptr;
@@ -419,7 +419,7 @@ private slots:
     void workspaceRestore();
     void simulationControls();
     void mdlStyleUiSimulation();
-    void lockAndScalarLiteralSlider();
+    void lockAndModelParameterSlider();
     void wfinvLiteralSliderDrag();
     void lockDuringSimulation();
     void stockDiagnosticPresentation();
@@ -769,6 +769,7 @@ void TestEditor::diagramChangeNotifications()
     DiagramScene scene(&controller);
     const EntityId variable = controller.createVariable(ElementKind::Variable, QPointF());
     controller.setEquation(variable, "2");
+    QVERIFY(controller.setModelParameter(variable, true));
     const EntityId firstStock = controller.createVariable(ElementKind::Stock, QPointF(200.0, 0.0));
     const EntityId secondStock = controller.createVariable(ElementKind::Stock, QPointF(400.0, 0.0));
     const EntityId cloud = controller.createCloud(QPointF(0.0, 200.0));
@@ -783,17 +784,17 @@ void TestEditor::diagramChangeNotifications()
     controller.setEquation(variable, "3");
     QCOMPARE(last.updated, QVector<EntityId> {variable});
     QCOMPARE(last.diagramUpdated, QVector<EntityId> {variable});
-    QCOMPARE(dynamic_cast<VariableItem *>(scene.item(variable))->literalValue().value_or(0.0), 3.0);
+    QCOMPARE(dynamic_cast<VariableItem *>(scene.item(variable))->parameterValue().value_or(0.0), 3.0);
     controller.undoStack().undo();
     QCOMPARE(last.updated, QVector<EntityId> {variable});
     QCOMPARE(last.diagramUpdated, QVector<EntityId> {variable});
-    QCOMPARE(dynamic_cast<VariableItem *>(scene.item(variable))->literalValue().value_or(0.0), 2.0);
+    QCOMPARE(dynamic_cast<VariableItem *>(scene.item(variable))->parameterValue().value_or(0.0), 2.0);
     controller.undoStack().redo();
     QCOMPARE(last.updated, QVector<EntityId> {variable});
     QCOMPARE(last.diagramUpdated, QVector<EntityId> {variable});
-    QCOMPARE(dynamic_cast<VariableItem *>(scene.item(variable))->literalValue().value_or(0.0), 3.0);
+    QCOMPARE(dynamic_cast<VariableItem *>(scene.item(variable))->parameterValue().value_or(0.0), 3.0);
 
-    QVERIFY(controller.setSimulationRange(variable, SimulationRange {0.0, 10.0, 1.0}));
+    QVERIFY(controller.setParameterRange(variable, SimulationRange {0.0, 10.0, 1.0}));
     QCOMPARE(last.updated, QVector<EntityId> {variable});
     QVERIFY(last.diagramUpdated.isEmpty());
     controller.renameElement(variable, "renamed");
@@ -1102,11 +1103,12 @@ void TestEditor::formulaEditorDialog()
     DocumentController literalController;
     const EntityId literal = literalController.createVariable(ElementKind::Variable, QPointF());
     literalController.setEquation(literal, "2");
+    QVERIFY(literalController.setModelParameter(literal, true));
     ModelElementEditorDialog cancelledRange(&literalController, literal);
     cancelledRange.reject();
     const auto *cancelledRangeModel = static_cast<const ModelElement *>(literalController.document().find(literal));
-    QVERIFY(cancelledRangeModel->simulationRange());
-    QCOMPARE(*cancelledRangeModel->simulationRange(), (SimulationRange {0.0, 4.0, 0.02}));
+    QVERIFY(cancelledRangeModel->parameterRange());
+    QCOMPARE(*cancelledRangeModel->parameterRange(), (SimulationRange {0.0, 4.0, 0.02}));
     ModelElementEditorDialog rangeDialog(&literalController, literal);
     auto *tabs = rangeDialog.findChild<QTabWidget *>(QStringLiteral("formulaTabs"));
     auto *minimum = rangeDialog.findChild<NumericSpinBox *>(QStringLiteral("rangeMinimum"));
@@ -1114,7 +1116,7 @@ void TestEditor::formulaEditorDialog()
     auto *step = rangeDialog.findChild<NumericSpinBox *>(QStringLiteral("rangeStep"));
     QVERIFY(tabs && minimum && maximum && step);
     QCOMPARE(tabs->count(), 2);
-    QCOMPARE(tabs->tabText(1), QStringLiteral("Simulation range"));
+    QCOMPARE(tabs->tabText(1), QStringLiteral("Parameter range"));
     QCOMPARE(minimum->text(), QStringLiteral("0"));
     QCOMPARE(maximum->text(), QStringLiteral("4"));
     QCOMPARE(step->text(), QStringLiteral("0.02"));
@@ -1126,8 +1128,8 @@ void TestEditor::formulaEditorDialog()
     QCOMPARE(step->text(), QStringLiteral("0.5"));
     rangeDialog.accept();
     const auto *literalModel = static_cast<const ModelElement *>(literalController.document().find(literal));
-    QVERIFY(literalModel->simulationRange());
-    QCOMPARE(*literalModel->simulationRange(), (SimulationRange {0.0, 10.0, 0.5}));
+    QVERIFY(literalModel->parameterRange());
+    QCOMPARE(*literalModel->parameterRange(), (SimulationRange {0.0, 10.0, 0.5}));
     rangeDialog.setReadOnly(true);
     QVERIFY(!minimum->isEnabled() && !maximum->isEnabled() && !step->isEnabled());
     rangeDialog.accept();
@@ -2233,6 +2235,7 @@ void TestEditor::variableRectangleAndFlowLabelHit()
     DocumentController controller;
     const EntityId variable = controller.createVariable(ElementKind::Variable, QPointF());
     controller.setEquation(variable, "2");
+    QVERIFY(controller.setModelParameter(variable, true));
     const EntityId stock = controller.createVariable(ElementKind::Stock, QPointF(300.0, 0.0));
     const EntityId cloud = controller.createCloud(QPointF(600.0, 0.0));
     const EntityId flow = controller.createFlow(stock, cloud);
@@ -5285,7 +5288,7 @@ void TestEditor::mdlStyleUiSimulation()
     runAndVerify(reopened);
 }
 
-void TestEditor::lockAndScalarLiteralSlider()
+void TestEditor::lockAndModelParameterSlider()
 {
     MainWindow window;
     window.show();
@@ -5297,6 +5300,7 @@ void TestEditor::lockAndScalarLiteralSlider()
     const EntityId literal = controller->createVariable(ElementKind::Variable, QPointF());
     controller->renameElement(literal, "rate");
     controller->setEquation(literal, "2");
+    QVERIFY(controller->setModelParameter(literal, true));
     ModelElementEditorDialog literalRange(controller, literal);
     literalRange.accept();
     const EntityId array = controller->createVariable(ElementKind::Variable, QPointF(200.0, 0.0));
@@ -5322,10 +5326,10 @@ void TestEditor::lockAndScalarLiteralSlider()
     QCOMPARE(controller->undoStack().count(), commandCount);
 
     QWidget *sliderWidget = literalEditorWidget(*scene);
-    QSlider *slider = sliderWidget ? sliderWidget->findChild<QSlider *>(QStringLiteral("scalarLiteralSlider")) : nullptr;
-    QLabel *minimum = sliderWidget ? sliderWidget->findChild<QLabel *>(QStringLiteral("scalarLiteralMinimum")) : nullptr;
-    QLabel *maximum = sliderWidget ? sliderWidget->findChild<QLabel *>(QStringLiteral("scalarLiteralMaximum")) : nullptr;
-    QLabel *value = sliderWidget ? sliderWidget->findChild<QLabel *>(QStringLiteral("scalarLiteralValue")) : nullptr;
+    QSlider *slider = sliderWidget ? sliderWidget->findChild<QSlider *>(QStringLiteral("modelParameterSlider")) : nullptr;
+    QLabel *minimum = sliderWidget ? sliderWidget->findChild<QLabel *>(QStringLiteral("modelParameterMinimum")) : nullptr;
+    QLabel *maximum = sliderWidget ? sliderWidget->findChild<QLabel *>(QStringLiteral("modelParameterMaximum")) : nullptr;
+    QLabel *value = sliderWidget ? sliderWidget->findChild<QLabel *>(QStringLiteral("modelParameterValue")) : nullptr;
     QVERIFY(slider);
     QVERIFY(value);
     QVERIFY(minimum);
@@ -5340,9 +5344,9 @@ void TestEditor::lockAndScalarLiteralSlider()
     QCOMPARE(literalProxy->pos().y(), scene->item(literal)->pos().y()
         + scene->item(literal)->shape().boundingRect().bottom() + 4.0);
     const quint64 compilationRevision = controller->compilationRevision();
-    QVERIFY(controller->setScalarLiteralValue(literal, 4.0));
+    QVERIFY(controller->setModelParameterValue(literal, 4.0));
     QCOMPARE(controller->document().findByName("rate")->equation(), QStringLiteral("4"));
-    QVERIFY(controller->setSimulationRange(literal, SimulationRange {0.0, 10.0, 0.5}));
+    QVERIFY(controller->setParameterRange(literal, SimulationRange {0.0, 10.0, 0.5}));
     QCOMPARE(minimum->text(), QStringLiteral("0"));
     QCOMPARE(maximum->text(), QStringLiteral("10"));
     QCOMPARE(value->text(), QStringLiteral("4"));
@@ -5378,8 +5382,8 @@ void TestEditor::lockAndScalarLiteralSlider()
     QString error;
     QVERIFY2(qds::io::DocumentFile::open(path, restored, workspace, &error), qPrintable(error));
     QCOMPARE(restored.findByName("rate")->equation(), QStringLiteral("10"));
-    QVERIFY(restored.findByName("rate")->simulationRange());
-    QCOMPARE(*restored.findByName("rate")->simulationRange(), (SimulationRange {0.0, 10.0, 0.5}));
+    QVERIFY(restored.findByName("rate")->parameterRange());
+    QCOMPARE(*restored.findByName("rate")->parameterRange(), (SimulationRange {0.0, 10.0, 0.5}));
 
     lockAction->trigger();
     QVERIFY(!scene->editingLocked());
@@ -5464,21 +5468,21 @@ void TestEditor::wfinvLiteralSliderDrag()
     QVERIFY(scene->editingLocked());
     QWidget *defaultSliderWidget = literalEditorWidget(*scene);
     QVERIFY(defaultSliderWidget && defaultSliderWidget->isVisible());
-    auto *defaultMinimum = defaultSliderWidget->findChild<QLabel *>(QStringLiteral("scalarLiteralMinimum"));
-    auto *defaultMaximum = defaultSliderWidget->findChild<QLabel *>(QStringLiteral("scalarLiteralMaximum"));
+    auto *defaultMinimum = defaultSliderWidget->findChild<QLabel *>(QStringLiteral("modelParameterMinimum"));
+    auto *defaultMaximum = defaultSliderWidget->findChild<QLabel *>(QStringLiteral("modelParameterMaximum"));
     QVERIFY(defaultMinimum && defaultMaximum);
     QCOMPARE(defaultMinimum->text(), QStringLiteral("0"));
     QCOMPARE(defaultMaximum->text(), QStringLiteral("2"));
-    QVERIFY(productivity->simulationRange());
-    QCOMPARE(*productivity->simulationRange(), (SimulationRange {0.0, 2.0, 0.01}));
+    QVERIFY(productivity->parameterRange());
+    QCOMPARE(*productivity->parameterRange(), (SimulationRange {0.0, 2.0, 0.01}));
     const ModelElement *coverage = controller->document().findByName("inventory coverage");
     QVERIFY(coverage);
     scene->clearSelection();
     scene->item(coverage->id())->setSelected(true);
     QCOMPARE(defaultMinimum->text(), QStringLiteral("0"));
     QCOMPARE(defaultMaximum->text(), QStringLiteral("6"));
-    QVERIFY(coverage->simulationRange());
-    QCOMPARE(*coverage->simulationRange(), (SimulationRange {0.0, 6.0, 0.03}));
+    QVERIFY(coverage->parameterRange());
+    QCOMPARE(*coverage->parameterRange(), (SimulationRange {0.0, 6.0, 0.03}));
     scene->clearSelection();
     scene->item(productivity->id())->setSelected(true);
     QCOMPARE(defaultMaximum->text(), QStringLiteral("2"));
@@ -5488,10 +5492,10 @@ void TestEditor::wfinvLiteralSliderDrag()
     QVERIFY(scene->editingLocked());
     scene->item(productivity->id())->setSelected(true);
     QWidget *sliderWidget = literalEditorWidget(*scene);
-    QSlider *slider = sliderWidget ? sliderWidget->findChild<QSlider *>(QStringLiteral("scalarLiteralSlider")) : nullptr;
-    QLabel *minimum = sliderWidget ? sliderWidget->findChild<QLabel *>(QStringLiteral("scalarLiteralMinimum")) : nullptr;
-    QLabel *maximum = sliderWidget ? sliderWidget->findChild<QLabel *>(QStringLiteral("scalarLiteralMaximum")) : nullptr;
-    QLabel *value = sliderWidget ? sliderWidget->findChild<QLabel *>(QStringLiteral("scalarLiteralValue")) : nullptr;
+    QSlider *slider = sliderWidget ? sliderWidget->findChild<QSlider *>(QStringLiteral("modelParameterSlider")) : nullptr;
+    QLabel *minimum = sliderWidget ? sliderWidget->findChild<QLabel *>(QStringLiteral("modelParameterMinimum")) : nullptr;
+    QLabel *maximum = sliderWidget ? sliderWidget->findChild<QLabel *>(QStringLiteral("modelParameterMaximum")) : nullptr;
+    QLabel *value = sliderWidget ? sliderWidget->findChild<QLabel *>(QStringLiteral("modelParameterValue")) : nullptr;
     QVERIFY(slider && minimum && maximum && value);
     QVERIFY(sliderWidget->isVisible());
     QVERIFY(slider->isVisible());
@@ -5517,8 +5521,8 @@ void TestEditor::wfinvLiteralSliderDrag()
         Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
     QApplication::sendEvent(slider, &release);
     QCOMPARE(controller->document().findByName("productivity")->equation(), QStringLiteral("2"));
-    QVERIFY(controller->document().findByName("productivity")->simulationRange());
-    QCOMPARE(*controller->document().findByName("productivity")->simulationRange(),
+    QVERIFY(controller->document().findByName("productivity")->parameterRange());
+    QCOMPARE(*controller->document().findByName("productivity")->parameterRange(),
         (SimulationRange {0.0, 2.0, 0.01}));
     QCOMPARE(value->text(), QStringLiteral("2"));
     QCOMPARE(controller->undoStack().count(), commandCount + 1);
@@ -5544,6 +5548,7 @@ void TestEditor::lockDuringSimulation()
     const EntityId rate = controller->createVariable(ElementKind::Variable, QPointF());
     controller->renameElement(rate, "rate");
     controller->setEquation(rate, "3");
+    QVERIFY(controller->setModelParameter(rate, true));
     const EntityId output = controller->createVariable(ElementKind::Variable, QPointF(200.0, 0.0));
     controller->renameElement(output, "output");
     controller->setEquation(output, "rate * 2");
@@ -5561,9 +5566,9 @@ void TestEditor::lockDuringSimulation()
 
     scene->item(rate)->setSelected(true);
     QWidget *sliderWidget = literalEditorWidget(*scene);
-    QSlider *slider = sliderWidget ? sliderWidget->findChild<QSlider *>(QStringLiteral("scalarLiteralSlider")) : nullptr;
+    QSlider *slider = sliderWidget ? sliderWidget->findChild<QSlider *>(QStringLiteral("modelParameterSlider")) : nullptr;
     QVERIFY(slider && slider->isEnabled());
-    QVERIFY(controller->setSimulationRange(rate, SimulationRange {0.0, 10.0, 0.5}));
+    QVERIFY(controller->setParameterRange(rate, SimulationRange {0.0, 10.0, 0.5}));
     slider->setValue(8000);
     QCOMPARE(controller->document().findByName("rate")->equation(), QStringLiteral("8"));
     window.findChild<QAction *>(QStringLiteral("cancelAction"))->trigger();

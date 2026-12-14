@@ -24,7 +24,7 @@ int main(int argc, char **argv)
     document.rename(stock, "Stock");
     document.setInitialEquation(stock, "10");
     QVector<EntityId> literals;
-    SimulationLiteralValues values;
+    SimulationInputValues values;
     QStringList flowTerms;
     for (int index = 0; index < literalCount; ++index) {
         const EntityId literal = document.createVariable(kDefaultViewId, ElementKind::Variable);

@@ -28,7 +28,8 @@ struct ElementSnapshot {
     QString unit;
     QString comment;
     std::optional<LookupDefinition> lookup;
-    std::optional<SimulationRange> simulationRange;
+    std::optional<SimulationRange> parameterRange;
+    bool modelParameter = false;
     bool interactive = false;
     DataInterpolationMode dataInterpolation = DataInterpolationMode::Interpolate;
     DataSeries rawSeries;
@@ -51,7 +52,8 @@ struct ElementSnapshot {
             && dimensions == other.dimensions && elementEquations == other.elementEquations
             && initialEquation == other.initialEquation && unit == other.unit && comment == other.comment
             && lookup == other.lookup && dataInterpolation == other.dataInterpolation && rawSeries == other.rawSeries
-            && content == other.content && simulationRange == other.simulationRange && interactive == other.interactive
+            && content == other.content && parameterRange == other.parameterRange && modelParameter == other.modelParameter
+            && interactive == other.interactive
             && flowEndpoints == other.flowEndpoints && loopKind == other.loopKind
             && loopDirection == other.loopDirection && loopName == other.loopName && loopSerial == other.loopSerial
             && from == other.from && to == other.to && polarity == other.polarity && delayMark == other.delayMark
@@ -59,6 +61,10 @@ struct ElementSnapshot {
     }
     bool operator!=(const ElementSnapshot &other) const { return !(*this == other); }
 };
+
+std::optional<ScalarLiteralTargetKind> scalarLiteralTargetKind(const ElementSnapshot &data);
+std::optional<double> scalarLiteralTargetValue(const ElementSnapshot &data);
+void applyImportedParameterDefaults(ElementSnapshot &data);
 
 struct ViewSnapshot {
     ViewId id = 0;
@@ -84,6 +90,9 @@ public:
     const Dimension *findDimensionByKey(const QString &nameKey) const;
     bool isLiteralVariable(EntityId id) const;
     bool isScalarLiteralVariable(EntityId id) const;
+    std::optional<ScalarLiteralTargetKind> scalarLiteralTargetKind(EntityId id) const;
+    std::optional<double> scalarLiteralTargetValue(EntityId id) const;
+    bool isModelParameter(EntityId id) const;
     std::optional<quint32> noiseSeed() const;
     bool setNoiseSeed(std::optional<quint32> seed);
     const Dimension *findDimension(const QString &name) const;
@@ -165,7 +174,8 @@ public:
     bool setChart(EntityId id, ChartDefinition::Data data);
     bool setSliderGroup(EntityId id, SliderGroupDefinition::Data data);
     bool setLookup(EntityId id, const std::optional<LookupDefinition> &lookup);
-    bool setSimulationRange(EntityId id, const std::optional<SimulationRange> &range);
+    bool setParameterRange(EntityId id, const std::optional<SimulationRange> &range);
+    bool setModelParameter(EntityId id, bool parameter);
     bool setPosition(ViewId viewId, EntityId id, Vec2 position);
     bool setFontStyle(ViewId viewId, EntityId id, const FontStyle &font);
     bool reconnectFlow(EntityId id, EntityId from, EntityId to);

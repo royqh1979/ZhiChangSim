@@ -4,7 +4,7 @@
 
 ## 1. 功能定位与范围
 
-画布 Chart 是用户通过独立 Canvas Chart 动作主动放置、移动、调整尺寸并随 View 保存的分析对象。它把同一模型的历史 Run 放在具体构图中，与模型、注释、Loop 标记和后续 Slider Group 一起组织。Graph 分析结果界面与画布 Chart 并存：前者服务临时查看，后者服务持久构图，二者不得互相替代。
+画布 Chart 是用户通过独立 Canvas Chart 动作主动放置、移动、调整尺寸并随 View 保存的分析对象。它把同一模型的历史 Run 放在具体构图中，与模型、注释、Loop 标记和后续 画布 Slider 面板 一起组织。Graph 分析结果界面与画布 Chart 并存：前者服务临时查看，后者服务持久构图，二者不得互相替代。
 
 本功能包括：
 
@@ -17,7 +17,7 @@
 
 本功能不包括：
 
-- Slider Group；
+- 画布 Slider 面板；
 - 参数实验 Case 隐式提升为命名 Run；
 - Graph、Table、Causes Strip、Runs Compare 的对话框迁移或局部 Run 选择改造；它们暂时保留现有控件，不获得画布 Chart 式图例；
 - 普通 CSV 导出、非时间序列图、单 Run 多变量自定义 Graph、多 Y 轴、X 变量、数组元素挑选器、实验统计图；
@@ -256,4 +256,4 @@ Run 条目 tooltip 使用与交互设计一致的规则：
 
 ## 12. 实施边界
 
-本功能在一个独立分支完成 Core→I/O→Scene/Widget→MainWindow 的单一垂直迁移，不保留 Scene 私有 Chart 与 Document Chart 双写。设计定稿后才写测试和实现；完成后执行专项测试、上述 profile、Release 后 Debug 全量回归和自审，然后停止等待用户审核，不自动进入 Slider Group 或分析对话框迁移。
+本功能在一个独立分支完成 Core→I/O→Scene/Widget→MainWindow 的单一垂直迁移，不保留 Scene 私有 Chart 与 Document Chart 双写。设计定稿后才写测试和实现；完成后执行专项测试、上述 profile、Release 后 Debug 全量回归和自审，然后停止等待用户审核，不自动进入 画布 Slider 面板 或分析对话框迁移。

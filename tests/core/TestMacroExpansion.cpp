@@ -370,7 +370,7 @@ void TestMacroExpansion::constantMetadataUsesOnlySourceLiterals()
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     for (const RunVariableInfo &variable : run.variables()) {
         const bool expected = variable.nameKey() == QStringLiteral("literal");
-        QCOMPARE(variable.isLiteral(), expected);
+        QCOMPARE(variable.inputKind().has_value(), expected);
     }
 }
 

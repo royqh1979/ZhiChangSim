@@ -23,25 +23,26 @@ struct SimulationIssue;
 struct SimulationCompileResult;
 
 using RunId = quint64;
-using SimulationLiteralValues = QHash<QString, double>;
+using SimulationInputValues = QHash<QString, double>;
 
 class RunVariableInfo
 {
 public:
-    RunVariableInfo(QString displayName, QString nameKey, QString unit, ElementKind kind, bool literal);
+    RunVariableInfo(QString displayName, QString nameKey, QString unit, ElementKind kind,
+        std::optional<ScalarLiteralTargetKind> inputKind = std::nullopt);
 
     const QString &displayName() const { return m_displayName; }
     const QString &nameKey() const { return m_nameKey; }
     const QString &unit() const { return m_unit; }
     ElementKind kind() const { return m_kind; }
-    bool isLiteral() const { return m_literal; }
+    std::optional<ScalarLiteralTargetKind> inputKind() const { return m_inputKind; }
 
 private:
     QString m_displayName;
     QString m_nameKey;
     QString m_unit;
     ElementKind m_kind;
-    bool m_literal;
+    std::optional<ScalarLiteralTargetKind> m_inputKind;
 };
 
 struct SimulationRunMetadata {
@@ -100,9 +101,11 @@ public:
     const SimulationSettings &settings() const;
     QVector<QString> outputNameKeys() const;
     QVector<RunVariableInfo> outputVariables() const;
+    SimulationInputValues defaultInputValues() const;
     quint64 compilationRevision() const;
     bool isLiteralVariable(const QString &nameKey) const;
     bool isScalarLiteralVariable(const QString &nameKey) const;
+    std::optional<ScalarLiteralTargetKind> scalarLiteralTargetKind(const QString &nameKey) const;
     const std::optional<quint32> &noiseSeed() const;
     bool requiresSplitScheduling() const;
     const QVector<SimulationTask> &evaluationTasks() const;
@@ -122,6 +125,7 @@ private:
 
     bool isLiteralVariable(EntityId id) const;
     bool isScalarLiteralVariable(EntityId id) const;
+    std::optional<ScalarLiteralTargetKind> scalarLiteralTargetKind(EntityId id) const;
     QVector<EntityId> references(EntityId dependent) const;
 
     std::unique_ptr<PlanData> m_data;
@@ -149,7 +153,7 @@ struct SimulationRunVariableData {
     QString nameKey;
     QString unit;
     ElementKind kind = ElementKind::Variable;
-    bool literal = false;
+    std::optional<ScalarLiteralTargetKind> inputKind;
     bool array = false;
     QVector<double> scalar;
     QVector<ArrayValue> arrayValues;
@@ -166,7 +170,7 @@ struct SimulationRunData {
     QHash<QString, QVector<QString>> causes;
     QVector<ModelIssue> issues;
     std::optional<double> endTime;
-    QHash<QString, double> scalarLiteralValues;
+    QHash<QString, double> inputValues;
     QVector<InteractiveEditEntry> interactiveEditLog;
 };
 
@@ -190,7 +194,7 @@ public:
     QVector<double> series(const QString &nameKey) const;
     QVector<ArrayValue> arraySeries(const QString &nameKey) const;
     bool isArraySeries(const QString &nameKey) const;
-    std::optional<double> scalarLiteralValue(const QString &nameKey) const;
+    std::optional<double> inputValue(const QString &nameKey) const;
     const QVector<InteractiveEditEntry> &interactiveEditLog() const { return m_interactiveEditLog; }
 
 private:
@@ -218,7 +222,7 @@ private:
     QVector<VariableHistory> m_histories;
     QVector<ModelIssue> m_issues;
     std::optional<double> m_endTime;
-    QHash<QString, double> m_scalarLiteralValues;
+    QHash<QString, double> m_inputValues;
     QVector<InteractiveEditEntry> m_interactiveEditLog;
 };
 
@@ -244,13 +248,13 @@ public:
     using Cancellation = std::function<bool()>;
 
     explicit SimulationRunner(const SimulationPlan &plan);
-    SimulationRunner(const SimulationPlan &plan, SimulationLiteralValues literalValues,
+    SimulationRunner(const SimulationPlan &plan, SimulationInputValues literalValues,
         std::optional<quint32> randomSeedOverride = std::nullopt);
     SimulationRun run(const Cancellation &cancelled = {});
 
 private:
     const SimulationPlan &m_plan;
-    SimulationLiteralValues m_literalValues;
+    SimulationInputValues m_literalValues;
     std::optional<quint32> m_randomSeedOverride;
 };
 
@@ -267,7 +271,7 @@ class InteractiveSimulationSession
 public:
     using Cancellation = SimulationRunner::Cancellation;
 
-    InteractiveSimulationSession(const SimulationPlan &plan, SimulationLiteralValues literalValues,
+    InteractiveSimulationSession(const SimulationPlan &plan, SimulationInputValues literalValues,
         QSet<QString> interactiveNameKeys, std::optional<quint32> randomSeedOverride = std::nullopt,
         InteractiveSimulationSettings settings = {});
     ~InteractiveSimulationSession();

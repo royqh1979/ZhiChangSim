@@ -202,8 +202,8 @@ Stock 初值即使原公式是复杂表达式，也允许被显式场景值覆�
 ### 8.2 矩阵与执行
 
 - 复用参数实验的 Range/List、值去重、端点、溢出和取消规则；首版只做 Cartesian，不增加 Independent/MC/LHS 选择。
-- 每个 Case 保存完整的 Literal 覆盖表和 Stock-initial 覆盖表。未作为轴的输入保持当前模型值。
-- 两类输入使用不同值表，不能把 Stock nameKey 塞进 `SimulationLiteralValues` 冒充 Constant。
+- 每个 Case 保存完整 `SimulationInputValues`，Stock 初值由 Plan 中的 `ScalarLiteralTargetKind` 区分目标；未作为轴的输入保持当前模型值。
+- 两类输入共用统一值表和类型元数据，不能把 Stock 初值当作 Literal Variable 公式处理。
 - Runner 在初始化前应用 Stock 初值覆盖；同一 Plan 可被全部 Case 共享。覆盖表是每次 Run 的不可变输入，不写回 Document。
 - 默认所有输入固定，因此只有一个 Case。首轴最慢、末轴最快；执行前显示总 Case 数。
 - 全部 Case 使用同一 run seed，Case 间不共享 Arena、状态函数、历史或断言诊断。
@@ -291,4 +291,4 @@ Profile 必须同时输出 Plan 编译次数、precondition/consequence 实际�
 3. **Input Grid Check**：Stock 初值 Run 输入、Cartesian 编排、模态表格结果和 Case 隔离。
 4. **Flow 箭头联动**：由 Boundary minimum 驱动单/双向外观，不增加手工类型。
 
-明确非目标：优化求解、分布计算、时变测试输入、动态跨越/至少一次检查、数组 Conditional Assertion、自动从现实数据生成断言，以及 MDL/XMILE Reality Check 兼容。主动反事实试验由独立的 [Scenario Analysis](scenario-analysis.md) 采用结构化 Set/Hold/Release 和响应曲线实现，不在 Input Grid 中扩展时变事件。Stock 初值和 Literal Flow 的日常 Initial Input Slider 也属于后续独立功能，其固定输入语义见 [Simulation Initial Inputs](simulation-inputs.md)。后续需求必须另行评审，不在实施中顺带加入。
+明确非目标：优化求解、分布计算、时变测试输入、动态跨越/至少一次检查、数组 Conditional Assertion、自动从现实数据生成断言，以及 MDL/XMILE Reality Check 兼容。主动反事实试验由独立的 [Scenario Analysis](scenario-analysis.md) 采用结构化 Set/Hold/Release 和响应曲线实现，不在 Input Grid 中扩展时变事件。Stock 初值和 Literal Flow 的日常 Model Parameter Slider 也属于后续独立功能，其语义见 [Model Parameters](simulation-inputs.md)。后续需求必须另行评审，不在实施中顺带加入。

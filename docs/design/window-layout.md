@@ -13,7 +13,7 @@
 - 每个 Dock/Toolbar 有稳定 objectName 和可翻译标题；关闭即隐藏、可恢复，不提供"关闭即销毁"。
 - 面板显隐是纯窗口状态，不进入 Document 和撤销栈；锁定编辑不改变面板显隐。
 - 没有已保存布局时，Model Dock 默认位于右上，Layer Dock 默认位于右下，使用同一 RightDockWidgetArea 的垂直 split；已保存的用户布局继续优先恢复，不被默认值覆盖。
-- 可视化工作区迁移完成后，Panels 子菜单只列 Model、Layer、Model Check。Constants 的能力迁入 Slider Group；Run results 已迁移为非模态分析对话框，不再是 Panels 项。View 由中央标签栏管理，不新增 View Dock。
+- 可视化工作区迁移完成后，Panels 子菜单只列 Model、Layer、Model Check。Constants 的能力迁入 画布 Slider 面板；Run results 已迁移为非模态分析对话框，不再是 Panels 项。View 由中央标签栏管理，不新增 View Dock。
 
 ## 3. 菜单目标结构（已实现）
 

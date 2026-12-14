@@ -1,76 +1,184 @@
-# Simulation Initial Inputs 设计边界
+# Model Parameters 顶层设计
 
-状态：后续功能的已确认语义，尚未排期实施。本文只记录初始输入与 Live、Interactive、Boundary Check 的边界，不授权随当前 Simulation Assertions 一并实现。
+状态：顶层设计已定稿。本文固定模型语义和用户可见行为；Core、持久化和 UI 的实现边界见 [Model Parameters 实现设计](model-parameter-implementation.md)。
 
 ## 1. 功能定位
 
-**Initial Inputs / 初始输入**是用户在 Run 开始前设定、并在单次仿真过程中保持固定的标量输入。Slider 是这些输入的编辑方式之一，不是运行中当前值覆盖机制。
+**Model Parameters / 模型参数**是用户逐元素声明的模型角色，用于回答：
 
-未来可纳入初始输入的对象仅限：
+> 哪些量可以独立于模型内部计算，由用户调节，或作为敏感性分析、Monte Carlo 的扰动参数？
 
-- 无维度数值 Literal Variable，即现有 Constant Slider。
-- 无维度 Stock 的数值 Literal initialEquation。
-- 无维度且整个公式为数值 Literal 的 Flow。
+当前版本支持三类参数目标：
 
-数值 Literal Flow 虽然在数学上整个 Run 都是恒定流量，仍只属于运行前初始输入；这不赋予它在时间推进过程中动态调值的语义。
+- 无维度的有限数值 Literal Variable 主公式。
+- 无维度 Stock 的数值 Literal initialEquation，即初始值参数。
+- 无维度 Constant Flow 的数值 Literal 主公式，即固定流量参数。
 
-## 2. 固定输入语义
+数值 Literal 只是技术前提，不自动代表业务上的参数角色。Model Parameter 是用户的显式声明，不是由当前公式反推出来的临时状态。本文的合法 Literal 均指有限数值；NaN、Inf、数组 Literal 和字符串不属于本功能。
 
-- 普通 Run 一旦建立不可变 Request，全部初始输入在该 Run 内固定，活动 Worker 不得被 Slider 就地修改。
-- 非 Live 状态下修改 Slider，只改变 Document 和下一次 Run 的输入，不重写当前或历史 Run。
-- Live 中修改初始输入会触发 latest-wins 的完整重算，新 Run 必须从 `initialTime` 开始，不得从当前时间续算，也不得把新 Flow 值只接入下一 DT。
-- Snapshot 和命名 Run 必须冻结当次全部初始输入；后续 Slider 修改不改变历史结果。
-- 初始输入不等于 `interactive` 属性。数值 Stock 初值或数值 Literal Flow 可编辑为初始输入，不因此获得 Interactive 当前值编辑资格。
+## 2. 核心不变量
 
-## 3. 不纳入的对象
+```text
+Model Parameter = true
+→ 目标必须是无维度有限数值 Literal
+→ 可以提供 Slider，并可作为 Sensitivity/Monte Carlo 参数
 
-- 非 Literal Stock 初值：其值由公式和依赖决定，日常 Slider 不得静默绕过公式。需要调参时应显式建立数值 Literal Variable，并让 Stock initialEquation 引用它。
-- 非 Literal Flow 或 Variable 的所谓“初始值”：它们没有独立于公式的初始状态，下一求值点仍由公式计算。
-- Data、Lookup、数组及其它结构化输入：不伪装成单一标量 Slider。
-- Input Grid 对复杂 Stock 初值的数值覆盖是专门的场景试验输入，不表示该 Stock 因而在日常画布上获得 Slider。主动时变干预不属于 Initial Inputs，由独立的 [Scenario Analysis](scenario-analysis.md) 结构化事件定义。
+Model Parameter = false
+→ 不提供元素 Slider，也不能加入画布 Slider 面板
+→ 不作为 Sensitivity/Monte Carlo 扰动参数
+```
 
-## 4. 与 Interactive 当前值的区别
+- Model Parameter 是固有角色；只有用户显式声明或取消声明时才改变。
+- 公式变为非 Literal 不得自动删除参数角色，因为这条路径本身不允许发生。
+- 非参数元素即使当前是数值 Literal，也没有任何 Slider 入口。
+- 非参数 Literal 仍按当前公式作为普通固定值参与 Run，普通数值语义不变。
+- `interactive` 与 Model Parameter 完全独立，不互相推导。
 
-Interactive 手动输入只修改当前会话状态：
+## 3. 公式编辑约束
 
-- Stock 当前值替换当前状态，并作为下一步积分的新状态。
-- Variable/Flow 当前值只在当前实际 DT 保持，前进后释放并恢复公式。
-- 初始输入 Slider 不执行上述操作；Interactive 活动会话继续禁止 Document/初始输入修改。
-- Interactive 的就地 Textbox 或未来当前值 Slider 必须通过 `setCurrentValue()` 和编辑日志提交，不得复用初始输入的 Document 写回通道。
+参数约束由 Core 和公式编辑器共同保证，不能只依赖界面提示。
 
-因此“初始输入可编辑”和“允许交互式当前值编辑”是两个独立属性，不互相推导。
+### 3.1 已声明 Model Parameter
 
-## 5. Input range 与 Boundary Check
+- 可以修改数值 Literal 的值和 Parameter range。
+- 输入非 Literal 公式、增加数组维度或切换到不支持的目标类型时，拒绝提交并保持 Document 不变。
+- 提示应明确：`Model parameters must use a scalar numeric literal equation. Clear Model parameter first.`
 
-扩展后，Stock/Flow 可以同时拥有两种范围，语义不得合并：
+### 3.2 显式退出参数角色
 
-- **Input range**：用户通过 Slider 调整初始输入时使用的控件范围。
-- **Boundary Check**：仿真过程中实际元素值的合法范围，并决定 Flow 单/双向箭头。
+用户确实要把参数改为派生元素时：
 
-例如 Stock 的 Input range 可以限制初始 Population 的调参区间为 0…2000，而 Boundary Check 独立要求整个 Run 中 Population 始终位于 0…1500。前者不是运行期断言，后者也不是 Slider 控件范围。
+1. 在公式编辑器中取消 Model parameter。
+2. 再输入非 Literal 公式或切换目标类型；两步可以在同一次 OK 中原子提交。
+3. Parameter range 按第 5 节删除，相关画布 Slider 面板/实验配置按第 7 节失效。
 
-公式编辑器未来可并列提供 Formula、Input range、Boundary Check 三页。Input range 的适用对象是第 1 节列出的 Literal 输入；Boundary 继续服务非 Constant Variable、Stock 和 Flow。两者在 Stock/数值 Literal Flow 上同时可用，不再沿用“仅 Constant Variable 有 Slider，所以两页天然互斥”的旧假设。
+参数角色不会因为误改公式而悄悄消失；只有明确的取消声明动作才会使相关分析配置失效。
 
-现有 `SimulationRange` 数值结构可以复用，但必须按输入目标区分 Variable 当前公式、Stock initialEquation 和 Flow 当前公式，不能用一个无目标字段同时覆盖多个公式。
+### 3.3 非参数元素
 
-## 6. 执行与结果边界
+- Literal ↔ 非 Literal 自由编辑。
+- 不会因为变成数值 Literal 就自动覆盖用户已经明确的“非参数”选择。
+- 新建原生元素默认非参数；用户在公式编辑器或总配置页中显式声明。
+- 兼容导入的默认声明只按第 6 节执行，不作为后续公式编辑的推导规则。
 
-未来实施时应把三类值都作为 Run 的不可变输入，而不是运行期 AST 修改：
+## 4. 两个一致编辑入口
 
-- Literal Variable 继续复用现有 `SimulationLiteralValues`。
-- Stock 初值与 Literal Flow 需要按目标类型区分的输入表；不得塞入 Variable 值表冒充 Constant，也不得通过 Interactive 当前值通道实现。
-- 对 Literal Stock 初值，只跳过对应 initialEquation 的数值读取并使用输入值；对 Literal Flow，整个 Run 固定使用该输入并跳过其数值公式任务。
-- 三类输入仍共享同一 SimulationPlan、Euler/RK4、采样、断言和结果发布路径。输入值变化不重编译，输入目标或公式类型变化仍按结构变化处理。
-- Run 元数据、tooltip、Snapshot、Input Grid 和未来参数扫描统一读取完整初始输入集合，不分别维护互相遗漏的输入清单。
+### 4.1 Simulation Settings → Model Parameters
 
-## 7. 后续验收边界
+新增模型级 **Model Parameters** 页：
 
-实际排期时另行细化 UI 和实施批次，至少验证：
+- 按 Literal Variables、Stock Initial Values、Constant Flows 分组。
+- 列出当前符合技术前提的目标，逐项显示名称、类型、当前值和 Model Parameter 复选框。
+- 支持搜索和类型筛选，用于批量查看与设置。
+- 配置属于 Document，保存 QDS 并支持 undo/redo；不是 App 全局偏好。
+- 页面只编辑参数声明，不修改公式、Parameter range、Sensitivity Range 或 Distribution。
 
-- 三类输入在普通 Run 中固定，活动 Request 不被 Slider 改写。
-- Live 修改始终从 initialTime 重算，不存在当前时间接续或单步 Flow 注入。
-- Stock 复杂初值、非 Literal Flow/Variable 和数组不提供初始输入 Slider。
-- Input range 与 Boundary 在 Stock/Literal Flow 上独立持久化、编辑和撤销。
-- Interactive 当前值与初始输入互不写回，Backward 重放不混入 Document Slider 修改。
-- Snapshot/命名 Run 完整保存新增输入，历史 tooltip 和重载结果一致。
-- Profile 证明纯输入值变化复用 Plan，没有新增逐步名称查询、解析或重复编译。
+### 4.2 公式编辑器公共属性区与 Parameter range
+
+- Name/Type 下方的公共属性区提供两个彼此独立的复选框：`Model parameter` 和 `Allow editing in interactive simulation`。
+- 现有 Interactive 复选框从 Formula 页移到该公共属性区；后者使用上述完整名称，tooltip 明确它只允许编辑交互式仿真的当前值，不改变普通 Run、Live 或参数分析资格。
+- `Model parameter` tooltip 说明它用于普通画布/Live Slider 与 Sensitivity/Monte Carlo，并要求标量数值 Literal；两个复选框的状态和校验互不依赖。
+- 现有 Simulation range 页重构并更名为 **Parameter range**，只包含 Minimum/Maximum/Step，不承担参数角色声明，也不增加平行范围页。
+- `Model parameter` 勾选后启用 Parameter range，并执行数值 Literal 约束。
+- 控件状态由对话框中待提交的公式决定：待提交公式不是合法 Literal 时不能新声明参数，但可继续编辑公式；改成合法 Literal 后即可声明。
+- 已经是参数时，待提交非 Literal 会显示第 3 节错误并阻止 OK；用户无需切换 Tab 即可取消 `Model parameter` 后提交。
+- 取消勾选后不再提供 Slider，Parameter range 页禁用但不隐藏，避免对话框尺寸跳动。
+- 参数和交互角色都对 Data/Lookup 禁用；从参数 Variable 切换类型时可在同一次 OK 中取消参数声明。
+- 总配置页与公式编辑器操作同一参数属性、同一 Controller 和同一 ChangeSet/undo 机制，不保存第二份状态。
+
+## 5. Parameter range 生命周期
+
+采用删除而不是保留失效配置的 KISS 规则：
+
+- 声明 Model Parameter 时，根据当前数值生成默认 Parameter range；用户可以在同次编辑中修改。
+- 参数声明保持期间，数值变化仍沿用现有 range 保留/超范围重建规则。
+- **取消 Model Parameter 时删除 Parameter range**，即使公式暂时仍是 Literal。
+- 重新声明时生成新的默认 range，不恢复上次自定义值；undo/redo 可以恢复取消前的完整状态。
+- 非参数元素不保留隐藏的、不可用的 range 配置。
+- 因而不存在“非参数但 range 仍可编辑”或“非 Literal 仍携带旧 range”的状态。
+- Parameter range 只描述参数的 Slider 调节范围；Sensitivity Range 和 Monte Carlo Distribution 由各自分析配置决定，声明参数不自动生成扰动范围或分布。
+
+## 6. 新建、QDS 与 MDL/XMILE 转换
+
+### 6.1 原生新建
+
+- 新建 Variable、Stock、Flow 默认 `modelParameter=false`。
+- 用户在公式编辑器中输入合法 Literal 后，可在同一次 OK 中声明 Model Parameter 并设置 range。
+- 未声明的 Literal Variable 不自动出现 Slider；这是显式参数语义，而不是旧 Constant 自动识别的延续。
+
+### 6.2 QDS
+
+- 当前 QDS 完整保存参数声明和有效 Parameter range。
+- 不设计旧 QDS 专用迁移，也不保留旧 literal 面板成员到新参数成员的兼容层；当前格式只使用一种权威表示。
+- QDS 若显式包含“参数=true 但公式非 Literal/为数组/非有限值”或“非参数仍带 range”，必须报告文件非法，不能静默改写为另一套模型状态。
+
+### 6.3 MDL/XMILE 导入
+
+导入时自动完成技术分类和兼容默认声明：
+
+| 导入目标 | Model Parameter 默认 | Parameter range |
+| --- | --- | --- |
+| 无维度有限数值 Literal Variable | true | 保留 MDL 已有合法 range，否则生成默认 range |
+| 有限数值 Stock 初值 | false | 不生成；声明时再生成 |
+| 有限数值 Constant Flow | false | 不生成；声明时再生成 |
+
+- 数组、复杂公式、Data、Lookup 不误转。
+- MDL/XMILE 没有逐元素 Model Parameter 标准字段，不能据此猜测 Stock/Flow 的参数角色。
+- Stock/Flow 的外部 range 语法不在本功能中转换，现有未保留警告不得静默吞掉。
+- XMILE 导出不写私有 parameter/range 字段；重读时按上表重新应用默认规则，因此参数声明只保证 QDS 往返。
+
+## 7. Slider、Sensitivity 与 Monte Carlo
+
+### 7.1 元素 Slider 与画布 Slider 面板
+
+- 元素 Slider 只对 Model Parameter 在 Lock + 单选时显示。
+- 画布 Slider 面板新建和 Settings 只列出 Model Parameters。
+- 同一参数可出现在元素 Slider、多个面板和多个 View 中，共享同一 Document 值和 range。
+- 取消参数声明后，既有画布 Slider 面板成员保留但显示不可用并禁止编辑；恢复声明后可重新使用，不静默删除成员。
+- 参数 Stock/Constant Flow 在普通画布上以现有参数强调色持续显示初始值/固定流量，未选中时也可见，数值字号不缩小；非参数元素不使用参数专用外观。
+- 非参数元素没有任何绕过入口。
+
+### 7.2 Sensitivity 与 Monte Carlo
+
+- 只有 Model Parameters 能作为扰动参数。
+- 用户仍需逐项设置 Range/Distribution；声明参数不表示自动扰动整类元素。
+- 未声明的 Literal 只作为固定基准值进入每个 Run/Case。
+- 取消参数声明后，既有 Range/Distribution 不删除，但参数配置明确失效；新批次必须让用户恢复声明或移除参数，不能静默跳过后执行。
+- 历史 Run 和已发布实验结果保持不变。
+
+### 7.3 普通 Run 与 Live
+
+- 参数声明和 range 修改不改变普通 Run 数值语义，不使 Plan 失效，也不触发 Live。
+- Slider 修改实际参数值才推进 simulationRevision；三类目标的纯 Literal 值变化均应复用 Plan。
+- 普通 Worker 的请求不可变，Slider 只影响后续 Run。
+- Live 修改任何 Model Parameter 都从 initialTime 完整重算。
+
+## 8. Run 与结果解释
+
+- Runner 仍需要本功能三类目标中的全部无维度有限数值 Literal 固定值，包括非参数 Literal，以保证计算和复现；Model Parameters 只是可扰动子集。数组和其它 Literal 继续走各自既有执行路径，不被此集合隐含扩张。
+- Stock 初值只在初始化时应用一次；Constant Flow 在整个 Run 固定。
+- Run、Snapshot 和 `.qdsrun` 保存完整实际固定输入及其类型。
+- Tooltip 可以展示全部固定输入；Sensitivity/Monte Carlo 结果明确哪些 Model Parameters 被扰动。
+- Runs Compare 是否扩展到 Stock/Flow 留待独立功能，不影响本设计。
+
+## 9. 顶层验收场景
+
+定稿后的实现设计必须至少覆盖：
+
+1. 新建 Literal 默认非参数，无任何 Slider。
+2. 在总配置页或公式编辑器声明后，元素 Slider 与画布 Slider 面板立即可用。
+3. 参数元素直接输入非 Literal 被拒绝；显式取消声明后允许并删除 range。
+4. 非参数 Literal 不出现在画布 Slider 面板、Sensitivity 或 Monte Carlo 参数候选中。
+5. 取消声明后既有画布 Slider 面板/实验配置保留但失效，恢复声明后可用。
+6. MDL/XMILE 的三类 Literal 按第 6 节自动转换，复杂公式不误转。
+7. Stock 初值只应用一次，Constant Flow 整个 Run 固定，三类纯值修改均复用 Plan。
+8. 两个配置入口、QDS、undo/redo 和历史 Run 始终一致。
+9. Interactive 属性和当前值编辑完全不受 Model Parameter 影响。
+10. 当前 QDS 的显式非法参数/range 状态明确拒绝，不设置旧 QDS 专用迁移验收。
+11. 参数声明、range 和公式在复制、undo/redo、文档重开后保持同一不变量。
+
+## 10. 非目标与后续实现门禁
+
+非目标：非 Literal/数组参数、Interactive 联动、Boundary Check、Scenario 事件、Input Grid 扩展、通用参数扫描 UI、Stock/Flow Runs Compare、XMILE 私有扩展。
+
+本顶层设计评审通过后，下一步先重新提出 Core 表示、Plan 输入、I/O 迁移和两类 Slider 的实现方案及测试/profile 计划；不得直接在此前已撤销的局部代码尝试上继续打补丁。实施仍须独立提交、完整测试、profile、Release 后 Debug 全量回归，并在完成后停止等待审核。

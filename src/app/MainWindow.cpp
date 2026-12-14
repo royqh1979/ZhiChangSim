@@ -22,10 +22,11 @@
 #include "SimulationResultsWidget.h"
 #include "SimulationIntegrationPage.h"
 #include "SimulationInteractivePage.h"
+#include "SimulationParametersPage.h"
 #include "SimulationRandomPage.h"
 #include "SimulationResultsPage.h"
 #include "RunManagerDialog.h"
-#include "ScalarLiteralSlider.h"
+#include "ModelParameterSlider.h"
 #include "SliderGroupWidget.h"
 #include "SimulationTimeBoundsPage.h"
 #include "SensitivityDialog.h"
@@ -1702,7 +1703,7 @@ void MainWindow::positionResultsDialogAvoidingSliders()
     QVector<QRect> obstacles;
     const QWidgetList widgets = QApplication::allWidgets();
     for (QWidget *widget : widgets) {
-        if (!qobject_cast<ScalarLiteralSlider *>(widget) && !qobject_cast<SliderGroupWidget *>(widget))
+        if (!qobject_cast<ModelParameterSlider *>(widget) && !qobject_cast<SliderGroupWidget *>(widget))
             continue;
         QGraphicsProxyWidget *proxy = widget->graphicsProxyWidget();
         if (!proxy || proxy->scene() != m_scene || !widget->isVisible())
@@ -1779,6 +1780,7 @@ void MainWindow::openSimulationSettings()
     dialog.addPage(new SimulationTimeBoundsPage(m_controller));
     dialog.addPage(new SimulationIntegrationPage(m_controller));
     dialog.addPage(new SimulationInteractivePage(m_controller));
+    dialog.addPage(new SimulationParametersPage(m_controller));
     dialog.addPage(new SimulationRandomPage(m_controller));
     dialog.addPage(new SimulationResultsPage(m_simulation));
     connect(&dialog, &SettingsDialog::aboutToApplyPages, &dialog, [controller = m_controller]() {

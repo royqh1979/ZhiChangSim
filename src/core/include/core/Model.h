@@ -43,6 +43,12 @@ private:
     Formula m_formula;
 };
 
+enum class ScalarLiteralTargetKind {
+    LiteralVariable,
+    StockInitialValue,
+    ConstantFlow
+};
+
 struct SimulationRange {
     double minimum = 0.0;
     double maximum = 0.0;
@@ -78,7 +84,8 @@ public:
     const QString &unit() const { return m_unit; }
     const QString &comment() const { return m_comment; }
     const std::optional<LookupDefinition> &lookup() const { return m_lookup; }
-    const std::optional<SimulationRange> &simulationRange() const { return m_simulationRange; }
+    const std::optional<SimulationRange> &parameterRange() const { return m_parameterRange; }
+    bool isModelParameter() const { return m_modelParameter; }
     bool isInteractive() const { return m_interactive; }
 
 protected:
@@ -120,7 +127,8 @@ private:
     void setUnit(QString unit) { m_unit = std::move(unit); }
     void setComment(QString comment) { m_comment = std::move(comment); }
     void setLookup(std::optional<LookupDefinition> lookup) { m_lookup = std::move(lookup); }
-    void setSimulationRange(std::optional<SimulationRange> range) { m_simulationRange = range; }
+    void setParameterRange(std::optional<SimulationRange> range) { m_parameterRange = range; }
+    void setModelParameter(bool parameter) { m_modelParameter = parameter; }
     void setInteractive(bool interactive) { m_interactive = interactive; }
 
     QVector<ArrayElementEquation> elementEquationData() const
@@ -139,7 +147,8 @@ private:
     QString m_unit;
     QString m_comment;
     std::optional<LookupDefinition> m_lookup;
-    std::optional<SimulationRange> m_simulationRange;
+    std::optional<SimulationRange> m_parameterRange;
+    bool m_modelParameter = false;
     bool m_interactive = false;
 };
 

@@ -317,11 +317,12 @@ void DiagramItem::mouseReleaseEvent(QGraphicsSceneMouseEvent *event)
 
 namespace {
 
-std::optional<double> variableLiteralValue(const qds::core::ModelElement &variable)
+std::optional<double> modelParameterValue(const qds::core::ModelElement &variable)
 {
-    if (variable.kind() != qds::core::ElementKind::Variable || !variable.dimensions().isEmpty()
-        || variable.nameKey() == QStringLiteral("noise_seed"))
+    if (!variable.isModelParameter() || !variable.dimensions().isEmpty())
         return std::nullopt;
+    if (variable.kind() == qds::core::ElementKind::Stock)
+        return qds::core::numericLiteralValue(static_cast<const qds::core::Stock &>(variable).initialFormula());
     return qds::core::numericLiteralValue(variable.formula());
 }
 
@@ -338,7 +339,7 @@ VariableItem::VariableItem(const qds::core::ModelElement &variable, const QPoint
     , m_id(variable.id())
     , m_name(previewName.isEmpty() ? variable.displayName() : previewName)
     , m_kind(variable.kind())
-    , m_literalValue(variableLiteralValue(variable))
+    , m_parameterValue(modelParameterValue(variable))
 {
     setFlags(ItemIsMovable | ItemIsSelectable | ItemSendsGeometryChanges);
     setCursor(Qt::OpenHandCursor);
@@ -374,13 +375,13 @@ QSizeF variableBodySize(qds::core::ElementKind kind, const QString &name,
 
 QRectF VariableItem::bodyRect() const
 {
-    const QSizeF size = variableBodySize(m_kind, m_name, m_literalValue, labelFont());
+    const QSizeF size = variableBodySize(m_kind, m_name, m_parameterValue, labelFont());
     return QRectF(-size.width() / 2.0, -size.height() / 2.0, size.width(), size.height());
 }
 
 QRectF VariableItem::boundingRect() const
 {
-    const bool externalValue = m_simulationActive && m_simulationValue && !m_literalValue;
+    const bool externalValue = m_simulationActive && m_simulationValue && !m_parameterValue;
     const qreal bottom = externalValue ? QFontMetricsF(labelFont()).height() + 7.0 : 15.0;
     return bodyRect().adjusted(-5.0, -7.0, 5.0, bottom);
 }
@@ -389,7 +390,7 @@ QPainterPath VariableItem::shape() const
 {
     QPainterPath path;
     path.addRect(bodyRect());
-    if (m_simulationActive && m_simulationValue && !m_literalValue)
+    if (m_simulationActive && m_simulationValue && !m_parameterValue)
         path.addRect(valueRect());
     return path;
 }
@@ -398,7 +399,7 @@ QRectF VariableItem::labelRect() const
 {
     QRectF rect = bodyRect().adjusted(m_kind == qds::core::ElementKind::Stock ? 5.0 : 4.0, 0.0,
         m_kind == qds::core::ElementKind::Stock ? -5.0 : -4.0, 0.0);
-    if (m_literalValue)
+    if (m_parameterValue)
         rect.setHeight(QFontMetricsF(labelFont()).height() + 8.0);
     return rect;
 }
@@ -407,7 +408,7 @@ QRectF VariableItem::valueRect() const
 {
     if (!currentDisplayValue())
         return {};
-    if (!m_literalValue) {
+    if (!m_parameterValue) {
         const QRectF body = bodyRect();
         return QRectF(body.left(), body.bottom(), body.width(), QFontMetricsF(labelFont()).height() + 2.0);
     }
@@ -443,7 +444,7 @@ void VariableItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *, QW
 
     painter->setPen(isInteractive() ? diagram_palette::InteractiveColor
         : m_simulationActive ? diagram_palette::EntityTextColor
-        : m_literalValue ? diagram_palette::InputLiteralColor : diagram_palette::EntityTextColor);
+        : m_parameterValue ? diagram_palette::InputLiteralColor : diagram_palette::EntityTextColor);
     const QString label = painter->fontMetrics().elidedText(m_name, Qt::ElideRight, static_cast<int>(textRect.width()));
     painter->drawText(textRect, Qt::AlignCenter, label);
     if (currentDisplayValue()) {
@@ -462,14 +463,14 @@ void VariableItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *, QW
 
 std::optional<double> VariableItem::currentDisplayValue() const
 {
-    return m_simulationActive ? m_simulationValue : m_literalValue;
+    return m_simulationActive ? m_simulationValue : m_parameterValue;
 }
 
 bool VariableItem::setSimulationValue(std::optional<double> value, bool active, bool interactive)
 {
     ++qds_interactive_canvas_profile::valueUpdates;
-    const bool geometryChanged = (m_simulationActive && m_simulationValue && !m_literalValue)
-        != (active && value && !m_literalValue);
+    const bool geometryChanged = (m_simulationActive && m_simulationValue && !m_parameterValue)
+        != (active && value && !m_parameterValue);
     if (geometryChanged) {
         ++qds_interactive_canvas_profile::geometryChanges;
         prepareGeometryChange();
@@ -495,13 +496,13 @@ QPointF VariableItem::boundaryPointToward(const QPointF &target) const
 
 void VariableItem::refresh(const qds::core::ModelElement &variable, const QPointF &position)
 {
-    const std::optional<double> literalValue = variableLiteralValue(variable);
+    const std::optional<double> literalValue = modelParameterValue(variable);
     const QSizeF nextSize = variableBodySize(variable.kind(), variable.displayName(), literalValue, labelFont());
     if (nextSize != bodyRect().size())
         prepareGeometryChange();
     m_name = (variable.displayName());
     m_kind = variable.kind();
-    m_literalValue = literalValue;
+    m_parameterValue = literalValue;
     if (pos() != position)
         setPos(position);
     update();
@@ -980,6 +981,7 @@ FlowItem::FlowItem(
     : RoutedItem(from, to, route, parent)
     , m_id(flow.id())
     , m_name((flow.displayName()))
+    , m_parameterValue(modelParameterValue(flow))
 {
     m_fallbackPosition = fallbackPosition;
 }
@@ -1055,8 +1057,12 @@ QRectF FlowItem::labelRect() const
 
 QRectF FlowItem::valueRect() const
 {
-    if (!m_simulationActive || !m_simulationValue)
+    if (m_simulationActive) {
+        if (!m_simulationValue)
+            return {};
+    } else if (!m_parameterValue) {
         return {};
+    }
     QRectF rect = labelRect();
     rect.setTop(rect.bottom());
     rect.setHeight(QFontMetricsF(labelFont()).height() + 2.0);
@@ -1089,12 +1095,15 @@ void FlowItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option, 
         painter->drawPolygon(polygon);
     const QPainterPath path = geometryPath();
     if (!path.isEmpty()) {
-        painter->setPen(isInteractive() ? diagram_palette::InteractiveColor : diagram_palette::EntityTextColor);
+        painter->setPen(isInteractive() ? diagram_palette::InteractiveColor
+            : !m_simulationActive && m_parameterValue ? diagram_palette::InputLiteralColor : diagram_palette::EntityTextColor);
         QRectF textRect = labelRect();
         textRect.setHeight(24.0);
         painter->drawText(textRect, Qt::AlignCenter, painter->fontMetrics().elidedText(m_name, Qt::ElideRight, 120));
         if (m_simulationActive && m_simulationValue)
             painter->drawText(valueRect(), Qt::AlignCenter, literalValueText(m_simulationValue));
+        else if (!m_simulationActive && m_parameterValue)
+            painter->drawText(valueRect(), Qt::AlignCenter, literalValueText(m_parameterValue));
         if (isInteractive()) {
             painter->setBrush(diagram_palette::InteractiveColor);
             painter->setPen(Qt::NoPen);
@@ -1129,6 +1138,7 @@ void FlowItem::refresh(
 {
     prepareGeometryChange();
     m_name = (flow.displayName());
+    m_parameterValue = modelParameterValue(flow);
     m_from = from;
     m_to = to;
     m_fallbackPosition = fallbackPosition;

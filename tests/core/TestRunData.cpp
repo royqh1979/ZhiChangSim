@@ -26,7 +26,7 @@ void TestRunData::restoreCompleteValue()
     data.times = {0.0, 1.0, 2.0};
     data.endTime = 2.0;
     data.causes = {{QStringLiteral("stock"), {QStringLiteral("rate")}}};
-    data.scalarLiteralValues = {{QStringLiteral("rate"), 0.25}};
+    data.inputValues = {{QStringLiteral("rate"), 0.25}};
     data.issues = {{QStringLiteral("stock"), IssueSeverity::Warning, QStringLiteral("Warning"),
         QStringLiteral("test-warning"), {}, QStringLiteral("Stock")}};
     SimulationRunVariableData scalar;
@@ -58,7 +58,7 @@ void TestRunData::restoreCompleteValue()
     QVERIFY(!restored->isArraySeries(QStringLiteral("stock")));
     QVERIFY(restored->isArraySeries(QStringLiteral("rates")));
     QCOMPARE(restored->causes(QStringLiteral("stock")), (QVector<QString> {QStringLiteral("rate")}));
-    QCOMPARE(restored->scalarLiteralValue(QStringLiteral("rate")), std::optional<double>(0.25));
+    QCOMPARE(restored->inputValue(QStringLiteral("rate")), std::optional<double>(0.25));
     QCOMPARE(restored->issues().size(), 1);
     QCOMPARE(restored->issues().front().code, QStringLiteral("test-warning"));
     QCOMPARE(restored->endTime(), std::optional<double>(2.0));

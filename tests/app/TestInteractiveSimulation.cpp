@@ -6,7 +6,7 @@
 #include "DocumentController.h"
 #include "MainWindow.h"
 #include "SimulationController.h"
-#include "ScalarLiteralSlider.h"
+#include "ModelParameterSlider.h"
 
 #include <QAction>
 #include <QApplication>
@@ -48,6 +48,8 @@ ModelIds createModel(MainWindow &window)
     document->setInitialEquation(ids.stock, "1");
     document->setEquation(ids.flow, "stock * rate");
     document->setEquation(ids.rate, "1");
+    if (!document->setModelParameter(ids.rate, true))
+        return {};
     document->setSimulationSettings({0.0, 2.0, 1.0, 1.0});
     return ids;
 }
@@ -70,10 +72,10 @@ QLineEdit *interactiveValueEditor(DiagramScene *scene)
     return nullptr;
 }
 
-ScalarLiteralSlider *activeSlider(DiagramScene *scene)
+ModelParameterSlider *activeSlider(DiagramScene *scene)
 {
     for (QWidget *widget : QApplication::allWidgets()) {
-        auto *slider = qobject_cast<ScalarLiteralSlider *>(widget);
+        auto *slider = qobject_cast<ModelParameterSlider *>(widget);
         QGraphicsProxyWidget *proxy = slider ? slider->graphicsProxyWidget() : nullptr;
         if (slider && proxy && proxy->scene() == scene && slider->isVisible())
             return slider;
@@ -301,10 +303,10 @@ void TestInteractiveSimulationUi::automaticResultsForRunsAndLive()
     liveScene->clearSelection();
     liveScene->item(ids.rate)->setSelected(true);
     QApplication::processEvents();
-    ScalarLiteralSlider *slider = activeSlider(liveScene);
+    ModelParameterSlider *slider = activeSlider(liveScene);
     QVERIFY(slider);
     const QRect sliderRect(slider->mapToGlobal(QPoint(0, 0)), slider->size());
-    liveDocuments->setScalarLiteralValue(ids.rate, 3.0);
+    liveDocuments->setModelParameterValue(ids.rate, 3.0);
     QTRY_VERIFY(!liveSimulation->isBusy());
     QTRY_VERIFY(liveDialog->isVisible());
     QVERIFY(!liveDialog->frameGeometry().intersects(sliderRect));

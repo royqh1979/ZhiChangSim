@@ -68,6 +68,21 @@ std::optional<ElementKind> elementKind(const QString &name)
     return std::nullopt;
 }
 
+QString inputKindName(ScalarLiteralTargetKind kind)
+{
+    if (kind == ScalarLiteralTargetKind::LiteralVariable) return QStringLiteral("variable");
+    if (kind == ScalarLiteralTargetKind::StockInitialValue) return QStringLiteral("stock-initial");
+    return QStringLiteral("flow");
+}
+
+std::optional<ScalarLiteralTargetKind> inputKind(const QString &name)
+{
+    if (name == QStringLiteral("variable")) return ScalarLiteralTargetKind::LiteralVariable;
+    if (name == QStringLiteral("stock-initial")) return ScalarLiteralTargetKind::StockInitialValue;
+    if (name == QStringLiteral("flow")) return ScalarLiteralTargetKind::ConstantFlow;
+    return std::nullopt;
+}
+
 QString statusName(SimulationRunStatus status)
 {
     if (status == SimulationRunStatus::Completed) return QStringLiteral("completed");
@@ -331,7 +346,8 @@ QByteArray metadataXml(const SimulationRun &run, const QVector<VariableColumns> 
         writer.writeAttribute(QStringLiteral("name-key"), variable.info.nameKey());
         writer.writeAttribute(QStringLiteral("unit"), variable.info.unit());
         writer.writeAttribute(QStringLiteral("kind"), kindName(variable.info.kind()));
-        writer.writeAttribute(QStringLiteral("literal"), QString::number(variable.info.isLiteral() ? 1 : 0));
+        if (variable.info.inputKind())
+            writer.writeAttribute(QStringLiteral("input-kind"), inputKindName(*variable.info.inputKind()));
         writer.writeAttribute(QStringLiteral("array"), QString::number(variable.array ? 1 : 0));
         if (variable.array) {
             writer.writeAttribute(QStringLiteral("shape"), sizeList(variable.shape));
@@ -364,7 +380,7 @@ QByteArray metadataXml(const SimulationRun &run, const QVector<VariableColumns> 
     writer.writeEndElement();
     writer.writeStartElement(QStringLiteral("literals"));
     for (const RunVariableInfo &variable : run.variables()) {
-        const auto value = run.scalarLiteralValue(variable.nameKey());
+        const auto value = run.inputValue(variable.nameKey());
         if (!value)
             continue;
         writer.writeEmptyElement(QStringLiteral("literal"));
@@ -466,8 +482,16 @@ bool parseVariable(QXmlStreamReader &reader, SimulationRunVariableData &variable
     if (!kind || variable.nameKey.isEmpty())
         return false;
     variable.kind = *kind;
-    if (!parseFlag(attributes.value(QStringLiteral("literal")).toString(), variable.literal)
-        || !parseFlag(attributes.value(QStringLiteral("array")).toString(), variable.array))
+    const QString inputKindText = attributes.value(QStringLiteral("input-kind")).toString();
+    if (!inputKindText.isEmpty()) {
+        const auto parsedInputKind = inputKind(inputKindText);
+        if (!parsedInputKind)
+            return false;
+        variable.inputKind = *parsedInputKind;
+    } else if (attributes.value(QStringLiteral("literal")).toString() == QStringLiteral("1")) {
+        variable.inputKind = ScalarLiteralTargetKind::LiteralVariable;
+    }
+    if (!parseFlag(attributes.value(QStringLiteral("array")).toString(), variable.array))
         return false;
     const auto parsedShape = parseSizeList(attributes.value(QStringLiteral("shape")).toString());
     if (!parsedShape)
@@ -587,7 +611,7 @@ bool parseMetadata(const QByteArray &xml, SimulationRunData &data, QStringList &
                 const auto value = parseNumber(reader.attributes().value(QStringLiteral("value")).toString(), valid);
                 if (!valid || !value || isMissingValue(*value))
                     return false;
-                data.scalarLiteralValues.insert(reader.attributes().value(QStringLiteral("name")).toString(), *value);
+                data.inputValues.insert(reader.attributes().value(QStringLiteral("name")).toString(), *value);
                 reader.skipCurrentElement();
             }
         } else if (reader.name() == QStringLiteral("interactive-log")) {

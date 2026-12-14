@@ -40,7 +40,7 @@ QVector<RunVariableInfo> modelVariables(DocumentController *document)
                 && element.kind() != qds::core::ElementKind::Flow) || !element.dimensions().isEmpty())
             continue;
         variables.push_back(RunVariableInfo(element.displayName(), element.nameKey(), element.unit(), element.kind(),
-            document->document().isScalarLiteralVariable(element.id())));
+            document->document().scalarLiteralTargetKind(element.id())));
     }
     std::sort(variables.begin(), variables.end(), [](const RunVariableInfo &left, const RunVariableInfo &right) {
         const int order = QString::localeAwareCompare(left.displayName(), right.displayName());
@@ -56,7 +56,7 @@ bool sameVariables(const QVector<RunVariableInfo> &left, const QVector<RunVariab
     for (int index = 0; index < left.size(); ++index) {
         if (left[index].displayName() != right[index].displayName()
             || left[index].nameKey() != right[index].nameKey() || left[index].unit() != right[index].unit()
-            || left[index].kind() != right[index].kind() || left[index].isLiteral() != right[index].isLiteral())
+            || left[index].kind() != right[index].kind() || left[index].inputKind() != right[index].inputKind())
             return false;
     }
     return true;

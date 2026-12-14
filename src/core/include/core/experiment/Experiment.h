@@ -37,7 +37,7 @@ struct ExperimentSpec {
 };
 
 struct ExperimentMatrix {
-    QVector<SimulationLiteralValues> cases;
+    QVector<SimulationInputValues> cases;
     std::optional<quint32> designSeed;
 };
 
@@ -58,7 +58,7 @@ struct TargetSummary {
 
 struct ExperimentCase {
     int caseIndex = 0;
-    SimulationLiteralValues values;
+    SimulationInputValues values;
     std::shared_ptr<const SimulationRun> run;
     SimulationRunStatus status = SimulationRunStatus::Failed;
     QVector<ModelIssue> issues;
@@ -76,12 +76,12 @@ struct ExperimentResult {
 };
 
 ExperimentMatrixResult buildExperimentMatrix(const ExperimentSpec &spec,
-    const SimulationLiteralValues &baseValues, const SimulationRunner::Cancellation &cancelled = {});
+    const SimulationInputValues &baseValues, const SimulationRunner::Cancellation &cancelled = {});
 
 using ExperimentProgressCallback = std::function<void(int)>;
 
 ExperimentResult evaluateExperiment(const SimulationPlan &plan, const ExperimentSpec &spec,
-    const SimulationLiteralValues &baseValues, const SimulationRunner::Cancellation &cancelled = {},
+    SimulationInputValues baseValues, const SimulationRunner::Cancellation &cancelled = {},
     const ExperimentProgressCallback &progress = {});
 
 enum class ExperimentProfilePhase {

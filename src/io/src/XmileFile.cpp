@@ -793,8 +793,9 @@ bool parseXmileArrayElement(QXmlStreamReader &reader, const core::Document &docu
     return false;
 }
 
-bool restoreXmileModelElement(core::Document &document, const core::ElementSnapshot &data)
+bool restoreXmileModelElement(core::Document &document, core::ElementSnapshot data)
 {
+    core::applyImportedParameterDefaults(data);
     if (!document.restore(data))
         return false;
     const core::ModelElement *element = document.findByName(data.displayName);
@@ -1238,6 +1239,7 @@ bool createImportedFlows(
         core::ElementSnapshot target = source;
         target.id = id;
         target.flowEndpoints = {from, to};
+        core::applyImportedParameterDefaults(target);
         if (!document.apply(target)) {
             setError(errorMessage, translate("The model contains a duplicate or invalid flow: %1")
                 .arg((source.displayName)));

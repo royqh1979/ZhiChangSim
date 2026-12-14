@@ -135,9 +135,9 @@ QString CanvasChartWidget::runToolTip(const SimulationRun &run) const
     QStringList lines;
     int literalCount = 0;
     for (const qds::core::RunVariableInfo &variable : run.variables()) {
-        if (!variable.isLiteral())
+        if (!variable.inputKind())
             continue;
-        const auto value = run.scalarLiteralValue(variable.nameKey());
+        const auto value = run.inputValue(variable.nameKey());
         if (!value)
             continue;
         ++literalCount;
@@ -147,12 +147,13 @@ QString CanvasChartWidget::runToolTip(const SimulationRun &run) const
             + QString::number(*value, 'g', 15);
         const auto *element = m_document
             ? dynamic_cast<const ModelElement *>(m_document->document().findByNameKey(variable.nameKey())) : nullptr;
-        bool currentOk = false;
-        const double current = element ? element->equation().toDouble(&currentOk) : 0.0;
-        if (element && currentOk && current != *value) {
+        const std::optional<double> current = element
+            && m_document->document().scalarLiteralTargetKind(element->id()) == variable.inputKind()
+            ? m_document->document().scalarLiteralTargetValue(element->id()) : std::nullopt;
+        if (current && *current != *value) {
             line = QStringLiteral("<span style=\"color:%1\">%2 (current: %3)</span>")
-                .arg(palette().color(QPalette::Highlight).name(), line, QString::number(current, 'g', 15));
-        } else if (!element) {
+                .arg(palette().color(QPalette::Highlight).name(), line, QString::number(*current, 'g', 15));
+        } else if (!element || !current) {
             line += tr(" (unavailable)");
         }
         lines.push_back(line);

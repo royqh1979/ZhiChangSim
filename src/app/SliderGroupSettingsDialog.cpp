@@ -23,7 +23,7 @@ SliderGroupSettingsDialog::SliderGroupSettingsDialog(DocumentController *control
     QVector<const qds::core::ModelElement *> literals;
     if (controller) {
         for (const qds::core::ModelElement &element : controller->document().model().elements()) {
-            if (controller->document().isScalarLiteralVariable(element.id()))
+            if (controller->document().isModelParameter(element.id()))
                 literals.push_back(&element);
         }
     }
@@ -35,7 +35,7 @@ SliderGroupSettingsDialog::SliderGroupSettingsDialog(DocumentController *control
         auto *item = new QListWidgetItem(element->displayName(), m_variables);
         item->setData(Qt::UserRole, static_cast<qulonglong>(element->id()));
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
-        item->setCheckState(m_data.literalIds.contains(element->id()) ? Qt::Checked : Qt::Unchecked);
+        item->setCheckState(m_data.parameterIds.contains(element->id()) ? Qt::Checked : Qt::Unchecked);
     }
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
@@ -47,11 +47,11 @@ SliderGroupSettingsDialog::SliderGroupSettingsDialog(DocumentController *control
 qds::core::SliderGroupDefinition::Data SliderGroupSettingsDialog::data() const
 {
     qds::core::SliderGroupDefinition::Data result = m_data;
-    result.literalIds.clear();
+    result.parameterIds.clear();
     for (int row = 0; row < m_variables->count(); ++row) {
         const QListWidgetItem *item = m_variables->item(row);
         if (item->checkState() == Qt::Checked)
-            result.literalIds.push_back(item->data(Qt::UserRole).toULongLong());
+            result.parameterIds.push_back(item->data(Qt::UserRole).toULongLong());
     }
     return result;
 }
