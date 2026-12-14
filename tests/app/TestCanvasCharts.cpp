@@ -20,6 +20,7 @@
 #include <QMessageBox>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSettings>
 #include <QScatterSeries>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -806,6 +807,7 @@ void TestCanvasCharts::contextMenuVariableAndType()
     QVERIFY(selectHandler.actionTexts.contains(QStringLiteral("Copy to Layer")));
     QVERIFY(selectHandler.actionTexts.contains(QStringLiteral("Copy to View")));
     QVERIFY(selectHandler.actionTexts.contains(QStringLiteral("Remove from View")));
+    QVERIFY(!selectHandler.actionTexts.contains(QStringLiteral("Delete from Model...")));
     QVERIFY(dialogHandler.variableEditable);
     const ChartDefinition::Data configured = static_cast<const ChartDefinition *>(
         document->document().find(item->id()))->data();
@@ -832,6 +834,34 @@ void TestCanvasCharts::contextMenuVariableAndType()
     QCOMPARE(chart->chart()->chart()->title(), QStringLiteral("Select a variable to plot"));
     document->undoStack().redo();
     QCOMPARE(chart->chartType(), ChartDefinition::Type::CausesStrip);
+
+    QSettings settings;
+    const QString deletePreference = QStringLiteral("editing/canvasDeleteAction");
+    const QVariant previousPreference = settings.value(deletePreference);
+    settings.setValue(deletePreference, QStringLiteral("ask"));
+    const EntityId removed = item->id();
+    scene->clearSelection();
+    scene->item(removed)->setSelected(true);
+    bool deleteChoiceShown = false;
+    QTimer promptTimer;
+    promptTimer.setSingleShot(true);
+    connect(&promptTimer, &QTimer::timeout, scene, [&]() {
+        auto *dialog = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        if (!dialog || dialog->objectName() != QStringLiteral("canvasDeleteDialog"))
+            return;
+        deleteChoiceShown = true;
+        dialog->reject();
+    });
+    promptTimer.start(0);
+    scene->removeSelected();
+    promptTimer.stop();
+    settings.setValue(deletePreference, previousPreference);
+    QVERIFY(!deleteChoiceShown);
+    QVERIFY(!document->document().find(removed));
+    QVERIFY(document->document().find(rate));
+    QVERIFY(document->document().find(output));
+    document->undoStack().undo();
+    QVERIFY(document->document().find(removed));
 }
 
 void TestCanvasCharts::lockedChartSettingsDuringLive()

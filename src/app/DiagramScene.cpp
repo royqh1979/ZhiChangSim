@@ -356,7 +356,14 @@ void DiagramScene::removeSelected()
     const QVector<EntityId> ids = selectedElementIds();
     if (ids.isEmpty())
         return;
-    CanvasDeleteAction action = loadCanvasDeleteAction();
+    bool hasModelSelection = false;
+    for (const EntityId id : ids) {
+        if (dynamic_cast<const ModelElement *>(m_controller->document().find(id))) {
+            hasModelSelection = true;
+            break;
+        }
+    }
+    CanvasDeleteAction action = hasModelSelection ? loadCanvasDeleteAction() : CanvasDeleteAction::RemoveFromView;
     if (action == CanvasDeleteAction::Ask) {
         QMessageBox dialog;
         dialog.setObjectName(QStringLiteral("canvasDeleteDialog"));

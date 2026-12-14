@@ -38,3 +38,9 @@ cmake --build <RELEASE_BUILD_DIR> --target profile-slider-groups --parallel
 创建和 QDS 的分配主要来自真实 QWidget/Slider 和 Scene 代理，没有证据支持增加第二份 Literal 值、面板缓存或虚拟控件。没有横向/纵向滚动条，也没有非活动 View 的重复刷新。
 
 同一最终代码复跑 `profile-canvas-charts 10 200 100`：重建计数为 10/1/0/10/10/1/1/1，Proxy 10、手柄 80，checksum 保持 10200100/10200101；共享 CanvasWidgetItem 未引入额外重建。`profile-live-simulation 30 2000` 的启动/发布/重建/编译计数为 30/30/0/1、30/30/30/1 和 30/1/1/1，checksum 保持 64096064/124186124。
+
+## 2026-12-14 View 私有对象删除修正复核
+
+前台 `profile-slider-groups 10 20 100` 全部综合断言通过：create_panels 106.064 ms，update_parameter 10.856 ms（108.560 µs/次、6210 次分配、159440 字节），resize_one 0.393 ms，view_restore 66.734 ms，qds_roundtrip 136.740 ms。目标刷新 1000、非目标刷新 0、编译修订不变，10 面板、200 Slider、10 Proxy、80 手柄和 checksum 均正确。本次只改变删除入口的选择类型判断，没有新增控件、遍历或刷新通道。
+
+正式回归覆盖纯面板在 Ask 偏好下不出现局部/全局删除对话框、局部删除不删除 Model Parameter 及 undo 恢复；创建时“选中参数优先，否则全部参数”的既有规则和持久化场景保持不变。

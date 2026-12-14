@@ -52,7 +52,7 @@ App Settings 与 Simulation Settings 的每个配置控件均提供 tooltip，�
 | `remove-from-view` | Always remove from View | 直接局部删除投影，不弹框 |
 | `delete-from-model` | Always delete from Model | 直接全局模型删除，不弹框；界面明确警示影响所有 View |
 
-删除对话框的“记住此选择并不再询问”根据当次按钮写入对应稳定值；Cancel 不写配置。未知值回退 `ask`。配置属于用户应用偏好，使用 QSettings，不进入 Document/QDS、undo 或 Run。该配置不改变 Cut、Model 面板 Delete 或显式 Delete from Model 菜单的确认行为。
+删除对话框的“记住此选择并不再询问”根据当次按钮写入对应稳定值；Cancel 不写配置。未知值回退 `ask`。只有当前选择实际包含 ModelElement 时才读取该偏好或显示选择；纯 Chart、画布 Slider 面板及其它非模型图元始终直接执行 Remove from View，即使偏好保存为 `delete-from-model` 也不例外。混合选择仍需为其中的模型元素决定局部/全局删除。配置属于用户应用偏好，使用 QSettings，不进入 Document/QDS、undo 或 Run。该配置不改变 Cut、Model 面板 Delete 或显式 Delete from Model 菜单的确认行为。
 
 ## 5. 入口与启动顺序
 

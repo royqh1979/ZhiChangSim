@@ -97,7 +97,7 @@ RunPresentation 是 RunCatalogEntry 的非持久固有属性，包含颜色和�
 - 角手柄同时调整宽高，边手柄只调整对应方向；ChartItem 从开始几何计算新矩形，保持对侧边/角固定，最小尺寸为 240×180。拖动预览不连续污染 Document/undo；释放时 DocumentController::resizeChart 用一个原子 ChangeSet 提交 Chart 定义与 ViewProjection，可一次 undo/redo 恢复。
 - View/Layer Visible 控制整个 Chart 及代理 Widget 的显隐；Layer Locked 禁止移动、尺寸调整、删除和 Chart Settings。全局 Lock model 同样禁止几何、Layer 和删除编辑，但允许 Chart Settings 修改变量、类型和绘制样式，使用户在 Live 会话中无需解锁模型即可切换分析对象；该修改仍进入 Document undo，Layer Locked 例外不放开。
 - **Locked 不禁止分析会话操作**：Run 勾选、图例滚动、tooltip、Manage Runs 以及曲线缩放/平移仍可用。全局 Lock model 与 Layer Locked 在这一点上相同，因为 visibleRunIds 不是模型编辑。
-- Chart 作为 View 私有对象，局部删除即删除定义；不出现“从 View 删除但保留无归属 ChartDefinition”的状态。
+- Chart 作为 View 私有对象，局部删除即删除定义；不出现“从 View 删除但保留无归属 ChartDefinition”的状态。只提供 Remove from View，不提供 Delete from Model，也不显示局部/全局删除选择；该操作支持 undo。
 
 ## 4. 绘图与序列资格
 
