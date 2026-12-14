@@ -1,6 +1,6 @@
 # 交互式仿真设计
 
-状态：共享执行核心、有界 Checkpoint、配置和当前画布/工具栏 UI 均已实现；等价性测试与 profile 见 [仿真共享执行状态与日志恢复重构计划](../history/2026-12-13-simulation-execution-state.md)及 [交互式仿真画布 Profile](../profile/interactive-simulation-ui.md)。
+状态：共享执行核心、有界 Checkpoint、配置和当前画布/工具栏 UI 均已实现；取消逐元素 Interactive 权限的目标规则待评审，见 [编辑资格重构计划](../history/2026-12-14-interactive-editing-eligibility.md)。等价性测试与 profile 见 [仿真共享执行状态与日志恢复重构计划](../history/2026-12-13-simulation-execution-state.md)及 [交互式仿真画布 Profile](../profile/interactive-simulation-ui.md)。
 
 ## 1. 定位与既有功能边界
 
@@ -13,16 +13,11 @@
 - 本功能不使用 Worker/QThread，动作在 UI 线程同步执行。普通 Run、Sensitivity、Monte Carlo 与 Live 不得和交互会话并发。
 - UI 不实现积分、回退或状态函数算法；Core 管理唯一权威执行状态。
 
-## 2. 可交互属性与当前值输入
+## 2. 当前值编辑资格与输入
 
-无维度 Stock、Variable、Flow 增加持久属性 `interactive`，默认 false：
+目标规则是所有无维度 Stock、Variable、Flow 在活动交互会话中都可编辑当前值，不需要逐元素预先授权。`SimulationPlan` 的输出类型是唯一静态资格依据，不再存在 ModelElement `interactive` 属性、QDS 字段、公式编辑器复选框或 Controller/Scene 的平行名称集合。数组、Data、Lookup 和其它对象不可编辑，不以数组首元素冒充标量。
 
-- 属性表示该元素允许在交互会话中编辑当前值，不改变普通 Run、Live 或 Monte Carlo 的公式语义。
-- 属性进入 ElementSnapshot、QDS 和 undo/redo；MDL/XMILE 没有对应标准字段，导入默认 false，导出丢弃。
-- 属性修改不增加 simulation/compilation revision，不使既有 Plan/Run 过期；活动交互会话根据通知重新建立允许编辑的集合。
-- 首版只支持标量。数组交互编辑不作为本期目标，不以数组首元素冒充标量。
-
-`interactive` 是模型分析配置，不是当前值。运行时的 **Manual Input（手动输入）** 只修改当前会话状态。这里的“本轮”固定指当前时刻 `t` 到 `t+DT` 的一个实际积分步，不是 `saveInterval`：
+Model Parameter 只决定普通画布/Live Slider 和参数分析资格，与当前值编辑无关。运行时的 **Manual Input（手动输入）** 只修改当前会话状态，不写 Document、公式或 QDS。这里的“本轮”固定指当前时刻 `t` 到 `t+DT` 的一个实际积分步，不是 `saveInterval`：
 
 - **设值立即确定本轮当前值**：Stock 有 `S(t)=输入值`；Variable/Flow 在当前时刻也保持输入值。输入同时是下一次 Forward 从 `t` 推进到 `t+DT` 时的本轮输入状态，而不是仅修改显示文本。
 - Stock 的输入直接替换当前 Stock 状态，之后从该值继续积分，不重跑 initialEquation。Forward 必须根据新的 Stock 重新计算当前时刻的下游 Flow、净速率和 K1，不能复用设值前的旧速率。
@@ -32,7 +27,7 @@
 - 设值动作本身不强制立即重算其它下游，只更新该元素当前值以及已经存在的当前时刻采样点，不新增时间样本。下一次 Forward 重算本轮下游后，同步更新该当前时刻已存在采样点中的相关值，再执行积分。
 - 到 stopTime 后不能 Forward，因此设值只改变当前状态与当前结果，不构造额外积分步。
 - 手动输入只属于当前交互会话，不写入 Document、公式或 QDS。
-- 非交互元素、非有限值和不匹配类型拒绝编辑，不改变执行状态。
+- 数组、非 Stock/Variable/Flow、非有限值和不匹配类型拒绝编辑，不改变执行状态。合法标量不需要其它权限标记。
 
 普通公式始终是唯一模型定义，手动输入只是本轮会话状态，不形成第二套模型或持续 Override 机制。日志重放必须在相同实际步应用相同输入，并复用上述“本轮保持→重算下游→积分→下一步释放”路径。Model Parameter Slider 属于普通画布/Live 的运行前参数编辑，与本章当前值输入分离；后续扩展见 [Model Parameters](simulation-inputs.md)。
 
@@ -148,20 +143,20 @@ InteractiveSimulationSession
 后续统一为设置对话框的每个配置项补充 tooltip 说明；该项工作本轮不实施。
 
 - 启动只初始化，不自动 Forward；Live 与 Interactive 互斥，普通 Run、Sensitivity 和 Monte Carlo 不得并发。
-- 活动会话禁止所有 Document 修改，包括 Literal Slider、公式、仿真设置和 interactive 属性；手动输入只写会话状态，退出后恢复普通编辑。
+- 活动会话禁止所有 Document 修改，包括 Literal Slider、公式和仿真设置；手动输入只写会话状态，退出后恢复普通编辑。不再有逐元素 Interactive 权限编辑入口。
 - Interactive Simulation 工具栏按 Backward、Forward、步数 SpinBox、Forward to End、`current / total`、Take snapshot 的顺序紧凑排列。Forward to End 使用独立 `forward-end.svg`，不复用 Run 图标。无效边界动作禁用，长任务可取消。Take snapshot 仅在当前时间等于 stopTime 时可用。步数默认 1，总积分步数按起止时间和 DT 计算并包含最后短步，初始显示 `0 / total`，每次 Forward/Backward 后同步刷新；工具栏不重复显示当前时间或时间单位。工具栏只在会话活动时可见，不能通过 View → Toolbars 在无会话时单独打开。必须在创建、窗口布局恢复以及每次启动时确保它位于主工具栏之后的新行，不能只依赖创建时的一次 addToolBarBreak。
-- 进入会话后，当前 View 的全部无维度 Stock/Variable/Flow 都直接在画布元素上持续显示当前值，不要求选中，也不只显示 interactive 元素；初始化、Forward、Backward 和手动设值后同步刷新。数值使用与名称相同的字号，不缩小；显示数值不得扩大或改变原元素轮廓，非 Literal 的附加值可绘制在轮廓外侧，Literal 保持既有双行轮廓。当前值由 Item 文本绘制，不为每个元素创建长期 QWidget/Proxy。数组不以首元素伪装标量当前值。
-- interactive 元素使用独立强调色和小标记与非交互元素区分，Stock 可同时强调边框；活动会话中所有非 interactive 元素（包括 Scalar Literal）统一使用普通实体文字颜色，不再使用 Model Parameter 专用色。非会话 Live 的 Model Parameter 颜色语义保持不变，Literal 当前值同样不缩小字号。可交互、选中、正在编辑是三种不同视觉状态，颜色不是唯一区分通道。
-- 点击当前值后，interactive 元素使用就地 Textbox 精确编辑。Enter 校验并提交一次 `setCurrentValue()`，Escape 或编辑焦点丢失取消并恢复原值；非有限值、非交互元素和数组拒绝，不在每次按键时写编辑日志。
+- 进入会话后，当前 View 的全部无维度 Stock/Variable/Flow 都直接在画布元素上持续显示当前值，不要求选中或预先授权；初始化、Forward、Backward 和手动设值后同步刷新。数值使用与名称相同的字号，不缩小；显示数值不得扩大或改变原元素轮廓，非 Literal 的附加值可绘制在轮廓外侧，Literal 保持既有双行轮廓。当前值由 Item 文本绘制，不为每个元素创建长期 QWidget/Proxy。数组不以首元素伪装标量当前值。
+- 活动会话中的全部标量统一使用普通实体文字颜色，不使用 Model Parameter 专用色，也不显示 Interactive 专用颜色或圆点。选中、悬停和正在编辑继续使用既有视觉状态；非会话 Live 的 Model Parameter 颜色语义保持不变，Literal 当前值不缩小字号。
+- 点击任意合法标量的当前值后，使用就地 Textbox 精确编辑。Enter 校验并提交一次 `setCurrentValue()`，Escape 或编辑焦点丢失取消并恢复原值；非有限值、非 Stock/Variable/Flow 和数组拒绝，不在每次按键时写编辑日志。
 - Scalar Literal 的辅助 Slider 输入是后续可选增强，当前实现使用 Textbox。后续 Slider 只能用于已经存在显式 Simulation Range 的 Literal，不为 Stock、Flow 或普通 Variable 伪造 min/max；拖动期间只维护待提交显示，不推进会话，释放或键盘编辑完成时通过同一 `setCurrentValue()` 提交一次，一次操作只产生一条有序手动输入。
-- Results Tab 的 Current value 与画布 Textbox 使用同一会话输入通道，不保存平行当前值。非交互元素的当前值只读。
+- Results Tab 的 Current value 与画布 Textbox 使用同一会话输入通道，不保存平行当前值。全部合法标量都可编辑，数组和非 Stock/Variable/Flow 不提供编辑入口。
 - 关闭 Run results 只隐藏界面，不停止会话；停止动作才固化最终结果，reset/关闭文档释放全部状态。
 
 结果页签：
 
 - **Graph**：复用现有单变量多 Run 折线图，显示当前 Interactive 分支和其它已加载 Run。
 - **Data**：复用只读 SeriesTable，显示 Time 与当前变量数据，支持多选和复制到 Excel，不编辑结果。
-- **Results**：仅交互会话活动时显示，列出全部无维度 Stock/Variable/Flow 的 Initial value、Current/Final value、Change、Unit；interactive 元素的 Current value 可编辑，其它元素只读。数组不以首元素伪装标量。
+- **Results**：仅交互会话活动时显示，列出全部无维度 Stock/Variable/Flow 的 Initial value、Current/Final value、Change、Unit；全部合法标量的 Current value 都可编辑。数组不以首元素伪装标量。
 - **Edit history**：仅交互会话活动时显示，按 Step、Time、Variable、Previous value、New value、Unit 展示手动输入；Backward 时同步截断，不显示 Forward/Backward 动作本身。
 
 活动 Interactive 数据源遵循与 Live 类似的图例规则：
@@ -181,7 +176,7 @@ InteractiveSimulationSession
 
 - 文档 reset、结构性修改、Controller 销毁和退出会话都会释放当前 Execution、Checkpoint 缓存及手动输入日志。
 - 已发布的历史视图保持不可变；Execution 和 Checkpoint 内部状态只能在 Core 调用栈内访问，不把裸指针交给 Widget 或长命 Lambda。
-- 非交互元素编辑、非法数值、越界步进、会话冲突和未初始化调用均返回明确诊断且不改变状态。
+- 数组或其它不合格对象的编辑、非法数值、越界步进、会话冲突和未初始化调用均返回明确诊断且不改变状态。
 - 普通 Run、Live、Sensitivity、Monte Carlo 的既有行为与持久化协议不变。
 
 ## 8. 验收测试
@@ -192,30 +187,30 @@ InteractiveSimulationSession
 - Backward 后截断日志并形成新分支；新分支再次从初始状态完整重放，结果必须与当前分支一致。Checkpoint 阶段另验证无缓存完整重放与最近 Checkpoint 加日志后缀重放完全一致。
 - Run results 的 Graph、只读 Data、Results 和 Edit history 与当前分支一致；两个专用 Tab 仅活动时显示，关闭对话框不停止会话。Interactive Simulation 工具栏默认隐藏并随会话显隐，主菜单/主工具栏开关状态同步，步进控制和当前时间只存在于专用工具栏。Interactive 不自动弹出结果对话框，用户手动打开即可；普通 Run 和每个成功 Live 结果在当前 View 无 Graph 画布对象时都自动打开，用户上次关闭不抑制后续自动打开，位置避开活动 Slider且已有可见对话框不移动。
 - 活动 Interactive 图例置顶且最后绘制，停止后移除；到 stopTime 才能 Take snapshot，SnapshotN 可参与普通 Run 比较但不能恢复仿真过程。
-- 画布输入与 Results Tab 输入同步；所有无维度元素持续显示当前值，interactive 元素同时用颜色和标记区分，数组不伪造标量。Textbox 只在确认时提交，Escape/失焦取消；当前不伪造 Slider 范围，辅助 Slider 的验收随后续实现补充。活动会话禁止全部 Document 修改；Take snapshot 只在 stopTime 可用，停止时当前分支未 Snapshot 必须提示，取消或保存失败不得结束会话。
-- 非交互元素、非法值、空会话和会话冲突不改变状态；reset 与不同销毁顺序安全。
-- interactive 属性的 QDS/undo 正确；Checkpoint 间隔默认、0 禁用、范围校验、QDS 缺失/往返和 undo/redo 正确，修改不推进仿真/编译修订；编辑日志在结果中可查，选择保存时包含初始 Literal、实际随机种子、当前步序号和同步有序输入，重放后与原路径一致，模型修订不匹配时不静默恢复。
+- 画布输入与 Results Tab 输入同步；所有无维度 Stock/Variable/Flow 持续显示当前值并可直接编辑，不再依赖权限属性或专用颜色/圆点，数组不伪造标量。Textbox 只在确认时提交，Escape/失焦取消；当前不伪造 Slider 范围，辅助 Slider 的验收随后续实现补充。活动会话禁止全部 Document 修改；Take snapshot 只在 stopTime 可用，停止时当前分支未 Snapshot 必须提示，取消或保存失败不得结束会话。
+- 数组、非法值、空会话和会话冲突不改变状态；reset 与不同销毁顺序安全。原先未授权的普通公式元素也必须能进入同一输入和日志路径。
+- 当前 QDS 不包含逐元素 interactive 字段；Checkpoint 间隔默认、0 禁用、范围校验、QDS 缺失/往返和 undo/redo 正确，修改不推进仿真/编译修订；编辑日志在结果中可查，选择保存时包含初始 Literal、实际随机种子、当前步序号和同步有序输入，重放后与原路径一致，模型修订不匹配时不静默恢复。
 - 普通 Run 修改前后运行同场景 profile；交互 profile 直接测完整日志重放及必要分配/复制热点，不设置 Back 1 步数梯度。Checkpoint 阶段另测缓存捕获、后缀重放、内存及与纯日志路径的一致性。
 
 ## 9. 本期非目标
 
 数组交互编辑、内部状态直接序列化、Redo 时间线、自动连续播放、后台 Worker、并行分支编辑、优化器、Python 集成和出版级交互控件。恢复统一采用编辑日志重放。
 
-## 10. MDL GAME 兼容（当前实施）
+## 10. MDL GAME 兼容
 
-依据 [Vensim Gaming 文档](https://www.vensim.com/documentation/ref_gaming.html)，普通仿真中 `GAME(expression)` 保持 expression 的数值语义，GAME 只声明可在游戏过程中修改的输入；本项目的交互式仿真对应这一分析用途。
+依据 [Vensim Gaming 文档](https://www.vensim.com/documentation/ref_gaming.html)，普通仿真中 `GAME(expression)` 保持 expression 的数值语义。所有合法标量都可直接进行交互式 what-if，因此 GAME 不再映射为另一套元素权限。
 
 - MDL 导入识别整个右侧方程的外层 `GAME(expression)`，移除包装并保留 expression，不新增运行时 GAME 函数或第二套求值路径。普通 Run、Live 与 Monte Carlo 因此直接使用内部公式。
-- 被包装的无维度 Variable、由 INTEG 关系转换出的 Flow、以及 `GAME(INTEG(net, initial))` 形式的 Stock 自动设置 `interactive=true`。先移除外层 GAME，再沿用既有 INTEG、Flow 端点、Literal Range 和名称转换流程。
-- `GAME(A+B)*C`、函数参数内的 `GAME(...)`、嵌套 GAME、数组元素/Apply-to-All GAME、Data/Lookup 和宏内部 GAME 不在本期支持，导入明确报 `invalid-game-placement` 或 `unsupported-game-array`，不得静默丢弃标记。
-- QDS 保存移除包装后的普通公式和 interactive 属性；重新打开不再依赖 GAME 文本。Interactive Snapshot 继续保存手动输入日志。
+- 无维度 Variable、由 INTEG 关系转换出的 Flow、以及 `GAME(INTEG(net, initial))` 形式的 Stock 都沿用普通 INTEG、Flow 端点、Literal Range 和名称转换流程；导入后不设置任何 Interactive 属性，也不保存“建议输入”平行状态。
+- `GAME(A+B)*C`、函数参数内的 `GAME(...)`、嵌套 GAME、数组元素/Apply-to-All GAME、Data/Lookup 和宏内部 GAME 仍明确报 `invalid-game-placement` 或 `unsupported-game-array`，不得静默丢弃 GAME 结构。
+- QDS 只保存移除包装后的普通公式，不包含逐元素 interactive 属性。Interactive Snapshot 继续保存手动输入日志。
 - 当前项目只有 MDL 导入通道，本功能不新增 MDL 导出器；XMILE 不增加私有 GAME 表达。
 - 参考 `3rdparty/test-models/tests/game/test_game.mdl` 与 `output.tab` 验证普通 Run：`Gamed Variable=12`，Stock 每 DT 增加 12，`Gamed Equation=Stock+3`。
-- 验收覆盖 Variable、Flow、Stock、大小写/空白、普通 Run 数值、interactive 画布集合、QDS/MDL 往返、数组/嵌入/宏诊断、undo 和文档 reset；`profile-mdl` 增加 GAME 语料导入对照。
+- 验收覆盖 Variable、Flow、Stock、大小写/空白、普通 Run 数值、全部合法标量的当前值输入、QDS/MDL 往返、数组/嵌入/宏诊断、undo 和文档 reset；`profile-mdl` 保留 GAME 语料导入对照。
 
 ## 11. 后续设计讨论：直接 What-if、统一干预日志与场景
 
-状态：讨论记录，未形成当前实施授权。本节不改变第 1–10 节的现有交互资格、Snapshot 和 GAME 语义。
+状态：11.1–11.2 为后续场景设计讨论，未形成实施授权；直接 What-if 和编辑资格已由第 2、7、10 节及本次重构计划单独定义。
 
 ### 11.1 直接交互与预先编写场景的取舍
 
@@ -239,15 +234,3 @@ Intervention Log（唯一干预事实）
 - Snapshot 继续只是普通 Run，不负责恢复仿真过程；可恢复会话/场景需要显式日志、初始输入、实际随机种子和模型兼容信息。
 - Replay 需要明确模型修订、时间网格和输入兼容规则，不把不兼容旧日志静默套用到新模型。
 - 场景编辑器如果以后实现，应是同一日志的可读/可编辑投影，不建立另一套干预执行算法或 RC 公式语言。
-
-### 11.3 是否取消逐元素 Interactive 属性
-
-倾向方案是允许全部无维度 Stock、Variable、Flow 在交互式仿真中编辑当前值，不再把 `interactive` 作为权限开关，理由如下：
-
-- 探索时难以预先知道哪些元素有用，逐元素配置增加准备成本。
-- Model Parameter 已独立表达普通 Slider 与参数分析资格，不应与 Interactive 权限关联。
-- 所有合法标量使用同一当前值编辑协议，可减少标记、设置和平行状态。
-
-但这不是“所有对象都可编辑”：数组、Data、Lookup 和结构化对象仍需要独立语义。编辑应只在用户明确点击当前值时发生，避免误操作；若全部标量都可编辑，应重新审查 Interactive 专用颜色/标记是否仍有意义。
-
-MDL GAME 若不再控制权限，只能作为建议输入提示或明确不保留；不得继续作为另一套隐藏权限。该变化会影响当前 QDS 属性、GAME 导入、画布标记、Results 编辑和大量测试，必须作为独立功能重新定稿，不在术语重构中顺带实施。

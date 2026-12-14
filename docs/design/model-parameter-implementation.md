@@ -24,7 +24,7 @@
   - Literal Stock 初值不生成 initialEquation 任务，但仍建立 Stock↔Flow 绑定和积分输出。
 - output producer、Binder、依赖裁剪和 Scheduler 全部使用同一目标表，不能只跳过最终求值。
 - Execution 初始化前一次填值；Stock 初值之后不再重置，Variable/Flow 固定槽全 Run 保持。
-- 既有 Interactive 只作回归：完整固定输入随初始快照进入会话，Stock 初值不得进入逐步恢复通道，参数角色不改变 interactive 集合。
+- 既有 Interactive 只作回归：完整固定输入随初始快照进入会话，Stock 初值不得进入逐步恢复通道；全部合法标量共用当前值输入资格，参数角色不影响该资格。
 
 ## 3. Sensitivity 与 Monte Carlo 边界
 
@@ -45,7 +45,7 @@
 ## 5. App 结构
 
 - 新增 Simulation Settings 的 Model Parameters 页，批量读写同一 Document 属性。
-- ModelElementEditorDialog 把 Model parameter 与 `Allow editing in interactive simulation` 放在 Name/Type 下方公共属性区；原 Simulation range 页更名 Parameter range，只编辑范围。
+- ModelElementEditorDialog 只在 Name/Type 下方公共属性区提供 Model parameter；原 Simulation range 页更名 Parameter range，只编辑范围。交互式仿真不再有逐元素权限复选框。
 - 现有 ScalarLiteralSlider 系统性泛化为 ModelParameterSlider，一个实现服务元素和面板，不建立三个类型子类。
 - 元素 Slider 对 Lock + 单选 + Model Parameter 生效；Flow 锚定名称标签。画布参数值/颜色只作用于 Model Parameter。
 - 画布 Slider 面板成员改为 parameter IDs，新建/Settings 只列 Model Parameters；失效成员显示不可用并禁用。元素与全部面板共享 Document 值和 range。
@@ -58,7 +58,7 @@
 - Document 三类资格、原生默认非参数、Literal 约束、角色/range 生命周期和失败原子性。
 - 三类 Run 结果、Plan 复用、缺省/缺失/非有限值和既有 Interactive 回归。
 - QDS 当前格式、MDL/XMILE 默认转换和非法 QDS。
-- 两个配置入口、公共 Interactive checkbox、元素 Stock/Flow Slider、多个画布 Slider 面板同步及失效成员。
+- 两个参数配置入口、无逐元素 Interactive checkbox、元素 Stock/Flow Slider、多个画布 Slider 面板同步及失效成员。
 - Sensitivity/Monte Carlo 混合参数、取消角色后的启动失败、历史结果不变。
 - Run/Snapshot/.qdsrun/tooltip 的完整固定输入。
 

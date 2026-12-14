@@ -18,7 +18,7 @@
 | Constant Flow | 合法 Literal，非参数 | 无 | 不可加入 | 可声明；固定值参与 Run |
 | Constant Flow | 合法 Literal，参数 | 有 | 可加入 | 整个 Run 固定，不在某个 DT 临时注入 |
 | 数组 Stock/Variable/Flow | 任意，非参数 | 无 | 不可加入 | 不建立标量参数，不以首元素代替 |
-| Data/Lookup | 任意 | 无 | 不可加入 | 不提供参数或 Interactive 角色 |
+| Data/Lookup | 任意 | 无 | 不可加入 | 不提供参数角色或交互式当前值编辑 |
 | 保留配置 `noise_seed` | 任意 | 无 | 不可加入 | 不作为普通模型参数 |
 
 元素 Slider 还必须同时满足 Lock、单选和 `canEditFromCanvas()`。画布 Slider 面板的新建候选只含 Model Parameter；既有成员失效时保留并禁用，恢复声明后重新可用。
@@ -53,7 +53,7 @@
 
 - 元素 Slider：未 Lock、多选、不可编辑 Layer、元素删除时不出现；Stock/Flow 锚点与数值行不重叠。
 - 画布 Slider 面板：空面板、混合类型、同参数多实例、设置筛选、复制、Layer Locked、全局 Lock、QDS 往返。
-- 公共属性区：Model parameter 与 `Allow editing in interactive simulation` 可独立组合，tooltip 和中文翻译完整；Data/Lookup 不可用。
+- 公共属性区：Model parameter 的 tooltip 和中文翻译完整，Data/Lookup 不可用；不存在逐元素 Interactive 权限复选框，全部合法标量都可进行交互式当前值编辑。
 - 生命周期：Controller/Scene 不同销毁顺序、运行中修改下一次输入、Live latest-wins、历史 Run 不被改写。
 - 不设置语句覆盖目标；真实 GUI 测试继续遵循真实 View、完整鼠标坐标和 stderr 日志规则。
 
