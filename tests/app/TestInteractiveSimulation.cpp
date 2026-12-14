@@ -207,6 +207,22 @@ void TestInteractiveSimulationUi::sessionToolbarCanvasAndResults()
     QCOMPARE(simulation->runEntries().front().displayName, QStringLiteral("Snapshot1"));
     QCOMPARE(simulation->runEntries().front().run->interactiveEditLog().size(), 1);
     QVERIFY(simulation->interactiveBranchSnapshotted());
+    QVERIFY(!simulation->setInteractiveCurrentValue(ids.stock, 21.0));
+    QVERIFY(!simulation->interactiveBranchSnapshotted());
+    QCOMPARE(simulation->interactiveEditLog().size(), 2);
+    QVERIFY(!simulation->setInteractiveCurrentValue(ids.stock, 20.0));
+    QVERIFY(simulation->interactiveBranchSnapshotted());
+    QCOMPARE(simulation->interactiveEditLog().size(), 1);
+
+    simulation->rewindInteractive(2);
+    QVERIFY(!simulation->setInteractiveCurrentValue(ids.stock, 1.0));
+    window.findChild<QAction *>("interactiveForwardEndAction")->trigger();
+    QVERIFY(!simulation->setInteractiveCurrentValue(ids.stock, 20.0));
+    QCOMPARE(simulation->interactiveCurrentValue(ids.stock), std::optional<double>(20.0));
+    QVERIFY(!simulation->interactiveBranchSnapshotted());
+    window.findChild<QAction *>("snapshotAction")->trigger();
+    QVERIFY(simulation->interactiveBranchSnapshotted());
+    QCOMPARE(simulation->runEntries().size(), 2);
     action->trigger();
     QTRY_VERIFY(!simulation->interactiveSimulationEnabled());
 }
@@ -292,7 +308,24 @@ void TestInteractiveSimulationUi::canvasTextboxCommitAndCancel()
     QCOMPARE(editor->text(), QStringLiteral("-1.5e2"));
     QTest::keyClick(editor, Qt::Key_Return);
     QCOMPARE(simulation->interactiveCurrentValue(ids.stock), std::optional<double>(-150.0));
-    QCOMPARE(simulation->interactiveEditLog().size(), 2);
+    QCOMPARE(simulation->interactiveEditLog().size(), 1);
+    QCOMPARE(simulation->interactiveEditLog().front().previousValue, 1.0);
+    QCOMPARE(simulation->interactiveEditLog().front().newValue, -150.0);
+    auto *history = window.findChild<QTableWidget *>("interactiveEditHistoryTable");
+    QVERIFY(history);
+    window.findChild<QDialog *>("runResultsDialog")->show();
+    QTRY_COMPARE(history->rowCount(), 1);
+    QCOMPARE(history->item(0, 3)->text(), QStringLiteral("1"));
+    QCOMPARE(history->item(0, 4)->text(), QStringLiteral("-150"));
+
+    QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, point);
+    QTRY_VERIFY(interactiveValueEditor(scene));
+    editor = interactiveValueEditor(scene);
+    QTest::keyClicks(editor, QStringLiteral("1"));
+    QTest::keyClick(editor, Qt::Key_Return);
+    QCOMPARE(simulation->interactiveCurrentValue(ids.stock), std::optional<double>(1.0));
+    QVERIFY(simulation->interactiveEditLog().isEmpty());
+    QCOMPARE(history->rowCount(), 0);
 
     scene->item(ids.rate)->setSelected(true);
     QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, point);
@@ -304,7 +337,7 @@ void TestInteractiveSimulationUi::canvasTextboxCommitAndCancel()
     QTest::mouseRelease(view->viewport(), Qt::LeftButton, Qt::NoModifier,
         point + QPoint(QApplication::startDragDistance() + 4, 0));
     QVERIFY(!interactiveValueEditor(scene));
-    QCOMPARE(simulation->interactiveEditLog().size(), 2);
+    QVERIFY(simulation->interactiveEditLog().isEmpty());
     simulation->reset();
     QTRY_VERIFY(!simulation->interactiveSimulationEnabled());
     QTRY_VERIFY(!window.findChild<QToolBar *>("interactiveSimulationToolBar")->isVisible());

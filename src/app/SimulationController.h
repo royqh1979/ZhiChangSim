@@ -97,7 +97,7 @@ public:
     quint64 interactiveCurrentStep() const;
     quint64 interactiveTotalSteps() const;
     QVector<qds::core::InteractiveEditEntry> interactiveEditLog() const;
-    bool interactiveBranchSnapshotted() const { return m_interactiveBranchSnapshotted; }
+    bool interactiveBranchSnapshotted() const;
     RunId takeSnapshot();
 
     SimulationSessionStatus status() const { return m_status; }
@@ -163,6 +163,7 @@ private:
     bool loadEntry(RunCatalogEntry &entry, QString *errorMessage);
     bool persistMemoryRuns();
     void publishInteractiveResult(const qds::core::SimulationRun &result);
+    QHash<qds::core::EntityId, double> interactiveCurrentValues() const;
 
     enum class TaskKind {
         None,
@@ -205,8 +206,8 @@ private:
     std::unique_ptr<qds::core::InteractiveSimulationSession> m_interactiveSession;
     std::shared_ptr<const SimulationRun> m_interactiveRun;
     quint64 m_interactiveSnapshotStep = 0;
-    int m_interactiveSnapshotLogCount = -1;
-    bool m_interactiveBranchSnapshotted = false;
+    QVector<qds::core::InteractiveEditEntry> m_interactiveSnapshotLog;
+    std::optional<QHash<qds::core::EntityId, double>> m_interactiveSnapshotValues;
 };
 
 Q_DECLARE_METATYPE(SimulationSessionStatus)

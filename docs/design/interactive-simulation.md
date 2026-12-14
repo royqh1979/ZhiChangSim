@@ -22,7 +22,7 @@ Model Parameter 只决定普通画布/Live Slider 和参数分析资格，与当
 - **设值立即确定本轮当前值**：Stock 有 `S(t)=输入值`；Variable/Flow 在当前时刻也保持输入值。输入同时是下一次 Forward 从 `t` 推进到 `t+DT` 时的本轮输入状态，而不是仅修改显示文本。
 - Stock 的输入直接替换当前 Stock 状态，之后从该值继续积分，不重跑 initialEquation。Forward 必须根据新的 Stock 重新计算当前时刻的下游 Flow、净速率和 K1，不能复用设值前的旧速率。
 - Variable/Flow 在本轮当前点求值时跳过自身公式，以手动值作为固定输入；Forward 按正常依赖顺序重算其下游和 Stock 净速率。到达 `t+DT` 后清除本轮保持，Variable/Flow 恢复按普通公式求值，不是持续 Override，也不需要 Clear override。
-- 同一实际步多次输入按日志顺序记录；一次 Forward 时，当前步所有手动元素共同作为固定输入。即使它们之间存在依赖，也不在本轮用公式相互覆盖。
+- 同一实际步中，同一元素只保留一条 SetValue 记录；再次设值直接更新已有记录的 `newValue`，`previousValue` 保持该步首次设值前的值。更新后 `newValue == previousValue` 时删除该记录；首次设值没有实际变化时不新增记录。同一步不同元素的修改顺序不参与执行语义；一次 Forward 时，当前步所有手动元素共同作为固定输入。即使它们之间存在依赖，也不在本轮用公式相互覆盖。
 - 标量 Literal Variable 同样只在本轮替换；下一时刻恢复本次 Run 的初始 Literal 值，不回写 Document，也不修改普通 Run 的 Literal 值表。
 - 设值动作本身不强制立即重算其它下游，只更新该元素当前值以及已经存在的当前时刻采样点，不新增时间样本。下一次 Forward 重算本轮下游后，同步更新该当前时刻已存在采样点中的相关值，再执行积分。
 - 到 stopTime 后不能 Forward，因此设值只改变当前状态与当前结果，不构造额外积分步。
@@ -59,10 +59,10 @@ InteractiveEditLog
 ├─ initialLiteralValues
 ├─ randomSeed                  实际使用的种子，而非未解析的 optional 输入
 ├─ currentStepIndex
-└─ entries：stepIndex + sequence + nameKey + previousValue + newValue
+└─ entries：stepIndex + nameKey + previousValue + newValue
 ```
 
-- stepIndex 使用实际积分步序号，sequence 保证同一步多次编辑的顺序；只记录用户输入，不记录每次 Forward/Backward 动作。
+- stepIndex 使用实际积分步序号；日志只保留当前步每个元素的净修改，不设置独立 sequence 字段。同一步不同元素的存储顺序不参与执行语义，也不记录 Forward/Backward 动作。
 - 完整重放从 initialTime 重新初始化，按普通单步推进到目标步，并在对应步通过同一 `setCurrentValue()` 通道按顺序应用日志。输出采样同步重建，不是只把最后一次输入套到当前状态。
 - 未显式指定种子时会话仍须保存实际生成的种子，保证重放使用相同随机流。
 - Backward 先在临时执行对象中完成整个恢复过程，成功后才替换当前分支；取消或失败不得破坏原分支。
@@ -75,7 +75,7 @@ Checkpoint 是最终功能必须实现的第二阶段能力，不是可以无限
 
 #### 4.2.1 必须保存的内容
 
-- **恢复游标**：实际 `stepIndex`、已经应用的日志前缀长度 `appliedEntryCount`、当前时间以及输出采样游标 `nextSave/firstPoint`。日志位置按条目数量而不是只按 stepIndex 记录，同一步多次输入不会重复应用或遗漏。
+- **恢复游标**：实际 `stepIndex`、已经应用的日志前缀长度 `appliedEntryCount`、当前时间以及输出采样游标 `nextSave/firstPoint`。日志位置按条目数量而不是只按 stepIndex 记录，同一步不同元素的净修改不会重复应用或遗漏。
 - **已有输出事实**：截至上一条已求值当前点的 `times`、标量/数组 histories、诊断和完成状态。缓存步的当前点尚未求值，恢复时由普通求值路径补入，不能提前复制一份未来样本。
 - **当前值区的续算部分**：Stock 当前值、求解器上一时刻观察值以及其它在下一当前点求值前仍会被读取的动态槽。数组保留逻辑 dimensions/shape/values。ValueArena 的 next/stage 工作区不进入缓存。
 - **全部跨步状态函数数据**：Delay 的 levels/inputs/times/currentTimes/outputs/orders/pointers/initialized/outputValid，CachedValue，IntegratedState（含 NPV discountFactors），ArrayShift 输出，Queue/DelayBatch，Conveyor，Depreciation/IRR，以及 Simultaneous/FindZero 的上一时刻解和续算历史。
@@ -168,7 +168,7 @@ InteractiveSimulationSession
 到达 stopTime 后可显式 Take snapshot，将当前分支固化为普通 **SnapshotN**：
 
 - 到达 final time 不等于推演结束；不会自动创建 Snapshot，仍可 Backward 并继续新分支。停止会话也不自动创建结果，但需执行下述未保存提示。
-- 会话为当前分支维护 Snapshot 修订标记。停止会话时，如果已到 stopTime 且当前分支尚未创建 Snapshot，提示“停止前是否创建 Snapshot？”：Yes 创建后停止，No 明确放弃结果后停止，Cancel 继续会话。当前分支已 Snapshot 则不提示，Snapshot 创建失败时不得停止会话。
+- 创建 Snapshot 时保存当前步序号、净修改日志和全部标量当前值；停止前将当前会话与最近一次 Snapshot 的这些状态直接比较，不只比较日志条数。日志、步序号或当前值任何不同都视为未保存，避免把中间轨迹不同但终点相同的分支误认为已保存；修改后又回到同一 Snapshot 的日志和值仍视为已保存。停止会话时，如果已到 stopTime 且当前分支尚未创建 Snapshot，提示“停止前是否创建 Snapshot？”：Yes 创建后停止，No 明确放弃结果后停止，Cancel 继续会话。当前分支已 Snapshot 则不提示，Snapshot 创建失败时不得停止会话。
 - Snapshot 作为最新普通 Run 进入 RunCatalog，可参与 Graph、Data、Causes Strip 和 Runs Compare，保存输出历史、初始 Literal、随机种子、模型修订和 InteractiveEditLog，普通 Run 的附加日志为空。
 - Snapshot 是不可变分析结果，不保存可恢复的内部检查点，**不能用于恢复仿真过程**；编辑日志只用于分析和查看，不通过 Snapshot 重放。
 
@@ -183,6 +183,7 @@ InteractiveSimulationSession
 
 - 初始化不自动推进；N 步 Forward/Backward、Forward to End、起止边界和最后短步长正确。一次 Forward N、连续 Forward 1 和不规则分组均与直接 Run 逐输出点一致；这只是交互等价性验证，不增加普通增量运行功能。
 - Stock 输入立即成为本轮当前值；Forward 根据新 Stock 重算当前 Flow、净速率和 K1，再从输入值积分。Variable/Flow 本轮保持输入并正确影响重算后的下游，下一实际 DT 自动恢复普通公式；Literal 下一时刻恢复本次 Run 初始值。设值不立即重算下游，Forward 后当前采样点与重算状态一致，不需要 Clear override。
+- 同一步同一元素的重复设值只更新已有 `newValue`，保留首次 `previousValue`；净零修改删除记录，同一步不同元素仍各有记录。Edit history 和 `.qdsrun` 只包含合并后的非零净修改，不包含独立 sequence。Snapshot 后更新旧记录必须重新标记为未保存，改回 Snapshot 当前值则恢复已保存状态。
 - 每个恢复算例从初始状态完整重放日志，逐点比较时间、标量、数组、当前值、步序号和诊断；未到 stopTime 时原路径与重放路径继续到终点并再次比较，验证 Delay、CachedValue、随机流和其它隐藏续算状态。
 - Backward 后截断日志并形成新分支；新分支再次从初始状态完整重放，结果必须与当前分支一致。Checkpoint 阶段另验证无缓存完整重放与最近 Checkpoint 加日志后缀重放完全一致。
 - Run results 的 Graph、只读 Data、Results 和 Edit history 与当前分支一致；两个专用 Tab 仅活动时显示，关闭对话框不停止会话。Interactive Simulation 工具栏默认隐藏并随会话显隐，主菜单/主工具栏开关状态同步，步进控制和当前时间只存在于专用工具栏。Interactive 不自动弹出结果对话框，用户手动打开即可；普通 Run 和每个成功 Live 结果在当前 View 无 Graph 画布对象时都自动打开，用户上次关闭不抑制后续自动打开，位置避开活动 Slider且已有可见对话框不移动。
@@ -251,7 +252,7 @@ HOLD 用于在连续 Forward 中固定某个合法标量的当前值，回答“
 
 ### 12.2 日志与恢复模型
 
-现有 `InteractiveEditEntry` 增加事件类型：`SetValue`、`Hold`、`Unhold`。SetValue 保持现有 previous/new 数值语义；Hold 在 newValue 中保存操作时的当前值，Unhold 保持当前样本不变。Hold 期间的 SetValue 同时更新当前值和派生 Hold 值表，使后续步骤使用最新输入。事件仍使用实际 `stepIndex` 和全局递增 `sequence`，不创建第二条事件通道。
+现有 `InteractiveEditEntry` 增加事件类型：`SetValue`、`Hold`、`Unhold`。SetValue 保持现有 previous/new 数值语义；Hold 在 newValue 中保存操作时的当前值，Unhold 保持当前样本不变。Hold 期间的 SetValue 同时更新当前值和派生 Hold 值表，使后续步骤使用最新输入。事件仍使用实际 `stepIndex` 和日志中的先后顺序，不设置独立 `sequence` 字段，也不创建第二条事件通道。
 
 ```text
 有序 Intervention Log

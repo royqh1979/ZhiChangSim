@@ -280,6 +280,7 @@ private slots:
     void checkpointDisabledAndReset();
     void manualInputAndBranchReplay();
     void manualInputDefinesCurrentStep();
+    void coalescesCurrentStepEdits();
     void boundariesFailureAndCancellation();
     void resultValueSemantics();
     void invalidInputAndReset();
@@ -401,7 +402,7 @@ void TestInteractiveSimulation::checkpointInputsBranchesAndEviction()
     }
     expectSameRun(cached.currentResult(), uncached.currentResult());
     expectSameRun(cached.rewind(4), uncached.rewind(4));
-    QCOMPARE(cached.editLog().size(), 3);
+    QCOMPARE(cached.editLog().size(), 2);
     for (InteractiveSimulationSession *session : sessions) {
         QVERIFY(session->setCurrentValue(QStringLiteral("stock"), 30.0) == std::nullopt);
         session->advance(4);
@@ -478,7 +479,7 @@ void TestInteractiveSimulation::manualInputAndBranchReplay()
     session.advance(1);
     expectSameRun(session.rewind(1), branchMiddle);
     QCOMPARE(session.currentValue(QStringLiteral("stock")), branchStock);
-    QCOMPARE(session.editLog().size(), 3);
+    QCOMPARE(session.editLog().size(), 2);
 }
 
 void TestInteractiveSimulation::manualInputDefinesCurrentStep()
@@ -530,6 +531,51 @@ void TestInteractiveSimulation::manualInputDefinesCurrentStep()
     QCOMPARE(literalSession.currentValue(QStringLiteral("stock")), std::optional<double>(1.5));
     QCOMPARE(literalSession.currentValue(QStringLiteral("input")), std::optional<double>(1.0));
     QCOMPARE(literalSession.currentValue(QStringLiteral("twice")), std::optional<double>(2.0));
+}
+
+void TestInteractiveSimulation::coalescesCurrentStepEdits()
+{
+    Document document = exponentialDocument(IntegrationMethod::Euler);
+    const SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY(compiled.plan);
+    InteractiveSimulationSession session(*compiled.plan, {}, 1234);
+    session.initialize();
+
+    QVERIFY(!session.setCurrentValue(QStringLiteral("stock"), 3.0));
+    QVERIFY(!session.setCurrentValue(QStringLiteral("growth"), 2.0));
+    QVERIFY(!session.setCurrentValue(QStringLiteral("stock"), 4.0));
+    QCOMPARE(session.editLog().size(), 2);
+    QCOMPARE(session.editLog().at(0).nameKey, QStringLiteral("stock"));
+    QCOMPARE(session.editLog().at(0).previousValue, 1.0);
+    QCOMPARE(session.editLog().at(0).newValue, 4.0);
+    QCOMPARE(session.editLog().at(1).nameKey, QStringLiteral("growth"));
+
+    QVERIFY(!session.setCurrentValue(QStringLiteral("stock"), 1.0));
+    QCOMPARE(session.editLog().size(), 1);
+    QCOMPARE(session.editLog().front().nameKey, QStringLiteral("growth"));
+    QVERIFY(!session.setCurrentValue(QStringLiteral("growth"), 1.0));
+    QVERIFY(session.editLog().isEmpty());
+    QVERIFY(!session.setCurrentValue(QStringLiteral("growth"), 1.0));
+    QVERIFY(session.editLog().isEmpty());
+
+    QVERIFY(!session.setCurrentValue(QStringLiteral("stock"), 3.0));
+    QVERIFY(!session.setCurrentValue(QStringLiteral("growth"), 2.0));
+    const SimulationRun middle = session.currentResult();
+    const SimulationRun original = session.advance(1);
+    QCOMPARE(session.currentValue(QStringLiteral("stock")), std::optional<double>(3.5));
+    QCOMPARE(session.editLog().size(), 2);
+    expectSameRun(session.rewind(1), middle);
+    QCOMPARE(session.currentValue(QStringLiteral("stock")), std::optional<double>(3.0));
+    QCOMPARE(session.currentValue(QStringLiteral("growth")), std::optional<double>(2.0));
+    QCOMPARE(session.editLog().size(), 2);
+    expectSameRun(session.advance(1), original);
+
+    QVERIFY(session.rewind(1).status() == SimulationRunStatus::Completed);
+    QVERIFY(!session.setCurrentValue(QStringLiteral("stock"), 1.0));
+    QVERIFY(!session.setCurrentValue(QStringLiteral("growth"), 1.0));
+    QVERIFY(session.editLog().isEmpty());
+    session.advance(1);
+    QCOMPARE(session.currentValue(QStringLiteral("stock")), std::optional<double>(1.25));
 }
 
 void TestInteractiveSimulation::boundariesFailureAndCancellation()

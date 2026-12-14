@@ -260,10 +260,15 @@ private:
 
 struct InteractiveEditEntry {
     quint64 stepIndex = 0;
-    quint64 sequence = 0;
     QString nameKey;
     double previousValue = 0.0;
     double newValue = 0.0;
+
+    bool operator==(const InteractiveEditEntry &other) const
+    {
+        return stepIndex == other.stepIndex && nameKey == other.nameKey
+            && previousValue == other.previousValue && newValue == other.newValue;
+    }
 };
 
 class InteractiveSimulationSession

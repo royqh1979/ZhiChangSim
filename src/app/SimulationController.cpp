@@ -593,8 +593,8 @@ bool SimulationController::setInteractiveSimulationEnabled(bool enabled)
         m_interactiveSession.reset();
         m_interactivePlan.reset();
         m_interactiveRun.reset();
-        m_interactiveSnapshotLogCount = -1;
-        m_interactiveBranchSnapshotted = false;
+        m_interactiveSnapshotLog.clear();
+        m_interactiveSnapshotValues.reset();
         emit interactiveRunReady({});
         emit interactiveSimulationChanged(false);
         if (!isBusy())
@@ -618,8 +618,8 @@ bool SimulationController::setInteractiveSimulationEnabled(bool enabled)
     }
     m_interactivePlan = m_cachedPlan;
     m_interactiveSession = std::move(session);
-    m_interactiveSnapshotLogCount = -1;
-    m_interactiveBranchSnapshotted = false;
+    m_interactiveSnapshotLog.clear();
+    m_interactiveSnapshotValues.reset();
     m_nextSnapshotNumber = 1;
     setStatus(SimulationSessionStatus::Completed);
     emit interactiveSimulationChanged(true);
@@ -634,9 +634,6 @@ void SimulationController::publishInteractiveResult(const SimulationRun &result)
     const SimulationRun current = result.withMetadata({0, QStringLiteral("Interactive"),
         m_documentController->simulationRevision(), m_cachedVariables, m_cachedCauses});
     m_interactiveRun = std::make_shared<const SimulationRun>(current);
-    const int logCount = m_interactiveSession->editLog().size();
-    m_interactiveBranchSnapshotted = m_interactiveSnapshotLogCount == logCount
-        && m_interactiveSnapshotStep == m_interactiveSession->currentStepIndex();
     emit interactiveRunReady(m_interactiveRun);
 }
 
@@ -709,6 +706,27 @@ QVector<InteractiveEditEntry> SimulationController::interactiveEditLog() const
     return m_interactiveSession ? m_interactiveSession->editLog() : QVector<InteractiveEditEntry> {};
 }
 
+bool SimulationController::interactiveBranchSnapshotted() const
+{
+    return m_interactiveSession && m_interactiveSnapshotValues
+        && m_interactiveSnapshotStep == m_interactiveSession->currentStepIndex()
+        && m_interactiveSession->editLog() == m_interactiveSnapshotLog
+        && interactiveCurrentValues() == *m_interactiveSnapshotValues;
+}
+
+QHash<EntityId, double> SimulationController::interactiveCurrentValues() const
+{
+    QHash<EntityId, double> values;
+    if (!m_interactiveSession || !m_documentController)
+        return values;
+    for (const ModelElement &element : m_documentController->document().model().elements()) {
+        const std::optional<double> value = m_interactiveSession->currentValue(element.nameKey());
+        if (value)
+            values.insert(element.id(), *value);
+    }
+    return values;
+}
+
 void SimulationController::stopActiveTask()
 {
     ++m_generation;
@@ -774,8 +792,8 @@ void SimulationController::reset()
     m_interactiveSession.reset();
     m_interactivePlan.reset();
     m_interactiveRun.reset();
-    m_interactiveSnapshotLogCount = -1;
-    m_interactiveBranchSnapshotted = false;
+    m_interactiveSnapshotLog.clear();
+    m_interactiveSnapshotValues.reset();
     emit workbenchVariableChanged();
     m_nextRunId = 1;
     if (hadLiveSession) {
@@ -916,8 +934,8 @@ RunId SimulationController::takeSnapshot()
     m_entries.prepend(std::move(entry));
     if (m_interactiveSession && source == m_interactiveRun) {
         m_interactiveSnapshotStep = m_interactiveSession->currentStepIndex();
-        m_interactiveSnapshotLogCount = m_interactiveSession->editLog().size();
-        m_interactiveBranchSnapshotted = true;
+        m_interactiveSnapshotLog = m_interactiveSession->editLog();
+        m_interactiveSnapshotValues = interactiveCurrentValues();
         emit interactiveRunReady(m_interactiveRun);
     }
     emit namedRunsChanged();

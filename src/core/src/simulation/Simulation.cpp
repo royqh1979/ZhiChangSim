@@ -3980,7 +3980,6 @@ std::optional<SimulationRun> SimulationRun::fromData(SimulationRunData data)
         const InteractiveEditEntry &entry = run.m_interactiveEditLog[index];
         if (entry.nameKey.isEmpty() || !run.m_stateSlots.contains(entry.nameKey)
             || !std::isfinite(entry.previousValue) || !std::isfinite(entry.newValue)
-            || entry.sequence != static_cast<quint64>(index)
             || (index > 0 && entry.stepIndex < run.m_interactiveEditLog[index - 1].stepIndex))
             return std::nullopt;
     }
@@ -5304,12 +5303,26 @@ std::optional<ModelIssue> InteractiveSimulationSession::setCurrentValue(const QS
         return ModelIssue {nameKey, IssueSeverity::Error, "Interactive value must be a scalar model variable",
             "invalid-interactive-value", {}};
     }
+    int existing = -1;
+    for (int index = m_impl->entries.size() - 1;
+         index >= 0 && m_impl->entries[index].stepIndex == m_impl->currentStepIndex; --index) {
+        if (m_impl->entries[index].nameKey == nameKey) {
+            existing = index;
+            break;
+        }
+    }
     if (!m_impl->execution->setCurrentScalarValue(nameKey, value)) {
         return ModelIssue {nameKey, IssueSeverity::Error, "Cannot update interactive value",
             "invalid-interactive-value", {}};
     }
-    m_impl->entries.push_back({m_impl->currentStepIndex, static_cast<quint64>(m_impl->entries.size()),
-        nameKey, *previous, value});
+    if (existing >= 0) {
+        if (m_impl->entries[existing].previousValue == value)
+            m_impl->entries.remove(existing);
+        else
+            m_impl->entries[existing].newValue = value;
+    } else if (*previous != value) {
+        m_impl->entries.push_back({m_impl->currentStepIndex, nameKey, *previous, value});
+    }
     return std::nullopt;
 }
 

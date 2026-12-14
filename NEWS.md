@@ -7,6 +7,7 @@
 - 新增统一应用图标：反馈环与 Stock 标识用于窗口、对话框、Windows 可执行文件和 macOS Bundle，提供 SVG、多尺寸 ICO、ICNS 与主 PNG 资源。
 - 修复元素 Slider 默认模式未隐藏画布面板专用名称和紧凑当前值，导致多组文本叠加的问题；元素 Slider 仅显示最小值、当前值和最大值，画布面板紧凑布局不变。
 - 交互式仿真取消逐元素 Interactive 权限：全部无维度 Stock/Variable/Flow 均可直接修改当前值，Results 使用同一入口；活动 Interactive 不显示普通参数 Slider。MDL GAME 只保留普通公式语义，不再生成权限属性；QDS 不再保存该字段，Checkpoint 与干预日志保持不变。
+- 交互编辑日志按实际步和元素合并为净修改，回到该步原值时删除记录，不再保存无执行用途的 sequence。Snapshot 通过比较最终标量当前值判断是否已保存，修改后回到 Snapshot 原值不再误报未保存。
 - 画布名称与交互式当前值统一为单选后单击文字进入编辑，提供手型光标提示，并使用 Qt 的距离/时间阈值区分拖动；不保留独立双击分支。当前值 Textbox 使用支持科学计数法的 QDoubleValidator 过滤非数值输入，提交时仍检查完整有限数值。Esc 由各编辑器或画布操作自行处理，Select 与仿真 Cancel 均不注册 Esc。
 - 画布 Chart、Slider 面板及其它非模型图元现在直接执行 Remove from View，不再显示 Delete from Model 选择或受全局删除偏好影响；模型元素删除规则和 undo/redo 不变。
 - 修复 Monte Carlo 对话框确认关闭后再次打开仍停留 Results 的问题；关闭清理后重设 Parameters，取消关闭继续保留当前结果页。
