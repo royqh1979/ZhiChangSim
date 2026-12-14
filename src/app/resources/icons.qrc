@@ -56,6 +56,7 @@
         <file>icons/run.svg</file>
         <file>icons/live-simulation.svg</file>
         <file>icons/interactive-simulation.svg</file>
+        <file>icons/assertion-checking.svg</file>
         <file>icons/forward-end.svg</file>
         <file>icons/snapshot.svg</file>
         <file>icons/hold.svg</file>

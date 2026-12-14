@@ -19,27 +19,20 @@ Boundary Check 是无条件断言的专用编辑方式，不建立与 Conditiona
 
 首版不实现 Vensim `:TEST INPUT:`、RC STEP/DECAY 等时变输入覆盖、grace period、`:CROSSING:`、`:AT LEAST ONCE:` 或 RC CHECK 函数族。输入检查只覆盖 Constant 和 Stock 初值的确定性组合；其它主动输入形式暂不扩展。
 
-## 2. 全局设置与默认值
+## 2. 运行开关与默认值
 
-Document 保存独立的 `SimulationAssertionSettings`：
-
-```text
-SimulationAssertionSettings
-└─ enabled：bool，默认 false
-```
-
-- Simulation Settings 新增 **Assertions** 页，位于 Random 页之后，只包含 `Enable simulation assertions`，不提供 Warning/Abort 策略选择。
-- 全局关闭时跳过全部运行期断言，保留所有定义和边界配置。全局打开时执行各自已启用的 Boundary Check 和 Conditional Assertion。
-- 全局设置属于模型并完整写入 QDS，不进入应用 QSettings。旧文件缺失时使用 false。
+- Simulation 菜单和主 Simulation 工具栏共享一个 checkable **Assertion Checking** 动作，使用醒目的琥珀色 Bug + 对勾组合图标（`assertion-checking.svg`），默认关闭。它表示当前文档的运行时分析模式，不是模型配置项。Tooltip 为 `When enabled, stop simulation on assertion violations`。
+- 开关由当前窗口的 SimulationController 保存，不进入 Document、QDS 或应用 QSettings；打开文档和 reset 后均为关闭。全局关闭时跳过全部运行期断言，保留所有定义和边界配置；开启时执行各自已启用的 Boundary Check 和 Conditional Assertion。
+- 普通 Worker 运行中以及活动 Live/Interactive 会话中禁用切换，避免同一会话混用不同验证语义；用户停止后可切换。新 Run 使用启动时的状态。
 - 默认 Boundary：
   - 新 Stock：启用，`minimum = 0`，`maximum = +∞`。
   - 新 Flow：启用，`minimum = 0`，`maximum = +∞`。
   - 非 Constant Variable：禁用，编辑时提供 `0…+∞` 作为初始建议，只有用户确认后才成为定义。
   - Constant：不提供 Boundary Check。
-- 导入或打开没有 Boundary 字段的旧模型时，Stock/Flow 使用上述默认定义；全局总开关仍为 false，因此已有模型的普通 Run 数值行为不变。
+- 导入或打开没有 Boundary 字段的旧模型时，Stock/Flow 使用上述默认定义；运行开关默认关闭，因此已有模型的普通 Run 数值行为不变。
 - 新 Conditional Assertion 默认启用。单项关闭只跳过该项，不删除其表达式或 Boundary 数值。
 
-全局开关和断言定义的变化推进 simulation/compilation revision；旧 Run 不变。Run 保存当时的 assertions-enabled 状态，避免历史结果无法判断是否执行过检查。
+断言定义的变化推进 simulation/compilation revision；工具栏开关不修改 Document 或修订号，旧 Run 不变。Run 不增加 assertions-enabled 元数据；成功结果的数值不因纯检查改变，失败结果已有 issues 足以表达断言违例。
 
 ## 3. Boundary Check
 
@@ -237,9 +230,9 @@ Flow 不新增与 Connector 类似的手工方向类型，Boundary minimum 是�
 
 ## 10. 持久化与互操作
 
-- QDS 始终写出 Assertions 全局设置和全部 Conditional Assertion；适用元素始终写出完整 Boundary enabled/min/max，包括默认值和正负无穷，旧文件缺失才使用默认值。
-- Boundary、Conditional Assertion 和全局设置均支持 undo/redo、复制/导入校验和文档 reset；断言结果不进入 QDS。
-- `.qdsrun` 保存 assertions-enabled、失败诊断和已有输入元数据。Input Grid 的 Stock 初值覆盖只有在未来允许 Case Run 独立导出时才需要随该 Run 保存，本首版不生成命名 Run。
+- QDS 始终写出全部 Conditional Assertion；适用元素始终写出完整 Boundary enabled/min/max，包括默认值和正负无穷，旧文件缺失才使用默认值。工具栏运行开关不持久化。
+- Boundary 和 Conditional Assertion 均支持 undo/redo、复制/导入校验和文档 reset；断言结果不进入 QDS。
+- `.qdsrun` 继续保存失败诊断和已有输入元数据，不增加运行开关字段。Input Grid 的 Stock 初值覆盖只有在未来允许 Case Run 独立导出时才需要随该 Run 保存，本首版不生成命名 Run。
 - MDL/XMILE 首版不导出 Simulation Assertions，也不把 Slider Simulation range 错当作 Boundary 导入。相关外部格式的 `:THE CONDITION:`/`:IMPLIES:` 兼容属于后续独立 I/O 功能，不与原生执行功能捆绑。
 
 ## 11. 测试与性能验收
@@ -260,12 +253,12 @@ Flow 不新增与 Connector 类似的手工方向类型，Boundary minimum 是�
 
 ### 11.2 UI 与持久化
 
-- Assertions 设置页、tooltip、OK/Apply/Cancel、页切换和 undo/redo。
+- Simulation 菜单/工具栏 Assertion Checking 状态按钮、醒目图标、默认关闭、Worker/Live/Interactive 中禁用、reset 恢复关闭；切换不推进 Document 修订。
 - Boundary 页与 Simulation range 的互斥可用性、类型切换清理和恢复。
 - Model 面板 Assertions 分类、新建/编辑/删除、无双击入 View、公式改名同步和诊断定位。
 - 失败时 Model Check 面板显示/raise，同点多条目和静态检查内容不被无关成功 Run 清除。
 - QDS 全字段往返、旧文件默认值、`.qdsrun` 诊断往返；MDL/XMILE 不错误写入 Slider range。
-- Flow 单/双向箭头由 minimum 驱动，开关和全局设置不改变外观。
+- Flow 单/双向箭头由 minimum 驱动，单项开关和运行开关不改变外观。
 
 ### 11.3 Profile
 
@@ -287,7 +280,7 @@ Profile 必须同时输出 Plan 编译次数、precondition/consequence 实际�
 每批完成后停止等待审核：
 
 1. **被动断言 Core**：Document 定义、QDS、AssertionPlan、Boundary/Conditional 标量执行、中止和 Run 诊断；同步测试与 profile。
-2. **被动断言 UI**：设置页、Boundary 页、Model 面板 Assertions 分类、编辑器和 Model Check 展示。
+2. **被动断言 UI**：Simulation 状态按钮、Boundary 页、Model 面板 Assertions 分类、编辑器和 Model Check 展示。
 3. **Input Grid Check**：Stock 初值 Run 输入、Cartesian 编排、模态表格结果和 Case 隔离。
 4. **Flow 箭头联动**：由 Boundary minimum 驱动单/双向外观，不增加手工类型。
 
