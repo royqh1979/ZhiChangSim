@@ -10,7 +10,7 @@
 
 N 是整个实验共享的样本行数，不是每个参数各自的采样次数。每一行同时包含所有选中参数的一次取值，未选中的 Literal 保持当前值。矩阵和 Case 仍由现有 Core 生成，不在 UI 另写抽样算法。
 
-非目标：LHS、参数相关性、联合概率、模型内随机种子重复试验、Sobol 指数、自动优化、网格 UI、目标/结果/种子持久化、自动提升为命名 Run、Python 内嵌、出版级统计图。实验 Case 不进入 RunCatalog，不改变 lastRun 或现有 Chart 显隐。
+非目标：零参数 LHS 及其逐 Case 种子调整、参数相关性、联合概率、Sobol 指数、自动优化、网格 UI、目标/结果/种子持久化、自动提升为命名 Run、Python 内嵌、出版级统计图。实验 Case 不进入 RunCatalog，不改变 lastRun 或现有 Chart 显隐。零参数和内部随机流规则见 [随机分析输入与零参数 Monte Carlo 设计](random-analysis-inputs.md)。
 
 ## 2. 配置与执行流程
 
@@ -23,7 +23,7 @@ Simulation → **Monte Carlo...** 打开独立模态对话框；对话框显示�
 - Distribution parameters 单元格显示当前参数的文本摘要和一个小型 `...` 编辑按钮，不在表格内嵌整排 SpinBox。点击打开该行的参数对话框，接受才应用、取消保留原值；摘要过长时省略并以 tooltip 显示完整文本。可选截断与分布参数在同一对话框设置，只在需要时显示；Normal 等无界分布可设置上下界，Pareto 可设置上限，Fixed/Uniform/Bounded power law 等不需要额外截断的类型不显示冗余字段。
 - 抽样复用现有 random_functions 与 std 分布协议，不在 UI 另写算法。Pareto Type I 使用 `Xm / U^(1/alpha)`；有界幂律使用区间逆 CDF，alpha=1 时退化为对数均匀分布。Lookup 使用模型内不可变 LookupDefinition 作为经验分布。
 - Results 页顶部使用单一目标 Combo，列出全部无维度 Stock/Variable/Flow，不再使用目标勾选页。默认选择当前 Workbench；没有时选择首个 Stock，否则首个合法变量。执行和导出覆盖全部合法目标，Combo 只控制当前显示目标，切换不重跑。
-- `Sample count` 默认 10000，必须为正整数。种子由执行器自动生成并仅保留在底层结果/测试中，主界面不显示固定种子入口，也不强调复现。
+- `Sample count` 默认 10000，必须为正整数。当前 UI 不设置种子，每次 Start 都从操作系统随机源生成新的批次种子和逐 Case 种子，Case 种子互不由批次值派生；Core 的可选 `ExperimentSpec::runSeed` 只供显式复现调用，此时使用独立的固定 MT19937 Case 种子序列，完全不读取 NOISE SEED。实际批次/Case 种子仅保留在底层结果、测试和 CSV 中，主界面不显示固定种子入口；详细协议见随机分析输入设计。
 - Start 前只校验并产生 ExperimentSpec，不触发 Run。参数重复定义、空目标、非法分布参数或样本数给出明确提示，不写 Document、不产生 undo。
 
 执行流程：
@@ -114,7 +114,7 @@ Parameters 主 Tab 为参数/样本配置和 Start Simulation，Results 主 Tab 
 有至少一个已执行 Case 时启用 **Export...**。用户选择一个基准 CSV 文件名，I/O 层在同一目录生成 `<base>-cases.csv`、`<base>-summary.csv`、`<base>-time-bands.csv`；默认基准名为 `monte-carlo.csv`。UI 只负责文件选择、调用和诊断，不在对话框拼接 CSV。
 
 - 执行时冻结 ExperimentSpec，并与结果共同保留；结果聚合和导出使用该快照，用户事后修改但未重新运行的配置不影响当前结果。
-- Cases 为宽表：`case_index,status,parameter:<nameKey>...,target:<nameKey>...`，每行一个 Case，包含全部实验参数和目标最终值。失败 Case 的状态为 `failed`，不可用的目标值留空，不写伪零值。
+- Cases 为宽表：`case_index,status,case_run_seed,parameter:<nameKey>...,target:<nameKey>...`，每行一个 Case，包含实际 Case 种子、全部实验参数和目标最终值。失败 Case 的状态为 `failed`，不可用的目标值留空，不写伪零值。
 - Summary 每个目标一行，包含 nameKey、显示名、单位、count、mean、sample stddev、standard error、min、P05/P25/P50/P75/P95 和 max。
 - Time bands 为长表：`target,time,count,mean,p05,p25,p50,p75,p95`，仅包含有效分布结果。
 - CSV 使用 UTF-8、CRLF、标准逗号/双引号/换行转义和 17 位有效数字。每个文件分别用 QSaveFile 原子替换；多文件之间不承诺事务，失败时报告具体文件，已成功文件保留。

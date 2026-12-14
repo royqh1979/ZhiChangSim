@@ -38,11 +38,13 @@ void TestExperimentExport::monteCarloCsvFiles()
     ExperimentResult result;
     ExperimentCase completed;
     completed.caseIndex = 0;
+    completed.caseRunSeed = 111;
     completed.status = SimulationRunStatus::Completed;
     completed.values.insert(QStringLiteral("rate,\"x\""), 2.5);
     completed.summaries.insert(QStringLiteral("stock"), TargetSummary {4.0});
     ExperimentCase failed;
     failed.caseIndex = 1;
+    failed.caseRunSeed = 222;
     failed.status = SimulationRunStatus::Failed;
     failed.values.insert(QStringLiteral("rate,\"x\""), 3.0);
     result.cases = {completed, failed};
@@ -61,8 +63,8 @@ void TestExperimentExport::monteCarloCsvFiles()
     QVERIFY2(qds::io::exportMonteCarloCsv(base, spec, result, distribution, &error), qPrintable(error));
 
     const QString cases = readText(directory.filePath(QStringLiteral("monte-carlo-cases.csv")));
-    QCOMPARE(cases, QStringLiteral("case_index,status,\"parameter:rate,\"\"x\"\"\",target:stock\r\n"
-        "0,completed,2.5,4\r\n1,failed,3,\r\n"));
+    QCOMPARE(cases, QStringLiteral("case_index,status,case_run_seed,\"parameter:rate,\"\"x\"\"\",target:stock\r\n"
+        "0,completed,111,2.5,4\r\n1,failed,222,3,\r\n"));
     const QString summary = readText(directory.filePath(QStringLiteral("monte-carlo-summary.csv")));
     QVERIFY(summary.contains(QStringLiteral("stock,\"Stock\n\u5e93\u5b58\",\"widget,\"\"batch\"\"\",2,4.5,0.5,0.25")));
     QVERIFY2(summary.endsWith(QStringLiteral("4,4.0999999999999996,4.25,4.5,4.75,4.9000000000000004,5\r\n")),

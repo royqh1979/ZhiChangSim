@@ -47,6 +47,7 @@ struct ExperimentSpec {
     QStringList targets;
     int sampleCount = 0;
     std::optional<quint32> designSeed;
+    std::optional<quint32> runSeed;
 };
 
 struct ExperimentMatrix {
@@ -62,6 +63,7 @@ struct ExperimentMatrix {
 - `ExperimentMatrix::cases` 的每一项都是该 Case 的完整 `nameKey→double` 输入表，包含未扰动 Literal，避免执行阶段再猜基准值。
 - `sampleCount` 仅 Monte Carlo/LHS 使用且必须大于零；确定性模式忽略 UI 的样本数字段，但 Core 校验要求其为零，防止错误调用被静默接受。
 - `designSeed` 仅采样模式使用；结果保存实际使用的种子。确定性模式不生成无意义的设计种子。
+- `runSeed` 仅用于调用方显式指定 Monte Carlo 批次种子；当前 UI 留空，每次执行自动生成新值。MC 不读取 Document/Plan 的 NOISE SEED，QDS 不保存该配置。
 
 ## 3. 校验和矩阵生成
 
@@ -76,7 +78,7 @@ ExperimentMatrix buildExperimentMatrix(const ExperimentSpec &spec,
 
 校验顺序：
 
-1. 参数非空、nameKey 非空且参数定义不重复；重复定义明确报错，不合并。
+1. Monte Carlo 允许参数集合为空；Independent/Cartesian/LHS 仍要求参数非空。所有模式均要求已有参数的 nameKey 非空且定义不重复；重复定义明确报错，不合并。
 2. 每个参数必须存在于 Plan 且满足 `isScalarLiteralVariable(nameKey)`。该 Plan 校验由执行编排入口完成，矩阵纯函数不需要 ExpandedModel。
 3. 基准值必须包含全部所需 Literal 且全部有限。
 4. Range/List/采样字段必须符合当前模式；自定义值为空、NA 或非有限值立即拒绝。
@@ -106,15 +108,15 @@ ExperimentResult evaluateExperiment(const SimulationPlan &plan, const Experiment
 1. 校验 Plan、目标和参数。
 2. 生成 ExperimentMatrix。
 3. 确定性模式用同一 `runSeed` 执行基准 Run；Monte Carlo/LHS 不执行基准 Run。
-4. 对每个 Case 调用 `SimulationRunner(plan, caseValues, runSeed)`。
+4. Independent/Cartesian/LHS 对每个 Case 调用 `SimulationRunner(plan, caseValues, runSeed)`；Monte Carlo 按 [零参数与逐 Case 种子设计](random-analysis-inputs.md) 选择实际 `caseRunSeed`：默认逐 Case 调用系统随机源，显式指定批次种子时使用独立 MT19937 序列，再调用 `SimulationRunner(plan, caseValues, caseRunSeed)`。
 5. 对每个成功 Run 计算目标摘要。
 6. 一次性发布结果。
 
 规则：
 
 - 一次批次只使用一个 Plan；目标增加不增加 Run 数。
-- 每个 Run 有独立状态、随机流和取消检查；Case 不共享 VariableArena 或历史状态。
-- 同一个 Run 批次种子覆盖基准和全部 Case，且不修改 Plan/Document 的种子设置。
+- 每个 Run 有独立状态、随机流和取消检查；Case 不共享 VariableArena 或历史状态。Monte Carlo 的独立 Case 使用不同的派生种子；其余实验使用共同批次种子。
+- 批次种子不修改 Plan/Document 的种子设置；Monte Carlo 的实际 `caseRunSeed` 随各 Case 保存，批次 `runSeed` 继续随 Result 保存。
 - Case 不需要普通 named-run 的 RunId；以稳定的零基 `caseIndex` 标识，显示编号由 UI 生成。
 - 确定性模式的基准 Run 失败时不执行 Case；Monte Carlo/LHS 没有基准 Run 和对应的提前停止语义。
 - 单个 Case 失败后记录实际输入和诊断，继续其它独立 Case；最终批次状态为 Failed，已成功 Case 仍可查看，不把失败结果写成零或跳过该行。
@@ -133,6 +135,7 @@ ExperimentResult
 ExperimentCase
 ├─ caseIndex
 ├─ values：nameKey → 实际参数值
+├─ caseRunSeed：Monte Carlo 实际种子；其它模式为共同批次种子
 ├─ run：shared_ptr<const SimulationRun>
 └─ status / issues
 
@@ -181,7 +184,7 @@ UI 的可实施详细设计见 [参数扫描 UI 设计](parameter-experiment-ui.
 - 矩阵黄金测试：Independent/Cartesian 顺序、Range 端点、List 去重、Monte Carlo 固定种子、LHS 分层与排列。
 - 校验：重复/缺失/非 Literal 参数、非法 Range、空 List、NA/Inf、样本数、目标和规模溢出。
 - 执行：基准值、Case 输入、Run 数、摘要、Case 失败继续、基准失败停止、取消和 reset/销毁。
-- 集成：Plan 只编译一次、普通 lastRun/namedRuns 不变、含随机模型共用 Run 种子、结果在 Document 销毁后仍有效。
+- 集成：Plan 只编译一次、普通 lastRun/namedRuns 不变；确定性/LHS 含随机模型共用 Run 种子，Monte Carlo 逐 Case 种子符合黄金向量且可复现；结果在 Document 销毁后仍有效。
 - 同 Plan 目标增加不改变 Run 数；切换 Case/目标属于 UI 阶段测试。
 - profile 分别记录矩阵生成、基准/Case Run 和摘要计算，不用 inclusive 相加冒充 self-time；记录 Case 数、样本数、目标数和 checksum。
 - profile 一律前台运行 Release；完成后执行 Release 后 Debug 全量回归。

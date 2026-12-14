@@ -39,8 +39,8 @@ Independent 是"一次一因子"（OFAT）扰动，看不到参数交互；Carte
 
 不确定性有两个独立来源，分布计算必须分别覆盖：
 
-1. **参数不确定性**：输入参数不准但假定分布 → 采样参数值、共享 Run 批次种子隔离模型内噪声（即第 4 节 MC/LHS 协议）。
-2. **模型内随机性**：模型含随机函数时，单次 Run 只是一个实现 → 固定参数、**变化 Run 种子**做 N 次重复，得到输出的噪声分布。含随机函数的模型需要这种重复；两类来源也可嵌套（每个参数组合 × M 次噪声重复），属分布计算实施时的设计内容，首版 MC 协议不覆盖。
+1. **参数不确定性**：输入参数不准但假定分布 → 采样参数值。LHS 共用 Run 批次种子以隔离模型内噪声；Monte Carlo 使用下述逐 Case 种子。
+2. **模型内随机性**：模型含随机函数时，单次 Run 只是一个实现 → 固定或采样参数，默认从系统随机源逐 Case 获取实际种子，显式指定 MC 批次种子时使用独立 MT19937 序列，得到输出的噪声分布。两类来源可出现在同一个 Monte Carlo 批次中；不增加“参数组合 × M 次噪声重复”的二维实验协议。
 
 模型内随机函数是正常建模手段（随机需求、过程噪声等），不是应被分析替代的对象；蒙特卡洛是包裹模型的分析层，两者是建模与分析的关系，不是二选一。
 
@@ -103,7 +103,7 @@ Cartesian 的乘积在运行前使用可检查溢出和可接受实验规模的�
 
 每个 Case 保存"nameKey→实际输入值"、不可变 Run、状态和诊断。Run 元数据继续保存全部 Scalar Literal 的当次值，历史结果不随后续编辑改变。
 
-## 4. 采样协议与两个种子
+## 4. 采样协议与随机种子
 
 Monte Carlo 对每个参数和 Case 独立生成 `u ∈ [0,1)`，均匀分布下使用：
 
@@ -122,9 +122,9 @@ x_ji = minimum_j + (i + u_ji) / N * (maximum_j - minimum_j)
 - 每个参数使用独立随机排列将 N 个分层值分配到 N 个 Case；不得按排序后的样本直接配对。
 - 使用固定 MT19937 协议和明确序列顺序，保证相同输入及种子的实验矩阵逐值一致。
 - **设计种子**只生成 Monte Carlo 样本或 LHS 样本及排列；确定性扫描不生成设计种子。
-- **Run 批次种子**驱动模型内随机函数，全部 Case 共用，隔离参数变化的影响。
-- 两个种子分别保存到结果。未显式固定时可以从时钟生成，但必须保存实际值；重新使用保存的种子可复现同一批次。
-- 无随机函数的模型不需要对同一参数组合重复采样。Monte Carlo/LHS 的 N 是实验矩阵行数，不是对同一组合的重复次数；含随机函数的模型所需的"变化 Run 种子的 N 次重复"属分布计算的重复设计（§1.2），不是本协议的隐式扩展。
+- **Run 批次种子**标识模型随机流批次。Independent/Cartesian/LHS 的全部 Case 共用该种子，隔离参数变化的影响；Monte Carlo 默认从系统随机源逐 Case 获取独立的 **Case Run 种子**，只有显式指定批次种子时才使用独立 MT19937 序列，见 [随机分析输入设计](random-analysis-inputs.md)。
+- 设计种子和 Run 批次种子保存到 Result，实际 Case Run 种子保存到 ExperimentCase。默认模式下每个实际值都来自系统随机源并逐个保存；显式复现时相同批次种子和 Case 顺序产生相同 Case 序列。NOISE SEED 不参与 MC。
+- Monte Carlo/LHS 的 N 始终是实验矩阵行数，不是每个参数各自的采样次数。Monte Carlo 允许零参数：矩阵仍有 N 行，模型内部随机函数通过逐 Case 种子形成分布；纯确定模型也合法执行并得到同值结果。零参数 LHS 不在本功能范围内。
 
 ## 5. Core 与异步边界
 
@@ -134,10 +134,12 @@ ExperimentSpec
 ├─ MonteCarlo / LatinHypercube（分布计算）
 ├─ parameters / target nameKeys
 ├─ sampleCount（Monte Carlo 和 LHS）
-└─ 可选设计种子
+├─ 可选设计种子
+└─ 可选 MC Run 批次种子（独立于 NOISE SEED）
 
 ExperimentCase
 ├─ 实际参数值
+├─ 实际 Case Run 种子
 ├─ shared_ptr<const SimulationRun>
 └─ status / issues
 
@@ -172,7 +174,7 @@ ExperimentResult
 - Independent/Cartesian：精确矩阵、稳定顺序、基准值、Run 数和目标增加不增加 Run 数。
 - Monte Carlo：固定种子黄金矩阵、均匀分布边界、样本行独立性、N=1 和种子复现。
 - LHS：固定种子黄金矩阵、每参数每区间恰好一次、排列独立性、N=1、空范围和种子复现。
-- 两个种子互不串用；含随机函数时所有 Case 共用 Run 批次种子，Document 不被修改。
+- 设计种子与 Run 批次种子互不串用；确定性/LHS 的 Case 共用批次种子，Monte Carlo 默认逐 Case 使用系统随机源，显式复现序列和实际种子保存规则正确，Document 不被修改。
 - 覆盖缺失参数、非 Literal、无目标、Run 失败、取消、reset、重复启动及不同销毁顺序。
 - 真实窗口覆盖参数编辑、模式切换、Run 完成、摘要与 Case 曲线联动，切换不重跑。
 - profile 分开记录矩阵生成、基准/Case Run、摘要计算耗时，以及 Run 数、Case 数、样本数和 checksum；profile 一律前台运行 Release，再执行 Release 后 Debug 全量回归。

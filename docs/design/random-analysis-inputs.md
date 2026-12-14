@@ -1,6 +1,6 @@
 # 随机分析输入与零参数 Monte Carlo 设计
 
-状态：后续功能设计待评审；不属于 Model Parameter 术语重构。本文记录零参数 Monte Carlo、内部随机性和敏感性分析的职责边界。
+状态：零参数 Monte Carlo 与逐 Case 随机种子设计已定稿并已实现；敏感性部分仅记录结论。本文记录零参数 Monte Carlo、内部随机性和敏感性分析的职责边界。
 
 ## 1. 零参数 Monte Carlo
 
@@ -14,7 +14,7 @@ Monte Carlo 的目标可以是只研究模型内部随机函数产生的分布�
 → 计算目标的分布、统计摘要和时间分位数带
 ```
 
-- `ExperimentSpec.parameters` 在 Monte Carlo/LHS 中允许为空；矩阵仍有 N 个 Case，每个 Case 包含完整固定输入。
+- 仅 `ExperimentMode::MonteCarlo` 的 `ExperimentSpec.parameters` 允许为空；矩阵仍有 N 个 Case，每个 Case 包含完整固定输入。Independent/Cartesian/LHS 的现有空参数校验不变，零参数 LHS 不属于本功能。
 - 不生成伪参数，不执行基准 Run，不因为参数表为空而禁用 Start。
 - 参数为空且模型没有内部随机性时也允许执行，但结果自然可能为确定值；不额外增加“模型必须含随机函数”的隐式校验。
 - 目标、样本数、进度、取消、失败隔离、结果页和 CSV 导出规则与有参数 Monte Carlo 相同。
@@ -26,23 +26,24 @@ Monte Carlo 的目标可以是只研究模型内部随机函数产生的分布�
 
 只删除参数校验仍不足以形成正确分布。当前 Runner 的 `runSeed` 对全部 Case 相同；在零参数模型中，这会使内部随机输出逐 Case 完全重复。
 
-Monte Carlo 应采用：
+Monte Carlo 采用三个不同职责的值：
 
 ```text
 design seed：生成参数矩阵
-batch run seed：标识整个批次
-case run seed：由 batch run seed + caseIndex 确定性派生
+batch run seed：标识整个批次，或在显式复现模式下驱动 Case 种子序列
+case run seed：每个 Case 实际使用的随机种子
 ```
 
-- 每个 Case 使用独立、确定可复现的实际随机种子，不能使用墙钟时间。
-- 派生规则和 Case 序号固定；同一个批次重跑得到逐 Case 相同结果。
-- `ExperimentCase` 保存实际 case run seed；Result 继续保存批次种子。导出需要复现 Case 时包含该值。
-- 参数矩阵与模型内部随机流分别使用 design/run 种子，既不共享引擎，也不依赖哈希遍历顺序。
-- Sensitivity 的 Base/lower/upper 继续使用共同随机种子，用于隔离被扰动参数的效应；不能复用 Monte Carlo 的逐 Case 独立种子规则。
-- 普通 Run 与 Live 的既有种子语义不变。
-- 既有“所有 Case 共用 Run 种子”的测试只适用于需要共同随机数的对照场景，不能用来证明 Monte Carlo 分布正确；新增逐 Case 复现和非退化分布断言。
+`ExperimentSpec` 增加可选 `runSeed`，只供调用方显式指定 MC 批次种子；当前 UI 始终留空。MC 不读取 `plan.noiseSeed()`，NOISE SEED 只保持普通 Run/Live 等既有语义，也不作为 MC 的隐式固定种子。参数矩阵和模型 Case 种子使用不同的引擎或系统随机调用，不共享状态。
 
-具体派生算法在实施前补充为可测试的固定规则，并保留黄金 Case 种子/输出；不得用随机选择或当前时间填充。
+**默认模式：尽可能随机。** 未指定 `ExperimentSpec::runSeed` 时，批次种子以及每个 Case 的种子分别通过 `QRandomGenerator::system()` 从操作系统随机源获取；Case 种子不是批次种子的哈希或派生值，各次调用之间没有由本功能建立的确定性关联。每次 Start、每个 Case 都获得新种子，失败 Case 的实际种子也保留。系统随机源只负责生成种子，Run 内部仍使用现有具名 MT19937 随机流。
+
+**显式复现模式：确定性序列。** 指定 `ExperimentSpec::runSeed` 后，以该值构造只用于本批次的 `std::mt19937 caseSeedEngine`，按零基 `caseIndex` 顺序每次调用 `caseSeedEngine()` 产生一个实际 Case 种子。该引擎不用于参数矩阵，也不与模型内部随机流共享。固定批次种子得到固定 Case 种子序列；按任意顺序读取结果时，都可以用各 Case 保存的实际种子单独复现，不依赖哈希遍历或再次调用系统随机源。黄金向量为：批次种子 `123456` 时，Case 0/1/2/3 的实际种子依次为 `545331265 / 2211535594 / 4152021490 / 3857419313`。
+
+- `ExperimentCase` 新增不可变结果字段 `caseRunSeed`；`ExperimentResult::runSeed` 继续只表示批次种子。取消仍清除所有部分 Case。默认模式下批次种子本身不足以重算全部 Case 种子，完整批次复现使用已保存的逐 Case 种子；显式复现模式则可以由批次种子和 Case 顺序重建。
+- Cases CSV 在 `case_index,status` 后增加 `case_run_seed`。Summary/Time bands 不增加重复种子列，界面不新增种子控件或状态文本，QDS 不持久化结果种子。
+- Independent/Cartesian/LHS 的基准和 Case 继续使用既有共同批次种子；Sensitivity 的 Base/lower/upper 也继续使用共同随机种子，用于隔离被扰动参数的效应。普通 Run、Live 和 Interactive 的种子语义不变。
+- 既有“所有 Case 共用 Run 种子”的测试改为验证确定性/LHS 对照或新的 Monte Carlo 逐 Case 规则，不能再用共同随机输出证明 Monte Carlo 分布正确。
 
 ## 3. 内部随机变量与 Sensitivity
 
@@ -81,9 +82,9 @@ case run seed：由 batch run seed + caseIndex 确定性派生
 - 有参数 + 内部随机：参数矩阵与随机流分别复现，caseIndex 顺序改变不会错配种子。
 - 空参数不错误修改 namedRuns、lastRun 或当前 Document。
 - Sensitivity 随机 target 的共同种子对照；内部随机变量不自动成为 parameter。
-- 非法目标、空目标、取消、Worker reset/销毁和 CSV 导出仍按既有规则。
+- 非法目标、空目标、取消、Worker reset/销毁和 CSV 导出仍按既有规则；参数表为 0 行时 UI 的 Start 可直接执行，Cases CSV 包含逐 Case 种子。
 
-Profile 使用相同模型、样本数、目标和步数，对修改前后 Monte Carlo 记录矩阵生成、Case Run、统计和内存/分配计数；检查新增种子派生没有重复编译、复制整条序列或引入异常积分回退。性能结论与同场景 checksum/分布摘要同时记录。
+Profile 使用相同模型、样本数、目标和步数：先用修改前可运行的有参数 Monte Carlo 场景建立基线，修改后复测矩阵生成、Case Run、统计和内存/分配计数；再增加零参数内部随机场景验证 N 个非重复 Case。检查新增种子派生没有重复编译、复制整条序列或引入异常积分回退。性能结论与同场景 checksum/分布摘要同时记录。
 
 ## 5. 实施边界
 

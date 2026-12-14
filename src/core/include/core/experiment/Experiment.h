@@ -34,6 +34,7 @@ struct ExperimentSpec {
     QStringList targets;
     int sampleCount = 0;
     std::optional<quint32> designSeed;
+    std::optional<quint32> runSeed;
 };
 
 struct ExperimentMatrix {
@@ -58,6 +59,7 @@ struct TargetSummary {
 
 struct ExperimentCase {
     int caseIndex = 0;
+    quint32 caseRunSeed = 0;
     SimulationInputValues values;
     std::shared_ptr<const SimulationRun> run;
     SimulationRunStatus status = SimulationRunStatus::Failed;
