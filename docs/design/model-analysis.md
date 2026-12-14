@@ -78,18 +78,20 @@
 - 无公式 CLD 的补充设计见 [无公式 CLD 的 Sketch 回路分析](cld-loop-analysis.md)，已实现；Equations 与 Sketch 为两个显式数据源，不合并拓扑。
 - 结果高亮、真实选择、缺失连接与隐藏投影见 [Loop 分析结果高亮与真实选择](loop-result-interaction.md)，已实现。
 
-## 8. Reality Check（最后实施，独立子系统）
+## 8. Simulation Assertions（最后实施，独立子系统）
 
-- Vensim 语义：`:THE CONDITION: 测试条件 :IMPLIES: 期望后果`，配合 RC 测试输入函数，带测试输入运行仿真并检查后果、报告违反。
-- builtin-function-roadmap 已约束：RC 函数家族须等本子系统建立后实施，不塞进普通 BuiltinCall。
-- 待设计的子系统：断言的存储（进 `.qds`）、测试输入覆盖执行语义、grace period、检查报告与失败通道 UI。排期时单独详细设计。
+- 功能命名为 Simulation Assertions，不采用 Reality Check 作为产品功能名；详细总体设计见 [Simulation Assertions](simulation-assertions.md)。
+- Boundary Check 和非画布 Conditional Assertion 在正常仿真中被动检查；违例直接中止当前 Run，不提供警告聚合模式。
+- 主动输入检查只使用 Constant 与 Stock 初值的确定性 Cartesian 网格，复用普通 Runner 和 Case 隔离；不实现整套 Vensim RC Test Input 函数族。
+- Vensim `:THE CONDITION:`/`:IMPLIES:` 兼容及动态 RC 函数是后续独立 I/O/语义议题，不进入当前实施范围。
+- 主动反事实试验采用独立的结构化 [Scenario Analysis](scenario-analysis.md) 方向：以 Set/Hold/Release 和 Stock Shock 描述事件并保留响应曲线，不把 RC 公式语言带入当前 Assertions/Input Grid。
 
 ## 9. 实施顺序与门禁
 
 ```text
-CLD 绘图标注 → 图-方程一致性检查 → 因果树/使用树/因果链 → 单位分析 → Loop 分析 → Reality Check
+CLD 绘图标注 → 图-方程一致性检查 → 因果树/使用树/因果链 → 单位分析 → Loop 分析 → Simulation Assertions
 ```
 
-- 顺序依据基础设施就绪度 × 建模闭环价值：标注层纯视图无语义风险；一致性检查只做集合对照，但需要先扩展 `IssueSeverity::Note`；树/链的图基础设施已就绪；单位的诊断通道已预留；Loop 需先评审极性规则；Reality Check 是完整子系统。
+- 顺序依据基础设施就绪度 × 建模闭环价值：标注层纯视图无语义风险；一致性检查只做集合对照，但需要先扩展 `IssueSeverity::Note`；树/链的图基础设施已就绪；单位的诊断通道已预留；Loop 需先评审极性规则；Simulation Assertions 是完整子系统。
 - 每项独立分支、详细设计定稿后实现、测试全覆盖、按适用范围带 profile；遵守 feature-implementation-discipline 门禁。
 - 各项完成后更新本总纲对应节的状态行。

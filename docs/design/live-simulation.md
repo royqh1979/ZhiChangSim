@@ -29,6 +29,7 @@
 - 快照输入值回写（把某快照的 Literal 值写回 Document/滑块）；首版快照只冻结，不恢复。
 - 结构编辑期间的实时重算。
 - 拖动过程录制/回放。
+- Stock 初值和 Literal Flow 的 Initial Input Slider；后续扩展只具有运行前固定输入语义，见 [Simulation Initial Inputs](simulation-inputs.md)，不得在当前时间续算或充当 Interactive 当前值覆盖。
 
 ## 2. 技术前提（已验证）
 
