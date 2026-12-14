@@ -45,6 +45,8 @@ ModelParameterSlider::ModelParameterSlider(DocumentController *controller, QWidg
     m_minimum->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     m_maximum->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     m_value->setAlignment(Qt::AlignCenter);
+    m_name->hide();
+    m_compactValue->hide();
     m_slider->setRange(0, 10000);
     m_slider->setMinimumHeight(0);
     m_slider->setCursor(Qt::SizeHorCursor);

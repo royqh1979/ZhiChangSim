@@ -86,3 +86,11 @@ cmake --build <RELEASE_BUILD_DIR> --target profile-simulation profile-slider-gro
 | reinitial | 260.8637 | 264.1800 | 130.432 | 132.090 | +1.27% |
 
 有效轮次的标量 Euler 归一化耗时为 0.307650 → 0.311360 µs/步，RK4 为 0.204171 → 0.204272 µs/求值，数组 Euler 为 0.147081 → 0.146978 µs/元素步。所有 checksum、采样点数和编译次数保持不变；Core 实际 diff 仅为 `literalValues`/`restoreLiteralInputs` 等标识符改名，没有新增积分分支、查找、复制或公式任务。现有证据未显示大幅算法性回退，但 Euler 在有效测量中仍有约 1%–3% 的小幅差异，不能完全排除二进制布局或测量环境的影响，因此不再概括为“已证明完全无回退”。本次术语重构不据此引入额外性能改造。
+
+## 元素 Slider 可见性修复复核
+
+元素 Slider 修复只在默认模式隐藏画布面板专用的名称和紧凑当前值，不改变更新、布局切换或积分路径。真实元素 Slider、画布 Slider 面板和 Live 专项测试分别通过；新增断言保证默认模式的 Minimum/Current/Maximum 可见且 Name/Compact value 不可见，原有紧凑模式反向断言继续保留。
+
+前台 Release `profile-slider-groups 10 20 100` 结果：`create_panels=100.532 ms`，`update_parameter=10.427 ms`（104.274 µs/次、6210 次分配、159440 字节）、`resize_one=0.313 ms`、`view_restore=77.630 ms`、`qds_roundtrip=121.171 ms`。参数更新仍为目标刷新 1000、非目标刷新 0、编译修订不变，10 面板/200 Slider/10 Proxy/80 手柄及 checksum 均正确。与上一记录 10.895 ms 属同一负载，但本次未修改紧凑模式计算路径，不把差值解释为性能收益。
+
+完整 `profile-editor 1000` 在前台 300 秒内未返回，被工具转入后台后立即停止，没有采用该轮计时。补充尝试的小规模 `profile-editor 1` 被参数校验拒绝，`profile-editor 2` 异常退出且没有有效 CSV；二者均不视为通过，也不用于性能结论。本次可用的性能证据来自上述独立面板 profile 和完整 GUI 回归，未据此展开额外优化。
