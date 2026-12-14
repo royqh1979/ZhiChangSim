@@ -11,28 +11,28 @@
 SliderGroupSettingsDialog::SliderGroupSettingsDialog(DocumentController *controller,
     const qds::core::SliderGroupDefinition::Data &data, QWidget *parent)
     : QDialog(parent)
-    , m_variables(new QListWidget(this))
+    , m_parameters(new QListWidget(this))
     , m_data(data)
 {
     setObjectName(QStringLiteral("sliderGroupSettingsDialog"));
     setWindowTitle(tr("Slider Group Settings"));
-    m_variables->setObjectName(QStringLiteral("sliderGroupVariableList"));
+    m_parameters->setObjectName(QStringLiteral("sliderGroupParameterList"));
     auto *layout = new QVBoxLayout(this);
-    layout->addWidget(m_variables);
+    layout->addWidget(m_parameters);
 
-    QVector<const qds::core::ModelElement *> literals;
+    QVector<const qds::core::ModelElement *> parameters;
     if (controller) {
         for (const qds::core::ModelElement &element : controller->document().model().elements()) {
             if (controller->document().isModelParameter(element.id()))
-                literals.push_back(&element);
+                parameters.push_back(&element);
         }
     }
-    std::sort(literals.begin(), literals.end(), [](const qds::core::ModelElement *left,
+    std::sort(parameters.begin(), parameters.end(), [](const qds::core::ModelElement *left,
         const qds::core::ModelElement *right) {
         return QString::localeAwareCompare(left->displayName(), right->displayName()) < 0;
     });
-    for (const qds::core::ModelElement *element : literals) {
-        auto *item = new QListWidgetItem(element->displayName(), m_variables);
+    for (const qds::core::ModelElement *element : parameters) {
+        auto *item = new QListWidgetItem(element->displayName(), m_parameters);
         item->setData(Qt::UserRole, static_cast<qulonglong>(element->id()));
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
         item->setCheckState(m_data.parameterIds.contains(element->id()) ? Qt::Checked : Qt::Unchecked);
@@ -48,8 +48,8 @@ qds::core::SliderGroupDefinition::Data SliderGroupSettingsDialog::data() const
 {
     qds::core::SliderGroupDefinition::Data result = m_data;
     result.parameterIds.clear();
-    for (int row = 0; row < m_variables->count(); ++row) {
-        const QListWidgetItem *item = m_variables->item(row);
+    for (int row = 0; row < m_parameters->count(); ++row) {
+        const QListWidgetItem *item = m_parameters->item(row);
         if (item->checkState() == Qt::Checked)
             result.parameterIds.push_back(item->data(Qt::UserRole).toULongLong());
     }

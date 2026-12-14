@@ -151,7 +151,7 @@ void TestInteractiveSimulationUi::sessionToolbarCanvasAndResults()
     const QRectF stockLabel = stockItem->labelRect();
     const QRectF flowLabel = flowItem->labelRect();
     const QRectF rateLabel = rateItem->labelRect();
-    QVERIFY(colorPixelCount(*rateItem, diagram_palette::InputLiteralColor) > 0);
+    QVERIFY(colorPixelCount(*rateItem, diagram_palette::ModelParameterColor) > 0);
     const QByteArray savedLayout = window.saveState();
     window.restoreState(savedLayout);
     action->trigger();
@@ -178,7 +178,7 @@ void TestInteractiveSimulationUi::sessionToolbarCanvasAndResults()
     QCOMPARE(flowItem->labelRect(), flowLabel);
     QCOMPARE(rateItem->labelRect(), rateLabel);
     QCOMPARE(rateItem->currentDisplayValue(), std::optional<double>(1.0));
-    QCOMPARE(colorPixelCount(*rateItem, diagram_palette::InputLiteralColor), 0);
+    QCOMPARE(colorPixelCount(*rateItem, diagram_palette::ModelParameterColor), 0);
     QVERIFY(colorPixelCount(*rateItem, diagram_palette::EntityTextColor) > 0);
     QVERIFY(stockItem && flowItem);
     QCOMPARE(stockItem->currentDisplayValue(), std::optional<double>(1.0));

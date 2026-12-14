@@ -127,9 +127,13 @@
         <translation>（不可用）</translation>
     </message>
     <message>
-        <location filename="../src/app/CanvasChartWidget.cpp" line="162"/>
         <source>No scalar Literal inputs</source>
-        <translation>没有标量 Literal 输入</translation>
+        <translation type="vanished">没有标量 Literal 输入</translation>
+    </message>
+    <message>
+        <location filename="../src/app/CanvasChartWidget.cpp" line="162"/>
+        <source>No fixed inputs</source>
+        <translation>没有固定输入</translation>
     </message>
     <message>
         <location filename="../src/app/CanvasChartWidget.cpp" line="165"/>
@@ -2972,7 +2976,7 @@ Use the existing model element?</source>
 <context>
     <name>ModelParameterSlider</name>
     <message>
-        <location filename="../src/app/ModelParameterSlider.cpp" line="193"/>
+        <location filename="../src/app/ModelParameterSlider.cpp" line="195"/>
         <source>Adjust model parameter</source>
         <translation>调整模型参数</translation>
     </message>
@@ -2984,7 +2988,7 @@ Use the existing model element?</source>
         <translation type="vanished">开始</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="299"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="303"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
@@ -2994,13 +2998,13 @@ Use the existing model element?</source>
         <translation>导出...</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="299"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="303"/>
         <source>Running Monte Carlo simulation</source>
         <translation>正在运行蒙特卡洛模拟</translation>
     </message>
     <message>
         <location filename="../src/app/MonteCarloDialog.cpp" line="59"/>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="293"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="297"/>
         <source>Monte Carlo simulation</source>
         <translation>蒙特卡洛模拟</translation>
     </message>
@@ -3074,28 +3078,28 @@ Use the existing model element?</source>
         <translation>数值</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="227"/>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="415"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="231"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="419"/>
         <source>Configure the experiment and start.</source>
         <translation>配置实验并开始。</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="293"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="297"/>
         <source>Select at least one target variable.</source>
         <translation>请至少选择一个目标变量。</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="311"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="315"/>
         <source>Cases: 0 / %1</source>
         <translation>样本：0 / %1</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="320"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="324"/>
         <source>Running the experiment...</source>
         <translation>正在运行实验...</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="316"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="320"/>
         <source>Cases: %1 / %2</source>
         <translation>样本：%1 / %2</translation>
     </message>
@@ -3115,127 +3119,127 @@ Use the existing model element?</source>
         <translation>从已保存的蒙特卡洛配置中移除选中的不可用参数。</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="185"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="189"/>
         <source> (unavailable)</source>
         <translation>（不可用）</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="284"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="288"/>
         <source>Invalid model parameter</source>
         <translation>模型参数无效</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="285"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="289"/>
         <source>%1 is no longer a model parameter. Restore the declaration or remove the invalid parameter before starting.</source>
         <translation>%1 已不再是模型参数。请恢复参数声明，或在开始前移除无效参数。</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="336"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="340"/>
         <source>No experiment result.</source>
         <translation>没有实验结果。</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="338"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="342"/>
         <source>The experiment was cancelled. No partial distribution is shown.</source>
         <translation>实验已取消，不显示部分分布结果。</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="345"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="349"/>
         <source>%1: %2 successful samples, %3 failed.</source>
         <translation>%1：成功样本 %2 个，失败 %3 个。</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="346"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="350"/>
         <source>Completed</source>
         <translation>已完成</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="346"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="350"/>
         <source>Completed with failures</source>
         <translation>已完成，但有失败</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="383"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="387"/>
         <source>Count</source>
         <translation>样本数</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="383"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="387"/>
         <source>Mean</source>
         <translation>均值</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="383"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="387"/>
         <source>Std. deviation</source>
         <translation>标准差</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="384"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="388"/>
         <source>Standard error</source>
         <translation>标准误</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="384"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="388"/>
         <source>Minimum</source>
         <translation>最小值</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="384"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="388"/>
         <source>P05</source>
         <translation>P05（第 5 百分位数）</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="385"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="389"/>
         <source>P25</source>
         <translation>P25（第 25 百分位数）</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="385"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="389"/>
         <source>Median (P50)</source>
         <translation>中位数（P50）</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="385"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="389"/>
         <source>P75</source>
         <translation>P75（第 75 百分位数）</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="385"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="389"/>
         <source>P95</source>
         <translation>P95（第 95 百分位数）</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="386"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="390"/>
         <source>Maximum</source>
         <translation>最大值</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="422"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="426"/>
         <source>Export Monte Carlo results</source>
         <translation>导出蒙特卡洛结果</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="423"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="427"/>
         <source>CSV files (*.csv);;All files (*)</source>
         <translation>CSV 文件 (*.csv);;所有文件 (*)</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="436"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="440"/>
         <source>Export failed</source>
         <translation>导出失败</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="439"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="443"/>
         <source>Exported Monte Carlo CSV files.</source>
         <translation>已导出蒙特卡洛 CSV 文件。</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="445"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="449"/>
         <source>Close Monte Carlo simulation</source>
         <translation>关闭蒙特卡洛模拟</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="446"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="450"/>
         <source>Closing will clear the experiment results. Close anyway?</source>
         <translation>关闭将清除实验结果。仍要关闭吗？</translation>
     </message>

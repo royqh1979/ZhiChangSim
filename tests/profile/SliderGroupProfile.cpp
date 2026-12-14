@@ -138,9 +138,9 @@ int main(int argc, char **argv)
     QSettings().setValue(QStringLiteral("session/autoSaveEnabled"), false);
     QApplication application(argc, argv);
     const int panelCount = argc > 1 ? QString::fromLocal8Bit(argv[1]).toInt() : 10;
-    const int literalsPerPanel = argc > 2 ? QString::fromLocal8Bit(argv[2]).toInt() : 20;
+    const int parametersPerPanel = argc > 2 ? QString::fromLocal8Bit(argv[2]).toInt() : 20;
     const int updates = argc > 3 ? QString::fromLocal8Bit(argv[3]).toInt() : 100;
-    if (panelCount < 2 || literalsPerPanel < 2 || updates <= 0)
+    if (panelCount < 2 || parametersPerPanel < 2 || updates <= 0)
         return 2;
 
     DocumentController controller;
@@ -148,7 +148,7 @@ int main(int argc, char **argv)
     QObject::connect(&controller, &DocumentController::activeViewChanged, &scene,
         [&scene](qds::core::ViewId) { scene.rebuildActiveView(); });
     SliderGroupDefinition::Data data;
-    for (int index = 0; index < literalsPerPanel; ++index) {
+    for (int index = 0; index < parametersPerPanel; ++index) {
         const EntityId id = controller.createVariable(ElementKind::Variable, QPointF(index * 180.0, 0.0));
         controller.renameElement(id, QStringLiteral("Input %1").arg(index));
         controller.setEquation(id, "2");
@@ -166,7 +166,7 @@ int main(int argc, char **argv)
             return 3;
     }
     QList<SliderGroupItem *> items = panels(scene);
-    if (items.size() != panelCount || sliderCount(items) != panelCount * literalsPerPanel)
+    if (items.size() != panelCount || sliderCount(items) != panelCount * parametersPerPanel)
         return 4;
     const quint64 createChecksum = quint64(items.size()) * 100000 + sliderCount(items);
     report("create_panels", panelCount, timer, before, items, scene, controller.compilationRevision(), createChecksum);
@@ -184,7 +184,7 @@ int main(int argc, char **argv)
         || afterUpdate.otherRefreshes != before.otherRefreshes)
         return 6;
     const quint64 updateChecksum = createChecksum + quint64(expectedRefreshes);
-    report("update_literal", updates, timer, before, items, scene, controller.compilationRevision(), updateChecksum);
+    report("update_parameter", updates, timer, before, items, scene, controller.compilationRevision(), updateChecksum);
 
     timer.restart();
     before = measure(items);
@@ -193,7 +193,7 @@ int main(int argc, char **argv)
     resized.height += 20.0;
     if (!controller.resizeSliderGroup(items.front()->id(), resized, QPointF(350.0, 320.0)))
         return 7;
-    if (sliderCount(items) != panelCount * literalsPerPanel)
+    if (sliderCount(items) != panelCount * parametersPerPanel)
         return 8;
     report("resize_one", 1, timer, before, items, scene, controller.compilationRevision(), updateChecksum + 1);
 
@@ -205,7 +205,7 @@ int main(int argc, char **argv)
     if (empty == 0 || !controller.setActiveViewId(kDefaultViewId))
         return 9;
     items = panels(scene);
-    if (items.size() != panelCount || sliderCount(items) != panelCount * literalsPerPanel
+    if (items.size() != panelCount || sliderCount(items) != panelCount * parametersPerPanel
         || refreshCount(items, 0) != 2 * panelCount || refreshCount(items, 1) != 2 * panelCount)
         return 10;
     report("view_restore", 1, timer, before, items, scene, controller.compilationRevision(), updateChecksum + 2);
@@ -222,14 +222,14 @@ int main(int argc, char **argv)
         return 12;
     controller.replaceDocument(std::move(loaded));
     items = panels(scene);
-    if (items.size() != panelCount || sliderCount(items) != panelCount * literalsPerPanel)
+    if (items.size() != panelCount || sliderCount(items) != panelCount * parametersPerPanel)
         return 13;
     quint64 bindingChecksum = 0;
     for (const SliderGroupItem *item : items) {
         const auto *group = static_cast<const SliderGroupDefinition *>(controller.document().find(item->id()));
         bindingChecksum += group->data().parameterIds.size();
     }
-    if (bindingChecksum != static_cast<quint64>(panelCount * literalsPerPanel))
+    if (bindingChecksum != static_cast<quint64>(panelCount * parametersPerPanel))
         return 14;
     report("qds_roundtrip", 1, timer, before, items, scene, controller.compilationRevision(), bindingChecksum);
     return 0;

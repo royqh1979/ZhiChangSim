@@ -1332,35 +1332,35 @@ int main(int argc, char **argv)
     sliderScene->item(sliderRate)->setSelected(true);
     lockAction->trigger();
     sliderController->setParameterRange(sliderRate, SimulationRange {0.0, 10.0, 0.5});
-    const quint64 literalCompilationRevision = sliderController->compilationRevision();
-    int literalDiagramUpdateCount = 0;
+    const quint64 parameterCompilationRevision = sliderController->compilationRevision();
+    int parameterDiagramUpdateCount = 0;
     QObject::connect(sliderController, &DocumentController::documentChanged, sliderController,
-        [&literalDiagramUpdateCount](const ChangeNotification &notification) {
-            literalDiagramUpdateCount += notification.diagramUpdated.size();
+        [&parameterDiagramUpdateCount](const ChangeNotification &notification) {
+            parameterDiagramUpdateCount += notification.diagramUpdated.size();
         });
     timer.restart();
-    int literalUpdateCount = 0;
+    int parameterUpdateCount = 0;
     for (int index = 0; index < 1000; ++index) {
         sliderController->setModelParameterValue(sliderRate, 1.0 + index % 9);
-        ++literalUpdateCount;
+        ++parameterUpdateCount;
     }
-    const qint64 literalUpdateNs = timer.nsecsElapsed();
-    const int literalValueDiagramUpdateCount = literalDiagramUpdateCount;
-    if (sliderController->compilationRevision() != literalCompilationRevision
+    const qint64 parameterUpdateNs = timer.nsecsElapsed();
+    const int parameterValueDiagramUpdateCount = parameterDiagramUpdateCount;
+    if (sliderController->compilationRevision() != parameterCompilationRevision
         || sliderController->document().findByName("rate")->equation() != QStringLiteral("1"))
         return 73;
     timer.restart();
-    int literalRangeCount = 0;
+    int parameterRangeCount = 0;
     for (int index = 0; index < 1000; ++index) {
         const double maximum = index % 2 == 0 ? 10.0 : 20.0;
         sliderController->setParameterRange(sliderRate, SimulationRange {0.0, maximum, 0.5});
-        ++literalRangeCount;
+        ++parameterRangeCount;
     }
-    const qint64 literalRangeNs = timer.nsecsElapsed();
-    const int literalRangeDiagramUpdateCount = literalDiagramUpdateCount - literalValueDiagramUpdateCount;
-    const auto *literalModel = static_cast<const ModelElement *>(sliderController->document().find(sliderRate));
-    if (!literalModel || literalModel->parameterRange()->maximum != 20.0
-        || sliderController->compilationRevision() != literalCompilationRevision)
+    const qint64 parameterRangeNs = timer.nsecsElapsed();
+    const int parameterRangeDiagramUpdateCount = parameterDiagramUpdateCount - parameterValueDiagramUpdateCount;
+    const auto *parameterModel = static_cast<const ModelElement *>(sliderController->document().find(sliderRate));
+    if (!parameterModel || parameterModel->parameterRange()->maximum != 20.0
+        || sliderController->compilationRevision() != parameterCompilationRevision)
         return 80;
     timer.restart();
     int lockToggleCount = 0;
@@ -1588,13 +1588,13 @@ int main(int argc, char **argv)
                         << "about_dialog_metadata_checks," << aboutMetadataCheckCount << ",,\n"
                         << "definition_editor_dialogs," << definitionDialogCount << "," << definitionDialogNs / 1e6 << ","
                         << definitionDialogNs / 1000.0 / definitionDialogCount << "\n"
-                        << "scalar_literal_slider_updates," << literalUpdateCount << "," << literalUpdateNs / 1e6 << ","
-                        << literalUpdateNs / 1000.0 / literalUpdateCount << "\n"
-                        << "scalar_literal_range_edits," << literalRangeCount << "," << literalRangeNs / 1e6 << ","
-                        << literalRangeNs / 1000.0 / literalRangeCount << "\n"
-                        << "scalar_literal_diagram_updates," << literalValueDiagramUpdateCount << ",,\n"
-                        << "scalar_literal_range_diagram_updates," << literalRangeDiagramUpdateCount << ",,\n"
-                        << "scalar_literal_compilation_revisions,0,,\n"
+                        << "model_parameter_slider_updates," << parameterUpdateCount << "," << parameterUpdateNs / 1e6 << ","
+                        << parameterUpdateNs / 1000.0 / parameterUpdateCount << "\n"
+                        << "model_parameter_range_edits," << parameterRangeCount << "," << parameterRangeNs / 1e6 << ","
+                        << parameterRangeNs / 1000.0 / parameterRangeCount << "\n"
+                        << "model_parameter_diagram_updates," << parameterValueDiagramUpdateCount << ",,\n"
+                        << "model_parameter_range_diagram_updates," << parameterRangeDiagramUpdateCount << ",,\n"
+                        << "model_parameter_compilation_revisions,0,,\n"
                         << "editing_lock_toggles," << lockToggleCount << "," << lockToggleNs / 1e6 << ","
                         << lockToggleNs / 1000.0 / lockToggleCount << "\n"
                         << "stock_diagnostic_compile," << diagnosticCount << "," << diagnosticNs / 1e6 << ","
@@ -1635,8 +1635,8 @@ int main(int argc, char **argv)
         && resultsRefreshCount == count && showCurrentCount == count && settingsDialogCount == count
         && appSettingsDialogCount == count && aboutDialogCount == count && aboutMetadataCheckCount == count * 3
         && definitionDialogCount == count
-        && literalUpdateCount == 1000 && literalRangeCount == 1000
-        && literalValueDiagramUpdateCount == 1000 && literalRangeDiagramUpdateCount == 0
+        && parameterUpdateCount == 1000 && parameterRangeCount == 1000
+        && parameterValueDiagramUpdateCount == 1000 && parameterRangeDiagramUpdateCount == 0
         && sliderScene && sliderScene->editingLocked()
         && layerCycles == 10 && visibleAfterCycles == ids.size()
         && diagnosticCount == 1000 && modelSelectionCount == 1000
@@ -1667,7 +1667,7 @@ int main(int argc, char **argv)
                             << ", variableKinds=" << variableKindsMatch
                             << ", sir=" << sirModelCount << ',' << sirConnectorCount << ',' << sirRoutesAutomatic
                             << ", chart=" << chartSeriesCount << ',' << chartImageValid << ',' << chartPngWritten
-                            << ", slider=" << literalUpdateCount << ',' << lockToggleCount << ','
+                            << ", slider=" << parameterUpdateCount << ',' << lockToggleCount << ','
                             << (sliderScene ? sliderScene->editingLocked() : false) << '\n';
     }
     return valid ? 0 : 1;

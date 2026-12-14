@@ -16,6 +16,8 @@ Scenario Analysis 用于回答：**假设某个外部事件或极端场景发生
 
 首版通过结构化定义和编辑器实现，不兼容或复刻 Vensim RC STEP/DECAY/CHECK、`:TEST INPUT:`、grace/crossing 等公式语言。
 
+后续输入来源需要优先复用 Interactive 的真实操作日志：用户先直接探索，再把有价值的干预序列保存为场景；结构化编辑器只是同一 Intervention Log 的可读/可编辑投影，而不是要求用户从零编写计划。具体讨论见 [交互式仿真设计](interactive-simulation.md) 第 11 节。当前 ScenarioDefinition 和执行语义仍是候选设计，未获实施授权。
+
 ## 2. ScenarioDefinition
 
 Scenario 是 Document 级分析定义，与 Conditional Assertion 一样不进入画布：

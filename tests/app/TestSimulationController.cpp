@@ -77,7 +77,7 @@ private slots:
     void parameterRangeUndoRedo();
     void definitionTypeUndoRedo();
     void namedRunsAndOverwrite();
-    void scalarLiteralPlanReuse();
+    void modelParameterPlanReuse();
     void revisionsAndReset();
     void compilationFailure();
     void stockDiagnosticSourceMapping();
@@ -462,7 +462,7 @@ void TestSimulationController::namedRunsAndOverwrite()
     QCOMPARE(equilibrium.series("stock"), (QVector<double> {0.0, 1.0, 2.0}));
 }
 
-void TestSimulationController::scalarLiteralPlanReuse()
+void TestSimulationController::modelParameterPlanReuse()
 {
     Document model;
     const EntityId initial = model.createVariable(kDefaultViewId, ElementKind::Variable);

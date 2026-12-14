@@ -133,14 +133,14 @@ bool CanvasChartWidget::supportsRun(const SimulationRun &run) const
 QString CanvasChartWidget::runToolTip(const SimulationRun &run) const
 {
     QStringList lines;
-    int literalCount = 0;
+    int fixedInputCount = 0;
     for (const qds::core::RunVariableInfo &variable : run.variables()) {
         if (!variable.inputKind())
             continue;
         const auto value = run.inputValue(variable.nameKey());
         if (!value)
             continue;
-        ++literalCount;
+        ++fixedInputCount;
         if (lines.size() >= 30)
             continue;
         QString line = variable.displayName().toHtmlEscaped() + QStringLiteral(" = ")
@@ -158,11 +158,11 @@ QString CanvasChartWidget::runToolTip(const SimulationRun &run) const
         }
         lines.push_back(line);
     }
-    if (lines.isEmpty() && literalCount == 0)
-        return tr("No scalar Literal inputs");
+    if (lines.isEmpty() && fixedInputCount == 0)
+        return tr("No fixed inputs");
     QString result = QStringLiteral("<b>%1</b><br>%2").arg(run.name().toHtmlEscaped(), lines.join(QStringLiteral("<br>")));
-    if (literalCount > lines.size())
-        result += QStringLiteral("<br>") + tr("... and %1 more inputs").arg(literalCount - lines.size());
+    if (fixedInputCount > lines.size())
+        result += QStringLiteral("<br>") + tr("... and %1 more inputs").arg(fixedInputCount - lines.size());
     return result;
 }
 

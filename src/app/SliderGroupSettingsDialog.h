@@ -18,6 +18,6 @@ public:
     qds::core::SliderGroupDefinition::Data data() const;
 
 private:
-    QListWidget *m_variables;
+    QListWidget *m_parameters;
     qds::core::SliderGroupDefinition::Data m_data;
 };
