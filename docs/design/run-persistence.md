@@ -14,7 +14,7 @@ Vensim 语义：每个命名 Run 一个文件，Run 完成即写盘，跨会话�
 - Simulation Settings 的 Results 页与 Workspace 目录配置；
 - 现有 Graph/Table/Causes Strip/Runs Compare 改用 Loaded 条目作为输入。
 
-本阶段不做：逐 Chart visibleRunIds、画布 Chart、Slider Group、Live Run、参数实验 Case 落盘、Run 版本历史、回收站、加密/压缩，以及 Results/Constants Dock 删除。现有 Datasets 勾选在本阶段只表示 Loaded；现有 Graph 继续显示其 Loaded 输入，不新增“全局 Chart Visible”第三状态。后续逐 Chart 图例阶段再拆分每个 Chart 的可见性。
+本阶段不做：逐 Chart visibleRunIds、画布 Chart、画布 Slider 面板、Live Run、参数实验 Case 落盘、Run 版本历史、回收站、加密/压缩，以及 Results/Constants Dock 删除。现有 Datasets 勾选在本阶段只表示 Loaded；现有 Graph 继续显示其 Loaded 输入，不新增“全局 Chart Visible”第三状态。后续逐 Chart 图例阶段再拆分每个 Chart 的可见性。
 
 ## 2. 文件格式与目录
 

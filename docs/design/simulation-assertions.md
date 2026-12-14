@@ -291,4 +291,4 @@ Profile 必须同时输出 Plan 编译次数、precondition/consequence 实际�
 3. **Input Grid Check**：Stock 初值 Run 输入、Cartesian 编排、模态表格结果和 Case 隔离。
 4. **Flow 箭头联动**：由 Boundary minimum 驱动单/双向外观，不增加手工类型。
 
-明确非目标：优化求解、分布计算、时变测试输入、动态跨越/至少一次检查、数组 Conditional Assertion、自动从现实数据生成断言，以及 MDL/XMILE Reality Check 兼容。主动反事实试验由独立的 [Scenario Analysis](scenario-analysis.md) 采用结构化 Set/Hold/Release 和响应曲线实现，不在 Input Grid 中扩展时变事件。Stock 初值和 Literal Flow 的日常 Initial Input Slider 也属于后续独立功能，其固定输入语义见 [Simulation Initial Inputs](simulation-inputs.md)。后续需求必须另行评审，不在实施中顺带加入。
+明确非目标：优化求解、分布计算、时变测试输入、动态跨越/至少一次检查、数组 Conditional Assertion、自动从现实数据生成断言，以及 MDL/XMILE Reality Check 兼容。主动反事实试验由独立的 [Scenario Analysis](scenario-analysis.md) 采用结构化 Set/Hold/Release 和响应曲线实现，不在 Input Grid 中扩展时变事件。Stock 初值和 Literal Flow 的日常 Model Parameter Slider 也属于后续独立功能，其语义见 [Model Parameters](simulation-inputs.md)。后续需求必须另行评审，不在实施中顺带加入。

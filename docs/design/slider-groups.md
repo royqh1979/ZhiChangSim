@@ -1,10 +1,10 @@
-# 持久 Slider Group 画布面板设计
+# 画布 Slider 面板设计
 
 状态：已定稿，6B 已实现并完成双构建回归，待合并。本文细化 [可视化工作区](visualization-workspace.md) §8 与 [实时仿真](live-simulation.md) §1.1；用户已明确取消“每个 View 至多一个”的限制，并逐行评审控件布局与拖动规则。
 
 ## 1. 定位与范围
 
-Slider Group 是 View 私有的持久画布面板，把一组标量 Literal 集中放置在模型构图或结果图旁。每个 View 可创建任意多个面板，同一 Literal 可重复出现在同 View 的不同面板和不同 View 中；所有控件通过 DocumentController 编辑同一模型值，不保存第二份 Literal 值。
+画布 Slider 面板 是 View 私有的持久画布面板，把一组标量 Literal 集中放置在模型构图或结果图旁。每个 View 可创建任意多个面板，同一 Literal 可重复出现在同 View 的不同面板和不同 View 中；所有控件通过 DocumentController 编辑同一模型值，不保存第二份 Literal 值。
 
 本阶段包括：Core 定义与级联、Controller 命令、紧凑控件与共享画布几何、成员配置、多 View、复制粘贴、Layer、QDS、undo/redo、Live 同步、删除 Constants Dock，以及专项测试和 profile。
 
@@ -31,7 +31,7 @@ ViewProjection
 
 ## 3. 创建与成员配置
 
-- 绘图工具栏在 Canvas Chart 后新增独立 Slider Group 动作，与其它绘图元素共用点击放置、预览和连续创建交互，不进入 Simulation 工具栏。动作不改变 Workbench 或当前选择。
+- 绘图工具栏在 Canvas Chart 后新增独立 画布 Slider 面板 动作，与其它绘图元素共用点击放置、预览和连续创建交互，不进入 Simulation 工具栏。动作不改变 Workbench 或当前选择。
 - 创建时若当前选择包含 Scalar Literal，则按显示名排序加入这些实体；否则加入当前模型全部 Scalar Literal，同样按显示名排序。允许随后通过设置改变成员。
 - 面板右键复用 DiagramScene 公共 Display properties、Layer/View、复制、删除和 Lock 操作，另提供 `Slider Group Settings...`，不提供 Formula editor。设置对话框只提供按显示名排序的 Scalar Literal 多选列表，确认后按该顺序保存绑定；不提供另一套变量公式编辑器。
 - 同 View 可重复创建和复制面板，不做数量限制。空绑定面板合法，只显示外框。
@@ -61,14 +61,14 @@ ViewProjection
 不复制 ChartItem 的外框、代理和八向缩放实现。提取共享 `CanvasWidgetItem` 几何基类，统一：
 
 - body/contents/proxy 几何、选择和移动、八个子手柄、单选命中、对边/对角固定、最小尺寸和释放提交；
-- Chart 的标题区作为子类内容扩展，Slider Group 的标题高度为零；
+- Chart 的标题区作为子类内容扩展，画布 Slider 面板 的标题高度为零；
 - Scene 只针对基类同步手柄、拖拽、预览、复制和 Layer，子类分别处理 ChartDefinition 与 SliderGroupDefinition 的刷新和提交。
 
 `ScalarLiteralSlider` 保留现有单变量模式，并增加面板紧凑模式。两种模式共享 Literal 识别、Range、步进、当前值格式化、DocumentController 写入和手势 undo 宏，不复制编辑算法。SliderGroupWidget 只管理有序控件实例和裁剪布局。
 
 ## 6. Constants Dock 迁移
 
-持久面板及其测试/profile 验收后删除 Constants Dock、对应 Panel 菜单入口和布局恢复分支，不保留等价表格兼容层。公式编辑器、单变量 Slider 和 Slider Group 继续覆盖常量编辑；Model、Layer、Model Check 仍是仅有的常驻 Dock。
+持久面板及其测试/profile 验收后删除 Constants Dock、对应 Panel 菜单入口和布局恢复分支，不保留等价表格兼容层。公式编辑器、单变量 Slider 和 画布 Slider 面板 继续覆盖常量编辑；Model、Layer、Model Check 仍是仅有的常驻 Dock。
 
 ## 7. 测试
 

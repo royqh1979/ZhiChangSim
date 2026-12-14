@@ -45,7 +45,7 @@ ScenarioDefinition
 - 无维度 Stock 的数值 Literal initialEquation。
 - 无维度数值 Literal Flow。
 
-语义遵循 [Simulation Initial Inputs](simulation-inputs.md)：值在初始化前确定，不修改活动 Worker 的不可变输入，也不是 Interactive 当前值编辑。派生 Stock 初值继续按公式计算，场景不通过初始输入表绕过初始化依赖。
+语义遵循 [Model Parameters](simulation-inputs.md) 的运行前固定值规则：值在初始化前确定，不修改活动 Worker 的不可变输入，也不是 Interactive 当前值编辑。派生 Stock 初值继续按公式计算，场景不通过初始输入表绕过初始化依赖。
 
 ### 3.2 时间事件目标
 
