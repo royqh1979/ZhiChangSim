@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Flow 箭头由 Boundary minimum 自动联动：minimum >= 0 保持 `to` 端正向单箭头，minimum < 0（包括负无穷）在 `from` 端增加开放 `<`，两条管线分别与两臂近接并保留小间隙，形成 `<────▶`；正向端点不随实际流量正负交换。Boundary enabled 与 Assertion Checking 运行开关不影响外观。Input Grid Check 暂停，待重新讨论必要性。
 - Model 面板改为只显示非空类别，空白/分类右键统一提供 Stock、Variable、Lookup、Data、Macro、Assertion 的 New 子菜单；Stock/Variable/Lookup/Data 可拖入当前 View。Copy to View 更名 Add to View，默认只添加明确选择，不再隐式补 Connector/Stock；Flow 支持 Show in Current View，Stock 端点必须可见，缺失 Cloud 按选择与提示规则自动补入。统一 ProjectionAdditionPlan 预检、Layer/隐藏端点约束、原子 undo 和全矩阵回归。
 - 新增 Simulation Assertions Core：支持标量 Stock/Flow/普通 Variable 的 Boundary Check、Document 级 Conditional Assertion、逐实际积分点检查、同点违例聚合与失败前缀；提供可复现 profile 和 `examples/assertion-checking.qds` 真实示例。运行开关与编辑器界面属于后续批次。
 - 新增被动断言 UI：Simulation 菜单/工具栏提供默认关闭的 Assertion Checking 状态按钮；公式编辑器增加 Boundary Check 页，Model 面板增加 Assertions 分类及断言编辑器，支持完整 undo/redo。Named/Live/Interactive 的断言失败显示在 Model Check 面板并支持元素/断言定位，静态检查结果不被无关成功 Run 清除。

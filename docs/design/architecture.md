@@ -66,7 +66,7 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [Run 持久化、RunCatalog 与模态管理器设计](run-persistence.md)：单文件 `.qdsrun`、唯一目录、文件失败原子性、External/Unknown、独立 Load Runs、多选卸载/重载/删除、可配置目录与模态管理；已实现并合并。
 - [画布 Chart 与 Flow Run 图例设计](canvas-charts.md)：View 私有 ChartDefinition、逐图 visibleRunIds、Flow Layout 图例、竖向滚动、RunPresentation、输入 tooltip 和 Scene 会话生命周期；Graph 分析结果与独立 Canvas Chart 入口并存，已实现并完成双构建验收。
 - [模型分析与验证工具设计](model-analysis.md)：CLD 绘图标注、因果树/使用树/因果链、单位分析、Loop 分析、Simulation Assertions 的定位、共享基础设施与实施顺序总纲；待评审。
-- [Simulation Assertions 总体设计](simulation-assertions.md)：Boundary Check、Conditional Assertion、默认关闭的 Assertion Checking 工具栏状态按钮、Constant/Stock 初值输入网格、违例中止与高效共享执行计划；被动断言 Core 与 UI 已实现，UI 批次等待审核，其余批次待评审。
+- [Simulation Assertions 总体设计](simulation-assertions.md)：Boundary Check、Conditional Assertion、Assertion Checking、Flow 双向箭头与输入网格；被动 Core/UI 和 Flow 联动已实现，Input Grid 暂停讨论必要性。
 - [Scenario Analysis 总体设计](scenario-analysis.md)：结构化 Set/Hold/Release 场景事件、Stock Shock、场景断言与响应曲线；后续功能，未排期。
 - [CLD Connector 标注详细设计](cld-connector-annotations.md)：Connector 极性、Delay 记号、编辑撤销及 QDS/XMILE/MDL 映射；已实现。
 - [CLD Loop Identifier 详细设计](cld-loop-identifiers.md)：L/R/B 环标记、持久化连续序号、编辑撤销、QDS 与 MDL 导入映射；已实现。

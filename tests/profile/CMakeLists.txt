@@ -31,6 +31,12 @@ add_executable(profile-assertions-ui
 target_link_libraries(profile-assertions-ui PRIVATE QDS::Editor Qt5::Widgets)
 add_dependencies(all-profile-targets profile-assertions-ui)
 
+add_executable(profile-bidirectional-flow
+    BidirectionalFlowProfile.cpp
+)
+target_link_libraries(profile-bidirectional-flow PRIVATE QDS::Editor Qt5::Widgets)
+add_dependencies(all-profile-targets profile-bidirectional-flow)
+
 add_executable(profile-interactive-simulation
     InteractiveSimulationProfile.cpp
 )

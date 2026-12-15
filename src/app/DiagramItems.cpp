@@ -20,6 +20,10 @@
 
 namespace {
 
+constexpr qreal arrowHalfAngle = 3.14159265358979323846 / 6.0;
+constexpr qreal flowPipelineOffset = 3.0;
+constexpr qreal flowSourcePipelineClearance = 2.0;
+
 bool samePoint(const QPointF &left, const QPointF &right)
 {
     return QLineF(left, right).length() < 1e-9;
@@ -197,33 +201,46 @@ QPainterPath clippedBezierPath(const QVector<QPointF> &points, DiagramItem *from
     return bezierPath(visible);
 }
 
-QList<QPolygonF> trimmedPolygons(const QPainterPath &path, double trailingLength)
+QPolygonF trimTrailing(const QPolygonF &polygon, double length)
+{
+    QPolygonF trimmed;
+    if (polygon.size() < 2)
+        return trimmed;
+    trimmed.append(polygon.front());
+    double remaining = length;
+    for (int index = 1; index < polygon.size(); ++index) {
+        const QLineF segment(polygon[index - 1], polygon[index]);
+        const double segmentLength = segment.length();
+        if (segmentLength < 1e-9)
+            continue;
+        if (remaining >= segmentLength) {
+            trimmed.append(polygon[index]);
+            remaining -= segmentLength;
+            if (remaining <= 1e-9)
+                break;
+            continue;
+        }
+        trimmed.append(segment.pointAt((segmentLength - remaining) / segmentLength));
+        remaining = 0.0;
+        break;
+    }
+    return trimmed.size() >= 2 && remaining <= 1e-9 ? trimmed : QPolygonF {};
+}
+
+QList<QPolygonF> trimmedPolygons(const QPainterPath &path, double trailingLength, double leadingLength = 0.0)
 {
     QList<QPolygonF> result;
     const QList<QPolygonF> polygons = path.toSubpathPolygons();
     for (const QPolygonF &polygon : polygons) {
-        if (polygon.size() < 2)
+        QPolygonF trimmed = trimTrailing(polygon, trailingLength);
+        if (trimmed.size() < 2)
             continue;
-        QPolygonF trimmed;
-        trimmed.append(polygon.front());
-        double remaining = trailingLength;
-        for (int index = 1; index < polygon.size(); ++index) {
-            const QLineF segment(polygon[index - 1], polygon[index]);
-            const double length = segment.length();
-            if (length < 1e-9)
-                continue;
-            if (remaining >= length) {
-                trimmed.append(polygon[index]);
-                remaining -= length;
-                if (remaining <= 1e-9)
-                    break;
-                continue;
-            }
-            trimmed.append(segment.pointAt((length - remaining) / length));
-            remaining = 0.0;
-            break;
+        if (leadingLength > 0.0) {
+            std::reverse(trimmed.begin(), trimmed.end());
+            trimmed = trimTrailing(trimmed, leadingLength);
+            std::reverse(trimmed.begin(), trimmed.end());
         }
-        if (trimmed.size() >= 2 && remaining <= 1e-9)
+        if (trimmed.size() >= 2)
             result.append(trimmed);
     }
     return result;
@@ -698,6 +715,11 @@ void RoutedItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *, QWid
     const QPolygonF arrow = arrowHead();
     if (!arrow.isEmpty())
         painter->drawPolygon(arrow);
+    const QPainterPath sourceArrow = sourceArrowPath();
+    if (!sourceArrow.isEmpty()) {
+        painter->setBrush(Qt::NoBrush);
+        painter->drawPath(sourceArrow);
+    }
 }
 
 bool RoutedItem::connects(qds::core::EntityId id) const
@@ -747,6 +769,22 @@ qreal RoutedItem::arrowSize() const
     return 10.0;
 }
 
+namespace {
+
+QPolygonF arrowPolygon(const QPointF &tip, const QLineF &interior, qreal size)
+{
+    if (interior.length() < 1e-9)
+        return {};
+    const qreal angle = std::atan2(-interior.dy(), interior.dx());
+    const QPointF arrow1 = tip + QPointF(std::cos(angle + arrowHalfAngle) * size,
+        -std::sin(angle + arrowHalfAngle) * size);
+    const QPointF arrow2 = tip + QPointF(std::cos(angle - arrowHalfAngle) * size,
+        -std::sin(angle - arrowHalfAngle) * size);
+    return QPolygonF({tip, arrow1, arrow2});
+}
+
+} // namespace
+
 QPolygonF RoutedItem::arrowHead() const
 {
     const QPainterPath path = geometryPath();
@@ -754,15 +792,12 @@ QPolygonF RoutedItem::arrowHead() const
         return {};
     const QPointF end = path.elementAt(path.elementCount() - 1);
     const QPointF before = path.elementAt(path.elementCount() - 2);
-    const QLineF tangent(before, end);
-    if (tangent.length() < 1e-9)
-        return {};
-    const qreal angle = std::atan2(-tangent.dy(), tangent.dx());
-    const qreal arrowSize = this->arrowSize();
-    constexpr qreal pi = 3.14159265358979323846;
-    const QPointF arrow1 = end - QPointF(std::cos(angle + pi / 6.0) * arrowSize, -std::sin(angle + pi / 6.0) * arrowSize);
-    const QPointF arrow2 = end - QPointF(std::cos(angle - pi / 6.0) * arrowSize, -std::sin(angle - pi / 6.0) * arrowSize);
-    return QPolygonF({end, arrow1, arrow2});
+    return arrowPolygon(end, QLineF(end, before), arrowSize());
+}
+
+QPainterPath RoutedItem::sourceArrowPath() const
+{
+    return {};
 }
 
 void RoutedItem::updateLayout(const qds::core::Route &route)
@@ -998,6 +1033,7 @@ FlowItem::FlowItem(
     , m_id(flow.id())
     , m_name((flow.displayName()))
     , m_parameterValue(modelParameterValue(flow))
+    , m_bidirectional(flow.boundaryCheck() && flow.boundaryCheck()->minimum < 0.0)
 {
     m_fallbackPosition = fallbackPosition;
 }
@@ -1007,13 +1043,34 @@ int FlowItem::type() const
     return Type;
 }
 
+QPainterPath FlowItem::sourceArrowPath() const
+{
+    if (!m_bidirectional)
+        return {};
+    const QPainterPath path = geometryPath();
+    if (path.elementCount() < 2)
+        return {};
+    const QPointF start = path.elementAt(0);
+    const QPointF after = path.elementAt(1);
+    const QPolygonF arrow = arrowPolygon(start, QLineF(start, after), arrowSize());
+    if (arrow.isEmpty())
+        return {};
+    QPainterPath result;
+    result.moveTo(arrow[1]);
+    result.lineTo(arrow[0]);
+    result.lineTo(arrow[2]);
+    return result;
+}
+
 QVector<QPainterPath> FlowItem::linePaths() const
 {
-    const QList<QPolygonF> polygons = trimmedPolygons(geometryPath(), arrowSize());
+    const qreal leadingLength = m_bidirectional
+        ? flowPipelineOffset / std::tan(arrowHalfAngle) + flowSourcePipelineClearance : 0.0;
+    const QList<QPolygonF> polygons = trimmedPolygons(geometryPath(), arrowSize(), leadingLength);
     QVector<QPainterPath> result;
     if (polygons.isEmpty())
         return result;
-    for (double offset : {-3.0, 3.0}) {
+    for (double offset : {-flowPipelineOffset, flowPipelineOffset}) {
         QPainterPath path;
         for (const QPolygonF &polygon : polygons) {
             const QPolygonF shifted = offsetPolygon(polygon, offset);
@@ -1166,6 +1223,7 @@ void FlowItem::refresh(
     prepareGeometryChange();
     m_name = (flow.displayName());
     m_parameterValue = modelParameterValue(flow);
+    m_bidirectional = flow.boundaryCheck() && flow.boundaryCheck()->minimum < 0.0;
     m_from = from;
     m_to = to;
     m_fallbackPosition = fallbackPosition;

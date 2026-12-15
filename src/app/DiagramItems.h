@@ -142,6 +142,7 @@ public:
     QPointF curveHandlePosition(const qds::core::RoutePoint &point) const;
     qds::core::RoutePoint curveHandleToRoutePoint(const QPointF &position) const;
     QPolygonF arrowHead() const;
+    virtual QPainterPath sourceArrowPath() const;
     virtual qreal arrowSize() const;
     virtual QVector<QPainterPath> linePaths() const;
     void updateLayout(const qds::core::Route &route);
@@ -218,6 +219,8 @@ public:
     QPointF boundaryPointToward(const QPointF &target) const override;
     QPainterPath clipSceneShape() const override;
     qreal arrowSize() const override { return 16.0; }
+    QPainterPath sourceArrowPath() const override;
+    bool bidirectional() const { return m_bidirectional; }
     QVector<QPainterPath> linePaths() const override;
     QVector<QPolygonF> valvePolygons() const;
     void refresh(const qds::core::Flow &flow, DiagramItem *from, DiagramItem *to, const QPointF &fallbackPosition);
@@ -229,6 +232,7 @@ private:
     std::optional<double> m_simulationValue;
     bool m_simulationActive = false;
     bool m_valueHeld = false;
+    bool m_bidirectional = false;
 };
 
 class ControlPointHandle : public QGraphicsObject
