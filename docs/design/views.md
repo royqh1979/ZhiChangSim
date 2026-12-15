@@ -1,6 +1,6 @@
 # 多 View 核心与管理详细设计
 
-状态：已实现，等待用户审核。总目标与交互见 [可视化工作区、Run 管理与多 View 设计](visualization-workspace.md)；授权范围见 [可视化工作区重构计划](../history/2026-12-10-visualization-workspace.md)。本版取消隐式 Default View 兼容入口，并重新划分语义对象与投影记录。
+状态：多 View 核心已实现；4.1 Add to View 集合与 Cloud 例外改造待评审。总目标与交互见 [可视化工作区、Run 管理与多 View 设计](visualization-workspace.md)；授权范围见 [可视化工作区重构计划](../history/2026-12-10-visualization-workspace.md)。本版取消隐式 Default View 兼容入口，并重新划分语义对象与投影记录。
 
 ## 1. 当前问题与迁移原则
 
@@ -64,10 +64,54 @@ ViewChangeRecord         View 元数据、创建/复制/删除和顺序变化
 - 查询：`views()`、`view(ViewId)`、全局 `find(EntityId)`、语义 `capture(EntityId)` 返回 ElementSnapshot、`captureProjection(ViewId, EntityId)` 返回 ElementViewSnapshot。
 - 创建：`createVariable(ViewId, kind, position)` 等显式目标 View；无投影语义对象只能通过受控语义构建/I/O 接口建立，不能用 ViewId 0 假装画布创建。
 - 投影：普通编辑使用 `addProjection(ViewId, EntityId, const ViewProjection &)`；undo/I/O 通过受控 `applyProjection(const ElementViewSnapshot &)` 恢复完整身份。`removeProjection(ViewId, EntityId)` 和 `projectionCascade(ViewId, ids)` 同样显式指定 View。
-- Copy to View：Controller 显式接收目标 ViewId 和完整选择；共享定义只新增目标投影，View 私有定义在目标克隆，全部使用目标活动 Layer 并复制源布局。一个 ChangeSet 原子提交，失败回滚；不切换活动 View、不修改剪贴板或编译修订。
+- Add to View（原 Copy to View）：Controller 显式接收目标 ViewId 和完整选择；共享定义只新增目标投影，View 私有定义在目标克隆，全部使用目标活动 Layer 并复制源布局。一个 ChangeSet 原子提交，失败回滚；不切换活动 View、不修改剪贴板或编译修订。详细集合与 Cloud 例外见 4.1。
 - 布局/Layer：全部接受显式 ViewId；不存在“省略 ViewId 即 Default”的重载。
 - Connector 最后投影删除时移除共享 ElementSnapshot；其它 View 仍有投影时保留定义。ModelElement/Cloud 无投影仍保留语义。
 - Delete from Model 按 EntityId 全局级联所有 View；Layer Locked 只限制所属 View 的局部发起路径。
+
+### 4.1 Add to View 的选择集合与 Cloud 例外
+
+**Add to View** 取代 **Copy to View**，避免把共享定义的新增投影误称为模型复制。用户可见语义为：ModelElement/Cloud/Connector 复用共享定义和原 EntityId；Comment/LoopIdentifier/Chart/画布 Slider 面板在目标 View 克隆新 EntityId。操作不切换活动 View，不经过剪贴板，不产生新模型变量，不推进 simulation/compilation revision。
+
+默认集合严格等于用户在源 View 的完整选择，不自动加入 Connector、额外 Flow、Stock、公式依赖或其它未选元素。多选框遵循相交即选中：未选中的连接线就是不复制。唯一例外是选中 Flow 所需的 Cloud 端点，按以下规则自动补充；Stock 端点绝不自动补充。
+
+空选择、目标 View 等于源 View、目标 ViewId 不存在或选择含失效 EntityId 时无效果/拒绝，不产生提示、记录或部分结果；目标菜单本身不列源 View。选择项必须实际投影于源 View，程序接口收到未投影 ID 同样拒绝，不静默丢弃。选择中的重复 ID 先去重。预检先跳过目标已存在的共享投影，再只为实际需要新增的关系校验端点：已存在的 Flow/Connector 即使位于隐藏层也不重新校验、不自动补 Cloud 或取消隐藏。全部共享项已存在且没有私有对象需要克隆时返回无变化成功，不增加 undo，也不要求目标活动层可创建。
+
+所有新投影使用目标 View 当前活动 Layer，该层必须 Visible 且未 Locked。源投影可见性、Selectable 或 Locked 不阻止只读复制。目标中已存在的共享投影保持原位置、Route、字体、Layer 和显隐状态，不重复添加或取消隐藏；View 私有对象仍按显式复制请求创建新副本。需要新增投影而目标活动 Layer 隐藏/锁定时整个操作拒绝。确认框打开期间 Document、目标活动 Layer 或相关投影发生变化时，接受确认必须重新执行完整预检；失效则拒绝且不修改任何状态。
+
+非 Cloud 端点必须满足以下之一，否则整个 Add to View 在预检阶段拒绝：
+
+1. 端点尚未在目标 View 投影，但包含在同一完整选择中，会在同一命令内先添加到可见且未锁定的目标活动层；
+2. 端点已在目标 View 投影且可见。可见但 Locked 允许只读使用，不移动或修改。
+
+端点已在目标 View 时必须先按第 2 项判定；同一选择包含该端点不会把已有隐藏投影变成可用端点。非 Cloud 端点已投影但隐藏不算满足关系条件。Flow 与 Connector 都遵循该规则；不跳过失败关系后复制其余元素，而是预检一次列出所有缺失/隐藏端点并整体回滚。
+
+Cloud 端点规则：
+
+- Cloud 已包含在选择中：作为显式选择复制，无需额外提示。
+- Cloud 未选择但已在目标 View 投影：无论可见、隐藏或 Locked 都直接满足条件，保持原状态，不提示、不取消隐藏。
+- Cloud 未投影：自动复用同一个 Cloud 定义建立投影，不新建 Cloud 语义对象。Add to View 优先复制源 View 中该 Cloud 的位置、字体和 Layer 之外的布局信息，Layer 仍取目标活动层。
+- Cloud 自动补充失败或任一其它必需条件失败：整个操作回滚，不留下 Cloud 或其它部分结果。
+
+是否提示取决于用户是否显式选择了 Flow 的非 Cloud 端点：
+
+| 选择情况 | 缺失且未选的 Cloud |
+| --- | --- |
+| 只选择 Flow；其非 Cloud 端点已在目标 View | 自动加入，无需提示。 |
+| 同时选择 Flow 和其非 Cloud 端点 | 执行前提示用户确认额外 Cloud。 |
+| Cloud 也已选择或目标已有投影 | 无额外提示。 |
+| 选择中包含无关节点，但未选择该 Flow 的非 Cloud 端点 | 仍按“只选择 Flow”处理，不提示。 |
+| 多条 Flow 混合上述情况 | 每条 Flow 独立判断；至少一条需要确认时只显示一个合并确认框，列出本次全部自动 Cloud。 |
+
+确认后所有选中对象和自动 Cloud 一次原子提交，一个 undo 组；Cancel 不修改 Document。确认框只在实际存在需要确认的自动 Cloud 时出现，不对普通 Add to View 增加固定确认。Cloud 自动补充不递归引入任何 Connector 或其它元素。
+
+几何与顺序：共享定义复制源投影的位置、Route 和字体；私有对象保持既有目标克隆规则。执行按节点/Cloud、Flow、Connector 的顺序建立投影，选择中的重复项去重。目标已有投影只作为端点使用，不改布局。失败回滚与成功 undo 只撤销本命令产生的记录，不删除命令前已有定义。混合选择中的私有对象同样参与原子性：任何必需关系失败时不得留下私有克隆。
+
+实现使用一个无副作用的 ProjectionAdditionPlan 预检值对象统一表达请求 ID、目标已有项、实际新增项、自动 Cloud、诊断和是否需要确认。Model 面板拖放、Flow Show 与 Add to View 分别提供单节点/Show/完整选择输入及布局来源，但不得各自维护一套端点与集合扩张条件。预检通过且用户确认后才建立 ChangeSet；应用时再次校验并整体回滚，不在遍历中临时决定额外元素。
+
+测试必须覆盖完整操作矩阵：节点单选/多选、共享/私有混合选择、空/重复/非法选择、目标已存在可见/隐藏/Locked、源隐藏/Locked、目标活动层三种状态、Flow 的 Stock×Cloud 端点矩阵、仅 Flow 与 Flow+Stock 的提示差异、多 Flow 合并提示、Connector 端点已选/目标可见/隐藏/缺失、私有对象克隆、Cancel、确认期间状态变化、失败原子性、undo/redo 和无自动 Connector。每个成功场景断言最终投影 ID 集合严格等于“选择缺失部分 + 允许的 Cloud”，每个失败场景断言 Document、所有 View、undo 计数和修订完全不变。
+
+全矩阵用数据驱动测试在 Controller/ProjectionAdditionPlan 层执行，真实 GUI 测试覆盖每个菜单/拖放入口及提示控件，不用慢速像素操作替代语义矩阵。Flow 拓扑按 Stock→Stock、Stock→Cloud、Cloud→Stock、Cloud→Cloud 分组；每个 Stock 端点覆盖可见未锁定、可见 Locked、隐藏、缺失，每个 Cloud 端点覆盖可见、隐藏、Locked、缺失，逐拓扑执行完整笛卡尔矩阵。Add to View 再与仅 Flow、Flow+非 Cloud 端点、Cloud 显式选择三种选择模式组合，并对需要提示的场景分别验证 Accept/Cancel。Connector 两端分别覆盖同选、目标可见未锁定、目标可见 Locked、目标隐藏、目标缺失的完整组合。另保留节点多选、私有对象混合和多 Flow 提示聚合的独立高风险场景。
 
 ## 5. View CRUD 与 undo
 
@@ -112,7 +156,7 @@ ViewChangeRecord         View 元数据、创建/复制/删除和顺序变化
 ## 10. 验收与 profile
 
 - Core：显式 ViewId、View CRUD/undo、独立 Layer/Route/字体、语义同步、多 View Connector 投影/最后定义清理、全局删除恢复。
-- Controller/Scene：活动 View 切换、Add/Remove projection、自动 Connector、占位关联、逐 View 选择/视口、LayerPanel 刷新和 Assist 清理。
+- Controller/Scene：活动 View 切换、Add/Remove projection、Add to View 严格选择集合与 Cloud 例外、无自动 Connector、占位关联、逐 View 选择/视口、LayerPanel 刷新和 Assist 清理。
 - I/O：多 View QDS 逐字段往返、旧 QDS 升级、非法引用、Workspace 逐 View 恢复。
 - Analysis：Sketch 按显式 ViewId，定位正确 View；公式/单位/仿真不受纯 View 切换影响。
 - Profile：至少 5 个 View、总计 500 投影和 500 Connector，测量切换重建、Duplicate、Delete/undo、Workspace 恢复；记录图元数、通知数、分配和是否产生额外编译/Run。当前可重复命令、3000 投影负载和重复 Reset 修复结果见 [多 View profile](../profile/views.md)。

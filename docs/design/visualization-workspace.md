@@ -1,6 +1,6 @@
 # 可视化工作区、Run 管理与多 View 设计
 
-状态：已定稿，分阶段实施中。Layer、完整多 View 核心、View 标签管理、单活动 Scene、QDS version 2、逐 View Workspace、RunCatalog/模态 Run 管理器、画布 Chart 与 Flow Run 图例、Run results 非模态对话框和 6A/6B 实时仿真均已实现并完成双构建回归，详细规则见 [画布 Slider 面板设计](slider-groups.md)。
+状态：既有工作区功能已定稿并完成双构建回归；Model 面板 View 集成与 Add to View 新规则待评审。Layer、完整多 View 核心、View 标签管理、单活动 Scene、QDS version 2、逐 View Workspace、RunCatalog/模态 Run 管理器、画布 Chart 与 Flow Run 图例、Run results 非模态对话框和 6A/6B 实时仿真均已实现，详细规则见 [画布 Slider 面板设计](slider-groups.md)。
 
 ## 1. 目标与基本原则
 
@@ -128,12 +128,11 @@ New、Duplicate、Rename、Close 和排序都是 DocumentController 命令，支
 
 ### 4.3 投影的添加、删除与关联
 
-Model 面板始终列出全局模型定义，并针对活动 View 提供：
+Model 面板列出实际存在的全局模拟与分析定义，并针对活动 View 提供：
 
-- 画布和 Edit 菜单的 **Copy to View** 子菜单列出其它 View，对当前完整选择执行一次原子投影复制且不切换活动 View。ModelElement/Cloud/Connector 复用共享定义和原 EntityId，复制源投影的位置、Route 和字体；Comment/LoopIdentifier 是 View 私有对象，在目标 View 克隆新 EntityId，Loop 序号按目标组追加。所有新投影使用目标 View 当前活动 Layer，该 Layer 必须 Visible 且未 Locked；失败不留下部分复制。已在目标 View 的共享投影保持不变，并按 Add to Current View 规则自动补入新投影两端之间已有 Connector。操作不经过剪贴板，不产生新模型变量，不推进仿真/编译修订。
+- 画布和 Edit 菜单的 **Add to View**（原 Copy to View）子菜单列出其它 View，对当前完整选择执行一次原子投影添加且不切换活动 View。ModelElement/Cloud/Connector 复用共享定义和原 EntityId，复制源投影的位置、Route 和字体；Comment/LoopIdentifier/Chart/画布 Slider 面板在目标 View 克隆新 EntityId。所有新投影使用目标 View 当前可见且未 Locked 的活动 Layer，失败不留下部分添加。默认集合严格等于完整选择，不自动补 Connector、Stock、额外 Flow 或公式依赖；唯一 Cloud 例外及选择相关提示矩阵见 [多 View 设计](views.md) 4.1。
 
-- **Add to Current View**：只为当前 View 建立投影，放在当前视口中心附近的确定性位置；其它 View 不自动加入。添加 Flow 时在同一命令中补齐其端点投影。
-- 加入模型实体后，检查 Document 中已有的共享 Connector 定义：只要另一端也已在当前 View 投影，就自动补入该 Connector 投影。添加 Flow 及其端点时对全部新投影执行同一检查。只投影已有定义，不根据公式依赖创建新 Connector；自动投影使用当前活动 Layer 和本 View 默认 Route。
+- **Add to Current View**：Stock/Variable/Lookup/Data 只添加该节点，不自动补 Connector。Flow 使用 **Show in Current View**，Stock 端点必须已投影且可见，Cloud 端点已投影即可或在缺失时自动补入，详细端点/Layer/布局矩阵见 [Model 定义入口与独立编辑器](model-definition-editors.md)。Use Existing 占位关联同样不自动补 Connector。
 - **Remove from Current View**：只移除当前 View 的投影，并原子移除该 View 内因此缺少端点的 Flow/Connector 投影，不删除模型语义。Connector 定义在其它 View 仍有投影时保留；最后一个投影移除时删除定义。
 - 投影存在级联不受 Layer 边界影响；但局部操作若会移除其它 Locked Layer 中的 Connector 投影，则整个操作拒绝并提示解锁。隐藏 Layer 只改变绘制，不执行存在级联。
 
@@ -145,11 +144,11 @@ Settings 的 Editing 页提供 `When pressing Delete on the canvas` 三项选择
 
 在当前 View 绘制同向已有 Connector 时复用共享定义：缺少投影则补入，绘图工具指定的极性不同则原子更新共享 Polarity，所有 View 同步；Delay 保留，普通 Connector 工具也会显式清为无极性。反向连接是不同定义。自动 Add to Current View 不改变 Polarity。
 
-刚创建且尚未编辑公式或连接的空占位元素改名时，若 nameKey 对应的模型实体已存在但不在当前 View，显示 **Use Existing / Cancel** 关联确认：Use Existing 删除占位定义，在原位置和 Layer 建立已有实体投影并自动补 Connector；Cancel 保留占位和原名称。若同名实体已在当前 View，或改名对象不是干净的新占位，则按普通重复名称拒绝，不静默合并模型实体。
+刚创建且尚未编辑公式或连接的空占位元素改名时，若 nameKey 对应的模型实体已存在但不在当前 View，显示 **Use Existing / Cancel** 关联确认：Use Existing 删除占位定义，在原位置和 Layer 建立已有实体投影，不自动补 Connector；Cancel 保留占位和原名称。若同名实体已在当前 View，或改名对象不是干净的新占位，则按普通重复名称拒绝，不静默合并模型实体。
 
-剪贴板统一采用模型实体语义，不设置隐藏 Paste 模式：Ctrl+C 只捕获模型定义；Ctrl+X 先捕获相同定义，再经确认执行 Delete from Model；Ctrl+V 始终创建新模型实体和新 EntityId，并在当前 View 建立投影。Cut 确认取消时 Document 与原剪贴板均不变；Cut 的全局删除不受 Del/Backspace 删除偏好影响。Copy to View 不经过剪贴板，按上述共享投影/私有克隆规则处理。Copy/Paste、Cut/Paste 和 Copy to View 分别覆盖模型克隆、模型移动和跨 View 投影复用，不使用“局部删除 + 模型复制”。
+剪贴板统一采用模型实体语义，不设置隐藏 Paste 模式：Ctrl+C 只捕获模型定义；Ctrl+X 先捕获相同定义，再经确认执行 Delete from Model；Ctrl+V 始终创建新模型实体和新 EntityId，并在当前 View 建立投影。Cut 确认取消时 Document 与原剪贴板均不变；Cut 的全局删除不受 Del/Backspace 删除偏好影响。Add to View 不经过剪贴板，按上述共享投影/私有克隆规则处理。Copy/Paste、Cut/Paste 和 Add to View 分别覆盖模型克隆、模型移动和跨 View 投影复用，不使用“局部删除 + 模型复制”。
 
-Edit 菜单把 **Remove from View** 与 **Delete from Model...** 并列为整组选择命令；后者确认后全局级联所有 View。画布右击已选中项时保留现有多选，右击未选中项才替换选择；多选菜单的 Copy to View、Move to Layer、Remove from View 和 Delete from Model 均作用于完整选择。
+Edit 菜单把 **Remove from View** 与 **Delete from Model...** 并列为整组选择命令；后者确认后全局级联所有 View。画布右击已选中项时保留现有多选，右击未选中项才替换选择；多选菜单的 Add to View、Move to Layer、Remove from View 和 Delete from Model 均作用于完整选择。
 
 ## 5. View 局部 Layer
 

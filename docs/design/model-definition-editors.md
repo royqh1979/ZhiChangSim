@@ -1,22 +1,96 @@
 # Model 定义入口与独立编辑器
 
+状态：编辑器现状已实现；Model 面板与 View 集成交互改造待评审。跨 View 的 Add to View 规则见 [多 View 核心与管理详细设计](views.md)。
+
 ## 1. 面板分类与入口
 
 Model 面板主布局使用 5px contents margins，顶部名称搜索与模型列表之间的间距也为 5px，与 LayerPanel 保持一致；不依赖平台样式提供的默认外边距或控件间距。分类、选择和编辑语义不受紧凑布局影响。
 
-Model 面板以是否属于可模拟定义为收录标准，按 Stocks、Flows、Variables、Lookups、Data、Macros 固定顺序列出，全部类别在实际元素数为 0 时也显示。Lookup、Macro 等即使未被公式引用也必须列出，不执行使用情况过滤。Cloud 由 Flow 工具自动创建和维护；Connector、Comment 对模拟没有影响，因此三者均不进入面板。后续新增类型按该语义判断，不以当前示例名单作为永久白名单。
+### 1.1 类别与搜索
 
-- 组内按 displayName 本地化排序，使用 nameKey、EntityId 或 Macro 签名保证稳定次序；名称搜索只过滤实际定义，不匹配 Comment 正文或未收录类型。
-- 已投影 Stock/Variable/Flow/Lookup/Data 双击选择并居中画布元素；未投影实体双击执行 Add to Current View，Macro 没有画布图元，双击不动作。任何实际定义都通过相同的 Edit... 菜单打开对应编辑器。
-- Macro 按 nameKey、参数个数和输出签名列出；不同参数/输出个数的重载是不同条目，不按显示名称合并。
-- 只有 Macro 分类右键提供 New Macro；其它分类不提供右键新建。实际模型元素右键按状态提供 Add to Current View / Remove from Current View、统一 Edit 和 Delete from Model...；分类、元素和空白区域菜单都共享 MainWindow 的 Lock/Unlock QAction。树中不显示 New XXX 伪元素，不为入口分配 EntityId。
-- Delete from Model 经确认后通过 DocumentController 的既有全局级联删除与 ChangeSet 提交；Remove from Current View 只移除投影。Lookup/Data 删除其模型定义，Macro 按完整签名删除。取消新建对话框不留下空定义，undo/redo 恢复原分类、签名和画布。
+Model 面板按 Stocks、Flows、Variables、Lookups、Data、Macros、Assertions 固定顺序列出共享模拟与分析定义。Lookup、Macro、Assertion 等即使未被公式引用也必须列出，不执行使用情况过滤。Cloud 由 Flow 工具及本文明确定义的 Flow 恢复规则维护；Connector 不进入面板，避免大量派生 `Source → Target` 条目淹没数值定义。Comment、Loop、Chart、画布 Slider 面板是 View 内容，也不进入面板。
+
+- 只显示实际含有定义的类别。删除类别最后一个定义后立即隐藏，undo 恢复第一个定义时重新出现；首次空文档不显示空分类。
+- 组内按 displayName 本地化排序，使用 nameKey、EntityId、Macro 签名或 Assertion nameKey 保证稳定次序。Assertion 保持 Document 顺序作为同名列的稳定次序，不创建 View 项。
+- 名称搜索只过滤实际定义，不匹配 Comment 正文或未收录类型。搜索时只显示含匹配项的类别及匹配定义；无匹配则全部隐藏。清空搜索恢复全部非空类别，不恢复原本为空的类别。
+- 类别标题计数始终是定义总数，不随搜索匹配数变化。树中不显示 New XXX 伪元素，不为入口分配 EntityId。当前条目因删除或搜索隐藏后清除失效当前项，后续菜单、双击和拖放不得继续使用旧 EntityId。
+
+### 1.2 统一 New 子菜单
+
+面板空白和类别右键提供同一个 **New** 子菜单，只包含 Stock、Variable、Lookup、Data、Macro、Assertion，不再有 Macro/Assertions 分类专属 New 项。实际定义条目右键只提供该条目的 Show/Edit/Delete 等操作，不重复加入 New。
+
+- Stock、Variable：在当前 View 中心创建定义和投影，随后打开统一公式编辑器。
+- Lookup、Data：沿用现有创建流程，在当前 View 创建并打开对应编辑器。
+- Macro、Assertion：只创建 Document 定义，不创建任何 View 投影。
+- Flow、Connector 不出现在 New 中，只能使用工具栏/画布端点连接工具。Flow 空白端的 Cloud 自动创建属于该绘图工具语义，不属于面板添加操作。
+- 全局 Lock 禁止全部 New。需要 View 投影的创建在活动层隐藏或锁定时禁止。编辑器 Cancel 撤销整个创建，不留下空定义；OK 的创建与首次编辑为一个 undo 组，失败不留下部分定义或投影。
+
+### 1.3 定位、编辑与删除
+
+- 已投影 Stock/Variable/Flow/Lookup/Data 双击选择并居中画布元素。已投影但在隐藏层时不取消隐藏；状态栏说明所在层，不执行伪定位。
+- 未投影 Stock/Variable/Lookup/Data 双击按 1.4 的 RequiredOnly 规则执行 Add to Current View；未投影 Flow 双击按 1.5 执行 Show in Current View。Macro、Assertion 双击只打开各自编辑器，不执行 Add to Current View。
+- 任何实际定义都通过相同的 Edit... 菜单打开对应编辑器。Macro 按完整签名删除，Assertion 按 nameKey 删除。
+- Delete from Model 经确认后通过 DocumentController 的既有全局级联删除与 ChangeSet 提交；Remove from Current View 只移除投影及既有存在级联。局部 Layer Locked 不阻断 Model 面板的全局语义编辑和全局删除，全局 Lock 仍禁止编辑。
 - 所有编辑器使用模态 QDialog，不新增 Dock，不建立第二套可写模型或长命编辑副本。OK 通过 DocumentController 写回，Cancel 不修改 Document。
 
-### 1.1 统一定义编辑器与类型切换（已评审，待实施）
+### 1.4 节点拖放与 Add to Current View
+
+只有 Stock、Variable、Lookup、Data 条目允许拖放。拖动携带 EntityId 的自定义 MIME 引用，不复制定义、不改名、不生成新模型元素；Flow、Macro、Assertion、分类节点不可拖动，不支持多选拖动、拖到 View 标签或跨 View 拖动。
+
+拖放与双击 Add to Current View 统一采用 **RequiredOnly**：只添加请求的单个节点，不自动加入任何 Flow、Connector、Stock 或 Cloud，不递归展开依赖。Use Existing 占位关联也只建立既有定义投影，不自动补 Connector；显式绘制 Connector 的既有共享定义复用规则不变。
+
+| 场景 | 规则 |
+| --- | --- |
+| 当前 View 未投影，活动层可见且未锁定 | 在落点/确定性的视口中心位置添加到活动层，一次 undo。 |
+| 当前 View 已投影且可见 | 拖放完全无效果，不移动、不选中、不产生修订或 undo；双击按 1.3 定位选择。 |
+| 当前 View 已投影但在隐藏层 | 拖放仍不添加，不取消隐藏；双击按 1.3 提示所在层。 |
+| 当前 View 已投影且所在层锁定 | 拖放仍不添加；该操作不是编辑既有投影。 |
+| 活动层隐藏或锁定 | 新投影拒绝，不自动切换、显示或解锁层，并给出原因。 |
+| 活动层可见、未锁定但不可选 | 允许创建，不强制自动选中新元素。 |
+| 全局 Lock | 新投影拒绝；已有投影的定位仍允许。 |
+| 拖到画布外、其它面板或 View 标签 | 取消，不切换 View。 |
+| 外部/伪造 MIME、多个 ID、非允许类型或失效 ID | 拒绝落下，不根据载荷创建其它类型。 |
+| 拖动期间切换活动 View、活动 Layer、Document reset 或开始 Live/Interactive | 取消本次拖动，不落到新 View/Layer/Document。 |
+| 拖动期间源定义被删除、原投影状态变化或全局 Lock 开启 | 落下时重新查验，失效则无效果。 |
+| Esc | 取消拖动，无模型修改。 |
+
+### 1.5 Flow Show in Current View
+
+Flow 不支持节点式拖放。未投影 Flow 的右键 Show in Current View 只添加 Flow 及缺失的 Cloud 端点，不自动加入 Stock、Connector 或其它依赖。已投影 Flow 的 Show 禁用；可见时双击定位，隐藏时不通过 Show 取消隐藏。
+
+Stock 端点必须已经在当前 View 投影且可见；可见但所在层锁定时允许只读使用，不移动或修改。Stock 未投影或位于隐藏层时整体拒绝，不留下任何 Cloud/Flow 部分结果。Cloud 端点只要已经投影即满足条件，无论所在层是否可见或锁定；保持其位置、层和显隐状态。Cloud 未投影时自动为同一个 Cloud 定义创建投影，无需提示。
+
+| Flow 类型与端点状态 | 规则 |
+| --- | --- |
+| Stock/Cloud 均已满足上述条件 | 只添加 Flow。 |
+| Stock 可见，Cloud 缺失 | 自动添加 Cloud，再添加 Flow。 |
+| 两端均为 Cloud，任一或均缺失 | 自动添加缺失 Cloud，再添加 Flow。 |
+| Stock 未投影或隐藏，Cloud 同时缺失 | 整体拒绝，不先留下 Cloud。 |
+| Cloud 已投影但隐藏或锁定 | 直接使用，不提示、不取消隐藏、不修改层。 |
+| 活动层隐藏或锁定且需要新增 Cloud/Flow | 整体拒绝。 |
+| 全局 Lock | 禁止新的 Show；已有投影定位仍允许。 |
+
+新增 Cloud/Flow 使用当前可见且未锁定的活动层。已有 Stock 作为锚点，将缺失 Cloud 放在 Flow 外侧；两个 Cloud 均缺失时以当前视口中心进行左右非重叠布局。候选位置按固定网格顺序从首选外侧位置向左右及下方递增搜索，避免与已有投影重叠，不移动已有元素。所有位置按当前网格吸附，Route 自动计算，完成后选择 Flow 并确保可见。整组一次原子提交、一个 undo 组；失败全部回滚。以后单独 Remove from View Flow 不连带删除端点。
+
+### 1.6 共享 View/Layer 边界与验收
+
+- 新投影只进入当前活动 View，不改变其它 View，不经过剪贴板，不推进 simulation/compilation revision。View 私有对象不在 Model 面板拖放范围内。
+- Move to Layer 继续只移动实际选中的投影，不联动端点或 Connector；目标隐藏层允许显式移入，源/目标 Locked 按既有规则拒绝。
+- Copy to Layer 继续只服务 Chart/画布 Slider 面板的私有克隆，目标层必须可见且未锁定。
+- Remove from Current View 的存在级联、Locked Layer 拒绝和最后 Connector 投影清理保持既有规则；添加操作不反向推导出删除规则。
+- Duplicate View 只复制实际存在的投影，不补被刻意省略的 Connector。
+- Add to View（原 Copy to View）的多选、Cloud 例外和提示规则以 [views.md](views.md) 为唯一权威，本文不另建平行实现。
+
+测试必须按 1.2–1.5 的每个操作逐项覆盖全部目标状态，而非只测一个成功路径：类别空/非空与搜索、六类 New 的 OK/Cancel/Lock/undo、四类节点的已存在/隐藏/锁定/目标层/取消场景、Flow 的 Stock×Cloud 端点矩阵、全局/Layer Lock、失败原子性、无自动 Connector、QDS 往返和 undo/redo。类别菜单还断言 New 子菜单恰好六种类型且无 Flow/Connector，搜索/删除后的失效当前项不能继续操作。六类 New 分别组合全局 Lock、活动层可见/隐藏/Locked、编辑器 OK/Cancel；四类节点分别组合目标投影可见/隐藏/Locked/缺失、活动层三种状态和全局 Lock，并保留 Esc、画布外、伪造 MIME、源删除、View/Layer 切换及 Document reset 的独立取消场景。Flow Show 按 views.md 的四种拓扑和端点状态执行完整笛卡尔矩阵，再组合全局 Lock 与活动层三种状态；拥挤画布验证 Cloud 候选布局不重叠且不移动旧元素。数据驱动 Controller/Plan 测试覆盖全矩阵，真实 GUI 对每个 New、双击、拖放、Show 入口验证可观察行为。
+
+另对 Move to Layer、Copy to Layer、Remove from Current View、Duplicate View、Use Existing 和显式 Connector 绘制执行对照回归：Move 仍可显式移入隐藏层且不联动端点，Remove 的存在级联不变，Duplicate 不补 Connector，Use Existing 不补 Connector，显式绘制仍复用共享定义与极性规则。
+
+profile 输出请求数、实际新增投影数、Connector 新增数（除显式选中 Connector 的 Add to View 外必须为 0）、通知数、undo 组数和 checksum，防止隐式扩张回归。Add to View 的全选择/提示矩阵及 ProjectionAdditionPlan 统一预检边界见 [views.md](views.md)，不在本文另建一套测试语义。
+
+### 1.7 统一定义编辑器与类型切换（已实现）
 
 - FormulaEditorDialog、LookupEditorDialog、DataEditorDialog 合并为单一 ModelElementEditorDialog，删除旧平行对话框和入口；Macro Editor 保持独立。
-- Variables 等普通分类不增加右键新建项。实际元素右键只提供统一 Edit 入口，不提供直接修改 Document 的 Type 子菜单；MainWindow、画布和面板均打开同一 ModelElementEditorDialog。
+- 普通分类不再保留类别专属 New；统一 New 子菜单见 1.2。实际元素右键只提供统一 Edit 入口，不提供直接修改 Document 的 Type 子菜单；MainWindow、画布和面板均打开同一 ModelElementEditorDialog。
 - 通用 Name 与 Type 位于全部 Tab 之上，而不是某个 Tab 内。选择 Aux/Data/Lookup 后立即切换整个编辑区域，分别显示公式、Data 来源或 Lookup 点表。公式页初始请求尺寸为 600×360，实际尺寸取该请求与当前布局可用最小尺寸的较大者；EquationEditor 的 minimumSizeHint 高度为 96，仍可随对话框扩大。隐藏页不抬高初始最小尺寸，切换后以“当前页 minimumSizeHint + 固定余量”为推荐尺寸自动扩大但不自动缩小；固定余量由整个对话框 `layout()->minimumSize() - m_editors->minimumSizeHint()` 得出，兼顾 Ignored 页面且不得使用尚未完成布局的 QStackedWidget 实际占位尺寸。Stock/Flow 复用该对话框的公式编辑能力，但不得转换为其它类型，不提供这些目标选项。
 - Aux 与派生 Data 互转保留同一用户公式；其它方向先判断原有公式、Raw 序列、文件来源或 Lookup 点表能否在目标类型中继续表达。能保留的内容必须保留，Document 不保存未提交或隐藏的第二份可写定义。
 - 对话框可保留本次会话各页的临时内容，以便 Cancel 或切换回来；只有 OK 才提交。需要丢弃原有内容时明确询问“切换并丢弃”或取消，取消确认则保持对话框且不修改 Document。无内容损失不提示，同类型为 no-op。
@@ -95,7 +169,7 @@ Data Editor 使用 Derived equation、Raw series、File 三个互斥来源页，
 
 ## 6. 验证与性能
 
-- 六个类别为空仍显示，Arrow/Cloud/Comment 不出现；Flow 可搜索定位，未使用 Lookup/Macro 仍显示，Macro 重载可区分。
+- 七个类别按实际定义数显隐，Arrow/Cloud/Comment 不出现；Flow 可搜索定位，未使用 Lookup/Macro/Assertion 仍显示，Macro 重载可区分。
 - 分类/元素右键、取消新建、实际删除、级联和 undo/redo 均有测试；不再查找 New XXX 伪元素。
 - SeriesTable 覆盖直接追加、Down、视口/滚动增长、行标记、lastFilledRow、内部/尾部空行、Insert、单元格/行号区右键、区域 Delete rows 后当前行、清空、复制粘贴、TAB/CSV 往返、非法文件和失败不覆盖。原生右键菜单是独立测试函数，offscreen 明确跳过，真实 Windows Release 必须执行；不为 offscreen 修改生产菜单结构。
 - Lookup/Data 文件按钮只改变临时表格，OK/Cancel、数值错误、undo/redo 和 QDS 适用往返均验证；数组 Raw 不被表格改写。

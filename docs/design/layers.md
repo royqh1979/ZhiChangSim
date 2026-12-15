@@ -107,7 +107,7 @@ struct LayerData {
 ## 8. 测试与 profile
 
 - Core：每个隐式/显式 View 的 Default Layer、CRUD、ID 稳定、重排、删除时移动 Default/移除投影两种选择、局部锁定门禁、复制粘贴、Duplicate View、undo/redo、QDS 完整往返和非法/跨 View LayerId。
-- 投影与连接：Delete/Backspace 询问默认局部删除、局部/全局“记住选择”及恢复 Ask、Cancel 无副作用、Cut/Copy 共用模型实体剪贴板且 Cut 确认全局删除、Paste 始终克隆模型、Remove from View 保留模型、Delete from Model 全局级联、Connector 最后投影清理、跨 Layer 存在级联与 Locked 拒绝、Add to Current View 自动补已有 Connector、重画更新共享 Polarity、干净占位 Use Existing/Cancel。
+- 投影与连接：Delete/Backspace 询问默认局部删除、局部/全局“记住选择”及恢复 Ask、Cancel 无副作用、Cut/Copy 共用模型实体剪贴板且 Cut 确认全局删除、Paste 始终克隆模型、Remove from View 保留模型、Delete from Model 全局级联、Connector 最后投影清理、跨 Layer 存在级联与 Locked 拒绝、Add to Current View 不自动补 Connector、Flow Cloud 例外、重画更新共享 Polarity、干净占位 Use Existing/Cancel。
 - 导入：普通 hid、exact、View Level 边界、只创建使用层、旧 QDS 一次性升级；确认无运行时 View Level 或 Document 全局 Layer 残留。
 - Scene：Visible/Selectable/Locked 独立语义、边和端点整组选择、z-order、Layer 删除后活动归属、View 切换和各种销毁顺序。
 - LayerPanel：无表头紧凑图标行、5px 外边距/间距、Visible/Locked 双状态图标切换且 Selectable 不暴露、图标管理按钮、双击改名、真实 DnD 顺序与单次 undo/redo；Document 顺序始终是唯一权威。
