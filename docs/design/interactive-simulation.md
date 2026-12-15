@@ -151,6 +151,7 @@ InteractiveSimulationSession
 - Scalar Literal 的辅助 Slider 输入是后续可选增强，当前实现使用 Textbox。后续 Slider 只能用于已经存在显式 Simulation Range 的 Literal，不为 Stock、Flow 或普通 Variable 伪造 min/max；拖动期间只维护待提交显示，不推进会话，释放或键盘编辑完成时通过同一 `setCurrentValue()` 提交一次，一次操作只产生一条有序手动输入。
 - Results Tab 的 Current value 与画布 Textbox 使用同一会话输入通道，不保存平行当前值。全部合法标量都可编辑，数组和非 Stock/Variable/Flow 不提供编辑入口。
 - 关闭 Run results 只隐藏界面，不停止会话；停止动作才固化最终结果，reset/关闭文档释放全部状态。
+- Results 与 Edit history 页在构造时即加入 QTabWidget，由容器接管 parent；使用 `QTabWidget::setTabVisible()` 随 Interactive 会话显隐，不再 add/remove 页面。非活动状态下页签与页面内容都不可见，页面不得脱离容器直接显示在 Run results 左上角；停止和重新打开对话框仍遵守同一状态。
 
 结果页签：
 

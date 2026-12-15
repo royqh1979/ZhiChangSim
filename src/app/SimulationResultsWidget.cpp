@@ -81,8 +81,8 @@ SimulationResultsWidget::SimulationResultsWidget(SimulationController *controlle
     , m_runsCompareModel(new RunsCompareModel(this))
     , m_runsCompareTable(new QTableView(this))
     , m_tabs(new QTabWidget(this))
-    , m_interactiveResults(new QTableWidget(this))
-    , m_editHistory(new QTableWidget(this))
+    , m_interactiveResults(new QTableWidget(m_tabs))
+    , m_editHistory(new QTableWidget(m_tabs))
 {
     m_tabs->setObjectName(QStringLiteral("resultsTabs"));
     m_variableCombo->setObjectName(QStringLiteral("workbenchVariableCombo"));
@@ -133,6 +133,10 @@ SimulationResultsWidget::SimulationResultsWidget(SimulationController *controlle
         tr("New value"), tr("Unit")});
     m_editHistory->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_editHistory->horizontalHeader()->setStretchLastSection(true);
+    m_tabs->addTab(m_interactiveResults, tr("Results"));
+    m_tabs->addTab(m_editHistory, tr("Edit history"));
+    m_tabs->setTabVisible(m_tabs->indexOf(m_interactiveResults), false);
+    m_tabs->setTabVisible(m_tabs->indexOf(m_editHistory), false);
     splitter->addWidget(m_tabs);
     splitter->setStretchFactor(0, 0);
     splitter->setStretchFactor(1, 1);
@@ -350,15 +354,11 @@ void SimulationResultsWidget::refreshInteractiveResults()
         return;
     const bool active = m_controller->interactiveSimulationEnabled();
     const int resultsIndex = m_tabs->indexOf(m_interactiveResults);
-    if (active && resultsIndex < 0)
-        m_tabs->addTab(m_interactiveResults, tr("Results"));
-    else if (!active && resultsIndex >= 0)
-        m_tabs->removeTab(resultsIndex);
+    if (resultsIndex >= 0)
+        m_tabs->setTabVisible(resultsIndex, active);
     const int historyIndex = m_tabs->indexOf(m_editHistory);
-    if (active && historyIndex < 0)
-        m_tabs->addTab(m_editHistory, tr("Edit history"));
-    else if (!active && historyIndex >= 0)
-        m_tabs->removeTab(historyIndex);
+    if (historyIndex >= 0)
+        m_tabs->setTabVisible(historyIndex, active);
     const bool wasRefreshing = m_refreshing;
     m_refreshing = true;
     m_interactiveResults->setRowCount(0);

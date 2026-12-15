@@ -44,3 +44,9 @@ cursor 场景曾用 Scene 直接调用记录 269.148 ms；最终改为向真实 
 ## 2026-12-14 选中态外部文字颜色复测
 
 选中时仅切换轮廓外名称/当前值的画笔颜色后，前台 `profile-interactive-canvas 100 200`：advance 3.7965 ms、render 10.0612 ms、1000 次真实 View 鼠标移动/cursor 更新 516.8162 ms。20000 更新、0 几何变化、100 paints、0 常驻 Proxy、checksum 5150 均不变；没有新增布局、命中、分配或额外绘制路径。
+
+## 2026-12-15 Interactive 页签可见性修复
+
+`SimulationResultsWidget` 的 Results/Edit history 页面改为构造时加入 QTabWidget，并通过 `QTabWidget::setTabVisible()` 随会话显隐，不再动态 add/remove；两个页面在非活动状态均不显示，也不会脱离容器覆盖 Variable Combo。
+
+真实窗口回归覆盖初始显示、Results/Edit history 切换、停止会话及关闭后重开。前台 `profile-editor 100` 全场景通过，新增 `interactive_tab_visibility` 为 100 轮、总耗时 1277.3 ms、12773 µs/轮。每轮包含一次 Interactive 初始化和一次停止，不是单独 setTabVisible 的 self-time；两轮后页签索引不变，两个页面均隐藏，没有新增 Worker、页面对象或重复投影。
