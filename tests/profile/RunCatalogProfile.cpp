@@ -50,7 +50,7 @@ std::optional<SimulationRun> makeRun(int samples, double offset)
 {
     SimulationRunData data;
     data.name = QStringLiteral("Run");
-    data.modelRevision = 1;
+    data.modelDefinitionRevision = 1;
     data.status = SimulationRunStatus::Completed;
     data.settings = {0.0, static_cast<double>(samples), 1.0, 1.0};
     data.endTime = static_cast<double>(samples);

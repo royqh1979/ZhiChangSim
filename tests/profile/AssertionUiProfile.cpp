@@ -88,8 +88,8 @@ int main(int argc, char **argv)
     auto *windowController = window.findChild<DocumentController *>();
     if (!action || !windowController)
         return 8;
-    const quint64 simulationRevision = windowController->simulationRevision();
-    const quint64 compilationRevision = windowController->compilationRevision();
+    const quint64 definitionRevision = windowController->definitionRevision();
+    const quint64 planRevision = windowController->planRevision();
     checksum = 0;
     timer.restart();
     for (int index = 0; index < count; ++index) {
@@ -97,8 +97,8 @@ int main(int argc, char **argv)
         checksum += action->isChecked() ? 1 : 0;
     }
     elapsed = timer.nsecsElapsed();
-    if (windowController->simulationRevision() != simulationRevision
-        || windowController->compilationRevision() != compilationRevision) {
+    if (windowController->definitionRevision() != definitionRevision
+        || windowController->planRevision() != planRevision) {
         return 9;
     }
     output << "assertion_action_toggle," << count << ',' << elapsed / 1e6 << ','

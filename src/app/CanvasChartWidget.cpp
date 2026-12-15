@@ -137,7 +137,7 @@ QString CanvasChartWidget::runToolTip(const SimulationRun &run) const
     for (const qds::core::RunVariableInfo &variable : run.variables()) {
         if (!variable.inputKind())
             continue;
-        const auto value = run.inputValue(variable.nameKey());
+        const auto value = run.literalValue(variable.nameKey());
         if (!value)
             continue;
         ++fixedInputCount;

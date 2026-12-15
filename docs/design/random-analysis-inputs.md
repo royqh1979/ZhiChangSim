@@ -14,11 +14,11 @@ Monte Carlo 的目标可以是只研究模型内部随机函数产生的分布�
 → 计算目标的分布、统计摘要和时间分位数带
 ```
 
-- 仅 `ExperimentMode::MonteCarlo` 的 `ExperimentSpec.parameters` 允许为空；矩阵仍有 N 个 Case，每个 Case 包含完整固定输入。Independent/Cartesian/LHS 的现有空参数校验不变，零参数 LHS 不属于本功能。
+- 仅 `ExperimentMode::MonteCarlo` 的 `ExperimentSpec.parameters` 允许为空；矩阵仍有 N 个 Case，每个 Case 包含完整Literal 值。Independent/Cartesian/LHS 的现有空参数校验不变，零参数 LHS 不属于本功能。
 - 不生成伪参数，不执行基准 Run，不因为参数表为空而禁用 Start。
 - 参数为空且模型没有内部随机性时也允许执行，但结果自然可能为确定值；不额外增加“模型必须含随机函数”的隐式校验。
 - 目标、样本数、进度、取消、失败隔离、结果页和 CSV 导出规则与有参数 Monte Carlo 相同。
-- 固定输入仍需完整；零参数不等于输入值表可以缺失当前模型的 Literal。
+- Literal 值仍需完整；零参数不等于输入值表可以缺失当前模型的 Literal。
 
 当前实现缺口已确认：`validateCommon()` 以 `missing-experiment-parameter` 拒绝空参数集合，需要按上述语义调整。
 
@@ -78,7 +78,7 @@ case run seed：每个 Case 实际使用的随机种子
 
 - 零参数 + 内部随机模型：N 个 Case、无基准 Run、结果分布非退化、固定批次可逐 Case 复现。
 - 零参数 + 纯确定模型：合法执行，统计摘要与曲线保持确定值。
-- 零参数 + 固定输入 Literal：每个 Case 使用完整当前值，不丢 Stock 初值或 Constant Flow。
+- 零参数 + Literal 值 Literal：每个 Case 使用完整当前值，不丢 Stock 初值或 Constant Flow。
 - 有参数 + 内部随机：参数矩阵与随机流分别复现，caseIndex 顺序改变不会错配种子。
 - 空参数不错误修改 namedRuns、lastRun 或当前 Document。
 - Sensitivity 随机 target 的共同种子对照；内部随机变量不自动成为 parameter。

@@ -77,13 +77,13 @@ void TestAssertionUI::assertionCheckingStateAndPlanReuse()
     QVERIFY(!action->isChecked());
     QVERIFY(!simulation->assertionCheckingEnabled());
     QCOMPARE(action->toolTip(), QStringLiteral("When enabled, stop simulation on assertion violations"));
-    const quint64 simulationRevision = controller->simulationRevision();
-    const quint64 compilationRevision = controller->compilationRevision();
+    const quint64 definitionRevision = controller->definitionRevision();
+    const quint64 planRevision = controller->planRevision();
 
     action->setChecked(true);
     QVERIFY(simulation->assertionCheckingEnabled());
-    QCOMPARE(controller->simulationRevision(), simulationRevision);
-    QCOMPARE(controller->compilationRevision(), compilationRevision);
+    QCOMPARE(controller->definitionRevision(), definitionRevision);
+    QCOMPARE(controller->planRevision(), planRevision);
     runName->setCurrentText(QStringLiteral("Checked 1"));
     QVERIFY(simulation->start(runName->currentText()));
     QTRY_COMPARE(simulation->status(), SimulationSessionStatus::Failed);

@@ -16,23 +16,24 @@
 
 ## 2. 修订与不可变运行输入
 
-- 将现有 Variable-only `SimulationLiteralValues` 泛化为完整 `SimulationInputValues`，包含三类 Literal 固定值，含非参数 Literal。
-- Plan 保存 `EntityId → ScalarLiteralTargetKind`，不保存 modelParameter。角色/range 变化不推进 simulation/compilation revision；Literal 值变化只推进 simulationRevision。
-- 普通 Run/Live 的请求从当前 Document 收集完整值表。同步 Runner 缺省值也从 Plan 的三类 Literal 公式建立。
+- 使用完整 `SimulationLiteralValues`，包含三类 Literal 执行值，含非参数固定定义。
+- Plan 保存 `EntityId → ScalarLiteralTargetKind`，不保存 modelParameter。Model Parameter 角色变化推进 `definitionRevision` 并使旧 Run 过期，但不推进 `planRevision`，仅角色变化不触发 Live；Parameter range 不推进任何 revision。
+- Model Parameter 数值变化不推进任何 revision，只发出 `evaluationRequired` 并复用 Plan。非参数 Literal 数值变化推进 `definitionRevision`，但 `planRevision` 不变，旧 Run 过期而 Plan 继续复用。
+- 普通 Run/Live 的请求从当前 Document 收集完整 Literal 值表。同步 Runner 缺省值也从 Plan 的三类 Literal 公式建立。
 - 编译时三类目标均保留 StateSlot：
   - Literal Variable 和 Constant Flow 不生成公式任务。
   - Literal Stock 初值不生成 initialEquation 任务，但仍建立 Stock↔Flow 绑定和积分输出。
 - output producer、Binder、依赖裁剪和 Scheduler 全部使用同一目标表，不能只跳过最终求值。
 - Execution 初始化前一次填值；Stock 初值之后不再重置，Variable/Flow 固定槽全 Run 保持。
-- 既有 Interactive 只作回归：完整固定输入随初始快照进入会话，Stock 初值不得进入逐步恢复通道；全部合法标量共用当前值输入资格，参数角色不影响该资格。
+- 既有 Interactive 只作回归：完整 Literal Values 随初始快照进入会话，Stock 初值不得进入逐步恢复通道；全部合法标量共用当前值输入资格，参数角色不影响该资格。
 
 ## 3. Sensitivity 与 Monte Carlo 边界
 
 - Document/Controller 在参数编辑和启动边界验证显式参数均为当前 Model Parameter；Worker 不读取 Document。
 - Core 执行器只接受 Plan 中存在的三类 Literal 目标和完整值表，不持有另一份角色缓存。
-- ExperimentMatrix 每个 Case 复制完整固定输入，只修改显式参数；Sensitivity 同样从完整基准值建立上下 Run。
+- ExperimentMatrix 每个 Case 复制完整 Literal Values，只修改显式参数；Sensitivity 同样从完整基准值建立上下 Run。
 - 取消角色或失去 Literal 资格后，既有 Range/Distribution 保留但 Controller 启动校验失败，不静默删行或跳过。
-- Runs Compare 继续只比较 Literal Variable；Run tooltip 和 `.qdsrun` 使用完整固定输入及目标类型。
+- Runs Compare 继续只比较 Literal Variable；Run tooltip 和 `.qdsrun` 使用完整 Literal Values 及目标类型。
 
 ## 4. I/O
 
@@ -40,7 +41,7 @@
 - QDS 显式非法组合读取失败。参数公式仍只保存 source，不保存第二份数值。
 - MDL 保留 Literal Variable 已有合法 range；Stock/Flow range 警告行为不变。三类 Literal 都经过共享导入默认转换。
 - XMILE 只读写标准公式，不写参数/range 扩展；导入按同一默认转换。
-- `.qdsrun` 变量元数据以固定输入类型取代布尔 literal，输入表包含三类值；读取兼容只负责 Run 文件自身版本，不与 QDS 迁移混用。
+- `.qdsrun` 变量元数据以 Literal 目标类型取代布尔 literal，Literal 值表包含三类值；读取兼容只负责 Run 文件自身版本，不与 QDS 迁移混用。
 
 ## 5. App 结构
 
@@ -60,7 +61,7 @@
 - QDS 当前格式、MDL/XMILE 默认转换和非法 QDS。
 - 两个参数配置入口、无逐元素 Interactive checkbox、元素 Stock/Flow Slider、多个画布 Slider 面板同步及失效成员。
 - Sensitivity/Monte Carlo 混合参数、取消角色后的启动失败、历史结果不变。
-- Run/Snapshot/.qdsrun/tooltip 的完整固定输入。
+- Run/Snapshot/.qdsrun/tooltip 的完整 Literal Values。
 
 现有测试夹具中，原生 Literal Variable 若需要 Slider/实验资格，必须显式声明 Model Parameter；不得靠保留旧自动识别来让旧断言通过。
 

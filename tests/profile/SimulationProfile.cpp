@@ -583,7 +583,7 @@ int main(int argc, char **argv)
     int literalReuseCount = 0;
     double literalReuseChecksum = 0.0;
     for (int index = 0; index < count; ++index) {
-        const SimulationInputValues values {{QStringLiteral("start_value"), 2.0}, {QStringLiteral("rate"), 3.0 + index % 2}};
+        const SimulationLiteralValues values {{QStringLiteral("start_value"), 2.0}, {QStringLiteral("rate"), 3.0 + index % 2}};
         const SimulationRun run = SimulationRunner(*literalReusedPlan.plan, values).run();
         if (run.status() != SimulationRunStatus::Completed)
             return 41;
@@ -611,7 +611,7 @@ int main(int argc, char **argv)
     timer.restart();
     double stockFlowChecksum = 0.0;
     for (int index = 0; index < count; ++index) {
-        const SimulationInputValues values {{QStringLiteral("stock"), 2.0 + index % 2},
+        const SimulationLiteralValues values {{QStringLiteral("stock"), 2.0 + index % 2},
             {QStringLiteral("supply"), 3.0 + index % 2}};
         const SimulationRun run = SimulationRunner(*stockFlowPlan.plan, values).run();
         if (run.status() != SimulationRunStatus::Completed)

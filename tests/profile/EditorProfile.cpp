@@ -1382,11 +1382,16 @@ int main(int argc, char **argv)
     sliderScene->item(sliderRate)->setSelected(true);
     lockAction->trigger();
     sliderController->setParameterRange(sliderRate, SimulationRange {0.0, 10.0, 0.5});
-    const quint64 parameterCompilationRevision = sliderController->compilationRevision();
+    const quint64 parameterPlanRevision = sliderController->planRevision();
+    const quint64 parameterDefinitionRevision = sliderController->definitionRevision();
     int parameterDiagramUpdateCount = 0;
+    int parameterEvaluationRequiredCount = 0;
+    int parameterDefinitionChangedCount = 0;
     QObject::connect(sliderController, &DocumentController::documentChanged, sliderController,
-        [&parameterDiagramUpdateCount](const ChangeNotification &notification) {
+        [&](const ChangeNotification &notification) {
             parameterDiagramUpdateCount += notification.diagramUpdated.size();
+            parameterEvaluationRequiredCount += notification.evaluationRequired ? 1 : 0;
+            parameterDefinitionChangedCount += notification.modelDefinitionChanged ? 1 : 0;
         });
     timer.restart();
     int parameterUpdateCount = 0;
@@ -1396,7 +1401,8 @@ int main(int argc, char **argv)
     }
     const qint64 parameterUpdateNs = timer.nsecsElapsed();
     const int parameterValueDiagramUpdateCount = parameterDiagramUpdateCount;
-    if (sliderController->compilationRevision() != parameterCompilationRevision
+    if (sliderController->planRevision() != parameterPlanRevision
+        || sliderController->definitionRevision() != parameterDefinitionRevision
         || sliderController->document().findByName("rate")->equation() != QStringLiteral("1"))
         return 73;
     timer.restart();
@@ -1408,9 +1414,12 @@ int main(int argc, char **argv)
     }
     const qint64 parameterRangeNs = timer.nsecsElapsed();
     const int parameterRangeDiagramUpdateCount = parameterDiagramUpdateCount - parameterValueDiagramUpdateCount;
+    if (parameterEvaluationRequiredCount != 1000 || parameterDefinitionChangedCount != 0)
+        return 94;
     const auto *parameterModel = static_cast<const ModelElement *>(sliderController->document().find(sliderRate));
     if (!parameterModel || parameterModel->parameterRange()->maximum != 20.0
-        || sliderController->compilationRevision() != parameterCompilationRevision)
+        || sliderController->planRevision() != parameterPlanRevision
+        || sliderController->definitionRevision() != parameterDefinitionRevision)
         return 80;
     timer.restart();
     int lockToggleCount = 0;
@@ -1649,7 +1658,10 @@ int main(int argc, char **argv)
                         << parameterRangeNs / 1000.0 / parameterRangeCount << "\n"
                         << "model_parameter_diagram_updates," << parameterValueDiagramUpdateCount << ",,\n"
                         << "model_parameter_range_diagram_updates," << parameterRangeDiagramUpdateCount << ",,\n"
-                        << "model_parameter_compilation_revisions,0,,\n"
+                        << "model_parameter_plan_revisions,0,,\n"
+                        << "model_parameter_definition_revisions,0,,\n"
+                        << "model_parameter_evaluation_notifications," << parameterEvaluationRequiredCount << ",,\n"
+                        << "model_parameter_definition_notifications," << parameterDefinitionChangedCount << ",,\n"
                         << "editing_lock_toggles," << lockToggleCount << "," << lockToggleNs / 1e6 << ","
                         << lockToggleNs / 1000.0 / lockToggleCount << "\n"
                         << "stock_diagnostic_compile," << diagnosticCount << "," << diagnosticNs / 1e6 << ","

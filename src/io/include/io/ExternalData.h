@@ -27,6 +27,6 @@ ExternalDataLoadResult loadExternalData(const qds::core::Document &document,
     const ExternalDataLoadContext &context = {});
 
 qds::core::SimulationCompileResult compileSimulationWithExternalData(const qds::core::Document &document,
-    const ExternalDataLoadContext &context = {}, quint64 compilationRevision = 0, bool assertionsEnabled = false);
+    const ExternalDataLoadContext &context = {}, quint64 modelPlanRevision = 0, bool assertionsEnabled = false);
 
 } // namespace qds::io

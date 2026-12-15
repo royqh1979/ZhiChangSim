@@ -19,7 +19,7 @@ Vensim 语义：每个命名 Run 一个文件，Run 完成即写盘，跨会话�
 ## 2. 文件格式与目录
 
 - 每个命名 Run 一个 `.qdsrun` 文件，采用**未压缩 ZIP 容器**，恰好包含 `metadata.xml` 和 `series.csv`。普通 CSV 导出是后续独立功能，本阶段不再把裸 CSV 当完整历史 Run。
-- `metadata.xml` 保存格式版本、SimulationSettings、原 modelRevision（仅 provenance）、状态、endTime/issues、变量 displayName/nameKey/unit/kind/Literal、Causes、Scalar Literal 输入、Interactive Snapshot 的有序编辑日志和数组 dimensions/shape/列映射。RunId 不写盘；显示名由目录文件名持有，加载/改名时通过不可变元数据副本绑定当前名称。
+- `metadata.xml` 保存格式版本、SimulationSettings、原 modelDefinitionRevision（外部文件仅作 provenance）、状态、endTime/issues、变量 displayName/nameKey/unit/kind/Literal、Causes、完整 Literal Values、Interactive Snapshot 的有序编辑日志和数组 dimensions/shape/列映射。RunId 不写盘；显示名由目录文件名持有，加载/改名时通过不可变元数据副本绑定当前名称。
 - `series.csv` 为 UTF-8 宽表，首列 `Time`。标量每变量一列；数组每逻辑元素一列，表头为 `nameKey[1-based-indices]`，实际恢复严格使用 metadata 列映射而不猜测 nameKey 语法。double 使用 17 位有效数字，NA 使用 `:NA:`。I/O 通过受控 Core 值 DTO/工厂恢复不可变 SimulationRun，不访问 StateSlot 内部布局，不重新编译模型或修改数值。
 - 文件仍是历史结果而非完整可重现实验：首版不内嵌模型 Document，加载后按 §3 标记 External/Unknown。
 - 默认目录为 `<model-file-base>.runs/`；自定义目录在 Simulation Settings → Results 设置，保存于 `qds::io::Workspace`，不进入 Document undo、SimulationSettings 数值语义或 XMILE。QDS 始终显式保存 `run-directory-mode`（default/custom）和 `run-directory`（默认模式为空字符串），读取旧文件缺省时采用默认目录；保存不比较默认值。
@@ -48,8 +48,8 @@ RunCatalogEntry
 - Discovered、Loaded 都获得 RunId；加载不改 RunId。跨会话重新扫描允许分配新 RunId。
 - `presentation` 是 Run 会话身份的固有展示属性，由 SimulationController 在普通 Run 完成、快照创建和目录发现时立即分配，不由 MainWindow 或图表按显示顺序补充分配。前 32 个预设颜色用于实线，第二组 32 个复用这些颜色但用于虚线，共 64 种组合；超过后继续生成新颜色，任何现有 `(color,lineStyle)` 组合不得重复。改名、Load/Unload/Reload、Refresh 和 View 切换保持不变；覆盖的新 RunId 重新分配，Delete 移除。Live 使用独立固定展示，不占命名 Run 分配序列。
 - presentation 不写入 `.qdsrun`、QDS、Core SimulationRun 或 undo，也不随目录文件持久化；跨会话重新发现时按新会话分配。所有结果图和 Canvas Chart 只通过 SimulationController 查询，不保留第二份 Run→颜色/线型目录。
-- 新完成的本会话 Run 保存 `modelRevision`，后续按 DocumentController 修订判断 Current/Outdated。
-- `.qdsrun` 虽保存原 modelRevision，也不据此伪造跨会话一致性。外部文件加载后 `revisionStatus=Unknown`，界面明确显示 External/Unknown，不冒充 Current，也不声称一定是旧结果。
+- 新完成的本会话 Run 保存模型定义 `modelDefinitionRevision`，后续按 DocumentController 的同一修订判断 Current/Outdated；纯 Literal Values 数值变化不产生模型定义修订，因此不会使旧 Run 过期。
+- `.qdsrun` 虽保存原 modelDefinitionRevision，也不据此伪造跨会话一致性。外部文件加载后 `revisionStatus=Unknown`，界面明确显示 External/Unknown，不冒充 Current，也不声称一定是旧结果。
 - Unload 释放 `run` 数据，保留 RunId、文件名、显示名和诊断；Reload 复用 RunId。
 - Delete 或同名覆盖产生的新 RunId 不复用旧 ID。Run 改名保持 RunId。
 - `hasRunName` 和运行覆盖检查同时考虑 Discovered、Loaded 与内存条目。
@@ -105,3 +105,39 @@ Simulation → Manage Runs... 打开模态对话框；后续 Chart 图例按钮�
 - 回归：Worker 完成/取消/失败、Plan 复用、Sensitivity/Experiment 不受目录操作影响；不改 Run 数值语义。
 - Profile：200 个 Run 文件的扫描/hash/列表、单文件加载与写盘、Refresh 外部变化；记录字节数、文件数、分配和分阶段耗时，不把 inclusive 子阶段相加。
 - 完成后先 Release 后 Debug 全量回归并自审停止；未经后续授权不进入逐 Chart 图例或画布 Chart。
+
+## 9. 从 Run 应用 Model Parameters（已定稿，待实施）
+
+非 Interactive 的普通 Run 也应能作为 Model Parameters 的来源。入口位于 RunManagerDialog，名称为 **Apply Model Parameters from Run**，统一使用 Model Parameters 术语，不使用 Initial Inputs、Literal Values 或 Replay 代替。
+
+本功能只复用来源 Run 中与当前 Model Parameters 匹配的可调参数值，**不恢复完整实验基准，也不以复现来源 Run 为目的**；来源结果已经计算并保留，可继续用于比较。
+
+### 9.1 用户语义
+
+- 将选中 Run 记录的 Model Parameters 应用到当前 Document，便于从已有结果建立新的普通 Run 或 What-if 基准。
+- 覆盖无维度 Literal Variable 的公式值、数值 Stock 初值和数值 Literal Flow，沿用 Model Parameters 的三类目标及现有写入路径。
+- 不修改 Interactive 当前值、External Shock Timeline、仿真设置、随机种子或来源 Run。
+- 应用后仍停留在当前模型编辑状态，不自动开始 Run；新结果由用户显式运行。
+- 整个应用是一个原子 Document 编辑和一个 undo/redo 步骤；来源 Run 与其曲线、日志和元数据保持不可变。
+
+### 9.2 校验与边界
+
+Run 当前保存执行与追溯所需的完整 `literalValues`，但不保存来源文档的 Model Parameter 角色；角色由当前 Document 持有。本操作以**当前 Document 显式声明的 Model Parameters**为过滤条件，从来源 Run 的完整 Literal Values 中取匹配值，不恢复或猜测来源参数角色。
+
+- 入口仅对单个已 Loaded 且 Current 的 Run 可用；Discovered/未载入条目没有已解析的完整 Literal Values，多选不提供该操作。
+- Current 只表示来源 Run 的 modelDefinitionRevision 与当前 Document 的 definitionRevision 一致；纯 Model Parameters 数值差异不影响 Current。非参数 Literal 数值和 Model Parameter 角色变化都会推进定义修订并禁止 Apply。Outdated 或 External/Unknown 一律禁止，不做逐项兼容性推断。
+- 只应用“当前 Model Parameters ∩ 来源 Run 中具有相同 nameKey/inputKind 的记录值”。当前未被声明为 Model Parameter 的固定 Literal 定义保持原值，即使来源 Run 记录了它。
+- 当前 Model Parameter 在来源 Run 中没有匹配值时保持不变；来源中的其它 Literal Values 不应用到当前非参数目标。
+- 不自动切换任何目标的 Model Parameter 角色，也不要求来源 Run 额外保存该角色。
+- 全部值已经相同时不创建 undo 命令，并显示无实际变化；应用成功时报告实际修改数量，未匹配项目保持不变。
+- 参数范围、公式 Literal 约束和修订通知复用现有 Model Parameters 规则，不建立第二套公式写入逻辑。
+- Worker/Live/Interactive 活动或 Document 其它锁定状态下遵循现有编辑禁止规则。
+- 模型定义变化使来源 Run 成为 Outdated 并禁止 Apply；不再允许向变化后的模型写入旧参数。外部文件重载后仍为 External/Unknown，也不允许 Apply。
+- 不做细粒度兼容性、公式签名或单位推断；简单门禁就是 Current。纯 Model Parameters 数值变化不推进 modelDefinitionRevision，因此不会把来源 Run 错误变成 Outdated。
+- Apply 本身只修改 Model Parameter 数值，modelDefinitionRevision 保持不变；来源 Run 与其它同定义 Run 继续保持 Current，并通过 evaluationRequired 正常刷新 Live。
+
+### 9.3 验证预留
+
+测试至少覆盖三类 Model Parameters、普通 Current Run、External/Unknown 禁止、未记录项目不变、来源额外 Literal Values 与当前非参数目标不变、无匹配/空差异无命令、原子 undo/redo、来源 Run 不变及不自动运行。GUI 验证 RunManagerDialog 的单选/多选、Loaded/Discovered、Current/Outdated/Unknown 和锁定状态。
+
+Profile 复用 RunCatalog 场景，分别测量全值应用与全值相同的 no-op，记录实际参数数、Document 编辑命令数和修订次数，审查是否逐项重复扫描 Document 或重复编译。实现必须在独立功能分支完成测试、profile、Release 后 Debug 全量回归和自审，不自动提交或合并。

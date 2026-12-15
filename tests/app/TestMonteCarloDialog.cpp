@@ -435,8 +435,8 @@ void TestMonteCarloDialog::settingsUndoAndRoundTrip()
     sampleCount->setValue(12);
     dialog->findChild<QPushButton *>(QStringLiteral("monteCarloStart"))->click();
     QCOMPARE(simulation->compilationCount(), quint64(1));
-    const quint64 simulationRevision = document->simulationRevision();
-    const quint64 compilationRevision = document->compilationRevision();
+    const quint64 definitionRevision = document->definitionRevision();
+    const quint64 planRevision = document->planRevision();
     QCOMPARE(document->document().monteCarloSettings().sampleCount, 12);
     QCOMPARE(document->document().monteCarloSettings().parameters.value(QStringLiteral("rate")).kind,
         DistributionKind::Uniform);
@@ -454,8 +454,8 @@ void TestMonteCarloDialog::settingsUndoAndRoundTrip()
     QCOMPARE(document->document().monteCarloSettings().sampleCount, 12);
     QCOMPARE(document->document().monteCarloSettings().parameters.value(QStringLiteral("rate")).kind,
         DistributionKind::Uniform);
-    QCOMPARE(document->simulationRevision(), simulationRevision);
-    QCOMPARE(document->compilationRevision(), compilationRevision);
+    QCOMPARE(document->definitionRevision(), definitionRevision);
+    QCOMPARE(document->planRevision(), planRevision);
     QCOMPARE(simulation->compilationCount(), quint64(1));
 
     QTemporaryDir directory;

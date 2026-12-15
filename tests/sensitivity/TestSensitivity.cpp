@@ -37,7 +37,7 @@ struct Fixture {
     EntityId unused = 0;
     EntityId zero = 0;
     SimulationCompileResult compiled;
-    SimulationInputValues values;
+    SimulationLiteralValues values;
     SensitivityRanges ranges;
 };
 
@@ -154,9 +154,9 @@ void TestSensitivity::perturbationAndRanking()
     const SensitivityBar &rate = barFor(result, QStringLiteral("rate"));
     QCOMPARE(rate.lowerInput, 1.8);
     QCOMPARE(rate.upperInput, 2.1);
-    SimulationInputValues lowerValues = fixture.values;
+    SimulationLiteralValues lowerValues = fixture.values;
     lowerValues[QStringLiteral("rate")] = rate.lowerInput;
-    SimulationInputValues upperValues = fixture.values;
+    SimulationLiteralValues upperValues = fixture.values;
     upperValues[QStringLiteral("rate")] = rate.upperInput;
     const SimulationRun lower = SimulationRunner(*fixture.compiled.plan, lowerValues).run();
     const SimulationRun upper = SimulationRunner(*fixture.compiled.plan, upperValues).run();
@@ -299,14 +299,14 @@ void TestSensitivity::commonRandomBatchSeed()
     QVERIFY(document.setNoiseSeed(123456));
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    const SimulationInputValues values {{QStringLiteral("rate"), 2.0}};
+    const SimulationLiteralValues values {{QStringLiteral("rate"), 2.0}};
     const SensitivityResult result = evaluateSensitivity(*compiled.plan, {QStringLiteral("output")}, values, {});
     QCOMPARE(result.status, SimulationRunStatus::Completed);
     QCOMPARE(result.runCount, 3);
     const SimulationRun base = SimulationRunner(*compiled.plan, values, 123456).run();
-    SimulationInputValues lowerValues = values;
+    SimulationLiteralValues lowerValues = values;
     lowerValues[QStringLiteral("rate")] = 1.8;
-    SimulationInputValues upperValues = values;
+    SimulationLiteralValues upperValues = values;
     upperValues[QStringLiteral("rate")] = 2.2;
     const SimulationRun lower = SimulationRunner(*compiled.plan, lowerValues, 123456).run();
     const SimulationRun upper = SimulationRunner(*compiled.plan, upperValues, 123456).run();
@@ -330,7 +330,7 @@ void TestSensitivity::analyticDynamicMetrics()
     const ModelElement *characteristic = document.findByName("Characteristic Time");
     const EntityId stock = document.findByName("Teacup Temperature")->id();
     const EntityId flow = document.findByName("Heat Loss to Room")->id();
-    const SimulationInputValues values {{characteristic->nameKey(), 10.0},
+    const SimulationLiteralValues values {{characteristic->nameKey(), 10.0},
         {document.findByName("Room Temperature")->nameKey(), 70.0},
         {document.findByName("Teacup Temperature")->nameKey(), 180.0}};
     SimulationCompileResult compiled = compileSimulation(document);
@@ -361,7 +361,7 @@ void TestSensitivity::teacupReferenceMetrics()
     document.setSimulationSettings({0.0, 30.0, 0.125, 0.125, IntegrationMethod::Euler});
     const ModelElement *room = document.findByName("Room Temperature");
     const EntityId stock = document.findByName("Teacup Temperature")->id();
-    const SimulationInputValues values {{document.findByName("Characteristic Time")->nameKey(), 10.0},
+    const SimulationLiteralValues values {{document.findByName("Characteristic Time")->nameKey(), 10.0},
         {room->nameKey(), 70.0}, {document.findByName("Teacup Temperature")->nameKey(), 180.0}};
     SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
@@ -397,7 +397,7 @@ void TestSensitivity::vensimReferenceMetrics()
         qPrintable(error));
     SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    SimulationInputValues values;
+    SimulationLiteralValues values;
     for (const ModelElement &element : document.model().elements()) {
         const auto value = document.scalarLiteralTargetValue(element.id());
         if (!value)
@@ -450,7 +450,7 @@ void TestSensitivity::externalStockAndFlowParameters()
     document.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    const SimulationInputValues values {{QStringLiteral("stock"), 10.0}, {QStringLiteral("supply"), 2.0}};
+    const SimulationLiteralValues values {{QStringLiteral("stock"), 10.0}, {QStringLiteral("supply"), 2.0}};
     const QSet<QString> parameters {QStringLiteral("stock"), QStringLiteral("supply")};
     const SensitivityResult result = evaluateSensitivity(*compiled.plan, {QStringLiteral("stock")}, values, {}, {}, parameters);
     QCOMPARE(result.status, SimulationRunStatus::Completed);

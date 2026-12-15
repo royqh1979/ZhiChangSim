@@ -62,7 +62,7 @@
 - Sensitivity：只有显式 Model Parameter 被扰动；Literal 非参数保持固定基准；混合 Stock 初值/Constant Flow 的上下 Run 数值正确。
 - Monte Carlo：混合参数的 Range/Distribution 可保存和执行；取消声明后配置保留但启动明确拒绝；恢复或移除后可执行；历史结果不变。
 - 零参数 Monte Carlo 的独立需求见 [随机分析输入](random-analysis-inputs.md)，不与本术语重构混合。
-- Run/Snapshot/`.qdsrun`：保存全部三类固定输入及目标类型，包括非参数；tooltip 不把它们误称为 Model Parameter。
+- Run/Snapshot/`.qdsrun`：保存全部三类 Literal Values 及目标类型，包括非参数固定定义；tooltip 不把它们误称为 Model Parameter。
 - Runs Compare：仍只比较 Literal Variable。
 - MDL/XMILE：Literal Variable 默认参数并生成/保留合法 range；Stock 初值和 Constant Flow 默认非参数；复杂公式、数组、Data/Lookup 不误转。
 - 当前 QDS：参数角色、range 和面板成员完整往返；显式非法组合拒绝，不设置旧 QDS 专用迁移验收。

@@ -11,7 +11,7 @@ using namespace qds::core;
 struct ModelFixture {
     Document document;
     SimulationCompileResult compiled;
-    SimulationInputValues values;
+    SimulationLiteralValues values;
 };
 
 ModelFixture createModel(int literalCount, int targetCount, int steps)
@@ -109,7 +109,7 @@ int profileZeroParameterRandom(int iterations, int steps, int sampleCount, QText
         const ExperimentMatrixResult matrix = buildExperimentMatrix(spec, {});
         if (!matrix.issues.isEmpty() || matrix.matrix.cases.size() != caseCount)
             return 11;
-        for (const SimulationInputValues &values : matrix.matrix.cases) {
+        for (const SimulationLiteralValues &values : matrix.matrix.cases) {
             if (!values.isEmpty())
                 return 12;
         }
@@ -124,7 +124,7 @@ int profileZeroParameterRandom(int iterations, int steps, int sampleCount, QText
 #endif
     timer.restart();
     for (int iteration = 0; iteration < iterations; ++iteration) {
-        const ExperimentResult result = evaluateExperiment(*compiled.plan, spec, SimulationInputValues {}, {},
+        const ExperimentResult result = evaluateExperiment(*compiled.plan, spec, SimulationLiteralValues {}, {},
             [&progressNotifications](int) { ++progressNotifications; });
         if (result.status != SimulationRunStatus::Completed || result.runCount != caseCount
             || result.cases.size() != caseCount || result.baseline) {
@@ -196,7 +196,7 @@ int main(int argc, char **argv)
             const ExperimentMatrixResult matrix = buildExperimentMatrix(spec, fixture.values);
             if (!matrix.issues.isEmpty() || matrix.matrix.cases.size() != caseCount)
                 return 4;
-            for (const SimulationInputValues &values : matrix.matrix.cases)
+            for (const SimulationLiteralValues &values : matrix.matrix.cases)
                 for (const ExperimentParameter &parameter : spec.parameters)
                     matrixChecksum += values.value(parameter.nameKey);
         }

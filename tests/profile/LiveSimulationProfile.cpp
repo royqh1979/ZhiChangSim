@@ -46,6 +46,7 @@ ModelIds createModel(DocumentController &document, int steps)
     ids.rate = document.createVariable(ElementKind::Variable, QPointF());
     document.renameElement(ids.rate, QStringLiteral("rate"));
     document.setEquation(ids.rate, QStringLiteral("2"));
+    document.setModelParameter(ids.rate, true);
     ids.output = document.createVariable(ElementKind::Variable, QPointF(200.0, 0.0));
     document.renameElement(ids.output, QStringLiteral("output"));
     document.setEquation(ids.output, QStringLiteral("rate"));
@@ -74,7 +75,7 @@ bool waitForValue(SimulationController &controller, double value, CanvasChartWid
         QApplication::processEvents(QEventLoop::AllEvents, 1);
         const std::shared_ptr<const SimulationRun> run = controller.liveRun();
         const bool current = run && run->status() == SimulationRunStatus::Completed
-            && run->inputValue(QStringLiteral("rate")).value_or(0.0) == value;
+            && run->literalValue(QStringLiteral("rate")).value_or(0.0) == value;
         const bool drawn = !chart || chart->seriesRebuildCount() >= minimumRebuilds;
         if (current && drawn && !controller.isBusy()) {
             QApplication::processEvents(QEventLoop::AllEvents, 1);
@@ -105,7 +106,7 @@ double runChecksum(const SimulationController &controller)
     if (!run)
         return -1.0;
     const QVector<double> values = run->series(QStringLiteral("output"));
-    double checksum = run->inputValue(QStringLiteral("rate")).value_or(-1.0);
+    double checksum = run->literalValue(QStringLiteral("rate")).value_or(-1.0);
     for (int index = 0; index < values.size(); ++index)
         checksum += values[index] * (index + 1);
     return checksum;

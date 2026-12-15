@@ -219,12 +219,12 @@ void TestSliderGroups::panelLayoutAndSynchronization()
     QVERIFY(firstSlider->findChild<QLabel *>(QStringLiteral("modelParameterCompactValue"))->isVisible());
     QVERIFY(!firstSlider->findChild<QLabel *>(QStringLiteral("modelParameterMinimum"))->isVisible());
     QVERIFY(!firstSlider->findChild<QLabel *>(QStringLiteral("modelParameterMaximum"))->isVisible());
-    const quint64 compilationRevision = controller->compilationRevision();
+    const quint64 planRevision = controller->planRevision();
     input->setValue(input->maximum());
     QCOMPARE(static_cast<const ModelElement *>(controller->document().find(rate))->equation(), QStringLiteral("4"));
     QCOMPARE(input->value(), otherInput->value());
     QCOMPARE(otherSlider->findChild<QLabel *>(QStringLiteral("modelParameterCompactValue"))->text(), QStringLiteral("4"));
-    QCOMPARE(controller->compilationRevision(), compilationRevision);
+    QCOMPARE(controller->planRevision(), planRevision);
 
     const QPointF originalPosition = items[0]->pos();
     const int commands = controller->undoStack().count();

@@ -204,12 +204,12 @@ double SensitivityBar::scoreFor(SensitivityMetric metric) const
 }
 
 SensitivityResult evaluateSensitivity(const SimulationPlan &plan, const QStringList &targets,
-    SimulationInputValues baseValues, const SensitivityRanges &ranges,
+    SimulationLiteralValues baseValues, const SensitivityRanges &ranges,
     const SimulationRunner::Cancellation &cancelled, std::optional<QSet<QString>> modelParameters)
 {
     SensitivityResult result;
     if (baseValues.isEmpty())
-        baseValues = plan.defaultInputValues();
+        baseValues = plan.defaultLiteralValues();
     QVector<TargetWork> workItems;
     const TargetPublisher publisher(result, workItems);
     const QVector<RunVariableInfo> variables = plan.outputVariables();
@@ -302,7 +302,7 @@ SensitivityResult evaluateSensitivity(const SimulationPlan &plan, const QStringL
             return result;
         }
 
-        SimulationInputValues lowerValues = baseValues;
+        SimulationLiteralValues lowerValues = baseValues;
         lowerValues[nameKey] = lower;
         const SimulationRun lowerRun = SimulationRunner(plan, lowerValues, batchSeed).run(cancelled);
         ++result.runCount;
@@ -315,7 +315,7 @@ SensitivityResult evaluateSensitivity(const SimulationPlan &plan, const QStringL
             return result;
         }
 
-        SimulationInputValues upperValues = baseValues;
+        SimulationLiteralValues upperValues = baseValues;
         upperValues[nameKey] = upper;
         const SimulationRun upperRun = SimulationRunner(plan, upperValues, batchSeed).run(cancelled);
         ++result.runCount;

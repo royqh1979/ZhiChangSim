@@ -63,11 +63,11 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [Model Parameters 语义与测试矩阵](model-parameter-testing.md)：Literal/参数/Slider/实验的等价类、边界和持久回归门禁。
 - [随机分析输入与零参数 Monte Carlo](random-analysis-inputs.md)：零参数执行、默认系统随机逐 Case 种子、显式复现序列及 Sensitivity target/parameter 边界；零参数与 Case 种子已实现。
 - [系统行为阈值与长期行为分析议题](behavior-analysis.md)：行为分类、暂态/观察窗口、步长复核、阈值搜索、局部运行边界和不可判定语义的想法记录；未评审。
-- [Run 持久化、RunCatalog 与模态管理器设计](run-persistence.md)：单文件 `.qdsrun`、唯一目录、文件失败原子性、External/Unknown、独立 Load Runs、多选卸载/重载/删除、可配置目录与模态管理；已实现并合并。
+- [Run 持久化、RunCatalog 与模态管理器设计](run-persistence.md)：单文件 `.qdsrun`、唯一目录、文件失败原子性、External/Unknown、独立 Load Runs、多选卸载/重载/删除、可配置目录与模态管理；已实现并合并。另含已定稿、待实施的 Apply Model Parameters from Run，仅复用当前 Model Parameters 的匹配值，不恢复完整 Literal Values。
 - [画布 Chart 与 Flow Run 图例设计](canvas-charts.md)：View 私有 ChartDefinition、逐图 visibleRunIds、Flow Layout 图例、竖向滚动、RunPresentation、输入 tooltip 和 Scene 会话生命周期；Graph 分析结果与独立 Canvas Chart 入口并存，已实现并完成双构建验收。
 - [模型分析与验证工具设计](model-analysis.md)：CLD 绘图标注、因果树/使用树/因果链、单位分析、Loop 分析、Simulation Assertions 的定位、共享基础设施与实施顺序总纲；待评审。
 - [Simulation Assertions 总体设计](simulation-assertions.md)：Boundary Check、Conditional Assertion、Assertion Checking、Flow 双向箭头与输入网格；被动 Core/UI 和 Flow 联动已实现，Input Grid 暂停讨论必要性。
-- [Scenario Analysis 总体设计](scenario-analysis.md)：结构化 Set/Hold/Release 场景事件、Stock Shock、场景断言与响应曲线；后续功能，未排期。
+- [What-if / Scenario Analysis 总体设计](scenario-analysis.md)：独立组合 Baseline Values 与 External Shock Timeline、结构化 Set/Hold/Release、回退保留未来冲击、场景断言与响应曲线；后续功能，未排期。
 - [CLD Connector 标注详细设计](cld-connector-annotations.md)：Connector 极性、Delay 记号、编辑撤销及 QDS/XMILE/MDL 映射；已实现。
 - [CLD Loop Identifier 详细设计](cld-loop-identifiers.md)：L/R/B 环标记、持久化连续序号、编辑撤销、QDS 与 MDL 导入映射；已实现。
 - [图-方程一致性检查详细设计](diagram-equation-consistency.md)：Connector 与公式依赖集合对照、Warning/Note 诊断、排序与 Check Model 集成；已实现。
@@ -84,4 +84,5 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [可视化工作区与多 View 重构计划](../history/2026-12-10-visualization-workspace.md)：RunCatalog、画布 Chart/图例、画布 Slider 面板、分析对话框迁移与多 View 的分阶段边界；分阶段实施中。
 - [Monte Carlo 分布计算设计](monte-carlo-analysis.md)：逐参数固定值或随机分布、默认 N=10000、同步进度、lazy 分布结果、时间分位数带、参数配置 QDS 持久化和 CSV 导出；已定稿，实施中。
 - [交互式仿真设计](interactive-simulation.md)：全部合法标量的直接当前值编辑、专用步进工具栏、Checkpoint 日志恢复、分支结果与 Snapshot；逐元素权限已删除，见 [编辑资格重构完成记录](../history/2026-12-14-interactive-editing-eligibility-done.md)；输入 UI 与持续 HOLD 均已实现。
+- [交互式恢复与回放讨论](interactive-replay.md)：复用 Run、Resume 不变量及与外部冲击的边界；讨论暂停，未实施。
 - [画布 Slider 面板设计](slider-groups.md)：同 View 多面板、紧凑两行控件、勾选成员、共享 CanvasWidgetItem、Layer/QDS/undo 和 Live 同步；已定稿，6B 实施中。

@@ -2184,14 +2184,14 @@ std::optional<SimulationIssue> advanceQueues(const SimulationFormulaEnvironment 
                     ? QVector<std::size_t> {} : ArrayStorage::coordinates(flat, layout->shape());
                 const auto dimensions = layout == runtime.arrayLayouts.constEnd()
                     ? QVector<QString> {} : layout->dimensions();
-                const auto inputValue = evaluatedScalar(input, dimensions, indices, plan.owner, issue);
-                if (!inputValue)
+                const auto literalValue = evaluatedScalar(input, dimensions, indices, plan.owner, issue);
+                if (!literalValue)
                     return userModelIssue(runtime.model, issue);
-                if (!queues.initialized.at(plan.base + flat) || !std::isfinite(*inputValue) || isMissingValue(*inputValue))
+                if (!queues.initialized.at(plan.base + flat) || !std::isfinite(*literalValue) || isMissingValue(*literalValue))
                     return SimulationIssue {plan.owner, IssueSeverity::Error, "Invalid DELAY BATCH input",
                         "simulation-evaluation", {}};
                 DelayBatchState &state = queues.batches[plan.base + flat];
-                state.backlog += *inputValue * actualDt;
+                state.backlog += *literalValue * actualDt;
                 if (!std::isfinite(state.backlog))
                     return SimulationIssue {plan.owner, IssueSeverity::Error, "DELAY BATCH produced a non-finite backlog",
                         "non-finite-simulation-value", {}};
@@ -3611,9 +3611,9 @@ QVector<RunVariableInfo> SimulationPlan::outputVariables() const
     return variables;
 }
 
-quint64 SimulationPlan::compilationRevision() const
+quint64 SimulationPlan::modelPlanRevision() const
 {
-    return planData(*this).m_compilationRevision;
+    return planData(*this).m_modelPlanRevision;
 }
 
 bool SimulationPlan::isLiteralVariable(EntityId id) const
@@ -3716,7 +3716,7 @@ QVector<EntityId> SimulationPlan::references(EntityId dependent) const
     return sortedIds(source != data.m_sourceReferences.constEnd() ? source.value() : data.m_references.value(dependent));
 }
 
-SimulationCompileResult compileSimulationInternal(const Document &document, quint64 compilationRevision,
+SimulationCompileResult compileSimulationInternal(const Document &document, quint64 modelPlanRevision,
     const QHash<QString, DataSeries> *externalSeries, bool assertionsEnabled, bool includeDisabledAssertions)
 {
     SimulationCompileResult result;
@@ -3756,7 +3756,7 @@ SimulationCompileResult compileSimulationInternal(const Document &document, quin
     optimizeExpandedModel(*expanded.model, document);
     SimulationPlan plan;
     planData(plan).m_model = std::move(*expanded.model);
-    planData(plan).m_compilationRevision = compilationRevision;
+    planData(plan).m_modelPlanRevision = modelPlanRevision;
     for (const ModelElement &element : document.model().elements()) {
         if (document.isLiteralVariable(element.id()))
             planData(plan).m_literalVariables.insert(element.id());
@@ -4034,10 +4034,10 @@ SimulationCompileResult compileSimulationInternal(const Document &document, quin
     return result;
 }
 
-SimulationCompileResult compileSimulation(const Document &document, quint64 compilationRevision,
+SimulationCompileResult compileSimulation(const Document &document, quint64 modelPlanRevision,
     const QHash<QString, DataSeries> *externalSeries, bool assertionsEnabled)
 {
-    return compileSimulationInternal(document, compilationRevision, externalSeries, assertionsEnabled, false);
+    return compileSimulationInternal(document, modelPlanRevision, externalSeries, assertionsEnabled, false);
 }
 
 QVector<ModelIssue> validateSimulationAssertions(const Document &document)
@@ -4101,14 +4101,14 @@ std::optional<SimulationRun> SimulationRun::fromData(SimulationRunData data)
     SimulationRun run;
     run.m_id = data.id;
     run.m_name = std::move(data.name);
-    run.m_modelRevision = data.modelRevision;
+    run.m_modelDefinitionRevision = data.modelDefinitionRevision;
     run.m_status = data.status;
     run.m_settings = data.settings;
     run.m_times = std::move(data.times);
     run.m_causes = std::move(data.causes);
     run.m_issues = std::move(data.issues);
     run.m_endTime = data.endTime;
-    run.m_inputValues = std::move(data.inputValues);
+    run.m_literalValues = std::move(data.literalValues);
     run.m_interactiveEditLog = std::move(data.interactiveEditLog);
     run.m_histories.resize(data.variables.size());
     for (int index = 0; index < data.variables.size(); ++index) {
@@ -4163,7 +4163,7 @@ SimulationRun SimulationRun::withMetadata(SimulationRunMetadata metadata) const
     SimulationRun copy = *this;
     copy.m_id = metadata.id;
     copy.m_name = std::move(metadata.name);
-    copy.m_modelRevision = metadata.modelRevision;
+    copy.m_modelDefinitionRevision = metadata.modelDefinitionRevision;
     copy.m_variables = std::move(metadata.variables);
     copy.m_causes = std::move(metadata.causes);
     return copy;
@@ -4196,17 +4196,17 @@ bool SimulationRun::isArraySeries(const QString &nameKey) const
         && m_histories[*slot].array;
 }
 
-std::optional<double> SimulationRun::inputValue(const QString &nameKey) const
+std::optional<double> SimulationRun::literalValue(const QString &nameKey) const
 {
-    const auto found = m_inputValues.constFind(nameKey);
-    return found == m_inputValues.constEnd() ? std::nullopt : std::optional<double>(found.value());
+    const auto found = m_literalValues.constFind(nameKey);
+    return found == m_literalValues.constEnd() ? std::nullopt : std::optional<double>(found.value());
 }
 
 namespace {
 
-SimulationInputValues sourceScalarInputValues(const SimulationPlan &plan)
+SimulationLiteralValues sourceLiteralValues(const SimulationPlan &plan)
 {
-    SimulationInputValues values;
+    SimulationLiteralValues values;
     const PlanData &data = planData(plan);
     for (auto it = data.m_scalarLiteralTargets.constBegin(); it != data.m_scalarLiteralTargets.constEnd(); ++it) {
         const ExpandedVariable *element = data.m_model.find(it.key());
@@ -4222,9 +4222,9 @@ SimulationInputValues sourceScalarInputValues(const SimulationPlan &plan)
 
 } // namespace
 
-SimulationInputValues SimulationPlan::defaultInputValues() const
+SimulationLiteralValues SimulationPlan::defaultLiteralValues() const
 {
-    return sourceScalarInputValues(*this);
+    return sourceLiteralValues(*this);
 }
 
 template <typename T>
@@ -4282,10 +4282,10 @@ struct SimulationCheckpoint {
 class SimulationExecution
 {
 public:
-    SimulationExecution(const SimulationPlan &plan, SimulationInputValues inputValues,
+    SimulationExecution(const SimulationPlan &plan, SimulationLiteralValues literalValues,
         std::optional<quint32> randomSeedOverride)
         : m_plan(plan)
-        , m_inputValues(std::move(inputValues))
+        , m_literalValues(std::move(literalValues))
         , m_randomSeedOverride(randomSeedOverride)
         , values {&context.valueArena, 0}
         , resolved {planData(plan).m_model, context, &values, &delayState}
@@ -4304,7 +4304,7 @@ public:
     bool evaluateCurrentPoint(const SimulationStepInputs *stepInputs = nullptr);
     bool checkCurrentAssertions();
     bool integrateCurrentStep(const SimulationStepInputs *stepInputs = nullptr);
-    void restoreInputValues(const SimulationStepInputs *stepInputs);
+    void restoreLiteralValues(const SimulationStepInputs *stepInputs);
     void resume();
 
     SimulationRun interactiveResult() const;
@@ -4329,7 +4329,7 @@ private:
     };
 
     const SimulationPlan &m_plan;
-    SimulationInputValues m_inputValues;
+    SimulationLiteralValues m_literalValues;
     std::optional<quint32> m_randomSeedOverride;
     SimulationRunner::Cancellation cancelled;
     SimulationRun run;
@@ -4371,14 +4371,14 @@ private:
 };
 
 SimulationRunner::SimulationRunner(const SimulationPlan &plan)
-    : SimulationRunner(plan, plan.defaultInputValues())
+    : SimulationRunner(plan, plan.defaultLiteralValues())
 {
 }
 
-SimulationRunner::SimulationRunner(const SimulationPlan &plan, SimulationInputValues inputValues,
+SimulationRunner::SimulationRunner(const SimulationPlan &plan, SimulationLiteralValues literalValues,
     std::optional<quint32> randomSeedOverride)
     : m_plan(plan)
-    , m_inputValues(std::move(inputValues))
+    , m_literalValues(std::move(literalValues))
     , m_randomSeedOverride(randomSeedOverride)
 {
 }
@@ -4504,7 +4504,7 @@ bool SimulationExecution::checkCurrentAssertions()
 
 SimulationRun SimulationRunner::run(const Cancellation &cancelled)
 {
-    SimulationExecution execution(m_plan, m_inputValues, m_randomSeedOverride);
+    SimulationExecution execution(m_plan, m_literalValues, m_randomSeedOverride);
     return execution.execute(cancelled);
 }
 
@@ -4561,8 +4561,8 @@ bool SimulationExecution::initialize(const SimulationRunner::Cancellation &input
          it != planData(m_plan).m_scalarLiteralTargets.constEnd(); ++it) {
         const EntityId id = it.key();
         const ExpandedVariable *element = planData(m_plan).m_model.find(id);
-        const auto literal = element ? m_inputValues.constFind(element->nameKey()) : m_inputValues.constEnd();
-        if (!element || literal == m_inputValues.constEnd() || !std::isfinite(literal.value())) {
+        const auto literal = element ? m_literalValues.constFind(element->nameKey()) : m_literalValues.constEnd();
+        if (!element || literal == m_literalValues.constEnd() || !std::isfinite(literal.value())) {
             const Formula *source = element
                 ? (it.value() == ScalarLiteralTargetKind::StockInitialValue ? &element->initialFormula() : &element->formula())
                 : nullptr;
@@ -4573,7 +4573,7 @@ bool SimulationExecution::initialize(const SimulationRunner::Cancellation &input
         }
         const StateSlot slot = planData(m_plan).m_stateSlots.value(id);
         values.value(slot) = literal.value();
-        run.m_inputValues.insert(element->nameKey(), literal.value());
+        run.m_literalValues.insert(element->nameKey(), literal.value());
 #ifdef QT_DEBUG
         values.initialized[slot] = true;
 #endif
@@ -5113,7 +5113,7 @@ bool SimulationExecution::integrateCurrentStep(const SimulationStepInputs *stepI
     return true;
 }
 
-void SimulationExecution::restoreInputValues(const SimulationStepInputs *stepInputs)
+void SimulationExecution::restoreLiteralValues(const SimulationStepInputs *stepInputs)
 {
     if (!stepInputs)
         return;
@@ -5123,8 +5123,8 @@ void SimulationExecution::restoreInputValues(const SimulationStepInputs *stepInp
         if (!inputKind || *inputKind == ScalarLiteralTargetKind::StockInitialValue)
             continue;
         const ExpandedVariable *element = planData(m_plan).m_model.find(id);
-        const auto literal = element ? m_inputValues.constFind(element->nameKey()) : m_inputValues.constEnd();
-        if (literal != m_inputValues.constEnd())
+        const auto literal = element ? m_literalValues.constFind(element->nameKey()) : m_literalValues.constEnd();
+        if (literal != m_literalValues.constEnd())
             values.value(it.key()) = literal.value();
     }
 }
@@ -5280,7 +5280,7 @@ bool SimulationExecution::advanceOneStep(const SimulationRunner::Cancellation &i
         return stopWithIssue(SimulationRunStatus::Cancelled, 0, "Simulation cancelled", "simulation-cancelled", {}, currentTime);
     if (!integrateCurrentStep(stepInputs))
         return false;
-    restoreInputValues(stepInputs);
+    restoreLiteralValues(stepInputs);
     if (checkpoint)
         *checkpoint = captureCheckpoint();
     return evaluateCurrentPoint(nextStepInputs);
@@ -5346,21 +5346,21 @@ bool SimulationExecution::setCurrentScalarValue(const QString &nameKey, double v
 class InteractiveSimulationSession::Impl
 {
 public:
-    Impl(const SimulationPlan &plan, SimulationInputValues inputValues,
+    Impl(const SimulationPlan &plan, SimulationLiteralValues literalValues,
         std::optional<quint32> randomSeedOverride, InteractiveSimulationSettings settings)
         : plan(plan)
-        , inputValues(std::move(inputValues))
+        , literalValues(std::move(literalValues))
         , checkpointInterval(settings.checkpointIntervalSteps())
     {
-        if (this->inputValues.isEmpty())
-            this->inputValues = plan.defaultInputValues();
+        if (this->literalValues.isEmpty())
+            this->literalValues = plan.defaultLiteralValues();
         RandomStreamState streams;
         randomSeed = randomSeedOverride.value_or(plan.noiseSeed().value_or(streams.defaultSeed()));
     }
 
     std::unique_ptr<SimulationExecution> makeExecution() const
     {
-        return std::make_unique<SimulationExecution>(plan, inputValues, randomSeed);
+        return std::make_unique<SimulationExecution>(plan, literalValues, randomSeed);
     }
 
     SimulationStepInputs inputsAtStep(const QVector<InteractiveEditEntry> &entries, quint64 step,
@@ -5476,7 +5476,7 @@ public:
             if (step < target) {
                 if (!candidate->integrateCurrentStep(activeInputs))
                     return nullptr;
-                candidate->restoreInputValues(activeInputs);
+                candidate->restoreLiteralValues(activeInputs);
             }
         }
         if (restoredHeldValues)
@@ -5522,7 +5522,7 @@ public:
     static constexpr quint64 maximumCheckpointBytes = 64 * 1024 * 1024;
 
     const SimulationPlan &plan;
-    SimulationInputValues inputValues;
+    SimulationLiteralValues literalValues;
     quint32 randomSeed = 0;
     quint64 checkpointInterval = 1024;
     std::unique_ptr<SimulationExecution> execution;
@@ -5534,8 +5534,8 @@ public:
 };
 
 InteractiveSimulationSession::InteractiveSimulationSession(const SimulationPlan &plan,
-    SimulationInputValues inputValues, std::optional<quint32> randomSeedOverride, InteractiveSimulationSettings settings)
-    : m_impl(std::make_unique<Impl>(plan, std::move(inputValues), randomSeedOverride, settings))
+    SimulationLiteralValues literalValues, std::optional<quint32> randomSeedOverride, InteractiveSimulationSettings settings)
+    : m_impl(std::make_unique<Impl>(plan, std::move(literalValues), randomSeedOverride, settings))
 {
 }
 

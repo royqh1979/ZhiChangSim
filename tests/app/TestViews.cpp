@@ -166,16 +166,16 @@ void TestViews::viewCommandsAndUndo()
     QSignalSpy activeSpy(&controller, &DocumentController::activeViewChanged);
     const EntityId first = controller.createVariable(ElementKind::Variable, {10.0, 20.0});
     const EntityId second = controller.createVariable(ElementKind::Variable, {200.0, 20.0});
-    const quint64 simulationRevision = controller.simulationRevision();
-    const quint64 compilationRevision = controller.compilationRevision();
+    const quint64 definitionRevision = controller.definitionRevision();
+    const quint64 planRevision = controller.planRevision();
 
     const ViewId empty = controller.createView(QStringLiteral("Empty"));
     QVERIFY(empty != 0);
     QCOMPARE(controller.activeViewId(), empty);
     QCOMPARE(activeSpy.count(), 1);
     QVERIFY(controller.document().view(empty).projectedElements().isEmpty());
-    QCOMPARE(controller.simulationRevision(), simulationRevision);
-    QCOMPARE(controller.compilationRevision(), compilationRevision);
+    QCOMPARE(controller.definitionRevision(), definitionRevision);
+    QCOMPARE(controller.planRevision(), planRevision);
     QVERIFY(!controller.setActiveViewId(999999));
     QCOMPARE(controller.activeViewId(), empty);
 
@@ -223,8 +223,8 @@ void TestViews::viewCommandsAndUndo()
     QVERIFY(!controller.document().find(connector));
     QVERIFY(!controller.document().find(comment));
     QVERIFY(!controller.deleteView(kDefaultViewId));
-    QCOMPARE(controller.simulationRevision(), simulationRevision);
-    QCOMPARE(controller.compilationRevision(), compilationRevision);
+    QCOMPARE(controller.definitionRevision(), definitionRevision);
+    QCOMPARE(controller.planRevision(), planRevision);
 }
 
 void TestViews::sharedAndPrivateDuplication()
@@ -238,7 +238,7 @@ void TestViews::sharedAndPrivateDuplication()
         LoopDirection::Clockwise, QStringLiteral("Loop"), {100.0, 150.0});
     const LayerId overlay = controller.createLayer(QStringLiteral("Overlay"));
     controller.setElementsLayer({stock}, overlay);
-    const quint64 compilationRevision = controller.compilationRevision();
+    const quint64 planRevision = controller.planRevision();
 
     const ViewId copy = controller.duplicateView(kDefaultViewId);
     QVERIFY(copy != 0);
@@ -271,7 +271,7 @@ void TestViews::sharedAndPrivateDuplication()
     QVERIFY(controller.renameElement(stock, QStringLiteral("Shared stock")));
     QCOMPARE(static_cast<const ModelElement *>(controller.document().find(stock))->displayName(),
         QStringLiteral("Shared stock"));
-    QVERIFY(controller.compilationRevision() > compilationRevision);
+    QVERIFY(controller.planRevision() > planRevision);
 
     QVERIFY(controller.deleteView(copy));
     QVERIFY(controller.document().find(stock));
@@ -330,8 +330,8 @@ void TestViews::addToViewCommands()
     const LayerId targetLayer = controller.createLayer(QStringLiteral("Target Layer"));
     QVERIFY(controller.setActiveLayerId(targetLayer));
     QVERIFY(controller.setActiveViewId(kDefaultViewId));
-    const quint64 simulationRevision = controller.simulationRevision();
-    const quint64 compilationRevision = controller.compilationRevision();
+    const quint64 definitionRevision = controller.definitionRevision();
+    const quint64 planRevision = controller.planRevision();
     const int modelCount = std::distance(controller.document().model().elements().begin(),
         controller.document().model().elements().end());
 
@@ -345,8 +345,8 @@ void TestViews::addToViewCommands()
     QCOMPARE(targetView.layerId(stock), targetLayer);
     QCOMPARE(std::distance(controller.document().model().elements().begin(),
         controller.document().model().elements().end()), modelCount);
-    QCOMPARE(controller.simulationRevision(), simulationRevision);
-    QCOMPARE(controller.compilationRevision(), compilationRevision);
+    QCOMPARE(controller.definitionRevision(), definitionRevision);
+    QCOMPARE(controller.planRevision(), planRevision);
 
     EntityId copiedComment = 0;
     EntityId copiedLoop = 0;
@@ -528,7 +528,7 @@ void TestViews::tabDoubleClickMaximizesCanvas()
     for (QToolBar *toolBar : toolBars)
         toolBarVisibility.push_back(toolBar->isVisible());
     const int commandCount = controller->undoStack().count();
-    const quint64 compilationRevision = controller->compilationRevision();
+    const quint64 planRevision = controller->planRevision();
     const QString viewName = controller->document().view(controller->activeViewId()).name();
 
     QVERIFY(QMetaObject::invokeMethod(tabs, "tabBarDoubleClicked", Qt::DirectConnection,
@@ -558,7 +558,7 @@ void TestViews::tabDoubleClickMaximizesCanvas()
         QCOMPARE(toolBars[index]->isVisible(), toolBarVisibility[index]);
     QCOMPARE(controller->document().view(controller->activeViewId()).name(), viewName);
     QCOMPARE(controller->undoStack().count(), commandCount);
-    QCOMPARE(controller->compilationRevision(), compilationRevision);
+    QCOMPARE(controller->planRevision(), planRevision);
 }
 
 void TestViews::deleteViewGuards()
@@ -779,7 +779,7 @@ void TestViews::chartCommandsAndUndo()
     QVERIFY(!controller.copyChartToLayer(chart, overlay));
     QVERIFY(controller.setLayerState(overlay, true, true, false));
 
-    const quint64 simulationRevision = controller.simulationRevision();
+    const quint64 definitionRevision = controller.definitionRevision();
     const ClipboardData clipboard = controller.copyElements({chart});
     const QVector<EntityId> pasted = controller.pasteClipboard(clipboard, {50.0, 60.0});
     QCOMPARE(pasted.size(), 1);
@@ -790,7 +790,7 @@ void TestViews::chartCommandsAndUndo()
     QVERIFY(!controller.document().find(pasted.front()));
     controller.undoStack().undo();
     QVERIFY(controller.document().find(pasted.front()));
-    QCOMPARE(controller.simulationRevision(), simulationRevision);
+    QCOMPARE(controller.definitionRevision(), definitionRevision);
 }
 
 QObject *createTestViews()

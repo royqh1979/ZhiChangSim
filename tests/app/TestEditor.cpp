@@ -5621,7 +5621,7 @@ void TestEditor::lockAndModelParameterSlider()
     QCOMPARE(parameterProxy->pos().x() + parameterProxy->size().width() / 2.0, scene->item(literal)->pos().x());
     QCOMPARE(parameterProxy->pos().y(), scene->item(literal)->pos().y()
         + scene->item(literal)->shape().boundingRect().bottom() + 4.0);
-    const quint64 compilationRevision = controller->compilationRevision();
+    const quint64 planRevision = controller->planRevision();
     QVERIFY(controller->setModelParameterValue(literal, 4.0));
     QCOMPARE(controller->document().findByName("rate")->equation(), QStringLiteral("4"));
     QVERIFY(controller->setParameterRange(literal, SimulationRange {0.0, 10.0, 0.5}));
@@ -5648,7 +5648,7 @@ void TestEditor::lockAndModelParameterSlider()
     QVERIFY(!slider->isSliderDown());
     QCOMPARE(controller->document().findByName("rate")->equation(), QStringLiteral("10"));
     QCOMPARE(controller->undoStack().count(), beforeDrag + 1);
-    QCOMPARE(controller->compilationRevision(), compilationRevision);
+    QCOMPARE(controller->planRevision(), planRevision);
     QVERIFY(scene->editingLocked());
 
     QTemporaryDir directory;
@@ -5779,7 +5779,7 @@ void TestEditor::wfinvModelParameterSliderDrag()
     QVERIFY(slider->isVisible());
     QCOMPARE(minimum->text(), QStringLiteral("0"));
     QCOMPARE(maximum->text(), QStringLiteral("2"));
-    const quint64 compilationRevision = controller->compilationRevision();
+    const quint64 planRevision = controller->planRevision();
     const int commandCount = controller->undoStack().count();
     const QRect handleBefore = sliderHandleRect(slider);
     const QPoint pressPosition = handleBefore.center();
@@ -5804,7 +5804,7 @@ void TestEditor::wfinvModelParameterSliderDrag()
         (SimulationRange {0.0, 2.0, 0.01}));
     QCOMPARE(value->text(), QStringLiteral("2"));
     QCOMPARE(controller->undoStack().count(), commandCount + 1);
-    QCOMPARE(controller->compilationRevision(), compilationRevision);
+    QCOMPARE(controller->planRevision(), planRevision);
     scene->clearSelection();
     scene->item(coverage->id())->setSelected(true);
     QCOMPARE(minimum->text(), QStringLiteral("0"));
@@ -6892,11 +6892,11 @@ void TestEditor::simulationSettingsAction()
     QCOMPARE(documents->document().simulationSettings(), SimulationSettings {});
     QCOMPARE(documents->document().interactiveSimulationSettings(), InteractiveSimulationSettings {});
 
-    const quint64 simulationRevision = documents->simulationRevision();
-    const quint64 compilationRevision = documents->compilationRevision();
+    const quint64 definitionRevision = documents->definitionRevision();
+    const quint64 planRevision = documents->planRevision();
     QVERIFY(documents->setInteractiveSimulationSettings(InteractiveSimulationSettings(0)));
-    QCOMPARE(documents->simulationRevision(), simulationRevision);
-    QCOMPARE(documents->compilationRevision(), compilationRevision);
+    QCOMPARE(documents->definitionRevision(), definitionRevision);
+    QCOMPARE(documents->planRevision(), planRevision);
     QCOMPARE(documents->document().interactiveSimulationSettings().checkpointIntervalSteps(), quint64(0));
     documents->undoStack().undo();
     QCOMPARE(documents->document().interactiveSimulationSettings(), InteractiveSimulationSettings {});
@@ -6916,9 +6916,9 @@ void TestEditor::appSettingsDialog()
     QVERIFY(autoSaveTimer && autoSaveTimer->isActive());
     const EntityId variable = controller->createVariable(ElementKind::Variable, QPointF());
     const int commandCount = controller->undoStack().count();
-    const quint64 compilationRevision = controller->compilationRevision();
+    const quint64 planRevision = controller->planRevision();
 
-    QTimer::singleShot(0, &window, [&window, controller, variable, commandCount, compilationRevision, autoSaveTimer]() {
+    QTimer::singleShot(0, &window, [&window, controller, variable, commandCount, planRevision, autoSaveTimer]() {
         auto *dialog = qobject_cast<SettingsDialog *>(QApplication::activeModalWidget());
         QVERIFY(dialog);
         QCOMPARE(dialog->pageCount(), 3);
@@ -6957,7 +6957,7 @@ void TestEditor::appSettingsDialog()
         QCOMPARE(chart->chart()->titleFont().pixelSize(), 14);
         QCOMPARE(window.findChild<QDockWidget *>(QStringLiteral("modelDock"))->font().pixelSize(), 14);
         QCOMPARE(controller->undoStack().count(), commandCount);
-        QCOMPARE(controller->compilationRevision(), compilationRevision);
+        QCOMPARE(controller->planRevision(), planRevision);
         QVERIFY(!autoSaveTimer->isActive());
         dialog->findChild<QPushButton *>(QStringLiteral("settingsOkButton"))->click();
     });
@@ -7040,8 +7040,8 @@ void TestEditor::aboutDialog()
     QCOMPARE(aboutAction->menuRole(), QAction::AboutRole);
 
     const int commandCount = controller->undoStack().count();
-    const quint64 simulationRevision = controller->simulationRevision();
-    const quint64 compilationRevision = controller->compilationRevision();
+    const quint64 definitionRevision = controller->definitionRevision();
+    const quint64 planRevision = controller->planRevision();
     const bool locked = scene->editingLocked();
     const int runCount = simulation->runEntries().size();
     const QString previousVersion = QCoreApplication::applicationVersion();
@@ -7081,8 +7081,8 @@ void TestEditor::aboutDialog()
     QCoreApplication::setApplicationVersion(previousVersion);
 
     QCOMPARE(controller->undoStack().count(), commandCount);
-    QCOMPARE(controller->simulationRevision(), simulationRevision);
-    QCOMPARE(controller->compilationRevision(), compilationRevision);
+    QCOMPARE(controller->definitionRevision(), definitionRevision);
+    QCOMPARE(controller->planRevision(), planRevision);
     QCOMPARE(scene->editingLocked(), locked);
     QCOMPARE(simulation->runEntries().size(), runCount);
 }

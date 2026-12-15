@@ -71,7 +71,7 @@ struct AssertionPlan {
 struct PlanData {
     ExpandedModel m_model;
     SimulationSettings m_settings;
-    quint64 m_compilationRevision = 0;
+    quint64 m_modelPlanRevision = 0;
     std::optional<quint32> m_noiseSeed;
     QVector<StateSlot> m_initializationOrder;
     QVector<SimulationTask> m_initializationTasks;

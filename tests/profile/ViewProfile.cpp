@@ -229,8 +229,8 @@ int main(int argc, char **argv)
         [&notifications](ViewId) { ++notifications.activeViews; });
     controller->replaceDocument(std::move(fixture));
     controller->undoStack().clear();
-    const quint64 simulationRevision = controller->simulationRevision();
-    const quint64 compilationRevision = controller->compilationRevision();
+    const quint64 definitionRevision = controller->definitionRevision();
+    const quint64 planRevision = controller->planRevision();
     const quint64 initialChecksum = checksum(controller->document());
 
     for (const ViewDefinition *definition : controller->document().views()) {
@@ -337,8 +337,8 @@ int main(int argc, char **argv)
 
     const bool viewOperationsValid = controller->document().views().size() == 5
         && duplicateViewportsValid && copyProjectionsValid
-        && controller->simulationRevision() == simulationRevision
-        && controller->compilationRevision() == compilationRevision && simulation->runs().isEmpty();
+        && controller->definitionRevision() == definitionRevision
+        && controller->planRevision() == planRevision && simulation->runs().isEmpty();
 
     QTemporaryDir directory;
     if (!directory.isValid())
@@ -362,8 +362,8 @@ int main(int argc, char **argv)
     report("qds_parse_file", 1, parseNs, start, notifications, *scene,
         controller->document().view(controller->activeViewId()), checksum(parsedDocument));
     start = startMeasurement(notifications);
-    const quint64 beforeOpenSimulationRevision = controller->simulationRevision();
-    const quint64 beforeOpenCompilationRevision = controller->compilationRevision();
+    const quint64 beforeOpenSimulationRevision = controller->definitionRevision();
+    const quint64 beforeOpenCompilationRevision = controller->planRevision();
     timer.restart();
     if (!window.openFile(path))
         return 9;
@@ -404,13 +404,13 @@ int main(int argc, char **argv)
 
     const quint64 finalChecksum = checksum(controller->document());
     const bool valid = viewOperationsValid && maximizeValid && controller->document().views().size() == 5
-        && controller->simulationRevision() == beforeOpenSimulationRevision + 1
-        && controller->compilationRevision() == beforeOpenCompilationRevision + 1
+        && controller->definitionRevision() == beforeOpenSimulationRevision + 1
+        && controller->planRevision() == beforeOpenCompilationRevision + 1
         && simulation->runs().isEmpty() && finalChecksum == initialChecksum;
     QTextStream(stdout) << "invariant,views=" << controller->document().views().size()
                         << ",projections=" << projectionCount << ",connectors=" << connectorCount
-                        << ",simulation_revision=" << controller->simulationRevision()
-                        << ",compilation_revision=" << controller->compilationRevision()
+                        << ",simulation_revision=" << controller->definitionRevision()
+                        << ",compilation_revision=" << controller->planRevision()
                         << ",runs=" << simulation->runs().size() << ",duplicate_viewports=" << duplicateViewportsValid
                         << ",copy_projections=" << copyProjectionsValid
                         << ",view_operations_valid=" << viewOperationsValid

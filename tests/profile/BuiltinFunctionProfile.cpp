@@ -21,10 +21,10 @@ int profileInitial(int iterations, int arraySize, bool array, CachedValueKind ki
     Document document;
     document.defineDimension("N", arraySize);
     const std::size_t count = array ? static_cast<std::size_t>(arraySize) : 1;
-    QVector<double> inputValues(arraySize);
+    QVector<double> literalValues(arraySize);
     for (int index = 0; index < arraySize; ++index)
-        inputValues[index] = index + 1.0;
-    const Value input = array ? Value(ArrayValue {{"n"}, {static_cast<std::size_t>(arraySize)}, inputValues})
+        literalValues[index] = index + 1.0;
+    const Value input = array ? Value(ArrayValue {{"n"}, {static_cast<std::size_t>(arraySize)}, literalValues})
                               : Value(3.0);
     const QVector<QString> dimensions = array ? QVector<QString> {"n"} : QVector<QString> {};
     const QVector<std::size_t> shape = array ? QVector<std::size_t> {count} : QVector<std::size_t> {};
@@ -91,9 +91,9 @@ int profileSample(int iterations, int arraySize, bool array, bool update, QTextS
     const std::size_t count = array ? static_cast<std::size_t>(arraySize) : 1;
     const QVector<QString> dimensions = array ? QVector<QString> {"n"} : QVector<QString> {};
     const QVector<std::size_t> shape = array ? QVector<std::size_t> {count} : QVector<std::size_t> {};
-    QVector<double> inputValues(arraySize, 3.0);
+    QVector<double> literalValues(arraySize, 3.0);
     QVector<double> initialValues(arraySize, -1.0);
-    const Value input = array ? Value(ArrayValue {dimensions, shape, inputValues}) : Value(3.0);
+    const Value input = array ? Value(ArrayValue {dimensions, shape, literalValues}) : Value(3.0);
     const Value initial = array ? Value(ArrayValue {dimensions, shape, initialValues}) : Value(-1.0);
     QVector<CachedValuePlan> plans {{count, 0, dimensions, shape}};
     QVector<double> cachedValues(static_cast<int>(count), 0.0);

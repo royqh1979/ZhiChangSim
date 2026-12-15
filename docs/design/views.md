@@ -14,7 +14,7 @@
 - 现有 DiagramDefinition 重命名为 ViewDefinition；Document 持有有序 ViewDefinition 集合。公开查询只有 `views()` 和 `view(ViewId)`，没有 `diagram()`、`defaultView()` 或活动 View 隐式状态。
 - Document 同时拥有全局语义对象、共享 Cloud/Connector 定义和 View 私有对象；ViewDefinition 只拥有投影、布局、Layer 和顺序元数据。
 - 投影键为 `(ViewId, EntityId)`。模型实体、Cloud、Connector 可以有零个或多个投影；Comment/LoopIdentifier 等 View 私有对象恰有一个所属 View。Connector 端点只允许 ModelElement（包括 Flow），不允许 Comment/LoopIdentifier，因此共享 Connector 不依赖任何 View 私有对象。
-- DocumentController 持有活动 ViewId；Document 不知道 UI 当前 View。活动 View 切换不修改语义、不推进 simulationRevision。
+- DocumentController 持有活动 ViewId；Document 不知道 UI 当前 View。活动 View 切换不修改语义、不推进 modelDefinitionRevision/planRevision。
 
 ## 3. 权威对象、投影状态与快照
 
