@@ -4,6 +4,14 @@ add_executable(profile-core
 target_link_libraries(profile-core PRIVATE QDS::Core Qt5::Core)
 add_dependencies(all-profile-targets profile-core)
 
+add_executable(profile-examples
+    ExampleProfile.cpp
+)
+target_include_directories(profile-examples PRIVATE "${CMAKE_SOURCE_DIR}/examples")
+target_link_libraries(profile-examples PRIVATE QDS::IO Qt5::Core)
+target_compile_definitions(profile-examples PRIVATE QDS_EXAMPLES_DIR="${CMAKE_SOURCE_DIR}/examples")
+add_dependencies(all-profile-targets profile-examples)
+
 add_executable(profile-formula
     FormulaProfile.cpp
 )

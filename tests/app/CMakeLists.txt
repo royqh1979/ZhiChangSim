@@ -17,10 +17,12 @@ add_executable(test-app
     TestSliderGroups.cpp
     TestMonteCarloDialog.cpp
     TestIcons.cpp
+    TestExamples.cpp
     ../../src/app/resources/icons.qrc
 )
 target_link_libraries(test-app PRIVATE QDS::Editor Qt5::Test Qt5::Svg)
 target_compile_definitions(test-app PRIVATE
+    QDS_EXAMPLES_DIR="${CMAKE_SOURCE_DIR}/examples"
     QDS_SIR_XMILE_PATH="${CMAKE_SOURCE_DIR}/3rdparty/test-models/samples/SIR/SIR.xmile"
     QDS_MOVE_UNDO_QDS_PATH="${CMAKE_SOURCE_DIR}/tests/data/move-undo.qds"
     QDS_ZH_CN_TS_PATH="${CMAKE_SOURCE_DIR}/translations/ZhiChangSim_zh_CN.ts"
@@ -45,3 +47,4 @@ qds_add_suite_test(editor-canvas-charts test-app TestCanvasCharts)
 qds_add_suite_test(editor-slider-groups test-app TestSliderGroups)
 qds_add_suite_test(editor-monte-carlo test-app TestMonteCarloDialog)
 qds_add_suite_test(icons-resources test-app TestIcons)
+qds_add_suite_test(editor-examples test-app TestExamples)

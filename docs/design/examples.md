@@ -1,6 +1,6 @@
 # 主要功能示例设计
 
-状态：长期约定已确认；现有功能示例盘点与补齐是下一项实际工作，尚未开始。
+状态：长期约定与本轮覆盖清单已确认；13 个正式示例、说明、生成器、专项测试和 profile 已完成双配置验收，当前在独立分支等待审核，尚未提交或合并。
 
 ## 1. 目的与范围
 
@@ -28,8 +28,31 @@
 - 示例中的参数、初始值、仿真设置和相关配置足以复现场景。需要外部数据时，资源与相对路径规则必须一并明确。
 - 对调试有价值的正常与异常表现应如实说明，不为了展示成功而删去功能的关键边界。
 
-## 4. 下一项实际工作
+## 4. 本轮覆盖清单
 
-盘点现有主要功能、`examples/` 覆盖及缺失项，先形成“功能 → 业务背景 → QDS → 操作/预期结果”的覆盖清单，再补齐缺失示例并逐项实际运行验收。当前唯一已入库文件 `examples/assertion-checking.qds` 也需核对业务背景和操作说明是否满足本约定。
+主要功能按用户任务族组织，不为同一算法的每个函数变体机械复制模型。业务背景、操作步骤和预期结果统一写入 `examples/README.md`。
 
-实施时在独立功能分支进行，不借补示例顺带修改生产功能；发现功能 bug 时先记录并报告根因，由用户决定是否另立修复工作。完成后执行适用的自动化验证和全量回归，停止等待审核，不自动提交、合并或推送。
+| QDS | 业务背景 | 主要覆盖 |
+| --- | --- | --- |
+| `teacup.qds` | 茶汤在室温下冷却，并可由恒温加热器补偿热量损失 | 三类 Model Parameters、元素/面板 Slider、Canvas Chart、Euler/RK4、Live、Snapshot、单位 |
+| `workforce-inventory.qds` | 销售阶跃后，企业通过招聘和库存调整恢复交付能力 | 完整 SFD、STEP、Connector/反馈环、多 View/Layer、Run 管理与持久化、Apply Model Parameters、现有 Runs Compare（Compare Parameters 迁移后沿用）、Interactive、Causes/Loop/Units、Sensitivity、预配置 Monte Carlo |
+| `assertion-checking.qds` | 库存与服务能力的业务约束 | Boundary/Conditional Assertions、开关、通过与违例诊断；沿用现有模型 |
+| `lookup-demand.qds` | 需求随时间按非线性曲线变化，并叠加政策阶跃和随机扰动 | 独立 Lookup、Continuous/域外行为、STEP、随机函数与固定种子、图表 |
+| `external-sales.qds` + `external-sales.csv` | 导入带缺失记录的历史销售序列 | Data、GET DIRECT DATA、相对路径、插值、NA 及结果展示 |
+| `supply-chain.qds` | 订单阶跃后，生产延迟和出货平滑影响库存 | Stock/Flow、DELAY1、SMOOTH、动态反馈与积分 |
+| `market-allocation.qds` | 多地区需求在有限供给下按优先级分配 | 数组、ALLOC P、MARKETP、ALLOCATE BY PRIORITY、总量守恒 |
+| `financial-investment.qds` | 项目投资、阶段现金流和折现评价 | NPV、NPVE、INTERNAL RATE OF RETURN、时间输入 |
+| `asset-depreciation.qds` | 多财期资产按计划计提折旧 | 数组、DEPRECIATE BY SCHEDULE、财期递推 |
+| `macro-reporting.qds` | 汇总多条产线的总产量与产能上下界 | 多输出宏、MIN/MAX、宏输出绑定 |
+| `array-operations.qds` | 多家公司收入排序、排名与重排 | 数组、VECTOR SORT ORDER/RANK/REORDER |
+| `matrix-analysis.qds` | 多批次转换矩阵的逆矩阵分析 | 多维数组、INVERT MATRIX、批量矩阵 |
+| `market-equilibrium.qds` | 市场出清价格与产能目标的代数求解 | SIMULTANEOUS、FIND ZERO、残差与收敛结果 |
+
+## 5. 制作与验收工具
+
+- `example-generator` 是显式运行的可重复生成工具，使用 Core/IO 正式 API 创建或导入模型并保存 QDS；测试和 profile 不调用它，不改写源码目录。
+- `test-io --suite=TestExamples` 逐个打开全部示例，检查专项语义并执行实际仿真；外部 Sales 使用 `compileSimulationWithExternalData` 和示例目录，验证相对资源。另以临时目录执行 QDS 保存/重开验收。
+- `profile-examples` 对全部示例重复执行打开、编译和 Run，逐模型输出样本数、checksum、状态及分阶段耗时/计数，用于发现异常解析、编译和结果复制；不设置脱离示例验收需要的性能阈值。固定结果见 [示例 Profile](../profile/examples.md)。
+- 主综合示例还需在真实 MainWindow 中验收 Chart、Slider 面板、View/Layer 和 Model 面板可见语义，不能只凭 Core 编译推断 UI 可用。
+
+实施时不借补示例顺带修改生产功能；发现功能 bug 时先记录并报告根因，由用户决定是否另立修复工作。完成后执行适用的自动化验证和全量回归，停止等待审核，不自动提交、合并或推送。

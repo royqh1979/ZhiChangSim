@@ -53,6 +53,10 @@ cmake --build build-zhichangsim-qt5-release --parallel
 
 构建会通过 `qt5_create_translation` 更新 `translations/qds_zh_CN.ts` 并生成 QM，随后内嵌为 `:/i18n/qds_zh_CN.qm`。系统语言为中文时自动加载简体中文界面，其它语言保留英文；无需额外安装 QM 文件。
 
+## 示例
+
+`examples/` 提供带业务背景、操作步骤和预期结果的可运行 QDS 模型。建议从 `teacup.qds` 的交互式参数控制或 `workforce-inventory.qds` 的完整建模分析流程开始。详见 [示例说明](examples/README.md)。
+
 ## 测试
 
 常规回归使用 `all-test-targets` 和 `ctest --output-on-failure`。MDL 专项测试为 `io-mdl`，Release 性能测量运行 `tests/profile/profile-mdl.exe 50`，用法见 `docs/profile/README.md`。`QDS_ENABLE_XMILE_CORPUS_TESTS` 默认 OFF；修改 XMILE 导入时，配置该选项为 ON 并运行 `io-xmile-corpus`，将验证 `samples/SIR/SIR.xmile` 和全部 67 个 SDXorg XMILE 文件。公式引用变量的孤立判断暂缓并在输出中列出，不支持结构和损坏 XML 必须明确拒绝。
