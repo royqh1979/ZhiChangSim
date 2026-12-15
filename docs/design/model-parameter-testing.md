@@ -18,8 +18,10 @@
 | Constant Flow | 合法 Literal，非参数 | 无 | 不可加入 | 可声明；固定值参与 Run |
 | Constant Flow | 合法 Literal，参数 | 有 | 可加入 | 整个 Run 固定，不在某个 DT 临时注入 |
 | 数组 Stock/Variable/Flow | 任意，非参数 | 无 | 不可加入 | 不建立标量参数，不以首元素代替 |
-| Data/Lookup | 任意 | 无 | 不可加入 | 不提供参数角色或交互式当前值编辑 |
+| Data/Lookup | 任意 | 无 | 不可加入 | 当前不提供参数角色或交互式当前值编辑 |
 | 保留配置 `noise_seed` | 任意 | 无 | 不可加入 | 不作为普通模型参数 |
+
+Lookup 命名备选表及下拉参数是已确认但未实施的后续扩展，不改变本矩阵的当前实现基线；实施前另行补齐其状态转换、持久化、Live、Apply/Compare 和 profile 场景。
 
 元素 Slider 还必须同时满足 Lock、单选和 `canEditFromCanvas()`。画布 Slider 面板的新建候选只含 Model Parameter；既有成员失效时保留并禁用，恢复声明后重新可用。
 
@@ -63,7 +65,7 @@
 - Monte Carlo：混合参数的 Range/Distribution 可保存和执行；取消声明后配置保留但启动明确拒绝；恢复或移除后可执行；历史结果不变。
 - 零参数 Monte Carlo 的独立需求见 [随机分析输入](random-analysis-inputs.md)，不与本术语重构混合。
 - Run/Snapshot/`.qdsrun`：保存全部三类 Literal Values 及目标类型，包括非参数固定定义；tooltip 不把它们误称为 Model Parameter。
-- Runs Compare：仍只比较 Literal Variable。
+- Compare Parameters：覆盖三类 Model Parameters、多 Current Run、非参数排除、Outdated/Unknown 仅列名称和原因，以及 definitionRevision 门禁。
 - MDL/XMILE：Literal Variable 默认参数并生成/保留合法 range；Stock 初值和 Constant Flow 默认非参数；复杂公式、数组、Data/Lookup 不误转。
 - 当前 QDS：参数角色、range 和面板成员完整往返；显式非法组合拒绝，不设置旧 QDS 专用迁移验收。
 

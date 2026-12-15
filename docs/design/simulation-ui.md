@@ -8,7 +8,7 @@
 
 当前 Core 已提供 SimulationSettings、SimulationPlan、同步 SimulationRunner 和不可变 SimulationRun。本设计覆盖建模到运行的完整工作流、命名结果、Workbench Variable、折线图和数据表。命名多 Run 与叠加比较属于基本结果管理；数组、参数扫描、批量实验和蒙特卡洛仍不提前混入首批实现。
 
-目标界面承载已经重新设计，见 [可视化工作区、Run 管理与多 View 设计](visualization-workspace.md)（待评审）：最终只保留 Model、Layer、Model Check 三个常驻 Dock；Run 使用模态管理器，Chart 成为带独立图例的画布对象，Constants 迁入 画布 Slider 面板，Table/Causes Strip/Runs Compare 使用非模态对话框，View 由中央标签栏管理。本文 §2.3、§4 和 §8 中 Run results/Datasets/Constants Dock 的描述是当前实现和迁移来源，不是继续保留平行界面的目标。
+目标界面承载已经重新设计，见 [可视化工作区、Run 管理与多 View 设计](visualization-workspace.md)（待评审）：最终只保留 Model、Layer、Model Check 三个常驻 Dock；Run 使用模态管理器，Chart 成为带独立图例的画布对象，Constants 迁入 画布 Slider 面板，Table/Causes Strip/Compare Parameters 使用非模态对话框，View 由中央标签栏管理。本文 §2.3、§4 和 §8 中 Run results/Datasets/Constants Dock 的描述是当前实现和迁移来源，不是继续保留平行界面的目标。
 
 单击建模方式仅作流程参考，不覆盖本项目已经确定的点击放置和点击连线交互。
 
@@ -34,7 +34,7 @@
 | Graph | — | 在结果区显示 Workbench Variable 的全部已加载 Run 折线 |
 | Table | — | 在结果区显示同一变量的逐时刻数据表 |
 | Causes Strip | — | 以共享时间轴的分组曲线显示 Workbench Variable 及其直接原因 |
-| Runs Compare | — | 比较前两个已加载 Run 的数值 Constant，显示单位、旧值、新值和差值 |
+| Compare Parameters | — | 并列显示勾选 Run 中 Current 条目的 Model Parameters；Outdated/Unknown 只说明不可比较原因 |
 | Manage Runs... | — | 打开模态 Run 管理器 |
 | Simulation settings | — | 打开设置对话框 |
 | Lock model | — | 锁定/解锁普通模型编辑 |
@@ -192,6 +192,7 @@ QDS 只保存当前 Document，不包含 SimulationRun。当前 Run 只存在于
 - 首批采用保守失效规则：公式结构、变量类型、数值对象和 Flow 增删、Flow 端点、数组、宏、Lookup/Data/随机输入、仿真设置、影响结果解释的名称/单位变化、非参数 Literal 数值和 Model Parameter 角色变化都推进 modelDefinitionRevision。Model Parameter 纯数值变化不推进任何 revision，也不使历史 Run 过期。
 - 元素位置、Route、字体、选择/悬停、画布缩放滚动、窗口布局、Parameter range 和不影响计算的 Comment/Connector 展示变化不推进任何 revision。undo 后即使内容碰巧恢复，首批也允许保守地保持 Outdated。
 - Controller 以 planRevision 决定 Plan 是否重新编译，以 modelDefinitionRevision 判断历史 Run 是否过期。任意 Literal 实际数值变化都发出 evaluationRequired；Model Parameter 角色-only 只更新定义与 Run 状态，不触发 Live。非参数 Literal 数值变化可使旧 Run 过期但继续复用 Plan；其它 Plan 内容变化、Document reset 和设置变化仍重新编译。已有 Run 不隐式重载。
+- 当前 Lookup 编辑分类存在已知遗漏：setLookup() 的表内容变化尚未推进双 revision，与上述规则不符。当前 Plan 内嵌 LookupDefinition，正确修复必须使旧 Run 过期并重新编译；未来 Run 级 Lookup 值快照是另一项结构改造，详见 [Lookup 模型与求解器设计](lookup.md#41-revision-与-run-级-lookup-边界)。
 - 运行后的普通模型编辑不修改旧 Run；界面标记 `Results are from an older model`，并提供 Run 按钮刷新。
 - 新名称生成新的 SimulationRun，并置于已加载列表首部；相同名称经确认后也只在新 Run 成功时替换旧记录。失败 Run 可以显示自身诊断，任何失败/取消都不得静默删除旧结果。
 - SimulationRun 的 RunId 在会话内单调递增；runName 用于显示与覆盖判断，RunId 用于信号、加载列表和界面索引，避免改名或同名覆盖时引用错位。
@@ -227,14 +228,18 @@ QDS 只保存当前 Document，不包含 SimulationRun。当前 Run 只存在于
 
 失败或取消的 Run 只展示已完成样本前缀，并在标题中明确状态，不把最后一个点伪装成 stopTime。
 
-### 4.3 原因与 Run 比较（后续分析工具）
+### 4.3 原因与参数比较
 
 - Causes Strip 使用 Workbench Variable 在对应运行副本中的直接原因，显示该变量及 births/deaths 等原因；不能仅凭画面上的 Connector 猜测公式依赖。Variable/Flow 使用 SimulationPlan 在绑定时保存的公式引用（含宏传递依赖），Stock 使用与其端点相连的全部 Flow，不把 Stock 初值公式误当作运行期净流量；运行前不再重复调用 analyzeDocument。
 - 运行副本发布 SimulationRun 时同时保存 `EntityId → 直接原因 EntityId`，与 RunVariableInfo 一样不可变。不同历史 Run 的原因集合取并集，根变量固定为第一条，其余按当时 displayName 排序；某 Run 缺少对应原因序列时跳过该 Run，不用当前 Document 补齐或改写历史原因。数值常量原因也显示为水平线，即使它不在普通变量下拉框中。
 - `CausesStripWidget` 在非模态结果对话框 的 Causes 标签中按变量纵向组织独立 `TimeSeriesChartWidget`。每条使用自己的 Y 轴并叠加该变量的全部已加载 Run；X 轴范围、滚轮缩放和拖动平移在各条之间同步，双击任一条恢复全部条带的完整时间范围。Chart/Data/Causes 标签行为相互独立，不修改模型、命名结果、画布选择或加载状态。
-- Runs Compare 默认比较加载列表的前两个 Run。较新的 Run 作为新值列，次新的作为旧值列；按 nameKey 对齐数值 Constant，显示变量、单位、旧值、新值和 `new-old` 差值。仅比较 `RunVariableInfo.inputKind()==ScalarLiteralTargetKind::LiteralVariable` 的 Variable，Stock 初值和非数值公式不混入 Constant 表。
-- 两侧常量名称取并集并按 displayName 排序，任一侧缺失时对应单元格留空，只有两侧都有序列值时才计算差值。数值格式与现有数据表一致。少于两个已加载 Run 时模型为空，不伪造比较结果；Datasets 的加载变化只重建视图，不修改 Run。
-- Lookup 比较在 Lookup 模型实现后加入。这些工具只是分析视图，不修改模型、命名结果或加载状态。
+- 当前 Runs Compare 迁移为 **Compare Parameters**，动作和页签使用同一名称。它只回答“当前勾选的实验使用了哪些 Model Parameter 取值”，不承担公式、输出曲线、Lookup 或完整模型差异分析。
+- 比较资格只由 `Run.modelDefinitionRevision == DocumentController.definitionRevision()` 决定，即必须为 Loaded 且 Current；planRevision 不另设门禁。沿用 Datasets 现有勾选和加载规则，不增加第二套选择状态，也不再只取前两个 Run。
+- 参数集合取当前 Document 显式声明的全部 Model Parameters，覆盖 Literal Variable、Stock 初值和 Constant Flow。按 nameKey/inputKind 从各 Current Run 的完整 Literal Values 中取匹配值；非参数 Literal 不进入表格。由于 Current 已保证定义和参数角色一致，参数名称、单位、目标类型和角色使用当前 Document，不猜测历史角色。
+- 表格每行是一个 Model Parameter，每列是一个可比较的 Current Run，直接并列显示实际取值，不指定基准、不计算差值。参数缺失时明确显示缺失，不以 0 或当前 Document 值补齐。只有一个 Current Run 时仍显示其参数；没有 Current Run 时不生成虚假数值列。
+- 已勾选且 Loaded 的 Outdated Run 可以在表格上方的说明区列出名称，但不建立参数值列，统一说明“模型定义已变化，无法比较参数”。这里不得写成仅“模型结构变化”，因为非参数 Literal、Model Parameter 角色和 SimulationSettings 等变化同样会推进 definitionRevision。
+- External/Unknown 无法证明与当前模型定义一致，也只列名称和未知原因，不显示参数值。Live/Interactive 临时项不得绕过同一 Current 门禁。
+- 完整 Runs 差异分析作为后续独立议题，见 [完整 Runs 差异分析后续方向](runs-compare-analysis.md)；其中设置、Lookup、时间序列统计和多 Run 矩阵不混入 Compare Parameters。
 
 ## 5. 错误与边界交互
 
@@ -258,7 +263,7 @@ QDS 只保存当前 Document，不包含 SimulationRun。当前 Run 只存在于
 - 画布和 Model 面板选择不改变 Workbench，只联动 Constants；结果 Variable Selection 独立修改 Workbench且不反向选择画布，标题刷新，多选不与 Workbench 状态混淆；
 - Graph/Table 对 Workbench Variable 和全部已加载 Run 的展示，恒定值水平线及表格末时刻；
 - Causes Strip 的空结果、Stock 端点原因、Flow 公式原因、常量原因、历史 Run 原因并集、缺少历史序列、根变量排序、时间轴缩放/复位同步及动态图表可见性；
-- Runs Compare 的新旧 Run 表头、数值差、单位、缺失常量空单元格、非 Constant 排除、少于两个已加载 Run 的空表和 Datasets 加载状态切换；
+- Compare Parameters 的三类 Model Parameters、多 Current Run 并列值、非参数排除、无差值/基准、一个 Current Run、缺失值，以及 Outdated/External Unknown 只列名称和原因；覆盖 Model Parameter 纯数值变化后仍可比较、非参数 Literal/角色/结构变化后禁止比较及 Datasets 勾选和加载状态切换；
 - Datasets 最新优先、加载状态、RunId 稳定性、Close/Close All Output 不删除结果；
 - 缺少公式的画布提示、Model Check 定位、Stock 初值/Flow 方向和单位检查未实现时的明确状态；
 - 变量选择、图表/表格/诊断切换及结果导出；
@@ -286,7 +291,7 @@ QDS 只保存当前 Document，不包含 SimulationRun。当前 Run 只存在于
 3. **非模态结果对话框**：Workbench Variable、命名 Datasets、加载状态、数据表及历史结果过期提示。
 4. **Qt Charts 折线图**：统一 TimeSeriesChartWidget 接口，完成 Workbench/多 Run 叠加交互，并用固定场景 profile 检查回归。
 5. **结果导出与完善**：CSV/PNG、Close All Output、键盘可访问性、翻译、大结果 profile。
-6. **分析工具**：Causes Strip 与数值 Constant 的 Runs Compare 已实现；Lookup 比较、数组结果、参数实验与敏感性分析界面仍分别独立设计。
+6. **分析工具**：Causes Strip 与既有数值 Constant 的 Runs Compare 为当前实现；Compare Parameters 迁移尚未实施。完整 Runs 差异分析、数组结果、参数实验与敏感性分析界面仍分别独立设计。
 
 每阶段单独提交设计所对应的实现和测试；本文件只记录功能设计，不进入 history。
 

@@ -12,7 +12,7 @@ Vensim 语义：每个命名 Run 一个文件，Run 完成即写盘，跨会话�
 - SimulationController 拥有的唯一 RunCatalog；
 - Simulation → Manage Runs... 的模态管理器；
 - Simulation Settings 的 Results 页与 Workspace 目录配置；
-- 现有 Graph/Table/Causes Strip/Runs Compare 改用 Loaded 条目作为输入。
+- 现有 Graph/Table/Causes Strip/Compare Parameters 改用 Loaded 条目作为输入。
 
 本阶段不做：逐 Chart visibleRunIds、画布 Chart、画布 Slider 面板、Live Run、参数实验 Case 落盘、Run 版本历史、回收站、加密/压缩，以及 Results/Constants Dock 删除。现有 Datasets 勾选在本阶段只表示 Loaded；现有 Graph 继续显示其 Loaded 输入，不新增“全局 Chart Visible”第三状态。后续逐 Chart 图例阶段再拆分每个 Chart 的可见性。
 
@@ -48,7 +48,7 @@ RunCatalogEntry
 - Discovered、Loaded 都获得 RunId；加载不改 RunId。跨会话重新扫描允许分配新 RunId。
 - `presentation` 是 Run 会话身份的固有展示属性，由 SimulationController 在普通 Run 完成、快照创建和目录发现时立即分配，不由 MainWindow 或图表按显示顺序补充分配。前 32 个预设颜色用于实线，第二组 32 个复用这些颜色但用于虚线，共 64 种组合；超过后继续生成新颜色，任何现有 `(color,lineStyle)` 组合不得重复。改名、Load/Unload/Reload、Refresh 和 View 切换保持不变；覆盖的新 RunId 重新分配，Delete 移除。Live 使用独立固定展示，不占命名 Run 分配序列。
 - presentation 不写入 `.qdsrun`、QDS、Core SimulationRun 或 undo，也不随目录文件持久化；跨会话重新发现时按新会话分配。所有结果图和 Canvas Chart 只通过 SimulationController 查询，不保留第二份 Run→颜色/线型目录。
-- 新完成的本会话 Run 保存模型定义 `modelDefinitionRevision`，后续按 DocumentController 的同一修订判断 Current/Outdated；纯 Literal Values 数值变化不产生模型定义修订，因此不会使旧 Run 过期。
+- 新完成的本会话 Run 保存模型定义 `modelDefinitionRevision`，后续按 DocumentController 的同一修订判断 Current/Outdated；纯 Model Parameters 数值变化不产生模型定义修订，因此不会使旧 Run 过期。非参数 Literal 数值变化推进定义修订并使旧 Run 过期，即使 planRevision 不变、缓存 Plan 可以复用也一样。
 - `.qdsrun` 虽保存原 modelDefinitionRevision，也不据此伪造跨会话一致性。外部文件加载后 `revisionStatus=Unknown`，界面明确显示 External/Unknown，不冒充 Current，也不声称一定是旧结果。
 - Unload 释放 `run` 数据，保留 RunId、文件名、显示名和诊断；Reload 复用 RunId。
 - Delete 或同名覆盖产生的新 RunId 不复用旧 ID。Run 改名保持 RunId。
@@ -93,7 +93,7 @@ Simulation → Manage Runs... 打开模态对话框；后续 Chart 图例按钮�
 
 - 新文件、打开文件、保存路径变化和 reset 都通过统一 SimulationController 文档会话入口更新 RunCatalog，不在 MainWindow 另存第二份目录。
 - 现有 `runs()/isRunLoaded()` 调用迁移到目录查询；Loaded 快照只包含当前有 `run` 数据的条目。
-- 现有 Datasets 勾选只调用 Load/Unload。Graph/Table/Causes Strip/Runs Compare 不读取 Discovered，不自行维护文件路径。
+- 现有 Datasets 勾选只调用 Load/Unload。Graph/Table/Causes Strip/Compare Parameters 不读取 Discovered，不自行维护文件路径。
 - Run 改名只刷新显示文字；删除/覆盖使使用旧 RunId 的选择失效。当前结果组件仍可在文档 reset 时清空，后续逐 Chart 阶段再实现按 RunId 的细粒度更新。
 - Manage Runs 文件失败通过条目标记、`errorOccurred` 和对话框状态共同呈现，不使用无上下文的全局错误替代逐条诊断。
 
@@ -125,7 +125,7 @@ Simulation → Manage Runs... 打开模态对话框；后续 Chart 图例按钮�
 Run 当前保存执行与追溯所需的完整 `literalValues`，但不保存来源文档的 Model Parameter 角色；角色由当前 Document 持有。本操作以**当前 Document 显式声明的 Model Parameters**为过滤条件，从来源 Run 的完整 Literal Values 中取匹配值，不恢复或猜测来源参数角色。
 
 - 入口仅对单个已 Loaded 且 Current 的 Run 可用；Discovered/未载入条目没有已解析的完整 Literal Values。右键某一行时以该行 Run 为目标，不要求预先选择，也不受其它行的选择状态影响。
-- Current 只表示来源 Run 的 modelDefinitionRevision 与当前 Document 的 definitionRevision 一致；纯 Model Parameters 数值差异不影响 Current。非参数 Literal 数值和 Model Parameter 角色变化都会推进定义修订并禁止 Apply。Outdated 或 External/Unknown 一律禁止，不做逐项兼容性推断。
+- Current 只表示来源 Run 的 modelDefinitionRevision 与当前 Document 的 definitionRevision 一致；纯 Model Parameters 数值差异不影响 Current。非参数 Literal 数值和 Model Parameter 角色变化都会推进定义修订并禁止 Apply。Outdated 或 External/Unknown 一律禁止，不做逐项兼容性推断。Compare Parameters 使用同一定义一致性门禁，详见 simulation-ui.md §4.3。
 - 只应用“当前 Model Parameters ∩ 来源 Run 中具有相同 nameKey/inputKind 的记录值”。当前未被声明为 Model Parameter 的固定 Literal 定义保持原值，即使来源 Run 记录了它。
 - 当前 Model Parameter 在来源 Run 中没有匹配值时保持不变；来源中的其它 Literal Values 不应用到当前非参数目标。
 - 不自动切换任何目标的 Model Parameter 角色，也不要求来源 Run 额外保存该角色。
@@ -138,6 +138,6 @@ Run 当前保存执行与追溯所需的完整 `literalValues`，但不保存来
 
 ### 9.3 验证预留
 
-测试至少覆盖三类 Model Parameters、普通 Current Run、External/Unknown 禁止、未记录项目不变、来源额外 Literal Values 与当前非参数目标不变、无匹配/空差异无命令、原子 undo/redo、来源 Run 不变及不自动运行。GUI 验证 RunManagerDialog 的单选/多选、Loaded/Discovered、Current/Outdated/Unknown 和锁定状态。
+测试至少覆盖三类 Model Parameters、普通 Current Run、External/Unknown 禁止、未记录项目不变、来源额外 Literal Values 与当前非参数目标不变、无匹配/空差异无命令、原子 undo/redo、来源 Run 不变及不自动运行。GUI 验证 Run results 的 Run 列表右键入口、Loaded/Discovered、Current/Outdated/Unknown 和锁定状态；RunManagerDialog 不设置平行 Apply 入口。
 
 Profile 复用 RunCatalog 场景，分别测量全值应用与全值相同的 no-op，记录实际参数数、Document 编辑命令数和修订次数，审查是否逐项重复扫描 Document 或重复编译。实现必须在独立功能分支完成测试、profile、Release 后 Debug 全量回归和自审，不自动提交或合并。

@@ -170,7 +170,7 @@ InteractiveSimulationSession
 
 - 到达 final time 不等于推演结束；不会自动创建 Snapshot，仍可 Backward 并继续新分支。停止会话也不自动创建结果，但需执行下述未保存提示。
 - 创建 Snapshot 时保存当前步序号、净修改日志和全部标量当前值；停止前将当前会话与最近一次 Snapshot 的这些状态直接比较，不只比较日志条数。日志、步序号或当前值任何不同都视为未保存，避免把中间轨迹不同但终点相同的分支误认为已保存；修改后又回到同一 Snapshot 的日志和值仍视为已保存。停止会话时，如果已到 stopTime 且当前分支尚未创建 Snapshot，提示“停止前是否创建 Snapshot？”：Yes 创建后停止，No 明确放弃结果后停止，Cancel 继续会话。当前分支已 Snapshot 则不提示，Snapshot 创建失败时不得停止会话。
-- Snapshot 作为最新普通 Run 进入 RunCatalog，可参与 Graph、Data、Causes Strip 和 Runs Compare，保存输出历史、初始 Literal、随机种子、模型修订和 InteractiveEditLog，普通 Run 的附加日志为空。
+- Snapshot 作为最新普通 Run 进入 RunCatalog，可参与 Graph、Data、Causes Strip 和 Compare Parameters，保存输出历史、初始 Literal、随机种子、模型修订和 InteractiveEditLog，普通 Run 的附加日志为空。
 - Snapshot 是不可变分析结果，不保存可恢复的内部检查点，**不能用于恢复仿真过程**；编辑日志只用于分析和查看，不通过 Snapshot 重放。
 
 ## 7. 生命周期与错误处理

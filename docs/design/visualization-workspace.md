@@ -38,7 +38,7 @@
 | --- | --- |
 | Run results / Datasets | 模态 RunManagerDialog；各分析对话框自己的 Run 控件；Chart 自己的图例 |
 | Graph | 非模态分析结果对话框；持久化 Chart 是另一种独立画布对象 |
-| Table、Causes Strip、Runs Compare | 非模态分析对话框，沿用各自现有 Run 控件 |
+| Table、Causes Strip、Compare Parameters | 非模态分析对话框，沿用各自现有 Run 控件 |
 | Constants | 可持久化 画布 Slider 面板；单变量 Slider 和公式编辑器继续存在 |
 | 编译及模型诊断 | Model Check Dock |
 | Loop、因果树/链、参数扫描、分布计算 | 非模态分析对话框；需要时操作对应 View 的 AssistLayer |
@@ -49,7 +49,7 @@
 
 - RunManagerDialog 是模态管理器：加载/卸载、重命名、删除和刷新期间不操作画布；关闭后各 Chart 按新的 RunCatalog 更新。
 - Simulation Settings、模型定义编辑器和 View 名称编辑继续使用模态对话框。
-- Loop、因果分析和参数扫描结果使用非模态对话框，以便与画布联动；Monte Carlo 分布计算按专项设计使用模态对话框，打开期间保留结果，关闭时释放。现有 Graph、Table、Causes Strip、Runs Compare 已直接迁移为同一个非模态 RunResultsDialog 的标签页，保留各自 Run 控件；Graph 分析对话框和持久画布 Chart 是并存的两类结果承载，不得用创建 Chart 取代打开 Graph。
+- Loop、因果分析和参数扫描结果使用非模态对话框，以便与画布联动；Monte Carlo 分布计算按专项设计使用模态对话框，打开期间保留结果，关闭时释放。现有 Graph、Table、Causes Strip、Compare Parameters 已直接迁移为同一个非模态 RunResultsDialog 的标签页，保留各自 Run 控件；Graph 分析对话框和持久画布 Chart 是并存的两类结果承载，不得用创建 Chart 取代打开 Graph。
 - 对话框不拥有 Document、Run、Scene 或 QGraphicsItem；只持有控制器弱引用和不可变结果共享指针。
 
 ## 3. Document、View 与投影
@@ -209,7 +209,7 @@ Simulation → **Manage Runs...** 和 Chart 图例区的 Manage Runs 按钮打�
 - 图例使用独立 Flow Layout，而非 Qt Charts 默认 QLegend。每项含勾选框、颜色块和名称，按可用宽度自动换行；图例区最多约三行，超出后只显示竖向滚动条。勾选只修改本 Chart，不反写 Loaded 或影响其它结果视图。
 - RunPresentation 按 RunId 在同一会话内跨 Run results 与 Chart 一致，32 个预设颜色先用于实线、再以虚线形成第二组 32 个组合，超过后继续生成不冲突颜色；改名只刷新文字。tooltip 列出全部 Model Parameter 输入并突出与当前 Document 不同的值。
 - 图例区只显示 Run 条目，不含 Runs/Manage Runs header；模态管理器继续从 Simulation 菜单打开。所有 Run 隐藏时保留 Chart 和条目并显示明确空状态，不自动重新勾选。
-- 独立 Canvas Chart 主入口在活动 View 创建 Chart；Graph 主入口继续打开分析结果界面。普通 Run 成功继续自动显示当前 Graph 结果，但不自动创建 Chart。Graph、Table、Causes Strip 和 Runs Compare 暂按现有结构保留，后续迁移为非模态对话框，不新增画布 Chart 式图例。
+- 独立 Canvas Chart 主入口在活动 View 创建 Chart；Graph 主入口继续打开分析结果界面。普通 Run 成功继续自动显示当前 Graph 结果，但不自动创建 Chart。Graph、Table、Causes Strip 和 Compare Parameters 暂按现有结构保留，后续迁移为非模态对话框，不新增画布 Chart 式图例。
 - TimeSeriesChartWidget 继续隔离官方 Qt Charts；Scene 通过受控 Item/代理承载 Graph 或 Causes Strip。标题属于 ChartItem 外框并可拖动，右键统一管理变量、类型和 Layer。Layer Locked 禁止持久对象编辑；全局 Lock model 禁止几何和模型编辑，但允许 Chart Settings 与 Run 勾选、图例滚动、曲线交互等分析操作。
 - Live 作为图例独立临时项固定置首，与已勾选命名 Run 同时显示；命名序列先添加、Live 最后添加并覆盖其它曲线。参数实验 Case 仍由其结果对话框管理，只有显式提升后才成为普通命名 Run。
 
@@ -233,7 +233,7 @@ Simulation → **Manage Runs...** 和 Chart 图例区的 Manage Runs 按钮打�
 - AssistLayer 内容由对应 Scene 持有；切换 View、Source/Scope、模型编辑、文档替换或关闭对话框时按现有规则清理，不销毁容器。
 - 分析对话框不得保存长期 QGraphicsItem 裸指针；定位通过 ViewId + EntityId 重新查询。
 - 被定位实体不在活动 View 时，优先切换到包含它的 View；不擅自复制投影或修改 Layer 显隐。
-- Graph、Table、Causes Strip 和 Runs Compare 已直接迁移现有面板及其当前 Run 控件到同一个非模态 RunResultsDialog，不为它们新增画布 Chart 式 Flow 图例或 visibleRunIds，也不反写 RunCatalog。Graph 对话框与持久画布 Chart 并存，运行完成仍打开 Graph 当前结果，不自动创建 Chart。对话框关闭只隐藏，不销毁 SimulationResultsWidget；再次显示保留标签和控件状态。
+- Graph、Table、Causes Strip 和 Compare Parameters 已直接迁移现有面板及其当前 Run 控件到同一个非模态 RunResultsDialog，不为它们新增画布 Chart 式 Flow 图例或 visibleRunIds，也不反写 RunCatalog。Graph 对话框与持久画布 Chart 并存，运行完成仍打开 Graph 当前结果，不自动创建 Chart。对话框关闭只隐藏，不销毁 SimulationResultsWidget；再次显示保留标签和控件状态。
 - 删除某 View 时，绑定该 View 的分析投影和对话框状态必须失效或关闭，不能保留旧 Scene 指针。
 
 ## 10. 持久化、撤销和互操作

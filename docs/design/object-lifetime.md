@@ -116,7 +116,7 @@ MainWindow 关闭时可以显式 reset 以完成正常会话收尾，但内存�
 
 - QVector 写时复制使返回和保存容器值通常不深度复制数值数据，调用方不再依赖 Run 的内部节点寿命。
 - SimulationRunner 在首次采样前失败或取消时，输出变量元数据可以存在，但 times 和数值序列为空；已完成 Run 至少有一个采样点。
-- App 的 Table、Chart、Runs Compare 只处理已完成命名 Run；空容器直接表示没有可用序列，不影响现有行为。
+- App 的 Table、Chart、Compare Parameters 只处理已完成命名 Run；空容器直接表示没有可用序列，不影响现有行为。
 - 当前只有 Core 测试显式检查 missing 返回 nullptr，没有生产调用需要区分“名称不存在”和“变量存在但尚无样本”。这些断言改为检查空容器。
 - 变量是否属于本次输出由 `variables()` 元数据查询；序列是否有样本由返回容器是否为空表达。未来出现真实区分需求时，再单独增加明确的 `bool &found` 等查询接口，不预先增加 optional/found。
 

@@ -24,7 +24,7 @@ Edit        撤销重做、Lock model；分割线；Select all/Cut/Copy/Copy as 
             （直线/直角/贝塞尔模式、Reset、Lock/unlock、Reroute all）
 View        Panels、Toolbars；分割线；缩放组、网格/吸附、View Level
 Model       Check Model (Ctrl+T)、Units Check (Ctrl+U，禁用表示未提供)
-Simulation  Run/Cancel、Graph/Table/Causes Strip/Runs Compare、Sensitivity、
+Simulation  Run/Cancel、Graph/Table/Causes Strip/Compare Parameters、Sensitivity、
             Parameter sweep（待实施）、Interactive simulation（待实施）、Simulation settings
 Tools       Settings...
 ```

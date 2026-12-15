@@ -59,6 +59,26 @@ LookupDefinition 以值存入 ElementSnapshot 和 ModelElement；编译时复制
 - `LOOKUP SLOPE(table,x,mode)` 返回分段斜率，内部顶点取前后斜率平均，端点取相邻段；域外 mode 0 返回 0、1 使用最近段、-1 返回 `:NA:`。重复 x 已由 LookupDefinition 严格递增不变量拒绝，不产生另一套重复点结果。
 - VECTOR LOOKUP 的 mode 0–9 已实现：5/8 分别为普通/外推反演，6/9 分别为域外 NA/最近段外推斜率，域外和 NA 结果使用 `:NA:`，不以普通数值结果替代。
 
+### 4.1 Revision 与 Run 级 Lookup 边界
+
+在当前所有权结构下，LookupDefinition 内嵌于 Plan 的 ExpandedModel，BoundLookupCall 直接绑定 Plan 内定义，Run 没有独立的 Lookup 表覆盖通道。因此任何独立或内联 Lookup 定义变化都必须同时推进 definitionRevision 和 planRevision：旧 Run 变为 Outdated，下一次求值重新编译 Plan，Live 通过 planRevision 变化触发刷新。不能把它归入可通过 SimulationLiteralValues 替换的纯数值输入。
+
+当前实现存在已确认的分类缺陷：DocumentController::setLookup() 虽产生包含 Lookup before/after 的 ChangeSet，modelChangeEffects() 却未比较 Lookup 定义，导致表内容编辑不推进上述两个 revision。§6 中“修改定义后重新编译生效”是必须具备的行为，不是对当前缺陷已修复的声明。修复时应独立覆盖独立/内联 Lookup、undo/redo、Run Current/Outdated、Plan 实际重建和 Live 刷新，不得只增加计数器而保留旧绑定。
+
+长期若确有需要，可以另行设计 Run 级不可变 Lookup 值快照：Plan 只保存 Lookup 身份、调用结构和值槽，Request/Run 固定本次表内容，从而像 Literal Values 一样在不重编 Plan 的情况下开展对照实验。这会改变 Plan/Request/Run 的所有权、比较与持久化边界，是独立结构重构；在此之前不得通过跳过 planRevision 来冒充该能力，也不混入 Apply Model Parameters 或 Compare Parameters。完整 Runs 差异分析允许跨 definitionRevision、但要求同 planRevision，因此只有完成该值通道后，Lookup 表差异才能成为合法比较内容；当前不同 Lookup 定义的 Run 不得绕过同 Plan 门禁。
+
+### 4.2 命名备选表与 Lookup Model Parameter（方向已确认，未实施）
+
+一个逻辑 Lookup 可以拥有多组命名备选表，例如 Demand Curve 下的 Low、Base、High。备选表属于同一个 Lookup，不拆成多个独立 Lookup 元素，也不在切换时改写调用方公式。公式始终保持 `"Demand Curve"(TIME)`，变化的是该逻辑 Lookup 本次使用的表值。
+
+Lookup 可以显式声明为 Model Parameter。此时其参数值是“选中的命名表”，而不是数值 Literal；用户通过下拉框切换，数值 Literal 参数继续使用 Slider。选择变化只更换运行输入：Live 从 initialTime 完整重算，Lookup 身份、调用关系和 Plan 保持不变，旧 Run 不因此过期。每个 Request/Run 必须固定选中表的不可变内容以及用于显示的选择身份，不能只保存一个以后可能指向其它内容的可写引用。
+
+该能力可以表示预定税率政策、需求路径等随时间变化的外部输入；Discrete 表表示阶跃，Continuous 表表示插值路径。它描述的是预先定义的整套情景，不替代用户在交互过程中临时施加冲击的 External Shock Timeline。
+
+Lookup Model Parameter 的目标语义应与 Apply/Compare Parameters 一致：Apply 可以恢复选中的表，Compare Parameters 可以并列选择结果，完整 Runs 差异分析则在同 Plan 门禁下比较实际表内容。上述 Apply/Compare 扩展均属于该后续功能的设计与验收，不表示当前已完成的三类标量 Apply 已支持 Lookup，也不自动扩大当前 Compare Parameters 的实施批次。
+
+实施前仍需定稿备选表的稳定身份、默认选择、编辑/重命名/删除与 undo/redo、QDS/XMILE 映射、画布下拉框及面板承载、Sensitivity/Monte Carlo 是否适用，以及完整测试和 profile。当前 Document/Plan/Run 均尚未实现该能力。
+
 ## 5. 持久化与 XMILE
 
 ### QDS

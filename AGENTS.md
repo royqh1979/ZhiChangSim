@@ -68,6 +68,7 @@
 
 - 测试使用 Qt Test，CTest 接入根目录构建。现有测试按领域组织为 `test-core`、`test-formula`、`test-simulation`、`test-state-functions`、`test-io`、`test-app`；CTest 保持按测试类分项，直接诊断可用 `test-simulation --suite=TestSimulation dataVariables` 这类入口加 `--suite` 和可选测试函数参数。未来敏感性分析使用独立 `test-sensitivity`，不并入仿真入口。
 - 任何新增功能必须同时提供完整单元测试和可重复运行的性能 profile；覆盖正常路径、边界、错误、撤销/重做（如适用）及持久化（如适用），未经测试和 profile 验证不得视为完成。
+- 所有主要功能必须提供 `examples/` 下的可操作示例，包含明确的模型业务背景和实际可用的 `.qds` 文件，便于用户试验和开发调试；示例不替代单元测试或 profile。具体组织与验收见 `docs/design/examples.md`。
 - 完整回归必须先 Release 后 Debug，分别构建 `all-test-targets` 并执行 `ctest --output-on-failure`；两种构建均通过才算完成。
 - 修改 XMILE 导入功能时，除常规回归外必须显式开启 `QDS_ENABLE_XMILE_CORPUS_TESTS`，使用 `3rdparty/test-models` 全量 XMILE 语料验证；该选项默认 OFF，不得用跳过列表掩盖回归。
 - 测试按被测组件职责放入对应目录和领域测试目标，不得因链接方便混放，也不得退回一个测试类一个可执行文件。
