@@ -119,6 +119,7 @@ class TestInteractiveSimulationUi : public QObject
 
 private slots:
     void sessionToolbarCanvasAndResults();
+    void interactivePagesVisibility();
     void allScalarElementsAcceptCurrentValues();
     void selectedExternalTextUsesSelectionColor();
     void holdFromCanvasAndResults();
@@ -208,8 +209,10 @@ void TestInteractiveSimulationUi::sessionToolbarCanvasAndResults()
     QTRY_VERIFY(!simulation->interactiveSimulationEnabled());
     QTRY_VERIFY(!toolBar->isVisible());
     QVERIFY(!stockItem->currentDisplayValue());
-    QVERIFY(tabs->indexOf(results) < 0);
-    QVERIFY(tabs->indexOf(history) < 0);
+    QVERIFY(!tabs->isTabVisible(tabs->indexOf(results)));
+    QVERIFY(!tabs->isTabVisible(tabs->indexOf(history)));
+    QVERIFY(!results->isVisible());
+    QVERIFY(!history->isVisible());
 
     action->trigger();
     QVERIFY(!simulation->setInteractiveCurrentValue(ids.stock, 5.0));
@@ -238,6 +241,51 @@ void TestInteractiveSimulationUi::sessionToolbarCanvasAndResults()
     QCOMPARE(simulation->runEntries().size(), 2);
     action->trigger();
     QTRY_VERIFY(!simulation->interactiveSimulationEnabled());
+}
+
+void TestInteractiveSimulationUi::interactivePagesVisibility()
+{
+    MainWindow window;
+    window.show();
+    createModel(window);
+    auto *simulation = window.findChild<SimulationController *>();
+    auto *dialog = window.findChild<QDialog *>("runResultsDialog");
+    auto *tabs = window.findChild<QTabWidget *>("resultsTabs");
+    auto *results = window.findChild<QTableWidget *>("interactiveResultsTable");
+    auto *history = window.findChild<QTableWidget *>("interactiveEditHistoryTable");
+    QVERIFY(simulation && dialog && tabs && results && history);
+    dialog->show();
+    QVERIFY(QTest::qWaitForWindowExposed(dialog));
+
+    QVERIFY(!results->isVisible());
+    QVERIFY(!history->isVisible());
+    const int resultsIndex = tabs->indexOf(results);
+    const int historyIndex = tabs->indexOf(history);
+    QVERIFY(resultsIndex >= 0);
+    QVERIFY(historyIndex >= 0);
+    QVERIFY(!tabs->isTabVisible(resultsIndex));
+    QVERIFY(!tabs->isTabVisible(historyIndex));
+
+    window.findChild<QAction *>("interactiveSimulationAction")->trigger();
+    QTRY_VERIFY(simulation->interactiveSimulationEnabled());
+    QVERIFY(tabs->isTabVisible(resultsIndex));
+    QVERIFY(tabs->isTabVisible(historyIndex));
+    tabs->setCurrentWidget(results);
+    QTRY_VERIFY(results->isVisible());
+    tabs->setCurrentWidget(history);
+    QTRY_VERIFY(history->isVisible());
+
+    window.findChild<QAction *>("interactiveSimulationAction")->trigger();
+    QTRY_VERIFY(!simulation->interactiveSimulationEnabled());
+    QVERIFY(!tabs->isTabVisible(resultsIndex));
+    QVERIFY(!tabs->isTabVisible(historyIndex));
+    QVERIFY(!results->isVisible());
+    QVERIFY(!history->isVisible());
+    dialog->close();
+    dialog->show();
+    QVERIFY(QTest::qWaitForWindowExposed(dialog));
+    QVERIFY(!results->isVisible());
+    QVERIFY(!history->isVisible());
 }
 
 void TestInteractiveSimulationUi::allScalarElementsAcceptCurrentValues()

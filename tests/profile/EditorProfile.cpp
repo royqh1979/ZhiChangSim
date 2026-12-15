@@ -50,6 +50,8 @@
 #include <QTemporaryDir>
 #include <QThread>
 #include <QTableView>
+#include <QTableWidget>
+#include <QTabWidget>
 #include <QTextStream>
 #include <QToolButton>
 #include <QSpinBox>
@@ -1218,6 +1220,29 @@ int main(int argc, char **argv)
         ++showCurrentCount;
     }
     const qint64 showCurrentNs = timer.nsecsElapsed();
+
+    auto *resultsTabs = resultsWidget.findChild<QTabWidget *>(QStringLiteral("resultsTabs"));
+    auto *interactiveResults = resultsWidget.findChild<QTableWidget *>(QStringLiteral("interactiveResultsTable"));
+    auto *editHistory = resultsWidget.findChild<QTableWidget *>(QStringLiteral("interactiveEditHistoryTable"));
+    if (!resultsTabs || !interactiveResults || !editHistory)
+        return 95;
+    const int interactiveResultsIndex = resultsTabs->indexOf(interactiveResults);
+    const int editHistoryIndex = resultsTabs->indexOf(editHistory);
+    timer.restart();
+    int interactiveVisibilityCount = 0;
+    for (int index = 0; index < count; ++index) {
+        if (!session.setInteractiveSimulationEnabled(true))
+            return 95;
+        if (!session.setInteractiveSimulationEnabled(false))
+            return 95;
+        ++interactiveVisibilityCount;
+    }
+    const qint64 interactiveVisibilityNs = timer.nsecsElapsed();
+    if (resultsTabs->indexOf(interactiveResults) != interactiveResultsIndex
+        || resultsTabs->indexOf(editHistory) != editHistoryIndex
+        || resultsTabs->isTabVisible(interactiveResultsIndex) || resultsTabs->isTabVisible(editHistoryIndex)
+        || interactiveResults->isVisible() || editHistory->isVisible())
+        return 95;
     resultsWidget.showCausesStrip();
     auto *causesStrip = resultsWidget.findChild<CausesStripWidget *>();
     if (!causesStrip || causesStrip->charts().size() != 2) {
@@ -1639,6 +1664,8 @@ int main(int argc, char **argv)
                         << resultsRefreshNs / 1000.0 / resultsRefreshCount << "\n"
                         << "results_show_current," << showCurrentCount << "," << showCurrentNs / 1e6 << ","
                         << showCurrentNs / 1000.0 / showCurrentCount << "\n"
+                        << "interactive_tab_visibility," << interactiveVisibilityCount << "," << interactiveVisibilityNs / 1e6 << ","
+                        << interactiveVisibilityNs / 1000.0 / interactiveVisibilityCount << "\n"
                         << "causes_strip_refresh," << causesStripCount << "," << causesStripNs / 1e6 << ","
                         << causesStripNs / 1000.0 / causesStripCount << "\n"
                         << "runs_compare_bind," << runsCompareCount << "," << runsCompareNs / 1e6 << ","
@@ -1699,7 +1726,7 @@ int main(int argc, char **argv)
         && exportedModelCount == originalModelCount && sirModelCount == 8 && sirConnectorCount == 6 && sirRoutesAutomatic
         && !dependentArrows.empty() && dependentEndpointChecksum != 0.0
         && sessionCount == count && sessionSamples == count * 2 && tableRowCount == count * 2
-        && resultsRefreshCount == count && showCurrentCount == count && settingsDialogCount == count
+        && resultsRefreshCount == count && showCurrentCount == count && interactiveVisibilityCount == count && settingsDialogCount == count
         && appSettingsDialogCount == count && aboutDialogCount == count && aboutMetadataCheckCount == count * 3
         && definitionDialogCount == count
         && parameterUpdateCount == 1000 && parameterRangeCount == 1000
