@@ -456,8 +456,11 @@ void TestCanvasCharts::chartCreationToolPreviewAndContinuous()
         if (element.kind() == ElementKind::Chart)
             QCOMPARE(static_cast<const ChartDefinition &>(element).data().variableNameKey, QString());
     }
-    window.findChild<QAction *>(QStringLiteral("selectAction"))->trigger();
+    send(QEvent::MouseButtonPress, second, Qt::RightButton, Qt::RightButton);
+    send(QEvent::MouseButtonRelease, second, Qt::RightButton, Qt::NoButton);
     QCOMPARE(scene->tool(), DiagramScene::Tool::Select);
+    QVERIFY(window.findChild<QAction *>(QStringLiteral("selectAction"))->isChecked());
+    QVERIFY(!action->isChecked());
     for (QGraphicsItem *graphics : scene->items()) {
         const QGraphicsObject *object = graphics->toGraphicsObject();
         QVERIFY(!object || object->objectName() != QStringLiteral("creationPreview"));

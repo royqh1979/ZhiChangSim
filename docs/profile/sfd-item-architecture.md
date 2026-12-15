@@ -137,7 +137,7 @@
 
 ## 内联名称编辑
 
-运行 `profile-editor 1000`，使用同上述静态 Release 环境。`inline_rename` 每轮通过真实 View 双击 Stock、创建 QGraphicsProxyWidget 内联编辑器、输入名称并按 Enter 提交，再于计时外 undo 恢复。计时包含编辑器创建、场景交互、ChangeSet 和 Item 刷新，不包含撤销清理。
+运行 `profile-editor 1000`，使用同上述静态 Release 环境。`inline_rename` 每轮先选中 Stock，再通过真实 View 单击名称、创建 QGraphicsProxyWidget 内联编辑器、输入名称并按 Enter 提交，再于计时外 undo 恢复。计时包含编辑器创建、场景交互、ChangeSet 和 Item 刷新，不包含选中准备与撤销清理。
 
 | 操作 | 数量 | 总耗时 ms | 每操作 μs |
 | --- | ---: | ---: | ---: |
@@ -284,7 +284,7 @@ CMake 使用 `qt5_add_translation` 从 TS 生成 QM 并经 RCC 内嵌，TS 变�
 | 2 | 1000 | 2.6790 | 2.6790 |
 | 最终边界回归 | 1000 | 2.5261 | 2.5261 |
 
-同一工具会话复用一个正式 `VariableItem`，每次移动只更新位置，不重新创建或销毁图元。计时结束后 Document 元素数和 undo 命令数均为 0。GUI 回归覆盖主窗口无绘图元素 Dock、四种工具栏实体按钮点击、预览命中禁用、离开隐藏、PNG 排除、远距离预览不改变 Scene/适配边界、Esc/右键/文档重置取消、实际放置及 undo/redo；另从真实工具栏连续创建两条 Flow 和两条 Arrow，验证工具保持勾选，点击 Select 后才退出。
+同一工具会话复用一个正式 `VariableItem`，每次移动只更新位置，不重新创建或销毁图元。计时结束后 Document 元素数和 undo 命令数均为 0。GUI 回归覆盖主窗口无绘图元素 Dock、四种工具栏实体按钮点击、预览命中禁用、离开隐藏、PNG 排除、远距离预览不改变 Scene/适配边界、Esc/右键/文档重置取消、实际放置及 undo/redo；另从真实工具栏连续创建两条 Flow 和两条 Arrow，验证工具保持勾选，右键或点击 Select 后退出。
 
 
 ## Flow 非法端点预览校验
@@ -297,3 +297,19 @@ CMake 使用 `qt5_add_translation` 从 TS 生成 QM 并经 RCC 内嵌，TS 变�
 运行 `profile-editor 1000`，文档包含 1000 个分类元素及连接。`model_panel_refresh` 在相同 Document 上重复刷新 1000 次，总耗时 1186.95 ms（1186.95 μs/次）；`model_panel_filter` 交替过滤 Stock/Variable 1000 次，总耗时 227.978 ms（227.978 μs/次）。同轮 `creation_preview_move` 为 2.8771 ms/1000 次，undo 命令数为 0。
 
 分类和 EntityId→树项索引复用现有节点；刷新只处理实际增删、移动和改名，过滤只切换可见性。回归覆盖全部八类、名称排序、改名重排、删除/undo 恢复、过滤、双击激活和文档替换。定位过程与两次取消运行记录见 `docs/history/2026-12-04-model-panel-refresh-done.md`。
+
+## 创建工具右键取消
+
+`creation_tool_right_cancel` 对 Variable/Comment 各执行 1000 次激活、右键取消和预览清理；`route_tool_right_cancel` 对 Flow/Connector 各执行 1000 次源点按下、右键取消。两类操作均验证回到 Select，Document 元素和撤销命令不变。真实 MainWindow 工具栏同步及 Chart/Slider Group 右键由单元测试覆盖。
+
+前台 Release `profile-editor 100` 完整通过全部场景，相关结果：
+
+| 操作 | 数量 | 总耗时 ms | 每操作 µs |
+| --- | ---: | ---: | ---: |
+| creation_tool_right_cancel | 2000 | 2.4771 | 1.23855 |
+| route_tool_right_cancel | 2000 | 9.3209 | 4.66045 |
+| tool_right_cancel_undo_commands | 0 | — | — |
+
+连线取消多出的工作来自橡皮线创建与销毁；没有新增 Document 遍历、编辑命令或持久化。上述耗时只用于同场景后续复核，不声称相对旧交互的性能收益。
+
+正式 `profile-editor 1000` 在前台 300 秒内未返回，转入后台后已停止，没有采用该轮计时。为运行完整 profile，两处过期夹具同步修正：内联改名改为现行“先选中、再单击”，参数 Slider 场景在写值前显式声明 Model Parameter；不改变生产代码语义。

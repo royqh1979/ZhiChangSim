@@ -357,6 +357,16 @@ void TestSliderGroups::creationAndPersistence()
     QVERIFY(!window.findChild<QDockWidget *>(QStringLiteral("constantsDock")));
     QCOMPARE(sliderItems(scene)[0]->widget()->rowCount(), 2);
     QCOMPARE(sliderItems(scene)[1]->widget()->rowCount(), 2);
+    const QPoint cancelPoint = view->viewport()->rect().center();
+    QMouseEvent cancelPress(QEvent::MouseButtonPress, cancelPoint, view->viewport()->mapToGlobal(cancelPoint),
+        Qt::RightButton, Qt::RightButton, Qt::NoModifier);
+    QApplication::sendEvent(view->viewport(), &cancelPress);
+    QMouseEvent cancelRelease(QEvent::MouseButtonRelease, cancelPoint, view->viewport()->mapToGlobal(cancelPoint),
+        Qt::RightButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(view->viewport(), &cancelRelease);
+    QCOMPARE(scene->tool(), DiagramScene::Tool::Select);
+    QVERIFY(window.findChild<QAction *>(QStringLiteral("selectAction"))->isChecked());
+    QVERIFY(!create->isChecked());
 
     QSettings settings;
     const QString deletePreference = QStringLiteral("editing/canvasDeleteAction");

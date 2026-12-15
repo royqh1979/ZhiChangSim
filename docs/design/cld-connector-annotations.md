@@ -37,7 +37,7 @@
 
 - **工具栏下拉组**：现有 `addToolAction` 的单一 Arrow action 替换为 QToolButton（MenuButtonPopup）+ 三个 checkable QAction（Connector/Connector+/Connector−）组成的互斥组；按钮默认 action 跟随最近选择，绘图元素不进入 Edit 菜单。DiagramScene 的 Tool 枚举保持 `Connect`，创建极性作为 Scene 的创建参数（`setCreationPolarity`），成功创建后保持当前工具与极性，可连续创建。
 - **右键菜单**：`DiagramScene::contextMenuEvent` 对 ArrowItem 增加 Polarity 子菜单（三个 checkable 项，当前项勾选）和 Delay checkable 项；锁定编辑时禁用（标注是文档编辑，遵守 lock 语义）。
-- Esc/右键/切换工具取消连线的既有行为不变；极性选择不影响端点合法性和橡皮线预览。
+- Esc/右键取消当前连线并直接回到 Select，切换工具取消连线并进入新工具；极性选择不影响端点合法性和橡皮线预览。
 
 ## 6. 测试与 profile
 

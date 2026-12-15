@@ -247,6 +247,57 @@ int main(int argc, char **argv)
     if (!creationController.document().elements().empty() || creationController.undoStack().count() != 0)
         return 71;
 
+    const DiagramScene::Tool placementTools[] = {
+        DiagramScene::Tool::AddVariable, DiagramScene::Tool::AddComment};
+    int creationToolCancelCount = 0;
+    timer.restart();
+    for (int index = 0; index < 1000; ++index) {
+        for (const DiagramScene::Tool tool : placementTools) {
+            creationScene.setTool(tool);
+            QGraphicsSceneMouseEvent cancel(QEvent::GraphicsSceneMousePress);
+            cancel.setButton(Qt::RightButton);
+            cancel.setButtons(Qt::RightButton);
+            cancel.setScenePos(QPointF(100.0, 100.0));
+            QApplication::sendEvent(&creationScene, &cancel);
+            if (creationScene.tool() != DiagramScene::Tool::Select || creationPreviewItem(creationScene))
+                return 90;
+            ++creationToolCancelCount;
+        }
+    }
+    const qint64 creationToolCancelNs = timer.nsecsElapsed();
+    if (!creationController.document().elements().empty() || creationController.undoStack().count() != 0)
+        return 91;
+
+    DocumentController routeCancelController;
+    DiagramScene routeCancelScene(&routeCancelController);
+    routeCancelController.createVariable(ElementKind::Stock, QPointF());
+    routeCancelController.createVariable(ElementKind::Variable, QPointF(240.0, 0.0));
+    const DiagramScene::Tool routeTools[] = {DiagramScene::Tool::AddFlow, DiagramScene::Tool::Connect};
+    int routeToolCancelCount = 0;
+    timer.restart();
+    for (int index = 0; index < 1000; ++index) {
+        for (const DiagramScene::Tool tool : routeTools) {
+            routeCancelScene.setTool(tool);
+            QGraphicsSceneMouseEvent press(QEvent::GraphicsSceneMousePress);
+            press.setButton(Qt::LeftButton);
+            press.setButtons(Qt::LeftButton);
+            press.setScenePos(QPointF());
+            QApplication::sendEvent(&routeCancelScene, &press);
+            QGraphicsSceneMouseEvent cancel(QEvent::GraphicsSceneMousePress);
+            cancel.setButton(Qt::RightButton);
+            cancel.setButtons(Qt::RightButton);
+            cancel.setScenePos(QPointF(120.0, 0.0));
+            QApplication::sendEvent(&routeCancelScene, &cancel);
+            if (routeCancelScene.tool() != DiagramScene::Tool::Select)
+                return 92;
+            ++routeToolCancelCount;
+        }
+    }
+    const qint64 routeToolCancelNs = timer.nsecsElapsed();
+    if (std::distance(routeCancelController.document().elements().begin(),
+        routeCancelController.document().elements().end()) != 2)
+        return 93;
+
     DocumentController areaController;
     DiagramScene areaScene(&areaController);
     areaController.createVariable(ElementKind::Stock, QPointF());
@@ -399,15 +450,13 @@ int main(int argc, char **argv)
     int inlineRenameCount = 0;
     for (int index = 0; index < count; ++index) {
         const QPoint point = renameView.mapFromScene(renameScene.item(renameStock)->center());
+        renameScene.clearSelection();
+        renameScene.item(renameStock)->setSelected(true);
         timer.restart();
         QMouseEvent press(QEvent::MouseButtonPress, point, renameView.viewport()->mapToGlobal(point), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(renameView.viewport(), &press);
-        QMouseEvent firstRelease(QEvent::MouseButtonRelease, point, renameView.viewport()->mapToGlobal(point), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
-        QApplication::sendEvent(renameView.viewport(), &firstRelease);
-        QMouseEvent doubleClick(QEvent::MouseButtonDblClick, point, renameView.viewport()->mapToGlobal(point), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
-        QApplication::sendEvent(renameView.viewport(), &doubleClick);
-        QMouseEvent secondRelease(QEvent::MouseButtonRelease, point, renameView.viewport()->mapToGlobal(point), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
-        QApplication::sendEvent(renameView.viewport(), &secondRelease);
+        QMouseEvent release(QEvent::MouseButtonRelease, point, renameView.viewport()->mapToGlobal(point), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(renameView.viewport(), &release);
         QLineEdit *editor = inlineNameEditor(renameScene);
         if (!editor)
             return 22;
@@ -1325,6 +1374,7 @@ int main(int argc, char **argv)
     const EntityId sliderRate = sliderController->createVariable(ElementKind::Variable, QPointF());
     sliderController->renameElement(sliderRate, "rate");
     sliderController->setEquation(sliderRate, "2");
+    sliderController->setModelParameter(sliderRate, true);
     auto *lockAction = sliderWindow.findChild<QAction *>(QStringLiteral("lockAction"));
     auto *sliderScene = sliderWindow.findChild<DiagramScene *>();
     if (!lockAction || !sliderScene)
@@ -1520,6 +1570,11 @@ int main(int argc, char **argv)
                         << "creation_preview_move," << creationPreviewMoveCount << "," << creationPreviewNs / 1e6 << ","
                         << creationPreviewNs / 1000.0 / creationPreviewMoveCount << "\n"
                         << "creation_preview_undo_commands,0,,\n"
+                        << "creation_tool_right_cancel," << creationToolCancelCount << "," << creationToolCancelNs / 1e6 << ","
+                        << creationToolCancelNs / 1000.0 / creationToolCancelCount << "\n"
+                        << "route_tool_right_cancel," << routeToolCancelCount << "," << routeToolCancelNs / 1e6 << ","
+                        << routeToolCancelNs / 1000.0 / routeToolCancelCount << "\n"
+                        << "tool_right_cancel_undo_commands,0,,\n"
                         << "rubber_band_resize,1000," << areaResizeNs / 1e6 << "," << areaResizeNs / 1000.0 / 1000 << "\n"
                         << "space_pan,1000," << spacePanNs / 1e6 << "," << spacePanNs / 1000.0 / 1000 << "\n"
                         << "space_focus_reset,1000," << spaceFocusResetNs / 1e6 << "," << spaceFocusResetNs / 1000.0 / 1000 << "\n"
