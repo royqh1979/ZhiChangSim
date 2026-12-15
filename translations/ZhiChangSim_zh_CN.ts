@@ -4550,6 +4550,27 @@ Count: %2</source>
         <source>A different Run file already uses this name.</source>
         <translation>另一个 Run 文件已使用此名称。</translation>
     </message>
+
+    <message>
+        <source>Model Parameters can only be applied while no simulation or Interactive session is active.</source>
+        <translation>只有当前没有运行中的仿真或交互式会话时，才能应用模型参数。</translation>
+    </message>
+    <message>
+        <source>The selected Run is not available.</source>
+        <translation>所选 Run 不可用。</translation>
+    </message>
+    <message>
+        <source>Model Parameters can only be applied from a loaded Current Run.</source>
+        <translation>只能应用已载入且 Current 的 Run 中的模型参数。</translation>
+    </message>
+    <message>
+        <source>The selected Run contains an invalid Literal value.</source>
+        <translation>所选 Run 包含无效的 Literal 值。</translation>
+    </message>
+    <message>
+        <source>The Model Parameters could not be applied.</source>
+        <translation>无法应用模型参数。</translation>
+    </message>
 </context>
 <context>
     <name>SimulationIntegrationPage</name>
@@ -4918,6 +4939,26 @@ Count: %2</source>
         <location filename="../src/app/SimulationResultsWidget.cpp" line="327"/>
         <source>Live — %1 samples</source>
         <translation>实时 — %1 个样本</translation>
+    </message>
+    <message>
+        <source>Apply Model Parameters from Run</source>
+        <translation>从 Run 应用模型参数</translation>
+    </message>
+    <message>
+        <source>Apply recorded values to the current Model Parameters. Available only for a loaded Current Run.</source>
+        <translation>将记录的值应用到当前模型参数。仅适用于已载入且 Current 的 Run。</translation>
+    </message>
+    <message>
+        <source>The Model Parameters could not be applied.</source>
+        <translation>无法应用模型参数。</translation>
+    </message>
+    <message>
+        <source>No Model Parameter values changed.</source>
+        <translation>模型参数值没有变化。</translation>
+    </message>
+    <message>
+        <source>Applied %1 Model Parameter values from the Run.</source>
+        <translation>已从 Run 应用 %1 个模型参数值。</translation>
     </message>
 </context>
 <context>

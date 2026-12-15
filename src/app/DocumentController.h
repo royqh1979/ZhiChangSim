@@ -68,6 +68,7 @@ public:
     bool renameElement(qds::core::EntityId id, const QString &name);
     void setEquation(qds::core::EntityId id, const QString &equation);
     bool setModelParameterValue(qds::core::EntityId id, double value);
+    std::optional<int> applyModelParameterValues(const QVector<QPair<qds::core::EntityId, double>> &values);
     void setInitialEquation(qds::core::EntityId id, const QString &equation);
     void setUnit(qds::core::EntityId id, const QString &unit);
     void setComment(qds::core::EntityId id, const QString &comment);

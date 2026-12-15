@@ -3,6 +3,7 @@
 ## Unreleased
 
 - 修复 Run results 在非 Interactive 状态下直接把 Results/Edit history 表格显示在左上角、覆盖变量选择器的问题；两个页面由 QTabWidget 持有并使用 setTabVisible 随会话显隐，停止或重开对话框不会残留表头或滚动条。
+- 分析结果界面的 Run 列表新增 Apply Model Parameters from Run 右键操作：对 Loaded Current Run 生效，仅更新当前 Model Parameters，非参数 Literal 和参数角色不变。三类参数使用一次原子 undo/redo 和一次通知，no-op 不产生命令，不自动创建新 Run。
 - 修正 Run 过时判定与 Plan 复用的职责：Model Parameter 数值变化不再使历史 Run 过期；非参数 Literal 数值、Model Parameter 角色和模型定义变化会标记 Outdated。Plan 是否重编译独立判断，Live 使用明确的求值通知，角色-only 与 Range 修改不触发冗余重算。
 - 统一绘图工具退出规则：Stock、Variable、Cloud、Comment、Loop、Canvas Chart 和画布 Slider 面板创建后均保持当前工具以支持连续放置；Flow/Connector 及其它创建工具在任意阶段右键或 Esc 都会取消当前操作并回到 Select，工具栏勾选状态同步更新，Select 下右键上下文菜单不变。
 - Flow 箭头由 Boundary minimum 自动联动：minimum >= 0 保持 `to` 端正向单箭头，minimum < 0（包括负无穷）在 `from` 端增加开放 `<`，两条管线分别与两臂近接并保留小间隙，形成 `<────▶`；正向端点不随实际流量正负交换。Boundary enabled 与 Assertion Checking 运行开关不影响外观。Input Grid Check 暂停，待重新讨论必要性。

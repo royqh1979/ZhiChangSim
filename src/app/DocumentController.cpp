@@ -953,6 +953,44 @@ bool DocumentController::setModelParameterValue(EntityId id, double value)
     return true;
 }
 
+std::optional<int> DocumentController::applyModelParameterValues(const QVector<QPair<EntityId, double>> &values)
+{
+    QSet<EntityId> unique;
+    for (const auto &entry : values) {
+        if (!std::isfinite(entry.second) || !m_document.isModelParameter(entry.first)
+            || unique.contains(entry.first))
+            return std::nullopt;
+        unique.insert(entry.first);
+    }
+
+    ChangeSet changes;
+    for (const auto &entry : values) {
+        const std::optional<double> current = m_document.scalarLiteralTargetValue(entry.first);
+        if (current && *current == entry.second)
+            continue;
+        ElementChangeRecord record;
+        record.id = entry.first;
+        record.kind = m_document.find(entry.first)->kind();
+        record.before = m_document.capture(entry.first);
+        const QString text = QString::number(entry.second, 'g', 17);
+        const bool applied = m_document.scalarLiteralTargetKind(entry.first) == ScalarLiteralTargetKind::StockInitialValue
+            ? m_document.setInitialEquation(entry.first, text)
+            : m_document.setEquation(entry.first, text);
+        if (!applied) {
+            for (auto it = changes.records.rbegin(); it != changes.records.rend(); ++it)
+                m_document.apply(*it->before);
+            return std::nullopt;
+        }
+        record.after = m_document.capture(entry.first);
+        if (*record.before != *record.after)
+            changes.records.push_back(std::move(record));
+    }
+    if (changes.records.isEmpty())
+        return 0;
+    pushChanges(changes, true);
+    return static_cast<int>(changes.records.size());
+}
+
 void DocumentController::setInitialEquation(EntityId id, const QString &equation)
 {
     if (!m_document.find(id))

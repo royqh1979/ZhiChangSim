@@ -9,6 +9,7 @@
 #include "VariableComboBox.h"
 
 #include <QChart>
+#include <QAction>
 #include <QComboBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -16,6 +17,7 @@
 #include <QLabel>
 #include <QLineSeries>
 #include <QListWidget>
+#include <QMenu>
 #include <QPixmap>
 #include <QSignalBlocker>
 #include <QSplitter>
@@ -164,6 +166,9 @@ SimulationResultsWidget::SimulationResultsWidget(SimulationController *controlle
         if (!m_refreshing && m_controller && item->data(Qt::UserRole).toULongLong() != 0)
             m_controller->setRunLoaded(item->data(Qt::UserRole).toULongLong(), item->checkState() == Qt::Checked);
     });
+    m_datasetsList->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_datasetsList, &QListWidget::customContextMenuRequested,
+        this, &SimulationResultsWidget::showRunContextMenu);
     connect(m_interactiveResults, &QTableWidget::itemChanged, this, [this](QTableWidgetItem *item) {
         if (m_refreshing || !m_controller || item->column() != 2)
             return;
@@ -237,6 +242,42 @@ void SimulationResultsWidget::refreshRuns()
     m_runStatusLabel->clear();
     m_refreshing = false;
     refreshWorkbench();
+}
+
+void SimulationResultsWidget::showRunContextMenu(const QPoint &position)
+{
+    if (!m_controller)
+        return;
+    QListWidgetItem *item = m_datasetsList->itemAt(position);
+    if (!item)
+        return;
+    const RunId id = item->data(Qt::UserRole).toULongLong();
+    QMenu menu(this);
+    QAction *apply = menu.addAction(tr("Apply Model Parameters from Run"));
+    apply->setObjectName(QStringLiteral("applyModelParametersFromRunAction"));
+    apply->setToolTip(tr("Apply recorded values to the current Model Parameters. Available only for a loaded Current Run."));
+    bool enabled = false;
+    for (const RunCatalogEntry &entry : m_controller->runEntries()) {
+        if (entry.id != id)
+            continue;
+        enabled = id != 0 && entry.loaded && entry.run && entry.revisionStatus == RunRevisionStatus::Current
+            && !m_controller->isBusy() && !m_controller->interactiveSimulationEnabled();
+        break;
+    }
+    apply->setEnabled(enabled);
+    connect(apply, &QAction::triggered, &menu, [this, id]() {
+        if (!m_controller)
+            return;
+        const std::optional<int> applied = m_controller->applyModelParametersFromRun(id);
+        if (!applied) {
+            m_runStatusLabel->setText(tr("The Model Parameters could not be applied."));
+        } else if (*applied == 0) {
+            m_runStatusLabel->setText(tr("No Model Parameter values changed."));
+        } else {
+            m_runStatusLabel->setText(tr("Applied %1 Model Parameter values from the Run.").arg(*applied));
+        }
+    });
+    menu.exec(m_datasetsList->viewport()->mapToGlobal(position));
 }
 
 void SimulationResultsWidget::refreshModelVariables()

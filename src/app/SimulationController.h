@@ -15,6 +15,7 @@
 
 #include <atomic>
 #include <memory>
+#include <optional>
 
 class DocumentController;
 class QThread;
@@ -116,6 +117,7 @@ public:
     RunId lastRunId() const { return m_lastRunId; }
     bool hasRunName(const QString &name) const;
     bool isOutdated(const SimulationRun &run) const;
+    std::optional<int> applyModelParametersFromRun(RunId id);
     bool setRunLoaded(RunId id, bool loaded, QString *errorMessage = nullptr);
     bool isRunLoaded(RunId id) const;
     bool reloadRun(RunId id, QString *errorMessage = nullptr);
@@ -168,6 +170,7 @@ private:
     RunPresentation allocateRunPresentation() const;
     QString updateResultsDirectory(const QString &modelFileName, bool customDirectory, const QString &directory) const;
     bool loadEntry(RunCatalogEntry &entry, QString *errorMessage);
+    void applyModelParametersError(const QString &message);
     bool persistMemoryRuns();
     void publishInteractiveResult(const qds::core::SimulationRun &result);
     bool reportAssertionIssues(const QVector<qds::core::ModelIssue> &issues, const QString &runName);

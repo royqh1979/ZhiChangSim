@@ -3,12 +3,17 @@
 #include "RunManagerDialog.h"
 #include "SimulationController.h"
 #include "SimulationResultsPage.h"
+#include "SimulationResultsWidget.h"
 #include <io/RunFile.h>
 
 #include <QAbstractButton>
 #include <QAction>
+#include <QContextMenuEvent>
 #include <QInputDialog>
+#include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
+#include <QMenu>
 #include <QMessageBox>
 #include <QRadioButton>
 #include <QTimer>
@@ -50,6 +55,82 @@ QTreeWidgetItem *rowForName(QTreeWidget *table, const QString &name)
     return nullptr;
 }
 
+QListWidgetItem *runItemForId(QListWidget *list, RunId id)
+{
+    for (int row = 0; row < list->count(); ++row) {
+        QListWidgetItem *item = list->item(row);
+        if (item->data(Qt::UserRole).toULongLong() == id)
+            return item;
+    }
+    return nullptr;
+}
+
+bool applyEnabledForRun(QListWidget *list, RunId id)
+{
+    QListWidgetItem *item = runItemForId(list, id);
+    if (!item)
+        return false;
+    bool enabled = false;
+    QTimer::singleShot(0, list, [list, &enabled]() {
+        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        if (!menu)
+            return;
+        const auto *action = menu->findChild<QAction *>(QStringLiteral("applyModelParametersFromRunAction"));
+        enabled = action && action->isEnabled();
+        menu->close();
+    });
+    const QPoint position = list->visualItemRect(item).center();
+    QContextMenuEvent event(QContextMenuEvent::Mouse, position, list->viewport()->mapToGlobal(position));
+    QApplication::sendEvent(list->viewport(), &event);
+    return enabled;
+}
+
+void triggerApplyForRun(QListWidget *list, RunId id)
+{
+    QListWidgetItem *item = runItemForId(list, id);
+    QVERIFY(item);
+    QTimer::singleShot(0, list, [list]() {
+        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        QVERIFY(menu);
+        auto *action = menu->findChild<QAction *>(QStringLiteral("applyModelParametersFromRunAction"));
+        QVERIFY(action && action->isEnabled());
+        action->trigger();
+        menu->close();
+    });
+    const QPoint position = list->visualItemRect(item).center();
+    QContextMenuEvent event(QContextMenuEvent::Mouse, position, list->viewport()->mapToGlobal(position));
+    QApplication::sendEvent(list->viewport(), &event);
+}
+
+struct ParameterModelIds {
+    EntityId rate = 0;
+    EntityId stock = 0;
+    EntityId flow = 0;
+    EntityId fixed = 0;
+};
+
+ParameterModelIds createParameterModel(DocumentController &document)
+{
+    ParameterModelIds ids;
+    ids.rate = document.createVariable(ElementKind::Variable, QPointF());
+    document.renameElement(ids.rate, QStringLiteral("rate"));
+    document.setEquation(ids.rate, QStringLiteral("2"));
+    ids.stock = document.createVariable(ElementKind::Stock, QPointF(0.0, 150.0));
+    document.renameElement(ids.stock, QStringLiteral("stock"));
+    document.setInitialEquation(ids.stock, QStringLiteral("10"));
+    const EntityId cloud = document.createCloud(QPointF(-150.0, 150.0));
+    ids.flow = document.createFlow(cloud, ids.stock);
+    document.renameElement(ids.flow, QStringLiteral("flow"));
+    document.setEquation(ids.flow, QStringLiteral("1"));
+    ids.fixed = document.createVariable(ElementKind::Variable, QPointF(200.0, 0.0));
+    document.renameElement(ids.fixed, QStringLiteral("fixed"));
+    document.setEquation(ids.fixed, QStringLiteral("7"));
+    for (const EntityId id : {ids.rate, ids.stock, ids.flow})
+        document.setModelParameter(id, true);
+    document.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
+    return ids;
+}
+
 }
 
 class TestRunManager : public QObject
@@ -58,6 +139,8 @@ class TestRunManager : public QObject
 
 private slots:
     void loadDialogAndManagerActions();
+    void applyModelParametersFromRun();
+    void applyModelParametersRunGates();
     void damagedLoadKeepsOtherRunsAvailable();
     void resultsPage();
     void savedDocumentPersistsAndReopensRuns();
@@ -139,6 +222,123 @@ void TestRunManager::loadDialogAndManagerActions()
     });
     manager.findChild<QAction *>(QStringLiteral("deleteRunsAction"))->trigger();
     QVERIFY(simulation.runEntries().isEmpty());
+}
+
+void TestRunManager::applyModelParametersFromRun()
+{
+    DocumentController document;
+    const ParameterModelIds ids = createParameterModel(document);
+    SimulationController simulation(&document);
+    runAndWait(simulation, QStringLiteral("Baseline"));
+    const RunId baselineId = simulation.lastRunId();
+    const SimulationRun baseline = simulation.runs().front();
+    SimulationResultsWidget results(&simulation, &document);
+    auto *runs = results.findChild<QListWidget *>(QStringLiteral("datasetsList"));
+    auto *status = results.findChild<QLabel *>(QStringLiteral("runStatusLabel"));
+    QVERIFY(runs && status);
+    QVERIFY(applyEnabledForRun(runs, baselineId));
+
+    QVERIFY(document.setModelParameterValue(ids.rate, 5.0));
+    QVERIFY(document.setModelParameterValue(ids.stock, 30.0));
+    QVERIFY(document.setModelParameterValue(ids.flow, 4.0));
+    const quint64 definitionRevision = document.definitionRevision();
+    const int beforeApply = document.undoStack().count();
+    QVector<ChangeNotification> notifications;
+    connect(&document, &DocumentController::documentChanged, &document,
+        [&notifications](const ChangeNotification &notification) { notifications.push_back(notification); });
+    triggerApplyForRun(runs, baselineId);
+
+    QCOMPARE(document.document().scalarLiteralTargetValue(ids.rate), std::optional<double>(2.0));
+    QCOMPARE(document.document().scalarLiteralTargetValue(ids.stock), std::optional<double>(10.0));
+    QCOMPARE(document.document().scalarLiteralTargetValue(ids.flow), std::optional<double>(1.0));
+    QCOMPARE(document.document().scalarLiteralTargetValue(ids.fixed), std::optional<double>(7.0));
+    QVERIFY(document.document().isModelParameter(ids.rate));
+    QVERIFY(document.document().isModelParameter(ids.stock));
+    QVERIFY(document.document().isModelParameter(ids.flow));
+    QCOMPARE(document.definitionRevision(), definitionRevision);
+    QCOMPARE(document.undoStack().count(), beforeApply + 1);
+    QCOMPARE(notifications.count(), 1);
+    QVERIFY(notifications.back().evaluationRequired);
+    QVERIFY(!notifications.back().modelDefinitionChanged);
+    QVERIFY(status->text().contains(QStringLiteral("3")));
+    QCOMPARE(simulation.runEntries().size(), 1);
+    QCOMPARE(simulation.runEntries().front().revisionStatus, RunRevisionStatus::Current);
+    QCOMPARE(baseline.literalValue(QStringLiteral("rate")), std::optional<double>(2.0));
+    QCOMPARE(baseline.literalValue(QStringLiteral("stock")), std::optional<double>(10.0));
+    QCOMPARE(baseline.literalValue(QStringLiteral("flow")), std::optional<double>(1.0));
+
+    document.undoStack().undo();
+    QCOMPARE(document.document().scalarLiteralTargetValue(ids.rate), std::optional<double>(5.0));
+    QCOMPARE(document.document().scalarLiteralTargetValue(ids.stock), std::optional<double>(30.0));
+    QCOMPARE(document.document().scalarLiteralTargetValue(ids.flow), std::optional<double>(4.0));
+    document.undoStack().redo();
+    QCOMPARE(document.document().scalarLiteralTargetValue(ids.rate), std::optional<double>(2.0));
+    QCOMPARE(document.document().scalarLiteralTargetValue(ids.stock), std::optional<double>(10.0));
+    QCOMPARE(document.document().scalarLiteralTargetValue(ids.flow), std::optional<double>(1.0));
+    QCOMPARE(document.definitionRevision(), definitionRevision);
+
+    const int beforeNoOp = document.undoStack().count();
+    const int beforeNoOpNotifications = notifications.count();
+    triggerApplyForRun(runs, baselineId);
+    QCOMPARE(document.undoStack().count(), beforeNoOp);
+    QCOMPARE(notifications.count(), beforeNoOpNotifications);
+    QCOMPARE(status->text(), QStringLiteral("No Model Parameter values changed."));
+    QVERIFY(simulation.isRunLoaded(baselineId));
+}
+
+void TestRunManager::applyModelParametersRunGates()
+{
+    DocumentController document;
+    const ParameterModelIds ids = createParameterModel(document);
+    SimulationController simulation(&document);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    simulation.configureDocument(directory.filePath(QStringLiteral("model.qds")), false, {});
+    runAndWait(simulation, QStringLiteral("Baseline"));
+    const RunId baselineId = simulation.lastRunId();
+    runAndWait(simulation, QStringLiteral("Second"));
+    SimulationResultsWidget results(&simulation, &document);
+    auto *runs = results.findChild<QListWidget *>(QStringLiteral("datasetsList"));
+    QVERIFY(runs);
+    QVERIFY(applyEnabledForRun(runs, baselineId));
+
+    document.setEquation(ids.fixed, QStringLiteral("8"));
+    QVERIFY(!applyEnabledForRun(runs, baselineId));
+    QVERIFY(!simulation.applyModelParametersFromRun(baselineId).has_value());
+    QCOMPARE(document.document().scalarLiteralTargetValue(ids.rate), std::optional<double>(2.0));
+
+    runAndWait(simulation, QStringLiteral("Current"));
+    const RunId currentId = simulation.lastRunId();
+    QVERIFY(applyEnabledForRun(runs, currentId));
+    QVERIFY(document.setModelParameter(ids.rate, false));
+    QVERIFY(!applyEnabledForRun(runs, currentId));
+    QVERIFY(!simulation.applyModelParametersFromRun(currentId).has_value());
+
+    runAndWait(simulation, QStringLiteral("Reloadable"));
+    const RunId reloadableId = simulation.lastRunId();
+    QVERIFY(applyEnabledForRun(runs, reloadableId));
+    QString error;
+    QVERIFY(simulation.setRunLoaded(reloadableId, false, &error));
+    QVERIFY(!applyEnabledForRun(runs, reloadableId));
+    QVERIFY(simulation.setRunLoaded(reloadableId, true, &error));
+    QCOMPARE(simulation.runEntries().front().revisionStatus, RunRevisionStatus::Unknown);
+    QVERIFY(!applyEnabledForRun(runs, reloadableId));
+    QVERIFY(!simulation.applyModelParametersFromRun(reloadableId).has_value());
+
+    runAndWait(simulation, QStringLiteral("Busy source"));
+    const RunId busySourceId = simulation.lastRunId();
+    QVERIFY(applyEnabledForRun(runs, busySourceId));
+    ExperimentSpec experiment;
+    experiment.mode = ExperimentMode::MonteCarlo;
+    experiment.targets = QStringList {QStringLiteral("stock")};
+    experiment.sampleCount = 100000;
+    QVERIFY(simulation.startExperiment(experiment));
+    QVERIFY(simulation.isBusy());
+    QTRY_VERIFY(!applyEnabledForRun(runs, busySourceId));
+    QVERIFY(!simulation.applyModelParametersFromRun(busySourceId).has_value());
+    simulation.cancel();
+    QTRY_VERIFY(!simulation.isBusy());
+    QTRY_VERIFY(applyEnabledForRun(runs, busySourceId));
 }
 
 void TestRunManager::damagedLoadKeepsOtherRunsAvailable()

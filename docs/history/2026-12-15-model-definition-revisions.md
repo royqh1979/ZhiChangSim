@@ -2,7 +2,7 @@
 
 创建时间：2026-12-15 17:32:45 +08:00
 
-状态：阶段 1 的实现、专项测试、profile 和 Release/Debug 全量回归已完成，等待用户审核；阶段 2 Apply Model Parameters 尚未实施。本文同时记录当前实现证据和待实施目标，不将目标语义误称为当前行为。
+状态：阶段 1 已合并到 master（`8544e22` / `51b259d`）；阶段 2 Apply Model Parameters from Run 的实现、测试、profile 与 Release/Debug 全量回归已完成，等待用户审核。本文同时记录当前实现证据和待实施目标，不将目标语义误称为当前行为。
 
 ## 1. 问题证据与重构必要性
 
@@ -135,8 +135,8 @@ Live 只消费 `evaluationRequired`，删除 `m_liveInputRevision`，不保存�
 
 只有阶段 1 经用户审核、提交并合并后，才从合并状态建立 `feature/apply-run-model-parameters`。
 
-1. SimulationController 负责从 Current Loaded Run 匹配当前 Model Parameters，DocumentController 只接收验证后的 EntityId/value 列表并执行一次原子命令。
-2. RunManagerDialog 增加共享 Apply Model Parameters from Run 动作，按单选、Loaded、Current 和编辑锁定状态启用。
+1. SimulationController 负责从 Current Loaded Run 建立 nameKey→inputKind 索引并匹配当前 Model Parameters，避免逐参数扫描 Run；DocumentController 接收验证后的 EntityId/value 列表，预先校验全部目标并用一个批量 ChangeSet 执行一次原子命令和一次通知，不以逐项 undo 宏产生 N 次 Live 请求。
+2. SimulationResultsWidget 的 Run 列表提供 Apply Model Parameters from Run 右键动作，以右键行作为目标，按 Loaded、Current 和编辑/Worker 状态启用；RunManagerDialog 不增加平行入口，也不新增 Source Run Combo。
 3. 全部值相同则不创建 undo 命令；应用后报告实际修改数量，不自动 Run。
 4. 完整覆盖三类 Model Parameters、无匹配、角色/范围不变、原子 undo/redo、Run 不变和 Live 通知。
 5. 完成 profile、Release 后 Debug 全量回归和自审，再次停止等待审核。
@@ -192,3 +192,13 @@ Live 只消费 `evaluationRequired`，删除 `m_liveInputRevision`，不保存�
 
 - 阶段 1 最终 Release 与 Debug 均构建 all-test-targets 并通过完整 CTest 58/58。旧 revision/InputValues 命名已从生产与测试源码清零；保留双 revision，分别负责 Run 定义一致性和 Plan 缓存。
 - 自审补充了历史 profile 文档的新语义链接，未改写旧测量数据。当前停止等待用户审核，不进入 Apply Model Parameters from Run 的实现，不提交、合并或推送。
+
+- 用户已审核阶段 1；功能提交 `8544e22`，合并提交 `51b259d`。合并后工作区干净，本地重构分支已使用 `git branch -d` 删除，未推送。阶段 2 从该合并状态继续。
+
+- 阶段 2 已实现 Current Loaded Run 的 Model Parameters 应用：SimulationController 以 nameKey/inputKind 索引匹配当前参数；DocumentController 预校验、排除同值并只提交一个 ChangeSet，意外失败恢复快照。Apply 不改变非参数 Literal、角色、定义 revision 或来源 Run。
+- 入口最终位于 Run results 的 Run 列表右键菜单，以右键行作为来源；RunManager 和 Source Run Combo 方案均未保留。菜单处理 Outdated/Unknown、未载入、Live/Interactive 和 busy 状态，结果状态行报告实际修改数或 no-op。
+- 回归修复了两个夹具问题：Flow 显式命名为 flow；busy 使用同一短模型的 Monte Carlo 批次，而不是百万步来源 Run。成功、三门类和门禁测试均通过，中文 TS 为 844 finished、0 unfinished。
+- `profile-run-catalog 200 1000` 新增 100 参数实际/no-op 场景并完整通过，原始分配、通知、命令、revision、编译和 checksum 已记录于 run-catalog.md。
+
+- 阶段 2 最终 Release 与 Debug 均通过完整 CTest 58/58；期间一次既有 connectorAnnotationTools 菜单断言在完整 Release 中失败，但单独复测和随后的完整 Release 重跑均通过，未修改无关代码。新增 Live 场景 `applyRunParametersRefreshLive` 随后在 Release/Debug 分别通过，验证 Apply 后实际曲线恢复且 Plan 编译次数不变。
+- 自审确认无 RunManager 平行入口、无诊断输出或测试产物残留。当前停止等待审核，不提交、合并、推送或继续其它功能。
