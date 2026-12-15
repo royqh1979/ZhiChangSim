@@ -946,18 +946,10 @@ void DiagramScene::mousePressEvent(QGraphicsSceneMouseEvent *event)
             m_pressEditKind = target.kind;
         }
     }
-    if (event->button() == Qt::RightButton && isCreationTool(m_tool)) {
+    if (event->button() == Qt::RightButton && (isCreationTool(m_tool) || isRouteTool(m_tool))) {
         setTool(Tool::Select);
         clearSelection();
         emit editingFinished();
-        event->accept();
-        return;
-    }
-
-    if (event->button() == Qt::RightButton && isRouteTool(m_tool)) {
-        m_connectionSource = 0;
-        cancelRubberLine();
-        clearSelection();
         event->accept();
         return;
     }

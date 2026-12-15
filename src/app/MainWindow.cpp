@@ -279,11 +279,7 @@ MainWindow::MainWindow(QWidget *parent)
         statusBar()->showMessage(message, 10000);
     });
     connect(m_scene, &DiagramScene::editingFinished, this, [this]() {
-        const DiagramScene::Tool tool = m_scene->tool();
-        if (tool == DiagramScene::Tool::AddFlow || tool == DiagramScene::Tool::Connect
-            || tool == DiagramScene::Tool::AddVariable || tool == DiagramScene::Tool::AddStock
-            || tool == DiagramScene::Tool::AddLoop || tool == DiagramScene::Tool::AddChart
-            || tool == DiagramScene::Tool::AddSliderGroup)
+        if (m_scene->tool() != DiagramScene::Tool::Select)
             return;
         setTool(DiagramScene::Tool::Select);
         m_selectAction->setChecked(true);
