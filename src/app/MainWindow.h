@@ -78,7 +78,8 @@ private:
     void activateElement(qds::core::EntityId id);
     qds::io::ViewWorkspace captureViewWorkspace(qds::core::ViewId id) const;
     void restoreViewWorkspace(qds::core::ViewId id);
-    void editFormula(qds::core::EntityId id);
+    bool editFormula(qds::core::EntityId id);
+    void createDefinition(qds::core::ElementKind kind);
     void editLookup(qds::core::EntityId id);
     void editData(qds::core::EntityId id);
     void editMacro(const qds::core::MacroSignature &signature);

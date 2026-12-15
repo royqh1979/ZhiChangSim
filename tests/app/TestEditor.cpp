@@ -2013,7 +2013,7 @@ void TestEditor::replaceDocumentResetsScene()
     int visibleCategories = 0;
     for (int index = 0; index < modelTree->topLevelItemCount(); ++index)
         visibleCategories += modelTree->topLevelItem(index)->isHidden() ? 0 : 1;
-    QCOMPARE(visibleCategories, 7);
+    QCOMPARE(visibleCategories, 1);
     QCOMPARE(controller.undoStack().count(), 0);
     QVERIFY(controller.undoStack().isClean());
 
@@ -3909,7 +3909,7 @@ void TestEditor::modelPanelSearchAndSorting()
     filter->setText(QStringLiteral("note"));
     QCOMPARE(visibleCategories().size(), 0);
     filter->clear();
-    QCOMPARE(visibleCategories().size(), 7);
+    QCOMPARE(visibleCategories().size(), 6);
     QCOMPARE(scene.findElements(QStringLiteral("alp")).front(), alpha);
 
     DocumentController emptyController;
@@ -3917,7 +3917,7 @@ void TestEditor::modelPanelSearchAndSorting()
     auto *emptyTree = emptyPanel.findChild<QTreeWidget *>(QStringLiteral("modelTree"));
     QCOMPARE(emptyTree->topLevelItemCount(), 7);
     for (int index = 0; index < emptyTree->topLevelItemCount(); ++index)
-        QVERIFY(!emptyTree->topLevelItem(index)->isHidden());
+        QVERIFY(emptyTree->topLevelItem(index)->isHidden());
 }
 
 void TestEditor::modelPanelContextActions()
@@ -4008,7 +4008,7 @@ void TestEditor::modelPanelContextActions()
             lookupCategory = tree->topLevelItem(index);
     }
     QVERIFY(lookupCategory);
-    checkMenu(lookupCategory, false, false);
+    checkMenu(lookupCategory, false, false, true);
     checkMenu(itemFor(stock), true, true);
     checkMenu(itemFor(lookup), true, true);
     checkMenu(itemFor(data), true, true);
@@ -4016,7 +4016,7 @@ void TestEditor::modelPanelContextActions()
         Qt::MatchExactly | Qt::MatchRecursive, 0);
     QCOMPARE(macroItems.size(), 1);
     checkMenu(macroItems.front(), true, true);
-    checkMenu(nullptr, false, false);
+    checkMenu(nullptr, false, false, true);
 
     bool formulaShown = false;
     QTimer::singleShot(0, &window, [&window]() {

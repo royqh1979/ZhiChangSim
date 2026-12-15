@@ -285,6 +285,12 @@ add_executable(profile-views
 target_link_libraries(profile-views PRIVATE QDS::Editor Qt5::Widgets)
 add_dependencies(all-profile-targets profile-views)
 
+add_executable(profile-model-panel-integration
+    ModelPanelIntegrationProfile.cpp
+)
+target_link_libraries(profile-model-panel-integration PRIVATE QDS::Editor Qt5::Widgets)
+add_dependencies(all-profile-targets profile-model-panel-integration)
+
 add_executable(profile-recovery-layout
     RecoveryLayoutProfile.cpp
 )

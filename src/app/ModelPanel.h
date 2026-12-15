@@ -13,6 +13,8 @@ class QLineEdit;
 class QTreeWidget;
 class QTreeWidgetItem;
 
+constexpr char kModelElementMimeType[] = "application/x-qds-model-element-id";
+
 class ModelPanel : public QWidget
 {
     Q_OBJECT
@@ -31,6 +33,8 @@ signals:
     void dataActivated(qds::core::EntityId id);
     void macroActivated(const qds::core::MacroSignature &signature);
     void assertionActivated(const QString &nameKey);
+    void newDefinitionRequested(qds::core::ElementKind kind);
+    void showFlowRequested(qds::core::EntityId id);
 
 private:
     enum class Category {

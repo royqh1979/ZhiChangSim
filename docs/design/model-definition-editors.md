@@ -1,6 +1,6 @@
 # Model 定义入口与独立编辑器
 
-状态：编辑器现状已实现；Model 面板与 View 集成交互改造待评审。跨 View 的 Add to View 规则见 [多 View 核心与管理详细设计](views.md)。
+状态：编辑器现状已实现；Model 面板与 View 集成交互改造已实现并完成测试与 profile，等待用户审核。跨 View 的 Add to View 规则见 [多 View 核心与管理详细设计](views.md)。
 
 ## 1. 面板分类与入口
 

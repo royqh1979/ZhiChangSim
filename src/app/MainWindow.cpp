@@ -176,6 +176,13 @@ MainWindow::MainWindow(QWidget *parent)
         if (maybeSave())
             openFile(fileName);
     });
+    connect(m_view, &DiagramView::modelElementDropRequested, this,
+        [this](qds::core::EntityId id, const QPointF &position) {
+            if (m_editingLocked)
+                return;
+            if (!m_controller->addProjection(id, position))
+                statusBar()->showMessage(tr("The element already exists or the active Layer does not allow this operation."), 5000);
+        });
     createActions();
     createDockWidgets();
     applyAppearanceSettings(loadAppearanceSettings());
@@ -1009,29 +1016,29 @@ void MainWindow::createActions()
     deleteModelAction->setObjectName(QStringLiteral("deleteFromModelAction"));
     connect(deleteModelAction, &QAction::triggered, m_scene, &DiagramScene::deleteSelectedFromModel);
     m_editingActions.push_back(deleteModelAction);
-    auto *copyToViewMenu = new QMenu(tr("Copy to View"), this);
-    copyToViewMenu->setObjectName(QStringLiteral("copyToViewMenu"));
-    connect(copyToViewMenu, &QMenu::aboutToShow, this, [this, copyToViewMenu]() {
-        copyToViewMenu->clear();
+    auto *addToViewMenu = new QMenu(tr("Add to View"), this);
+    addToViewMenu->setObjectName(QStringLiteral("addToViewMenu"));
+    connect(addToViewMenu, &QMenu::aboutToShow, this, [this, addToViewMenu]() {
+        addToViewMenu->clear();
         if (m_editingLocked || m_scene->selectedElementIds().isEmpty())
             return;
         for (const qds::core::ViewDefinition *view : m_controller->document().views()) {
             if (view->id() == m_controller->activeViewId())
                 continue;
-            QAction *action = copyToViewMenu->addAction(view->name());
+            QAction *action = addToViewMenu->addAction(view->name());
             action->setData(static_cast<qulonglong>(view->id()));
             connect(action, &QAction::triggered, this, [this, target = view->id()]() {
-                m_scene->copySelectedToView(target);
+                m_scene->addSelectedToView(target);
             });
         }
     });
-    m_editingActions.push_back(copyToViewMenu->menuAction());
+    m_editingActions.push_back(addToViewMenu->menuAction());
     QAction *selectAllAction = new QAction(actionIcon("select-all"), tr("Select all"), this);
     selectAllAction->setShortcut(QKeySequence::SelectAll);
     connect(selectAllAction, &QAction::triggered, m_scene, &DiagramScene::selectAllItems);
 
     editMenu->addSeparator();
-    for (QAction *action : {selectAllAction, cutAction, copyAction, copyPngAction, copyToViewMenu->menuAction(),
+    for (QAction *action : {selectAllAction, cutAction, copyAction, copyPngAction, addToViewMenu->menuAction(),
              pasteAction, duplicateAction, deleteAction, deleteModelAction})
         editMenu->addAction(action);
     editMenu->addSeparator();
@@ -1358,7 +1365,10 @@ void MainWindow::createDockWidgets()
         activateElement(id);
     });
     connect(modelPanel, &ModelPanel::addToViewRequested, this, [this](qds::core::EntityId id) {
-        m_controller->addProjection(id, m_view->mapToScene(m_view->viewport()->rect().center()));
+        if (m_editingLocked)
+            return;
+        if (!m_controller->addProjection(id, m_view->mapToScene(m_view->viewport()->rect().center())))
+            statusBar()->showMessage(tr("The element already exists or the active Layer does not allow this operation."), 5000);
     });
     connect(modelPanel, &ModelPanel::elementSelected, this, [this](qds::core::EntityId id) {
         if (DiagramItem *item = m_scene->item(id)) {
@@ -1371,6 +1381,21 @@ void MainWindow::createDockWidgets()
     connect(modelPanel, &ModelPanel::dataActivated, this, &MainWindow::editData);
     connect(modelPanel, &ModelPanel::macroActivated, this, &MainWindow::editMacro);
     connect(modelPanel, &ModelPanel::assertionActivated, this, &MainWindow::editAssertion);
+    connect(modelPanel, &ModelPanel::newDefinitionRequested, this, &MainWindow::createDefinition);
+    connect(modelPanel, &ModelPanel::showFlowRequested, this, [this](qds::core::EntityId id) {
+        if (m_editingLocked)
+            return;
+        const QPointF center = m_view->mapToScene(m_view->viewport()->rect().center());
+        if (m_controller->showFlowInCurrentView(id, center)) {
+            m_scene->clearSelection();
+            if (DiagramItem *item = m_scene->item(id)) {
+                item->setSelected(true);
+                m_view->fitSelection();
+            }
+        } else {
+            statusBar()->showMessage(tr("The Flow endpoints or active Layer do not allow this operation."), 5000);
+        }
+    });
 
     QDockWidget *layerDock = new QDockWidget(tr("Layer"), this);
     layerDock->setObjectName(QStringLiteral("layerDock"));
@@ -1435,13 +1460,44 @@ void MainWindow::createDockWidgets()
     refreshValidation();
 }
 
-void MainWindow::editFormula(qds::core::EntityId id)
+bool MainWindow::editFormula(qds::core::EntityId id)
 {
     if (!dynamic_cast<const qds::core::ModelElement *>(m_controller->document().find(id)))
-        return;
+        return false;
     ModelElementEditorDialog dialog(m_controller, id, this);
     dialog.setReadOnly(m_editingLocked);
-    dialog.exec();
+    return dialog.exec() == QDialog::Accepted;
+}
+
+void MainWindow::createDefinition(qds::core::ElementKind kind)
+{
+    if (m_editingLocked)
+        return;
+    if (kind == qds::core::ElementKind::Lookup) {
+        editLookup(0);
+        return;
+    }
+    if (kind == qds::core::ElementKind::Data) {
+        editData(0);
+        return;
+    }
+    if (kind != qds::core::ElementKind::Stock && kind != qds::core::ElementKind::Variable)
+        return;
+    if (!m_controller->canCreateInActiveLayer()) {
+        statusBar()->showMessage(tr("The active Layer must be visible and unlocked."), 5000);
+        return;
+    }
+    m_controller->undoStack().beginMacro(tr("Create definition"));
+    const qds::core::EntityId id = m_controller->createVariable(kind, QPointF());
+    if (id == 0) {
+        m_controller->undoStack().endMacro();
+        return;
+    }
+    ModelElementEditorDialog dialog(m_controller, id, this);
+    const int result = dialog.exec();
+    m_controller->undoStack().endMacro();
+    if (result != QDialog::Accepted)
+        m_controller->undoStack().undo();
 }
 
 void MainWindow::editLookup(qds::core::EntityId id)
@@ -2062,7 +2118,7 @@ void MainWindow::updateEditingControls()
     }
     if (QAction *remove = findChild<QAction *>(QStringLiteral("deleteFromModelAction")))
         remove->setEnabled(!m_editingLocked && hasModelSelection);
-    if (QMenu *copyMenu = findChild<QMenu *>(QStringLiteral("copyToViewMenu")))
+    if (QMenu *copyMenu = findChild<QMenu *>(QStringLiteral("addToViewMenu")))
         copyMenu->setEnabled(!m_editingLocked && !selection.isEmpty() && m_controller->document().views().size() > 1);
     if (m_lockAction) {
         const QSignalBlocker blocker(m_lockAction);

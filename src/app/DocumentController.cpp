@@ -587,7 +587,7 @@ EntityId DocumentController::createFlow(
     }
     assignActiveLayer(id);
     appendAddedRecord(m_document, m_activeViewId, id, changes);
-    appendAutomaticConnectors(m_activeViewId, activeLayerId(), 0, {id}, changes);
+    appendCreatedFlowConnectors(m_activeViewId, activeLayerId(), {id}, changes);
     pushChanges(changes, true);
     return id;
 }
@@ -1678,40 +1678,6 @@ void DocumentController::setElementsLayer(const QVector<EntityId> &ids, LayerId 
         pushChanges(changes, true);
 }
 
-void DocumentController::appendAutomaticConnectors(ViewId viewId, LayerId layerId, ViewId layoutSourceViewId,
-    const QVector<EntityId> &ids, ChangeSet &changes)
-{
-    const QSet<EntityId> added(ids.begin(), ids.end());
-    const ViewDefinition &view = m_document.view(viewId);
-    QVector<EntityId> connectors;
-    for (const DocumentElement &element : m_document.elements()) {
-        if (element.kind() != ElementKind::Connector || view.isProjected(element.id()))
-            continue;
-        const Connector &connector = static_cast<const Connector &>(element);
-        if ((!added.contains(connector.from()) && !added.contains(connector.to()))
-            || !view.isProjected(connector.from()) || !view.isProjected(connector.to()))
-            continue;
-        connectors.push_back(element.id());
-    }
-    std::sort(connectors.begin(), connectors.end());
-    for (EntityId id : connectors) {
-        ViewProjection projection;
-        const ViewProjection *source = layoutSourceViewId != 0 && hasView(m_document, layoutSourceViewId)
-            ? m_document.view(layoutSourceViewId).projection(id) : nullptr;
-        if (source)
-            projection = *source;
-        else
-            projection.route = defaultConnectorRoute();
-        projection.layerId = layerId;
-        ElementViewChangeRecord record;
-        record.viewId = viewId;
-        record.id = id;
-        m_document.addProjection(viewId, id, projection);
-        record.after = m_document.captureProjection(viewId, id);
-        changes.projectionRecords.push_back(std::move(record));
-    }
-}
-
 bool DocumentController::appendAddedProjection(EntityId id, const QPointF &position,
     ChangeSet &changes, QVector<EntityId> &added)
 {
@@ -1733,23 +1699,137 @@ bool DocumentController::appendAddedProjection(EntityId id, const QPointF &posit
     return true;
 }
 
+void DocumentController::appendCreatedFlowConnectors(ViewId viewId, LayerId layerId,
+    const QVector<EntityId> &ids, ChangeSet &changes)
+{
+    const QSet<EntityId> added(ids.begin(), ids.end());
+    const ViewDefinition &view = m_document.view(viewId);
+    for (const DocumentElement &element : m_document.elements()) {
+        if (element.kind() != ElementKind::Connector || view.isProjected(element.id()))
+            continue;
+        const Connector &connector = static_cast<const Connector &>(element);
+        if ((!added.contains(connector.from()) && !added.contains(connector.to()))
+            || !view.isProjected(connector.from()) || !view.isProjected(connector.to()))
+            continue;
+        ViewProjection projection;
+        projection.layerId = layerId;
+        projection.route = defaultConnectorRoute();
+        m_document.addProjection(viewId, element.id(), projection);
+        changes.projectionRecords.push_back({viewId, element.id(), std::nullopt,
+            m_document.captureProjection(viewId, element.id())});
+    }
+}
+
+namespace {
+
+QPointF snapPosition(QPointF position)
+{
+    return {qRound(position.x() / 20.0) * 20.0, qRound(position.y() / 20.0) * 20.0};
+}
+
+bool occupiedPosition(const ViewDefinition &view, QPointF candidate)
+{
+    for (const DocumentElement *element : view.projectedElements()) {
+        const Vec2 position = view.position(element->id());
+        const QPointF delta = candidate - point(position);
+        if (QPointF::dotProduct(delta, delta) < 80.0 * 80.0)
+            return true;
+    }
+    return false;
+}
+
+QPointF availableCloudPosition(const ViewDefinition &view, const Flow &flow, EntityId cloud, const QPointF &center)
+{
+    const bool source = flow.endpoints().from == cloud;
+    const EntityId other = source ? flow.endpoints().to : flow.endpoints().from;
+    const double direction = source ? -1.0 : 1.0;
+    const QPointF anchor = view.isProjected(other) ? point(view.position(other)) : center;
+    const QPointF preferred = snapPosition(anchor + QPointF(direction * 160.0, 0.0));
+    for (int ring = 0; ring < 32; ++ring) {
+        const QVector<QPointF> candidates {
+            preferred + QPointF(ring * 20.0, 0.0),
+            preferred + QPointF(-ring * 20.0, 0.0),
+            preferred + QPointF(0.0, ring * 20.0)
+        };
+        for (const QPointF &candidate : candidates) {
+            const QPointF snapped = snapPosition(candidate);
+            if (!occupiedPosition(view, snapped))
+                return snapped;
+        }
+    }
+    return preferred;
+}
+
+} // namespace
+
 bool DocumentController::addProjection(EntityId id, const QPointF &position)
 {
-    if (!m_document.find(id) || m_document.view(m_activeViewId).isProjected(id) || !canCreateInActiveLayer())
+    ProjectionAdditionRequest request;
+    request.operation = ProjectionAdditionOperation::AddNodeToCurrentView;
+    request.sourceViewId = m_activeViewId;
+    request.targetViewId = m_activeViewId;
+    request.targetLayerId = activeLayerId();
+    request.selectedIds = {id};
+    const ProjectionAdditionPlan plan = buildProjectionAdditionPlan(m_document, request);
+    if (!plan.issues.isEmpty() || !plan.hasChanges())
         return false;
     QVector<EntityId> added;
     ChangeSet changes;
-    if (const auto *flow = dynamic_cast<const Flow *>(m_document.find(id))) {
-        for (EntityId endpoint : {flow->endpoints().from, flow->endpoints().to}) {
-            if (!m_document.view(m_activeViewId).isProjected(endpoint))
-                appendAddedProjection(endpoint, position, changes, added);
-        }
-    }
     if (!appendAddedProjection(id, position, changes, added))
         return false;
-    appendAutomaticConnectors(m_activeViewId, activeLayerId(), 0, added, changes);
     pushChanges(changes, true);
     return true;
+}
+
+bool DocumentController::showFlowInCurrentView(EntityId id, const QPointF &center)
+{
+    ProjectionAdditionRequest request;
+    request.operation = ProjectionAdditionOperation::ShowFlowInCurrentView;
+    request.sourceViewId = m_activeViewId;
+    request.targetViewId = m_activeViewId;
+    request.targetLayerId = activeLayerId();
+    request.selectedIds = {id};
+    const ProjectionAdditionPlan plan = buildProjectionAdditionPlan(m_document, request);
+    if (!plan.issues.isEmpty() || !plan.hasChanges())
+        return false;
+    const auto *flow = dynamic_cast<const Flow *>(m_document.find(id));
+    if (!flow)
+        return false;
+    ChangeSet changes;
+    QVector<EntityId> added;
+    QVector<EntityId> clouds(plan.automaticClouds.begin(), plan.automaticClouds.end());
+    std::sort(clouds.begin(), clouds.end());
+    for (EntityId cloud : clouds) {
+        const QPointF position = availableCloudPosition(m_document.view(m_activeViewId), *flow, cloud, center);
+        if (!appendAddedProjection(cloud, position, changes, added)) {
+            applyChanges(changes, false);
+            return false;
+        }
+    }
+    const ViewDefinition &view = m_document.view(m_activeViewId);
+    const Vec2 from = view.position(flow->endpoints().from);
+    const Vec2 to = view.position(flow->endpoints().to);
+    const QPointF position {(from.x + to.x) / 2.0, (from.y + to.y) / 2.0};
+    if (!appendAddedProjection(id, position, changes, added)) {
+        applyChanges(changes, false);
+        return false;
+    }
+    pushChanges(changes, true);
+    return true;
+}
+
+ProjectionAdditionPlan DocumentController::addToViewPlan(ViewId targetViewId, const QVector<EntityId> &ids) const
+{
+    ProjectionAdditionRequest request;
+    request.operation = ProjectionAdditionOperation::AddSelectionToView;
+    request.sourceViewId = m_activeViewId;
+    request.targetViewId = targetViewId;
+    if (hasView(m_document, targetViewId)) {
+        const ViewDefinition &target = m_document.view(targetViewId);
+        request.targetLayerId = m_activeLayerIds.value(targetViewId, target.defaultLayerId());
+    }
+    request.selectedIds = ids;
+    return buildProjectionAdditionPlan(m_document, request);
 }
 
 bool DocumentController::appendCopiedProjection(ViewId sourceViewId, ViewId targetViewId,
@@ -1804,44 +1884,16 @@ EntityId DocumentController::appendCopiedPrivateElement(ViewId sourceViewId, Vie
     return created;
 }
 
-bool DocumentController::copyElementsToView(ViewId targetViewId, const QVector<EntityId> &ids)
+bool DocumentController::addElementsToView(ViewId targetViewId, const QVector<EntityId> &ids, bool cloudConfirmed)
 {
-    if (targetViewId == m_activeViewId || !hasView(m_document, targetViewId) || ids.isEmpty())
+    const ProjectionAdditionPlan plan = addToViewPlan(targetViewId, ids);
+    if (!plan.issues.isEmpty() || (plan.confirmationRequired && !cloudConfirmed))
         return false;
-    const ViewDefinition &source = m_document.view(m_activeViewId);
+    if (!plan.hasChanges())
+        return true;
     const ViewDefinition &target = m_document.view(targetViewId);
     const LayerId targetLayerId = m_activeLayerIds.value(targetViewId, target.defaultLayerId());
-    const LayerData *targetLayer = target.findLayer(targetLayerId);
-    if (!targetLayer || !targetLayer->visible || targetLayer->locked)
-        return false;
-
-    QVector<EntityId> pending;
-    QSet<EntityId> queued;
-    for (EntityId id : ids) {
-        if (source.isProjected(id) && m_document.find(id) && !queued.contains(id)) {
-            queued.insert(id);
-            pending.push_back(id);
-        }
-    }
-    for (int index = 0; index < pending.size(); ++index) {
-        const EntityId id = pending[index];
-        const DocumentElement *element = m_document.find(id);
-        if (!element || target.isProjected(id))
-            continue;
-        QVector<EntityId> endpoints;
-        if (const auto *flow = dynamic_cast<const Flow *>(element))
-            endpoints = {flow->endpoints().from, flow->endpoints().to};
-        else if (const auto *connector = dynamic_cast<const Connector *>(element))
-            endpoints = {connector->from(), connector->to()};
-        for (EntityId endpoint : endpoints) {
-            if (source.isProjected(endpoint) && !queued.contains(endpoint)) {
-                queued.insert(endpoint);
-                pending.push_back(endpoint);
-            }
-        }
-    }
-    if (pending.isEmpty())
-        return false;
+    QVector<EntityId> pending = plan.additions;
     std::sort(pending.begin(), pending.end());
 
     ChangeSet changes;
@@ -1869,7 +1921,6 @@ bool DocumentController::copyElementsToView(ViewId targetViewId, const QVector<E
             }
         }
     }
-    appendAutomaticConnectors(targetViewId, targetLayerId, m_activeViewId, added, changes);
     if (changes.records.isEmpty() && changes.projectionRecords.isEmpty())
         return true;
     pushChanges(changes, true);
@@ -1900,7 +1951,6 @@ bool DocumentController::associateNewElement(EntityId id, const QString &name)
     m_document.addProjection(m_activeViewId, existing, placeholderProjection.projection);
     changes.projectionRecords.push_back({m_activeViewId, existing, std::nullopt,
         m_document.captureProjection(m_activeViewId, existing)});
-    appendAutomaticConnectors(m_activeViewId, activeLayerId(), 0, {existing}, changes);
     m_newPlaceholders.remove(id);
     pushChanges(changes, true);
     return true;

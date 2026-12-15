@@ -1,6 +1,6 @@
 # 可视化工作区、Run 管理与多 View 设计
 
-状态：既有工作区功能已定稿并完成双构建回归；Model 面板 View 集成与 Add to View 新规则待评审。Layer、完整多 View 核心、View 标签管理、单活动 Scene、QDS version 2、逐 View Workspace、RunCatalog/模态 Run 管理器、画布 Chart 与 Flow Run 图例、Run results 非模态对话框和 6A/6B 实时仿真均已实现，详细规则见 [画布 Slider 面板设计](slider-groups.md)。
+状态：既有工作区功能与本轮 Model 面板 View 集成、Add to View 新规则已实现并完成测试与 profile，等待用户审核。Layer、完整多 View 核心、View 标签管理、单活动 Scene、QDS version 2、逐 View Workspace、RunCatalog/模态 Run 管理器、画布 Chart 与 Flow Run 图例、Run results 非模态对话框和 6A/6B 实时仿真均已实现，详细规则见 [画布 Slider 面板设计](slider-groups.md)。
 
 ## 1. 目标与基本原则
 

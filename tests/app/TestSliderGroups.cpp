@@ -136,7 +136,7 @@ void TestSliderGroups::controllerLifecycle()
     controller.undoStack().undo();
     QVERIFY(!controller.document().find(layerCopy));
 
-    QVERIFY(controller.copyElementsToView(copy, {second}));
+    QVERIFY(controller.addElementsToView(copy, {second}));
 
     const auto clipboard = controller.copyElements({rate, coverage, second});
     const QVector<EntityId> pasted = controller.pasteClipboard(clipboard, QPointF(30.0, 40.0));

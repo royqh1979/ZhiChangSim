@@ -19,7 +19,7 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 
 - [SFD 查看与编辑器设计](sfd-editor.md)：完整功能清单、连接线/布线子系统和实施计划。
 - [SFD 核心模型与画布 Item 架构](sfd-item-architecture.md)：DocumentElement、统一 ID 与命名、Flow/Connector、ChangeSet 撤销、ChangeNotification 同步、生命周期及阀门几何。
-- [Model 定义入口与独立编辑器](model-definition-editors.md)：非空模拟/分析定义分类、统一 New、节点拖放、Flow Show、Lookup/Data/Macro/Assertion 编辑与撤销；View 集成交互改造待评审。
+- [Model 定义入口与独立编辑器](model-definition-editors.md)：非空模拟/分析定义分类、统一 New、节点拖放、Flow Show、Lookup/Data/Macro/Assertion 编辑与撤销；View 集成交互已实现并等待审核。
 - [UI 对象生命周期与指针规则](object-lifetime.md)：Qt 父子所有权、长期 QPointer 引用、Scene/Worker 析构通知及结果数据寿命。
 - [应用设置与通用设置对话框](app-settings.md)：图标目录页面注册、Appearance 值对象、QSettings 持久化、字体与彩色 SVG 图标即时应用及语言重启边界。
 - [应用版本号](application-version.md)：CMake 单一基础版本、Git 提交数构建号、应用标题与 Windows 文件属性；About 复用同一份版本元数据。
@@ -79,8 +79,8 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [窗口布局与菜单组织设计](window-layout.md)：Panels/Toolbars 显隐子菜单、Routing 并入 Edit 子菜单、菜单目标结构；已实现待验收。
 - [View Level / Hide Level 旧设计（已废弃）](hide-depth.md)：仅保留 MDL/旧 QDS 的 Layer 导入迁移边界。
 - [Layer 核心模型、面板与分析投影](layers.md)：View 局部 Layer、Visible/Selectable/Locked、Scene 渲染容器、MDL 导入迁移和 View Level 退役；已实现并验收。
-- [多 View 核心与管理详细设计](views.md)：显式 ViewId、ViewProjection、逐 View undo、Add to View 严格选择集合与 Cloud 例外；核心已实现，Add to View 改造待评审。
-- [可视化工作区、Run 管理与多 View](visualization-workspace.md)：三个常驻 Dock、模态 Run 管理器、逐 Chart 图例、Chart/画布 Slider 面板画布对象及共享模型多 View；既有功能已实现，Model 面板 View 集成与 Add to View 新规则待评审。
+- [多 View 核心与管理详细设计](views.md)：显式 ViewId、ViewProjection、逐 View undo、Add to View 严格选择集合与 Cloud 例外；核心与 Add to View 改造已实现并等待审核。
+- [可视化工作区、Run 管理与多 View](visualization-workspace.md)：三个常驻 Dock、模态 Run 管理器、逐 Chart 图例、Chart/画布 Slider 面板画布对象及共享模型多 View；既有功能、Model 面板 View 集成与 Add to View 新规则已实现并等待审核。
 - [可视化工作区与多 View 重构计划](../history/2026-12-10-visualization-workspace.md)：RunCatalog、画布 Chart/图例、画布 Slider 面板、分析对话框迁移与多 View 的分阶段边界；分阶段实施中。
 - [Monte Carlo 分布计算设计](monte-carlo-analysis.md)：逐参数固定值或随机分布、默认 N=10000、同步进度、lazy 分布结果、时间分位数带、参数配置 QDS 持久化和 CSV 导出；已定稿，实施中。
 - [交互式仿真设计](interactive-simulation.md)：全部合法标量的直接当前值编辑、专用步进工具栏、Checkpoint 日志恢复、分支结果与 Snapshot；逐元素权限已删除，见 [编辑资格重构完成记录](../history/2026-12-14-interactive-editing-eligibility-done.md)；输入 UI 与持续 HOLD 均已实现。

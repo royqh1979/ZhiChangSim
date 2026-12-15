@@ -2,6 +2,7 @@
 
 #include "DiagramScene.h"
 #include "DiagramPalette.h"
+#include "ModelPanel.h"
 
 #include <QDragEnterEvent>
 #include <QFrame>
@@ -29,6 +30,15 @@ bool isDocumentFileDrop(const QMimeData *mime)
         || suffix.compare(QStringLiteral("xmile"), Qt::CaseInsensitive) == 0
         || suffix.compare(QStringLiteral("xml"), Qt::CaseInsensitive) == 0
         || suffix.compare(QStringLiteral("mdl"), Qt::CaseInsensitive) == 0;
+}
+
+bool modelElementDrop(const QMimeData *mime, qds::core::EntityId &id)
+{
+    if (!mime->hasFormat(QString::fromLatin1(kModelElementMimeType)))
+        return false;
+    bool valid = false;
+    id = mime->data(QString::fromLatin1(kModelElementMimeType)).toULongLong(&valid);
+    return valid && id != 0;
 }
 
 }
@@ -213,18 +223,26 @@ void DiagramView::leaveEvent(QEvent *event)
 
 void DiagramView::dragEnterEvent(QDragEnterEvent *event)
 {
-    if (isDocumentFileDrop(event->mimeData()))
+    qds::core::EntityId id = 0;
+    if (isDocumentFileDrop(event->mimeData()) || modelElementDrop(event->mimeData(), id))
         event->acceptProposedAction();
 }
 
 void DiagramView::dragMoveEvent(QDragMoveEvent *event)
 {
-    if (isDocumentFileDrop(event->mimeData()))
+    qds::core::EntityId id = 0;
+    if (isDocumentFileDrop(event->mimeData()) || modelElementDrop(event->mimeData(), id))
         event->acceptProposedAction();
 }
 
 void DiagramView::dropEvent(QDropEvent *event)
 {
+    qds::core::EntityId id = 0;
+    if (modelElementDrop(event->mimeData(), id)) {
+        emit modelElementDropRequested(id, mapToScene(event->pos()));
+        event->acceptProposedAction();
+        return;
+    }
     if (!isDocumentFileDrop(event->mimeData()))
         return;
     emit fileOpenRequested(event->mimeData()->urls().front().toLocalFile());

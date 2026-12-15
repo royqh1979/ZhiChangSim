@@ -1,6 +1,6 @@
 # 多 View 核心与管理详细设计
 
-状态：多 View 核心已实现；4.1 Add to View 集合与 Cloud 例外改造待评审。总目标与交互见 [可视化工作区、Run 管理与多 View 设计](visualization-workspace.md)；授权范围见 [可视化工作区重构计划](../history/2026-12-10-visualization-workspace.md)。本版取消隐式 Default View 兼容入口，并重新划分语义对象与投影记录。
+状态：多 View 核心与 4.1 Add to View 集合/Cloud 例外改造已实现并完成测试与 profile，等待用户审核。总目标与交互见 [可视化工作区、Run 管理与多 View 设计](visualization-workspace.md)；授权范围见 [可视化工作区重构计划](../history/2026-12-10-visualization-workspace.md)。本版取消隐式 Default View 兼容入口，并重新划分语义对象与投影记录。
 
 ## 1. 当前问题与迁移原则
 

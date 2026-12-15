@@ -30,7 +30,7 @@ private slots:
     void controllerLayerCommands();
     void projectionCommandsAndAssociation();
     void sceneLayersAndAssist();
-    void automaticConnectorProjection();
+    void requiredOnlyProjection();
     void lockedCascadeAndPanelLifecycle();
     void compactPanelDragOrdering();
     void deletePreferencesAndDialog();
@@ -143,7 +143,7 @@ void TestLayers::projectionCommandsAndAssociation()
     QVERIFY(!controller.document().view(kDefaultViewId).isProjected(stock));
 
     QVERIFY(controller.addProjection(stock, {20.0, 30.0}));
-    QVERIFY(controller.addProjection(flow, {100.0, 30.0}));
+    QVERIFY(controller.showFlowInCurrentView(flow, {100.0, 30.0}));
     QVERIFY(controller.document().view(kDefaultViewId).isProjected(cloud));
     controller.removeProjections({auxiliary});
     const EntityId placeholder = controller.createVariable(ElementKind::Variable, {400.0, 300.0});
@@ -204,7 +204,7 @@ void TestLayers::sceneLayersAndAssist()
     QCOMPARE(scene.item(first)->parentItem(), scene.item(second)->parentItem());
 }
 
-void TestLayers::automaticConnectorProjection()
+void TestLayers::requiredOnlyProjection()
 {
     Document document;
     const EntityId first = document.createVariable(kDefaultViewId, ElementKind::Variable, {0.0, 0.0});
@@ -225,10 +225,9 @@ void TestLayers::automaticConnectorProjection()
     QVERIFY(controller.document().find(connectorId));
     QVERIFY(!controller.document().view(kDefaultViewId).isProjected(connectorId));
     QVERIFY(controller.addProjection(second, {300.0, 100.0}));
-    QVERIFY(controller.document().view(kDefaultViewId).isProjected(connectorId));
+    QVERIFY(!controller.document().view(kDefaultViewId).isProjected(connectorId));
     const auto *definition = dynamic_cast<const Connector *>(controller.document().find(connectorId));
     QVERIFY(definition && definition->polarity() == ConnectorPolarity::Positive && definition->hasDelayMark());
-    QCOMPARE(controller.document().view(kDefaultViewId).layerId(connectorId), kDefaultLayerId);
     controller.undoStack().undo();
     QVERIFY(!controller.document().view(kDefaultViewId).isProjected(second));
     QVERIFY(controller.document().find(connectorId));

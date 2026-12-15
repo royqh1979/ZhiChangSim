@@ -1,6 +1,7 @@
 #pragma once
 
 #include <core/ChangeSet.h>
+#include "ProjectionAdditionPlan.h"
 #include <core/Document.h>
 
 #include <QObject>
@@ -108,7 +109,11 @@ public:
     void setElementsLayer(const QVector<qds::core::EntityId> &ids, qds::core::LayerId layerId);
     void removeProjections(const QVector<qds::core::EntityId> &ids);
     bool addProjection(qds::core::EntityId id, const QPointF &position);
-    bool copyElementsToView(qds::core::ViewId targetViewId, const QVector<qds::core::EntityId> &ids);
+    bool showFlowInCurrentView(qds::core::EntityId id, const QPointF &center);
+    ProjectionAdditionPlan addToViewPlan(qds::core::ViewId targetViewId,
+        const QVector<qds::core::EntityId> &ids) const;
+    bool addElementsToView(qds::core::ViewId targetViewId, const QVector<qds::core::EntityId> &ids,
+        bool cloudConfirmed = false);
     bool canAssociateNewElement(qds::core::EntityId id, const QString &name) const;
     bool associateNewElement(qds::core::EntityId id, const QString &name);
     void replaceDocument(qds::core::Document document);
@@ -125,8 +130,8 @@ private:
     void rollbackCreated(const QVector<qds::core::EntityId> &created);
     bool assignActiveLayer(qds::core::EntityId id);
     void appendProjectionRemoval(const QVector<qds::core::EntityId> &ids, qds::core::ChangeSet &changes);
-    void appendAutomaticConnectors(qds::core::ViewId viewId, qds::core::LayerId layerId,
-        qds::core::ViewId layoutSourceViewId, const QVector<qds::core::EntityId> &ids, qds::core::ChangeSet &changes);
+    void appendCreatedFlowConnectors(qds::core::ViewId viewId, qds::core::LayerId layerId,
+        const QVector<qds::core::EntityId> &ids, qds::core::ChangeSet &changes);
     bool appendCopiedProjection(qds::core::ViewId sourceViewId, qds::core::ViewId targetViewId,
         qds::core::LayerId targetLayerId, qds::core::EntityId id, qds::core::ChangeSet &changes,
         QVector<qds::core::EntityId> &added);

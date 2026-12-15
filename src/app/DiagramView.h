@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QGraphicsView>
+#include <core/Element.h>
 
 class QFrame;
 
@@ -21,6 +22,7 @@ public:
 
 signals:
     void fileOpenRequested(const QString &fileName);
+    void modelElementDropRequested(qds::core::EntityId id, const QPointF &scenePosition);
     void viewportChanged();
 
 protected:

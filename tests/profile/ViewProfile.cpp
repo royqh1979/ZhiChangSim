@@ -312,7 +312,7 @@ int main(int argc, char **argv)
     QApplication::processEvents();
 
     QVector<EntityId> copyIds;
-    for (const ModelElement &element : controller->document().model().elements())
+    for (const DocumentElement &element : controller->document().elements())
         copyIds.push_back(element.id());
     TotalMeasurement copyToView;
     bool copyProjectionsValid = true;
@@ -323,7 +323,7 @@ int main(int argc, char **argv)
         controller->setActiveViewId(kDefaultViewId);
         MeasurementStart lap = startMeasurement(notifications);
         timer.restart();
-        const bool copied = controller->copyElementsToView(target, copyIds);
+        const bool copied = controller->addElementsToView(target, copyIds);
         const qint64 copyNs = timer.nsecsElapsed();
         accumulate(copyToView, lap, copyNs, notifications);
         copyProjectionsValid = copyProjectionsValid && copied
@@ -332,7 +332,7 @@ int main(int argc, char **argv)
         if (!controller->deleteView(target))
             return 12;
     }
-    reportTotal("copy_to_view", iterations, copyToView, *scene,
+    reportTotal("add_to_view", iterations, copyToView, *scene,
         controller->document().view(controller->activeViewId()), checksum(controller->document()));
 
     const bool viewOperationsValid = controller->document().views().size() == 5

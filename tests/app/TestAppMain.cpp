@@ -14,6 +14,8 @@ QObject *createTestSensitivityDialog();
 QObject *createTestExperimentController();
 QObject *createTestLayers();
 QObject *createTestViews();
+QObject *createTestProjectionAddition();
+QObject *createTestModelPanelIntegration();
 QObject *createTestCanvasCharts();
 QObject *createTestSliderGroups();
 QObject *createTestMonteCarloDialog();
@@ -37,6 +39,8 @@ int main(int argc, char **argv)
     runner.run(createTestExperimentController);
     runner.run(createTestLayers);
     runner.run(createTestViews);
+    runner.run(createTestProjectionAddition);
+    runner.run(createTestModelPanelIntegration);
     runner.run(createTestCanvasCharts);
     runner.run(createTestSliderGroups);
     runner.run(createTestMonteCarloDialog);

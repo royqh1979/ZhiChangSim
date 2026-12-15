@@ -805,7 +805,7 @@ void TestCanvasCharts::contextMenuVariableAndType()
     QVERIFY(selectHandler.actionEnabled.value(QStringLiteral("Display properties...")));
     QVERIFY(selectHandler.actionTexts.contains(QStringLiteral("Move to Layer")));
     QVERIFY(selectHandler.actionTexts.contains(QStringLiteral("Copy to Layer")));
-    QVERIFY(selectHandler.actionTexts.contains(QStringLiteral("Copy to View")));
+    QVERIFY(selectHandler.actionTexts.contains(QStringLiteral("Add to View")));
     QVERIFY(selectHandler.actionTexts.contains(QStringLiteral("Remove from View")));
     QVERIFY(!selectHandler.actionTexts.contains(QStringLiteral("Delete from Model...")));
     QVERIFY(dialogHandler.variableEditable);
