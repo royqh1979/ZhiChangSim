@@ -13,6 +13,8 @@ class QComboBox;
 class QDialogButtonBox;
 class QLabel;
 class QLineEdit;
+class QListWidget;
+class QPushButton;
 class SeriesTable;
 class QStackedWidget;
 class QTabWidget;
@@ -29,7 +31,7 @@ public:
 private:
     qds::core::ElementKind currentKind() const;
     void changeType(int index);
-    void updateRangeAvailability();
+    void updateFormulaPageAvailability();
     QString fileEquation() const;
     void updateFilePreview();
     bool discardsOriginalContent(const qds::core::ElementSnapshot &target) const;
@@ -48,6 +50,11 @@ private:
     QLineEdit *m_unit;
     QLineEdit *m_comment;
     QCheckBox *m_modelParameter;
+    QCheckBox *m_boundaryEnabled;
+    QCheckBox *m_boundaryMinimumEnabled;
+    QCheckBox *m_boundaryMaximumEnabled;
+    NumericSpinBox *m_boundaryMinimum;
+    NumericSpinBox *m_boundaryMaximum;
     NumericSpinBox *m_minimum;
     NumericSpinBox *m_maximum;
     NumericSpinBox *m_step;
@@ -83,4 +90,30 @@ private:
     qds::core::MacroSignature m_signature;
     EquationEditor *m_header;
     EquationEditor *m_body;
+};
+
+class AssertionEditorDialog : public QDialog
+{
+    Q_OBJECT
+
+public:
+    AssertionEditorDialog(DocumentController *controller, const QString &nameKey, QWidget *parent = nullptr);
+    void setReadOnly(bool readOnly);
+    void accept() override;
+
+private:
+    qds::core::ConditionalAssertionData data() const;
+    void selectConsequence(int row);
+
+    QPointer<DocumentController> m_controller;
+    QString m_nameKey;
+    QLineEdit *m_name;
+    QCheckBox *m_enabled;
+    EquationEditor *m_precondition;
+    QListWidget *m_consequences;
+    EquationEditor *m_consequence;
+    QPushButton *m_addConsequence;
+    QPushButton *m_removeConsequence;
+    QDialogButtonBox *m_buttons;
+    bool m_syncingConsequence = false;
 };

@@ -4,6 +4,8 @@
 
 ## 目的与负载
 
+当前 Add to View 严格选择集合、Cloud 例外及无隐式 Connector 的结果见 [Model 面板与 View 集成](model-panel-integration.md)。本文后续 `copy_to_view` 历史轮次对应修改前“复制变量并自动补 Connector”的旧语义，保留作基线，不代表当前行为；当前 `profile-views` 已更名 `add_to_view` 并显式选择全部 Connector。
+
 验证多 View 切换、复制、关闭/撤销及 QDS Workspace 恢复没有隐藏编译、Run 或非活动 Scene 工作，并审查重复重建和分配。
 
 固定负载由程序确定生成：100 个共享 Variable、500 条共享 Connector、5 个 View；每 View 600 个投影，总计 3000 个投影。活动 Scene 含 600 个 DiagramItem 和 2 个 SceneLayer/AssistLayer 容器。无私有 Comment/Loop、无数组、无 Simulation Run。

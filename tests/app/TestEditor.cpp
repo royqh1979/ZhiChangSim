@@ -92,6 +92,7 @@
 #include <QStandardPaths>
 #include <QStyle>
 #include <QStyleOption>
+#include <QStyleOptionToolButton>
 #include <QStatusBar>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -230,6 +231,24 @@ QAction *editorToolAction(MainWindow &window, const QString &name)
             return action;
     }
     return nullptr;
+}
+
+void clickToolButtonAction(QWidget *button)
+{
+    QPoint actionPoint = button->rect().center();
+    auto *toolButton = qobject_cast<QToolButton *>(button);
+    if (toolButton && toolButton->popupMode() == QToolButton::MenuButtonPopup) {
+        QStyleOptionToolButton option;
+        option.initFrom(toolButton);
+        option.subControls = QStyle::SC_ToolButton | QStyle::SC_ToolButtonMenu;
+        option.features = QStyleOptionToolButton::MenuButtonPopup;
+        const QRect menuRect = toolButton->style()->subControlRect(QStyle::CC_ToolButton, &option,
+            QStyle::SC_ToolButtonMenu, toolButton);
+        QRect actionRect = toolButton->rect();
+        actionRect.setRight(menuRect.left() - 1);
+        actionPoint = actionRect.center();
+    }
+    QTest::mouseClick(button, Qt::LeftButton, Qt::NoModifier, actionPoint);
 }
 
 void clickScene(DiagramView &view, const QPointF &scenePosition)
@@ -1174,8 +1193,8 @@ void TestEditor::formulaEditorDialog()
     auto *maximum = rangeDialog.findChild<NumericSpinBox *>(QStringLiteral("rangeMaximum"));
     auto *step = rangeDialog.findChild<NumericSpinBox *>(QStringLiteral("rangeStep"));
     QVERIFY(tabs && minimum && maximum && step);
-    QCOMPARE(tabs->count(), 2);
-    QCOMPARE(tabs->tabText(1), QStringLiteral("Parameter range"));
+    QCOMPARE(tabs->count(), 3);
+    QCOMPARE(tabs->tabText(2), QStringLiteral("Simulation range"));
     QCOMPARE(minimum->text(), QStringLiteral("0"));
     QCOMPARE(maximum->text(), QStringLiteral("4"));
     QCOMPARE(step->text(), QStringLiteral("0.02"));
@@ -1994,7 +2013,7 @@ void TestEditor::replaceDocumentResetsScene()
     int visibleCategories = 0;
     for (int index = 0; index < modelTree->topLevelItemCount(); ++index)
         visibleCategories += modelTree->topLevelItem(index)->isHidden() ? 0 : 1;
-    QCOMPARE(visibleCategories, 6);
+    QCOMPARE(visibleCategories, 1);
     QCOMPARE(controller.undoStack().count(), 0);
     QVERIFY(controller.undoStack().isClean());
 
@@ -3792,7 +3811,7 @@ void TestEditor::modelPanelSearchAndSorting()
     QCOMPARE(panel.layout()->contentsMargins(), QMargins(5, 5, 5, 5));
     QCOMPARE(panel.layout()->spacing(), 5);
     QCOMPARE(tree->geometry().top() - filter->geometry().bottom() - 1, 5);
-    QCOMPARE(tree->topLevelItemCount(), 6);
+    QCOMPARE(tree->topLevelItemCount(), 7);
     const QStringList expectedCategories {QStringLiteral("Stocks"), QStringLiteral("Flows"), QStringLiteral("Variables"),
         QStringLiteral("Lookups"), QStringLiteral("Data"), QStringLiteral("Macros")};
     for (int index = 0; index < expectedCategories.size(); ++index)
@@ -3896,9 +3915,9 @@ void TestEditor::modelPanelSearchAndSorting()
     DocumentController emptyController;
     ModelPanel emptyPanel(&emptyController);
     auto *emptyTree = emptyPanel.findChild<QTreeWidget *>(QStringLiteral("modelTree"));
-    QCOMPARE(emptyTree->topLevelItemCount(), 6);
+    QCOMPARE(emptyTree->topLevelItemCount(), 7);
     for (int index = 0; index < emptyTree->topLevelItemCount(); ++index)
-        QVERIFY(!emptyTree->topLevelItem(index)->isHidden());
+        QVERIFY(emptyTree->topLevelItem(index)->isHidden());
 }
 
 void TestEditor::modelPanelContextActions()
@@ -3950,7 +3969,8 @@ void TestEditor::modelPanelContextActions()
             const bool hasNewLookup = menu->findChild<QAction *>(QStringLiteral("newLookupAction")) != nullptr;
             const bool hasLock = menu->actions().contains(lockAction);
             menu->close();
-            QCOMPARE(hasEditor, editor);
+            QVERIFY2(hasEditor == editor, qPrintable(QStringLiteral("%1: editor=%2 expected=%3")
+                .arg(item ? item->text(0) : QStringLiteral("blank")).arg(hasEditor).arg(editor)));
             QCOMPARE(hasRemove, remove);
             QCOMPARE(hasNewLookup, newLookup);
             QVERIFY(hasLock);
@@ -3959,19 +3979,28 @@ void TestEditor::modelPanelContextActions()
             : QPoint(tree->viewport()->width() - 3, tree->viewport()->height() - 3);
         if (item) {
             tree->scrollToItem(item);
-            QApplication::processEvents();
+        } else {
+            window.findChild<QLineEdit *>(QStringLiteral("modelFilter"))->setText(
+                QStringLiteral("__no_matching_definition__"));
         }
+        QApplication::processEvents();
         const QPoint scrolledPosition = item ? tree->visualItemRect(item).center() : position;
         if (item) {
             const QTreeWidgetItem *hit = tree->itemAt(scrolledPosition);
             QVERIFY2(hit == item, qPrintable(QStringLiteral("Expected %1, hit %2 at %3,%4")
                 .arg(item->text(0), hit ? hit->text(0) : QStringLiteral("none"))
                 .arg(scrolledPosition.x()).arg(scrolledPosition.y())));
+        } else {
+            QVERIFY(!tree->itemAt(scrolledPosition));
         }
         QContextMenuEvent context(QContextMenuEvent::Mouse, scrolledPosition,
             tree->viewport()->mapToGlobal(scrolledPosition));
         QApplication::sendEvent(tree->viewport(), &context);
         QVERIFY2(checked, qPrintable(item ? item->text(0) : QStringLiteral("blank")));
+        if (!item) {
+            window.findChild<QLineEdit *>(QStringLiteral("modelFilter"))->clear();
+            QApplication::processEvents();
+        }
     };
     QTreeWidgetItem *lookupCategory = nullptr;
     for (int index = 0; index < tree->topLevelItemCount(); ++index) {
@@ -3979,7 +4008,7 @@ void TestEditor::modelPanelContextActions()
             lookupCategory = tree->topLevelItem(index);
     }
     QVERIFY(lookupCategory);
-    checkMenu(lookupCategory, false, false);
+    checkMenu(lookupCategory, false, false, true);
     checkMenu(itemFor(stock), true, true);
     checkMenu(itemFor(lookup), true, true);
     checkMenu(itemFor(data), true, true);
@@ -3987,7 +4016,7 @@ void TestEditor::modelPanelContextActions()
         Qt::MatchExactly | Qt::MatchRecursive, 0);
     QCOMPARE(macroItems.size(), 1);
     checkMenu(macroItems.front(), true, true);
-    checkMenu(nullptr, false, false);
+    checkMenu(nullptr, false, false, true);
 
     bool formulaShown = false;
     QTimer::singleShot(0, &window, [&window]() {
@@ -4124,8 +4153,9 @@ void TestEditor::toolbarClickPreviewPlacement()
             ? toolWindow.findChild<QToolButton *>(QStringLiteral("connectorToolButton"))
             : editToolBar->widgetForAction(action);
         QVERIFY(button);
-        QTest::mouseClick(button, Qt::LeftButton, Qt::NoModifier, button->rect().center());
-        QCOMPARE(toolScene->tool(), toolbarTools[index]);
+        QVERIFY2(button->isVisible(), toolbarNames[index]);
+        clickToolButtonAction(button);
+        QVERIFY2(toolScene->tool() == toolbarTools[index], toolbarNames[index]);
     }
     QVERIFY(editorToolAction(toolWindow, QStringLiteral("Cloud")) == nullptr);
 
@@ -4275,7 +4305,7 @@ void TestEditor::toolbarClickPreviewPlacement()
 
     auto *connectorButton = toolWindow.findChild<QToolButton *>(QStringLiteral("connectorToolButton"));
     QVERIFY(connectorButton);
-    QTest::mouseClick(connectorButton, Qt::LeftButton, Qt::NoModifier, connectorButton->rect().center());
+    clickToolButtonAction(connectorButton);
     QCOMPARE(toolScene->tool(), DiagramScene::Tool::Connect);
     for (int index = 0; index < 2; ++index) {
         clickConnection(*toolView, toolScene->item(routeNodes[index])->center(), toolScene->item(routeNodes[index + 1])->center());
@@ -7186,7 +7216,7 @@ void TestEditor::menuOrganization()
         simulationTitles.push_back(action->text());
     QCOMPARE(simulationTitles, QStringList({QStringLiteral("Run"), QStringLiteral("Cancel"),
         QStringLiteral("Live simulation"), QStringLiteral("Take snapshot"), QStringLiteral("Interactive simulation"),
-        QStringLiteral("Sensitivity to all..."),
+        QStringLiteral("Assertion Checking"), QStringLiteral("Sensitivity to all..."),
         QStringLiteral("Monte Carlo..."), QStringLiteral("Graph"), QStringLiteral("Table"), QStringLiteral("Causes Strip"), QStringLiteral("Runs Compare"),
         QStringLiteral("Manage Runs..."), QStringLiteral("Simulation settings"), QStringLiteral("Lock model")}));
     QVERIFY(!simulationTitles.contains(QStringLiteral("Canvas Chart")));

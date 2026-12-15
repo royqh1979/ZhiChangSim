@@ -2,11 +2,13 @@
 #include <core/Identifier.h>
 #include <core/formula/Analysis.h>
 #include <core/Validation.h>
+#include <core/simulation/Simulation.h>
 
 #include <QVector>
 #include <QtTest>
 
 #include <algorithm>
+#include <limits>
 
 using namespace qds::core;
 
@@ -36,6 +38,7 @@ private slots:
     void metadata();
     void constantVariableClassification();
     void modelParameterMetadata();
+    void simulationAssertionDefinitions();
     void applyFailureIsAtomic();
     void definitionTypeReplacement();
     void validation();
@@ -752,6 +755,86 @@ void TestDocument::constantVariableClassification()
     QVERIFY(!document.isLiteralVariable(9999));
 }
 
+void TestDocument::simulationAssertionDefinitions()
+{
+    Document document;
+    const EntityId stockId = document.createVariable(kDefaultViewId, ElementKind::Stock);
+    const EntityId cloud = document.createCloud(kDefaultViewId);
+    const EntityId flowId = document.createFlow(kDefaultViewId, stockId, cloud);
+    const EntityId variableId = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const auto *stock = static_cast<const ModelElement *>(document.find(stockId));
+    const auto *flow = static_cast<const ModelElement *>(document.find(flowId));
+    const auto *variable = static_cast<const ModelElement *>(document.find(variableId));
+    QVERIFY(stock->boundaryCheck() && stock->boundaryCheck()->enabled);
+    QVERIFY(flow->boundaryCheck() && flow->boundaryCheck()->enabled);
+    QCOMPARE(stock->boundaryCheck()->minimum, 0.0);
+    QVERIFY(std::isinf(stock->boundaryCheck()->maximum));
+    QVERIFY(variable->boundaryCheck() && !variable->boundaryCheck()->enabled);
+
+    QVERIFY(document.setEquation(variableId, "2"));
+    QVERIFY(!variable->boundaryCheck());
+    QVERIFY(!document.setBoundaryCheck(variableId, {true, 0.0, 1.0}));
+    QVERIFY(document.setEquation(variableId, "TIME"));
+    QVERIFY(variable->boundaryCheck() && !variable->boundaryCheck()->enabled);
+    QVERIFY(document.setBoundaryCheck(variableId, {true, -10.0, -2.0}));
+    QCOMPARE(variable->boundaryCheck()->maximum, -2.0);
+    ElementSnapshot literalEdit = *document.capture(variableId);
+    literalEdit.equation = QStringLiteral("4");
+    QVERIFY(document.apply(literalEdit));
+    QVERIFY(!variable->boundaryCheck());
+    QVERIFY(document.setEquation(variableId, "TIME"));
+
+    const double infinity = std::numeric_limits<double>::infinity();
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    QVERIFY(!document.setBoundaryCheck(stockId, {true, 0.0, -1.0}));
+    QVERIFY(!document.setBoundaryCheck(flowId, {true, 0.0, 0.0}));
+    QVERIFY(!document.setBoundaryCheck(stockId, {true, 1.0, 1.0}));
+    QVERIFY(!document.setBoundaryCheck(stockId, {true, infinity, infinity}));
+    QVERIFY(!document.setBoundaryCheck(stockId, {true, -infinity, -infinity}));
+    QVERIFY(!document.setBoundaryCheck(stockId, {true, nan, 1.0}));
+    QVERIFY(document.setBoundaryCheck(stockId, {true, -infinity, infinity}));
+    QVERIFY(document.setBoundaryCheck(flowId, {false, -10.0, 10.0}));
+
+    document.rename(variableId, "Input");
+    ConditionalAssertionData assertion;
+    assertion.displayName = "Valid input";
+    assertion.precondition = "TIME >= 0";
+    assertion.consequences = {QStringLiteral("Input >= 0"), QStringLiteral("Input < 10")};
+    QVERIFY(document.defineAssertion(assertion));
+    QVERIFY(!document.defineAssertion(assertion));
+    QCOMPARE(document.assertions().size(), std::size_t(1));
+    const ConditionalAssertion *stored = document.findAssertion("valid_input");
+    QVERIFY(stored && stored->enabled());
+    QCOMPARE(stored->consequences().size(), 2);
+    QVERIFY(document.rename(variableId, "Final Input"));
+    QCOMPARE(stored->consequences()[0].source(), QStringLiteral("Final Input >= 0"));
+
+    ConditionalAssertionData updated = assertion;
+    updated.displayName = "Renamed assertion";
+    updated.precondition.clear();
+    updated.consequences = {QStringLiteral("Final Input >= 0")};
+    QVERIFY(document.setAssertion("valid_input", updated));
+    QVERIFY(!document.findAssertion("valid_input"));
+    stored = document.findAssertion("renamed_assertion");
+    QVERIFY(stored && stored->precondition().source().isEmpty());
+    QCOMPARE(stored->consequences().size(), 1);
+    updated.displayName = "Renamed assertion";
+    updated.consequences.clear();
+    QVERIFY(!document.setAssertion("renamed_assertion", updated));
+    QCOMPARE(stored->consequences().size(), 1);
+
+    ElementSnapshot captured = *document.capture(stockId);
+    Document restored;
+    QVERIFY(restored.restore(captured));
+    QCOMPARE(restored.find(stockId)->kind(), ElementKind::Stock);
+    QCOMPARE(*static_cast<const ModelElement *>(restored.find(stockId))->boundaryCheck(), *stock->boundaryCheck());
+    QVERIFY(document.removeAssertion("renamed_assertion"));
+    QVERIFY(document.assertions().empty());
+    QVERIFY(document.defineAssertion(assertion));
+    document.clear();
+    QVERIFY(document.assertions().empty());
+}
+
 void TestDocument::applyFailureIsAtomic()
 {
     Document document;
@@ -836,6 +919,7 @@ void TestDocument::definitionTypeReplacement()
     data.dataInterpolation = DataInterpolationMode::HoldBackward;
     QVERIFY(document.apply(data));
     QVERIFY(dynamic_cast<const DataVariable *>(document.find(id)));
+    QVERIFY(!static_cast<const ModelElement *>(document.find(id))->boundaryCheck());
     QCOMPARE(document.find(id)->id(), id);
     QCOMPARE(document.findByName("Input Value")->id(), id);
     QCOMPARE(document.view(kDefaultViewId).position(id), Vec2({23.0, 37.0}));
@@ -913,6 +997,28 @@ void TestDocument::validation()
 
     document.setEquation(first, "\u5E93\u5B58 + ");
     QVERIFY(!validateDocument(document).empty());
+
+    Document assertions;
+    const EntityId input = assertions.createVariable(kDefaultViewId, ElementKind::Variable);
+    assertions.setEquation(input, "TIME");
+    ConditionalAssertionData invalid;
+    invalid.displayName = "Random assertion";
+    invalid.consequences = {QStringLiteral("RANDOM(0, 1)")};
+    QVERIFY(assertions.defineAssertion(invalid));
+    QVector<ModelIssue> assertionIssues = validateSimulationAssertions(assertions);
+    QCOMPARE(assertionIssues.size(), 1);
+    QCOMPARE(assertionIssues.front().code, QStringLiteral("impure-assertion"));
+    QCOMPARE(assertionIssues.front().severity, IssueSeverity::Error);
+    invalid.enabled = false;
+    QVERIFY(assertions.setAssertion(QStringLiteral("random_assertion"), invalid));
+    assertionIssues = validateSimulationAssertions(assertions);
+    QCOMPARE(assertionIssues.size(), 1);
+    QCOMPARE(assertionIssues.front().code, QStringLiteral("impure-assertion"));
+    QCOMPARE(assertionIssues.front().severity, IssueSeverity::Warning);
+    const QVector<ModelIssue> allIssues = validateDocument(assertions);
+    QVERIFY(std::any_of(allIssues.begin(), allIssues.end(), [](const ModelIssue &issue) {
+        return issue.code == QStringLiteral("impure-assertion") && issue.severity == IssueSeverity::Warning;
+    }));
 }
 
 QObject *createTestDocument()

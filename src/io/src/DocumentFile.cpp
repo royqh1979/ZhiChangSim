@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -179,6 +180,28 @@ QString numberList(const QVector<double> &values)
     for (double value : values)
         parts.push_back(core::isMissingValue(value) ? QStringLiteral(":NA:") : QString::number(value, 'g', 15));
     return parts.join(',');
+}
+
+QString boundaryNumber(double value)
+{
+    if (value == std::numeric_limits<double>::infinity())
+        return QStringLiteral("inf");
+    if (value == -std::numeric_limits<double>::infinity())
+        return QStringLiteral("-inf");
+    return QString::number(value, 'g', 17);
+}
+
+std::optional<double> parseBoundaryNumber(const QString &text, bool &valid)
+{
+    if (text.compare(QStringLiteral("inf"), Qt::CaseInsensitive) == 0) {
+        valid = true;
+        return std::numeric_limits<double>::infinity();
+    }
+    if (text.compare(QStringLiteral("-inf"), Qt::CaseInsensitive) == 0) {
+        valid = true;
+        return -std::numeric_limits<double>::infinity();
+    }
+    return text.toDouble(&valid);
 }
 
 std::optional<QVector<double>> parseNumberList(const QString &text)
@@ -401,6 +424,21 @@ void writeNativeMacros(QXmlStreamWriter &writer, const core::Document &document)
     writer.writeEndElement();
 }
 
+void writeNativeAssertions(QXmlStreamWriter &writer, const core::Document &document)
+{
+    writer.writeStartElement(QStringLiteral("assertions"));
+    for (const core::ConditionalAssertion &assertion : document.assertions()) {
+        writer.writeStartElement(QStringLiteral("assertion"));
+        writer.writeAttribute(QStringLiteral("name"), assertion.displayName());
+        writer.writeAttribute(QStringLiteral("enabled"), assertion.enabled() ? QStringLiteral("true") : QStringLiteral("false"));
+        writer.writeTextElement(QStringLiteral("precondition"), assertion.precondition().source());
+        for (const core::Formula &consequence : assertion.consequences())
+            writer.writeTextElement(QStringLiteral("consequence"), consequence.source());
+        writer.writeEndElement();
+    }
+    writer.writeEndElement();
+}
+
 void writeNativeArrayDefinition(QXmlStreamWriter &writer, const core::Document &document, const core::ModelElement &element)
 {
     if (element.dimensions().isEmpty())
@@ -488,6 +526,7 @@ QByteArray writeNativeXml(const core::Document &document, const Workspace &works
     writer.writeAttribute(QStringLiteral("version"), QStringLiteral("2"));
     writeNativeDimensions(writer, document);
     writeNativeMacros(writer, document);
+    writeNativeAssertions(writer, document);
     writer.writeStartElement(QStringLiteral("model"));
     for (const core::ModelElement &element : document.model().elements()) {
         writer.writeStartElement(nativeKindTag(element.kind()));
@@ -513,6 +552,13 @@ QByteArray writeNativeXml(const core::Document &document, const Workspace &works
         writeNativeArrayDefinition(writer, document, element);
         if (const auto *data = dynamic_cast<const core::DataVariable *>(&element))
             writeNativeDataSeries(writer, data->rawSeries());
+        if (element.boundaryCheck()) {
+            writer.writeEmptyElement(QStringLiteral("boundary"));
+            writer.writeAttribute(QStringLiteral("enabled"), element.boundaryCheck()->enabled
+                ? QStringLiteral("true") : QStringLiteral("false"));
+            writer.writeAttribute(QStringLiteral("minimum"), boundaryNumber(element.boundaryCheck()->minimum));
+            writer.writeAttribute(QStringLiteral("maximum"), boundaryNumber(element.boundaryCheck()->maximum));
+        }
         if (element.lookup())
             writeNativeLookup(writer, *element.lookup());
         if (element.elementEquations().empty()) {
@@ -735,6 +781,46 @@ bool parseNativeMacros(QXmlStreamReader &reader, core::Document &document)
         }
         if (!document.defineMacro(std::move(macro)))
             return false;
+    }
+    return false;
+}
+
+bool parseNativeAssertions(QXmlStreamReader &reader, QVector<core::ConditionalAssertionData> &assertions)
+{
+    while (reader.readNext() != QXmlStreamReader::Invalid) {
+        if (reader.isEndElement() && reader.name() == QStringLiteral("assertions"))
+            return true;
+        if (!reader.isStartElement())
+            continue;
+        if (reader.name() != QStringLiteral("assertion"))
+            return false;
+        core::ConditionalAssertionData assertion;
+        assertion.displayName = reader.attributes().value(QStringLiteral("name")).toString();
+        const QString enabled = reader.attributes().value(QStringLiteral("enabled")).toString();
+        if (enabled == QStringLiteral("true") || enabled == QStringLiteral("1"))
+            assertion.enabled = true;
+        else if (enabled == QStringLiteral("false") || enabled == QStringLiteral("0"))
+            assertion.enabled = false;
+        else
+            return false;
+        bool preconditionSeen = false;
+        while (reader.readNext() != QXmlStreamReader::Invalid) {
+            if (reader.isEndElement() && reader.name() == QStringLiteral("assertion"))
+                break;
+            if (!reader.isStartElement())
+                continue;
+            if (reader.name() == QStringLiteral("precondition") && !preconditionSeen) {
+                assertion.precondition = reader.readElementText();
+                preconditionSeen = true;
+            } else if (reader.name() == QStringLiteral("consequence")) {
+                assertion.consequences.push_back(reader.readElementText());
+            } else {
+                return false;
+            }
+        }
+        if (!preconditionSeen || assertion.consequences.isEmpty())
+            return false;
+        assertions.push_back(std::move(assertion));
     }
     return false;
 }
@@ -1037,6 +1123,23 @@ bool parseNativeElement(QXmlStreamReader &reader, NativeRecord &record, const co
             if (!parseNativeArrayElement(reader, entry))
                 return false;
             record.data.elementEquations.push_back(std::move(entry));
+        } else if (child == QStringLiteral("boundary")) {
+            if (record.data.boundaryCheck)
+                return false;
+            const QXmlStreamAttributes boundary = reader.attributes();
+            const QString enabled = boundary.value(QStringLiteral("enabled")).toString();
+            bool minimumOk = false;
+            bool maximumOk = false;
+            const auto minimum = parseBoundaryNumber(boundary.value(QStringLiteral("minimum")).toString(), minimumOk);
+            const auto maximum = parseBoundaryNumber(boundary.value(QStringLiteral("maximum")).toString(), maximumOk);
+            if ((!minimum || !minimumOk) || (!maximum || !maximumOk)
+                || (enabled != QStringLiteral("true") && enabled != QStringLiteral("false")
+                    && enabled != QStringLiteral("1") && enabled != QStringLiteral("0"))) {
+                return false;
+            }
+            record.data.boundaryCheck = core::BoundaryCheck {enabled == QStringLiteral("true") || enabled == QStringLiteral("1"),
+                *minimum, *maximum};
+            reader.skipCurrentElement();
         } else if (child == QStringLiteral("lookup")) {
             const auto lookup = parseNativeLookup(reader);
             if (!lookup)
@@ -1796,6 +1899,8 @@ bool parseNativeXmlV2(const QByteArray &xml, core::Document &document, Workspace
     Workspace parsedWorkspace;
     QVector<NativeRecord> records;
     QVector<NativeViewRecord> views;
+    QVector<core::ConditionalAssertionData> assertions;
+    bool assertionsSeen = false;
     core::MonteCarloSettings monteCarloSettings;
     QHash<QString, QString> monteCarloLookupReferences;
     bool monteCarloSeen = false;
@@ -1838,6 +1943,12 @@ bool parseNativeXmlV2(const QByteArray &xml, core::Document &document, Workspace
         if (reader.name() == QStringLiteral("macros")) {
             if (!parseNativeMacros(reader, parsed))
                 return false;
+            continue;
+        }
+        if (reader.name() == QStringLiteral("assertions")) {
+            if (assertionsSeen || !parseNativeAssertions(reader, assertions))
+                return false;
+            assertionsSeen = true;
             continue;
         }
         if (reader.name() == QStringLiteral("dimensions")) {
@@ -1916,6 +2027,12 @@ bool parseNativeXmlV2(const QByteArray &xml, core::Document &document, Workspace
             return false;
         }
         uids[record.uid] = mapped.data.id;
+    }
+    for (core::ConditionalAssertionData &assertion : assertions) {
+        if (!parsed.defineAssertion(std::move(assertion))) {
+            setError(errorMessage, translate("The QDS assertions are invalid."));
+            return false;
+        }
     }
     for (auto it = monteCarloLookupReferences.constBegin(); it != monteCarloLookupReferences.constEnd(); ++it) {
         const core::ModelElement *lookup = parsed.findByNameKey(it.value());

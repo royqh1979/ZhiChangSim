@@ -129,6 +129,13 @@ QString issueText(const qds::core::Document &document, const qds::core::ModelIss
         .arg(severity, name, diagnosticSentence(issue.message));
 }
 
+bool hasAssertionIssues(const qds::core::SimulationRun &run)
+{
+    return std::any_of(run.issues().begin(), run.issues().end(), [](const qds::core::ModelIssue &issue) {
+        return issue.code.startsWith(QStringLiteral("assertion-"));
+    });
+}
+
 bool hasSensitivitySelection(const DiagramScene &scene, const qds::core::Document &document)
 {
     const QVector<qds::core::EntityId> selection = scene.selectedElementIds();
@@ -169,6 +176,13 @@ MainWindow::MainWindow(QWidget *parent)
         if (maybeSave())
             openFile(fileName);
     });
+    connect(m_view, &DiagramView::modelElementDropRequested, this,
+        [this](qds::core::EntityId id, const QPointF &position) {
+            if (m_editingLocked)
+                return;
+            if (!m_controller->addProjection(id, position))
+                statusBar()->showMessage(tr("The element already exists or the active Layer does not allow this operation."), 5000);
+        });
     createActions();
     createDockWidgets();
     applyAppearanceSettings(loadAppearanceSettings());
@@ -247,6 +261,8 @@ MainWindow::MainWindow(QWidget *parent)
     });
     connect(m_simulation, &SimulationController::runTerminated, this,
         [this](const std::shared_ptr<const qds::core::SimulationRun> &run) {
+            if (m_assertionIssuesVisible && !hasAssertionIssues(*run))
+                updateIssueList({});
             if (run->status() == qds::core::SimulationRunStatus::Completed) {
                 statusBar()->showMessage(tr("Completed %1: %2 samples")
                     .arg(m_simulation->lastRunName()).arg(run->times().size()), 10000);
@@ -258,6 +274,7 @@ MainWindow::MainWindow(QWidget *parent)
                 m_sensitivityDialog->showResult(result);
         });
     connect(m_simulation, &SimulationController::compilationFailed, this, &MainWindow::showCompilationIssues);
+    connect(m_simulation, &SimulationController::assertionIssuesDetected, this, &MainWindow::presentAssertionIssues);
     connect(m_simulation, &SimulationController::errorOccurred, this, [this](const QString &message) {
         statusBar()->showMessage(message, 10000);
     });
@@ -999,29 +1016,29 @@ void MainWindow::createActions()
     deleteModelAction->setObjectName(QStringLiteral("deleteFromModelAction"));
     connect(deleteModelAction, &QAction::triggered, m_scene, &DiagramScene::deleteSelectedFromModel);
     m_editingActions.push_back(deleteModelAction);
-    auto *copyToViewMenu = new QMenu(tr("Copy to View"), this);
-    copyToViewMenu->setObjectName(QStringLiteral("copyToViewMenu"));
-    connect(copyToViewMenu, &QMenu::aboutToShow, this, [this, copyToViewMenu]() {
-        copyToViewMenu->clear();
+    auto *addToViewMenu = new QMenu(tr("Add to View"), this);
+    addToViewMenu->setObjectName(QStringLiteral("addToViewMenu"));
+    connect(addToViewMenu, &QMenu::aboutToShow, this, [this, addToViewMenu]() {
+        addToViewMenu->clear();
         if (m_editingLocked || m_scene->selectedElementIds().isEmpty())
             return;
         for (const qds::core::ViewDefinition *view : m_controller->document().views()) {
             if (view->id() == m_controller->activeViewId())
                 continue;
-            QAction *action = copyToViewMenu->addAction(view->name());
+            QAction *action = addToViewMenu->addAction(view->name());
             action->setData(static_cast<qulonglong>(view->id()));
             connect(action, &QAction::triggered, this, [this, target = view->id()]() {
-                m_scene->copySelectedToView(target);
+                m_scene->addSelectedToView(target);
             });
         }
     });
-    m_editingActions.push_back(copyToViewMenu->menuAction());
+    m_editingActions.push_back(addToViewMenu->menuAction());
     QAction *selectAllAction = new QAction(actionIcon("select-all"), tr("Select all"), this);
     selectAllAction->setShortcut(QKeySequence::SelectAll);
     connect(selectAllAction, &QAction::triggered, m_scene, &DiagramScene::selectAllItems);
 
     editMenu->addSeparator();
-    for (QAction *action : {selectAllAction, cutAction, copyAction, copyPngAction, copyToViewMenu->menuAction(),
+    for (QAction *action : {selectAllAction, cutAction, copyAction, copyPngAction, addToViewMenu->menuAction(),
              pasteAction, duplicateAction, deleteAction, deleteModelAction})
         editMenu->addAction(action);
     editMenu->addSeparator();
@@ -1070,6 +1087,10 @@ void MainWindow::createActions()
     m_interactiveSimulationAction = new QAction(actionIcon("interactive-simulation"), tr("Interactive simulation"), this);
     m_interactiveSimulationAction->setObjectName(QStringLiteral("interactiveSimulationAction"));
     m_interactiveSimulationAction->setCheckable(true);
+    m_assertionCheckingAction = new QAction(actionIcon("assertion-checking"), tr("Assertion Checking"), this);
+    m_assertionCheckingAction->setObjectName(QStringLiteral("assertionCheckingAction"));
+    m_assertionCheckingAction->setCheckable(true);
+    m_assertionCheckingAction->setToolTip(tr("When enabled, stop simulation on assertion violations"));
     m_snapshotAction = new QAction(actionIcon("snapshot"), tr("Take snapshot"), this);
     m_snapshotAction->setObjectName(QStringLiteral("snapshotAction"));
     m_snapshotAction->setEnabled(false);
@@ -1107,11 +1128,11 @@ void MainWindow::createActions()
         dialog.exec();
     });
     for (QAction *action : {m_runAction, m_cancelAction, m_liveSimulationAction, m_snapshotAction,
-             m_interactiveSimulationAction, m_sensitivityAction, m_monteCarloAction, graphAction, tableAction, causesStripAction, runsCompareAction,
+             m_interactiveSimulationAction, m_assertionCheckingAction, m_sensitivityAction, m_monteCarloAction, graphAction, tableAction, causesStripAction, runsCompareAction,
              m_manageRunsAction, m_simulationSettingsAction, m_lockAction})
         simulationMenu->addAction(action);
     for (QAction *action : {m_runAction, m_liveSimulationAction, m_cancelAction, m_snapshotAction,
-             m_interactiveSimulationAction, m_sensitivityAction, m_monteCarloAction, graphAction, tableAction, causesStripAction, runsCompareAction,
+             m_interactiveSimulationAction, m_assertionCheckingAction, m_sensitivityAction, m_monteCarloAction, graphAction, tableAction, causesStripAction, runsCompareAction,
              m_simulationSettingsAction})
         simulationToolBar->addAction(action);
     addToolBarBreak(Qt::TopToolBarArea);
@@ -1179,6 +1200,14 @@ void MainWindow::createActions()
         if (!m_simulation->setInteractiveSimulationEnabled(enabled))
             m_interactiveSimulationAction->setChecked(m_simulation->interactiveSimulationEnabled());
     });
+    connect(m_assertionCheckingAction, &QAction::toggled, this, [this](bool enabled) {
+        if (!m_simulation->setAssertionCheckingEnabled(enabled))
+            m_assertionCheckingAction->setChecked(m_simulation->assertionCheckingEnabled());
+    });
+    connect(m_simulation, &SimulationController::assertionCheckingChanged, this, [this](bool enabled) {
+        m_assertionCheckingAction->setChecked(enabled);
+        updateSimulationControls();
+    });
     connect(m_simulation, &SimulationController::interactiveSimulationChanged, this, [this](bool enabled) {
         if (enabled) {
             setEditingLocked(true);
@@ -1193,7 +1222,9 @@ void MainWindow::createActions()
         updateSimulationControls();
     });
     connect(m_simulation, &SimulationController::interactiveRunReady, this,
-        [this](const std::shared_ptr<const qds::core::SimulationRun> &) {
+        [this](const std::shared_ptr<const qds::core::SimulationRun> &run) {
+            if (run && run->status() == qds::core::SimulationRunStatus::Completed && m_assertionIssuesVisible)
+                updateIssueList({});
             refreshInteractiveCanvas();
             updateInteractiveControls();
         });
@@ -1205,6 +1236,8 @@ void MainWindow::createActions()
     });
     connect(m_simulation, &SimulationController::liveRunReady, this,
         [this](const std::shared_ptr<const qds::core::SimulationRun> &run) {
+            if (run && run->status() == qds::core::SimulationRunStatus::Completed && m_assertionIssuesVisible)
+                updateIssueList({});
             refreshLiveCanvasCharts();
             updateSimulationControls();
             if (run && run->status() == qds::core::SimulationRunStatus::Completed)
@@ -1332,7 +1365,10 @@ void MainWindow::createDockWidgets()
         activateElement(id);
     });
     connect(modelPanel, &ModelPanel::addToViewRequested, this, [this](qds::core::EntityId id) {
-        m_controller->addProjection(id, m_view->mapToScene(m_view->viewport()->rect().center()));
+        if (m_editingLocked)
+            return;
+        if (!m_controller->addProjection(id, m_view->mapToScene(m_view->viewport()->rect().center())))
+            statusBar()->showMessage(tr("The element already exists or the active Layer does not allow this operation."), 5000);
     });
     connect(modelPanel, &ModelPanel::elementSelected, this, [this](qds::core::EntityId id) {
         if (DiagramItem *item = m_scene->item(id)) {
@@ -1344,6 +1380,22 @@ void MainWindow::createDockWidgets()
     connect(modelPanel, &ModelPanel::lookupActivated, this, &MainWindow::editLookup);
     connect(modelPanel, &ModelPanel::dataActivated, this, &MainWindow::editData);
     connect(modelPanel, &ModelPanel::macroActivated, this, &MainWindow::editMacro);
+    connect(modelPanel, &ModelPanel::assertionActivated, this, &MainWindow::editAssertion);
+    connect(modelPanel, &ModelPanel::newDefinitionRequested, this, &MainWindow::createDefinition);
+    connect(modelPanel, &ModelPanel::showFlowRequested, this, [this](qds::core::EntityId id) {
+        if (m_editingLocked)
+            return;
+        const QPointF center = m_view->mapToScene(m_view->viewport()->rect().center());
+        if (m_controller->showFlowInCurrentView(id, center)) {
+            m_scene->clearSelection();
+            if (DiagramItem *item = m_scene->item(id)) {
+                item->setSelected(true);
+                m_view->fitSelection();
+            }
+        } else {
+            statusBar()->showMessage(tr("The Flow endpoints or active Layer do not allow this operation."), 5000);
+        }
+    });
 
     QDockWidget *layerDock = new QDockWidget(tr("Layer"), this);
     layerDock->setObjectName(QStringLiteral("layerDock"));
@@ -1359,9 +1411,15 @@ void MainWindow::createDockWidgets()
     QDockWidget *issuesDock = new QDockWidget(tr("Model validation"), this);
     issuesDock->setObjectName(QStringLiteral("issuesDock"));
     m_issueList = new QListWidget(issuesDock);
+    m_issueList->setObjectName(QStringLiteral("issueList"));
     issuesDock->setWidget(m_issueList);
     addDockWidget(Qt::BottomDockWidgetArea, issuesDock);
     connect(m_issueList, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem *item) {
+        const QString assertion = item->data(Qt::UserRole + 1).toString();
+        if (!assertion.isEmpty()) {
+            editAssertion(assertion);
+            return;
+        }
         const qds::core::EntityId id = item->data(Qt::UserRole).toULongLong();
         activateElement(id);
     });
@@ -1402,13 +1460,44 @@ void MainWindow::createDockWidgets()
     refreshValidation();
 }
 
-void MainWindow::editFormula(qds::core::EntityId id)
+bool MainWindow::editFormula(qds::core::EntityId id)
 {
     if (!dynamic_cast<const qds::core::ModelElement *>(m_controller->document().find(id)))
-        return;
+        return false;
     ModelElementEditorDialog dialog(m_controller, id, this);
     dialog.setReadOnly(m_editingLocked);
-    dialog.exec();
+    return dialog.exec() == QDialog::Accepted;
+}
+
+void MainWindow::createDefinition(qds::core::ElementKind kind)
+{
+    if (m_editingLocked)
+        return;
+    if (kind == qds::core::ElementKind::Lookup) {
+        editLookup(0);
+        return;
+    }
+    if (kind == qds::core::ElementKind::Data) {
+        editData(0);
+        return;
+    }
+    if (kind != qds::core::ElementKind::Stock && kind != qds::core::ElementKind::Variable)
+        return;
+    if (!m_controller->canCreateInActiveLayer()) {
+        statusBar()->showMessage(tr("The active Layer must be visible and unlocked."), 5000);
+        return;
+    }
+    m_controller->undoStack().beginMacro(tr("Create definition"));
+    const qds::core::EntityId id = m_controller->createVariable(kind, QPointF());
+    if (id == 0) {
+        m_controller->undoStack().endMacro();
+        return;
+    }
+    ModelElementEditorDialog dialog(m_controller, id, this);
+    const int result = dialog.exec();
+    m_controller->undoStack().endMacro();
+    if (result != QDialog::Accepted)
+        m_controller->undoStack().undo();
 }
 
 void MainWindow::editLookup(qds::core::EntityId id)
@@ -1460,6 +1549,13 @@ void MainWindow::editMacro(const qds::core::MacroSignature &signature)
     if (m_editingLocked)
         return;
     MacroEditorDialog dialog(m_controller, signature, this);
+    dialog.exec();
+}
+
+void MainWindow::editAssertion(const QString &nameKey)
+{
+    AssertionEditorDialog dialog(m_controller, nameKey, this);
+    dialog.setReadOnly(m_editingLocked);
     dialog.exec();
 }
 
@@ -1962,6 +2058,8 @@ void MainWindow::updateSimulationControls()
         m_liveSimulationAction->setEnabled(!interactive && (!busy || m_simulation->liveSimulationEnabled()));
     if (m_interactiveSimulationAction)
         m_interactiveSimulationAction->setEnabled(!busy && !m_simulation->liveSimulationEnabled());
+    if (m_assertionCheckingAction)
+        m_assertionCheckingAction->setEnabled(!busy && !interactive && !m_simulation->liveSimulationEnabled());
     if (m_snapshotAction) {
         const bool liveSnapshot = m_simulation->liveSimulationEnabled() && m_simulation->liveRun()
             && m_simulation->liveRun()->status() == qds::core::SimulationRunStatus::Completed;
@@ -2020,7 +2118,7 @@ void MainWindow::updateEditingControls()
     }
     if (QAction *remove = findChild<QAction *>(QStringLiteral("deleteFromModelAction")))
         remove->setEnabled(!m_editingLocked && hasModelSelection);
-    if (QMenu *copyMenu = findChild<QMenu *>(QStringLiteral("copyToViewMenu")))
+    if (QMenu *copyMenu = findChild<QMenu *>(QStringLiteral("addToViewMenu")))
         copyMenu->setEnabled(!m_editingLocked && !selection.isEmpty() && m_controller->document().views().size() > 1);
     if (m_lockAction) {
         const QSignalBlocker blocker(m_lockAction);
@@ -2050,12 +2148,15 @@ QString MainWindow::nextAvailableRunName() const
 
 void MainWindow::updateIssueList(const QVector<qds::core::ModelIssue> &issues, const QString &emptyMessage)
 {
+    m_assertionIssuesVisible = false;
     if (!m_issueList)
         return;
     m_issueList->clear();
     for (const qds::core::ModelIssue &issue : issues) {
         auto *item = new QListWidgetItem(issueText(m_controller->document(), issue), m_issueList);
         item->setData(Qt::UserRole, static_cast<qulonglong>(issueEntityId(m_controller->document(), issue)));
+        if (m_controller->document().findAssertion(issue.elementNameKey))
+            item->setData(Qt::UserRole + 1, issue.elementNameKey);
     }
     if (issues.isEmpty() && !emptyMessage.isEmpty()) {
         auto *item = new QListWidgetItem(emptyMessage, m_issueList);
@@ -2078,6 +2179,19 @@ void MainWindow::presentIssues(const QVector<qds::core::ModelIssue> &issues, con
         dock->show();
         dock->raise();
     }
+}
+
+void MainWindow::presentAssertionIssues(const QVector<qds::core::ModelIssue> &issues, const QString &runName)
+{
+    presentIssues(issues);
+    if (!m_issueList)
+        return;
+    for (int row = 0; row < m_issueList->count(); ++row) {
+        QListWidgetItem *item = m_issueList->item(row);
+        item->setText(tr("Run %1: %2").arg(runName, item->text()));
+    }
+    m_assertionIssuesVisible = true;
+    statusBar()->showMessage(tr("Simulation assertions failed"), 10000);
 }
 
 void MainWindow::showCompilationIssues(const QVector<qds::core::ModelIssue> &issues)

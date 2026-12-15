@@ -4,6 +4,7 @@
 
 QObject *createTestXmileFile();
 QObject *createTestViewFiles();
+QObject *createTestAssertionFiles();
 QObject *createTestMdlFile();
 QObject *createTestExternalData();
 QObject *createTestExperimentExport();
@@ -22,6 +23,7 @@ int main(int argc, char **argv)
     qds::testing::TestSuiteRunner runner(argc, argv);
     runner.run(createTestXmileFile);
     runner.run(createTestViewFiles);
+    runner.run(createTestAssertionFiles);
     runner.run(createTestMdlFile);
     runner.run(createTestExternalData);
     runner.run(createTestExperimentExport);

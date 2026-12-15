@@ -6,6 +6,7 @@
 #include "SeriesTable.h"
 
 #include <io/MdlFile.h>
+#include <core/Identifier.h>
 
 #include <QAbstractItemView>
 #include <QCheckBox>
@@ -19,6 +20,7 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QStackedWidget>
@@ -26,6 +28,7 @@
 #include <QVBoxLayout>
 
 #include <cmath>
+#include <limits>
 
 using namespace qds::core;
 
@@ -149,6 +152,11 @@ ModelElementEditorDialog::ModelElementEditorDialog(DocumentController *controlle
     , m_unit(new QLineEdit(this))
     , m_comment(new QLineEdit(this))
     , m_modelParameter(new QCheckBox(tr("Model parameter"), this))
+    , m_boundaryEnabled(new QCheckBox(tr("Enabled"), this))
+    , m_boundaryMinimumEnabled(new QCheckBox(tr("Minimum"), this))
+    , m_boundaryMaximumEnabled(new QCheckBox(tr("Maximum"), this))
+    , m_boundaryMinimum(new NumericSpinBox(this))
+    , m_boundaryMaximum(new NumericSpinBox(this))
     , m_minimum(new NumericSpinBox(this))
     , m_maximum(new NumericSpinBox(this))
     , m_step(new NumericSpinBox(this))
@@ -179,6 +187,16 @@ ModelElementEditorDialog::ModelElementEditorDialog(DocumentController *controlle
     m_comment->setObjectName(QStringLiteral("commentEdit"));
     m_modelParameter->setObjectName(QStringLiteral("modelParameter"));
     m_modelParameter->setToolTip(tr("Use this scalar literal as an adjustable input in Live, slider panels, sensitivity analysis, and Monte Carlo simulations."));
+    m_boundaryEnabled->setObjectName(QStringLiteral("boundaryCheckEnabled"));
+    m_boundaryEnabled->setToolTip(tr("Enable this element's Boundary Check when Assertion Checking is active."));
+    m_boundaryMinimumEnabled->setObjectName(QStringLiteral("boundaryMinimumEnabled"));
+    m_boundaryMinimumEnabled->setToolTip(tr("Require values to be greater than or equal to this minimum. Clear for negative infinity."));
+    m_boundaryMaximumEnabled->setObjectName(QStringLiteral("boundaryMaximumEnabled"));
+    m_boundaryMaximumEnabled->setToolTip(tr("Require values to be less than or equal to this maximum. Clear for positive infinity."));
+    m_boundaryMinimum->setObjectName(QStringLiteral("boundaryMinimum"));
+    m_boundaryMinimum->setToolTip(tr("Inclusive lower boundary. Stock and Flow defaults use zero."));
+    m_boundaryMaximum->setObjectName(QStringLiteral("boundaryMaximum"));
+    m_boundaryMaximum->setToolTip(tr("Inclusive upper boundary. Stock maximum must be nonnegative; Flow maximum must be positive."));
     m_dataMode->setObjectName(QStringLiteral("dataMode"));
     m_dataTabs->setObjectName(QStringLiteral("dataTabs"));
     m_dataEquation->setObjectName(QStringLiteral("dataEquation"));
@@ -240,6 +258,33 @@ ModelElementEditorDialog::ModelElementEditorDialog(DocumentController *controlle
     formulaLayout->addLayout(formulaForm, 1);
     m_formulaTabs->addTab(formulaPage, tr("Formula"));
 
+    const BoundaryCheck initialBoundary = model && model->boundaryCheck() ? *model->boundaryCheck()
+        : BoundaryCheck {m_originalKind == ElementKind::Stock || m_originalKind == ElementKind::Flow,
+            0.0, std::numeric_limits<double>::infinity()};
+    m_boundaryEnabled->setChecked(initialBoundary.enabled);
+    m_boundaryMinimumEnabled->setChecked(std::isfinite(initialBoundary.minimum));
+    m_boundaryMaximumEnabled->setChecked(std::isfinite(initialBoundary.maximum));
+    for (NumericSpinBox *spin : {m_boundaryMinimum, m_boundaryMaximum}) {
+        spin->setDecimals(12);
+        spin->setRange(-1.0e12, 1.0e12);
+    }
+    m_boundaryMinimum->setValue(std::isfinite(initialBoundary.minimum) ? initialBoundary.minimum : 0.0);
+    m_boundaryMaximum->setValue(std::isfinite(initialBoundary.maximum) ? initialBoundary.maximum : 100.0);
+    auto *boundaryPage = new QWidget(this);
+    boundaryPage->setObjectName(QStringLiteral("boundaryCheckTab"));
+    auto *boundaryLayout = new QVBoxLayout(boundaryPage);
+    boundaryLayout->addWidget(m_boundaryEnabled);
+    auto *minimumRow = new QHBoxLayout;
+    minimumRow->addWidget(m_boundaryMinimumEnabled);
+    minimumRow->addWidget(m_boundaryMinimum, 1);
+    auto *maximumRow = new QHBoxLayout;
+    maximumRow->addWidget(m_boundaryMaximumEnabled);
+    maximumRow->addWidget(m_boundaryMaximum, 1);
+    boundaryLayout->addLayout(minimumRow);
+    boundaryLayout->addLayout(maximumRow);
+    boundaryLayout->addStretch(1);
+    m_formulaTabs->addTab(boundaryPage, tr("Boundary Check"));
+
     const double currentValue = model ? numericLiteralValue(
         stock ? stock->initialFormula() : model->formula()).value_or(0.0) : 0.0;
     const double span = std::max(1.0, std::abs(currentValue));
@@ -262,7 +307,7 @@ ModelElementEditorDialog::ModelElementEditorDialog(DocumentController *controlle
     rangeForm->addRow(tr("Minimum"), m_minimum);
     rangeForm->addRow(tr("Maximum"), m_maximum);
     rangeForm->addRow(tr("Step"), m_step);
-    m_formulaTabs->addTab(rangePage, tr("Parameter range"));
+    m_formulaTabs->addTab(rangePage, tr("Simulation range"));
 
     m_dataMode->addItem(tr("Interpolate"));
     m_dataMode->addItem(tr("Hold backward"));
@@ -410,14 +455,16 @@ ModelElementEditorDialog::ModelElementEditorDialog(DocumentController *controlle
     layout->addWidget(m_buttons);
     resize(600, 360);
     connect(m_type, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &ModelElementEditorDialog::changeType);
-    connect(m_modelParameter, &QCheckBox::toggled, this, &ModelElementEditorDialog::updateRangeAvailability);
+    connect(m_modelParameter, &QCheckBox::toggled, this, &ModelElementEditorDialog::updateFormulaPageAvailability);
+    connect(m_boundaryMinimumEnabled, &QCheckBox::toggled, this, &ModelElementEditorDialog::updateFormulaPageAvailability);
+    connect(m_boundaryMaximumEnabled, &QCheckBox::toggled, this, &ModelElementEditorDialog::updateFormulaPageAvailability);
     connect(m_equation, &QPlainTextEdit::textChanged, this, [this]() {
         if (!m_syncingFormula && currentKind() == ElementKind::Variable) {
             m_syncingFormula = true;
             m_dataEquation->setText(m_equation->text());
             m_syncingFormula = false;
         }
-        updateRangeAvailability();
+        updateFormulaPageAvailability();
     });
     connect(m_dataEquation, &QPlainTextEdit::textChanged, this, [this]() {
         if (!m_syncingFormula && currentKind() == ElementKind::Data && m_dataTabs->currentIndex() == 0) {
@@ -451,10 +498,10 @@ void ModelElementEditorDialog::changeType(int index)
     }
     const QSize extra = layout()->minimumSize() - m_editors->minimumSizeHint();
     resize(size().expandedTo(m_editors->currentWidget()->minimumSizeHint() + extra));
-    updateRangeAvailability();
+    updateFormulaPageAvailability();
 }
 
-void ModelElementEditorDialog::updateRangeAvailability()
+void ModelElementEditorDialog::updateFormulaPageAvailability()
 {
     const ModelElement *model = m_controller
         ? dynamic_cast<const ModelElement *>(m_controller->document().find(m_id)) : nullptr;
@@ -464,10 +511,16 @@ void ModelElementEditorDialog::updateRangeAvailability()
     const bool literalAvailable = supported && model && model->dimensions().isEmpty()
         && literal && std::isfinite(*literal);
     const bool parameter = m_modelParameter->isChecked();
+    const bool boundaryAvailable = supported && (kind != ElementKind::Variable || !literalAvailable);
     m_modelParameter->setEnabled(!m_readOnly && (parameter || (supported && literalAvailable)));
-    m_formulaTabs->setTabEnabled(1, literalAvailable && parameter);
+    m_formulaTabs->setTabEnabled(1, boundaryAvailable);
+    m_formulaTabs->setTabEnabled(2, literalAvailable && parameter);
     for (NumericSpinBox *spin : {m_minimum, m_maximum, m_step})
         spin->setEnabled(!m_readOnly && literalAvailable && parameter);
+    for (QCheckBox *check : {m_boundaryEnabled, m_boundaryMinimumEnabled, m_boundaryMaximumEnabled})
+        check->setEnabled(!m_readOnly && boundaryAvailable);
+    m_boundaryMinimum->setEnabled(!m_readOnly && boundaryAvailable && m_boundaryMinimumEnabled->isChecked());
+    m_boundaryMaximum->setEnabled(!m_readOnly && boundaryAvailable && m_boundaryMaximumEnabled->isChecked());
 }
 
 void ModelElementEditorDialog::setReadOnly(bool readOnly)
@@ -496,7 +549,7 @@ void ModelElementEditorDialog::setReadOnly(bool readOnly)
             button->setEnabled(!readOnly);
     }
     m_buttons->button(QDialogButtonBox::Ok)->setEnabled(!readOnly);
-    updateRangeAvailability();
+    updateFormulaPageAvailability();
 }
 
 QString ModelElementEditorDialog::fileEquation() const
@@ -610,6 +663,21 @@ void ModelElementEditorDialog::accept()
         } else {
             target.parameterRange.reset();
         }
+        if (target.kind == ElementKind::Variable && literal) {
+            target.boundaryCheck.reset();
+        } else {
+            const double minimum = m_boundaryMinimumEnabled->isChecked()
+                ? m_boundaryMinimum->value() : -std::numeric_limits<double>::infinity();
+            const double maximum = m_boundaryMaximumEnabled->isChecked()
+                ? m_boundaryMaximum->value() : std::numeric_limits<double>::infinity();
+            if (minimum >= maximum || (target.kind == ElementKind::Stock && maximum < 0.0)
+                || (target.kind == ElementKind::Flow && maximum <= 0.0)) {
+                QMessageBox::warning(this, tr("Invalid boundary"),
+                    tr("The boundary is invalid. Require minimum < maximum, Stock maximum >= 0, and Flow maximum > 0."));
+                return;
+            }
+            target.boundaryCheck = BoundaryCheck {m_boundaryEnabled->isChecked(), minimum, maximum};
+        }
     } else if (target.kind == ElementKind::Lookup) {
         const QVector<QStringList> points = m_lookupPoints->rows();
         QVector<double> x;
@@ -640,6 +708,7 @@ void ModelElementEditorDialog::accept()
         target.rawSeries = {};
         target.dataInterpolation = DataInterpolationMode::Interpolate;
         target.parameterRange.reset();
+        target.boundaryCheck.reset();
     } else {
         const int sourceTab = m_dataTabs->currentIndex();
         const bool raw = sourceTab == 1;
@@ -697,6 +766,7 @@ void ModelElementEditorDialog::accept()
         target.dataInterpolation = static_cast<DataInterpolationMode>(m_dataMode->currentIndex());
         target.lookup.reset();
         target.parameterRange.reset();
+        target.boundaryCheck.reset();
     }
 
     if (discardsOriginalContent(target)) {
@@ -806,6 +876,146 @@ void MacroEditorDialog::accept()
         ? m_controller->defineMacro(*definition) : m_controller->setMacro(m_signature, *definition));
     if (!valid) {
         QMessageBox::warning(this, tr("Invalid macro"), error.isEmpty() ? tr("The macro definition is invalid.") : error);
+        return;
+    }
+    QDialog::accept();
+}
+
+AssertionEditorDialog::AssertionEditorDialog(DocumentController *controller, const QString &nameKey, QWidget *parent)
+    : QDialog(parent)
+    , m_controller(controller)
+    , m_nameKey(nameKey)
+    , m_name(new QLineEdit(this))
+    , m_enabled(new QCheckBox(tr("Enabled"), this))
+    , m_precondition(new EquationEditor(this))
+    , m_consequences(new QListWidget(this))
+    , m_consequence(new EquationEditor(this))
+    , m_addConsequence(new QPushButton(tr("Add"), this))
+    , m_removeConsequence(new QPushButton(tr("Remove"), this))
+    , m_buttons(dialogButtons(this))
+{
+    setObjectName(QStringLiteral("assertionEditorDialog"));
+    setWindowTitle(tr("Assertion Editor"));
+    m_name->setObjectName(QStringLiteral("assertionName"));
+    m_enabled->setObjectName(QStringLiteral("assertionEnabled"));
+    m_precondition->setObjectName(QStringLiteral("assertionPrecondition"));
+    m_consequences->setObjectName(QStringLiteral("assertionConsequences"));
+    m_consequence->setObjectName(QStringLiteral("assertionConsequenceEdit"));
+    m_addConsequence->setObjectName(QStringLiteral("addConsequenceButton"));
+    m_removeConsequence->setObjectName(QStringLiteral("removeConsequenceButton"));
+    m_name->setToolTip(tr("Unique name within the assertion collection."));
+    m_enabled->setToolTip(tr("Enable this assertion when Assertion Checking is active."));
+    m_precondition->setToolTip(tr("Optional scalar condition. Leave empty to check consequences at every integration point."));
+    m_consequence->setToolTip(tr("Scalar expression that must be nonzero when the precondition holds."));
+
+    const ConditionalAssertion *stored = m_controller ? m_controller->document().findAssertion(nameKey) : nullptr;
+    const ConditionalAssertionData initial = stored ? stored->data() : ConditionalAssertionData {};
+    m_name->setText(stored ? initial.displayName : QString());
+    if (!stored && m_controller) {
+        for (int suffix = 1; m_name->text().isEmpty(); ++suffix) {
+            const QString candidate = tr("Assertion%1").arg(suffix);
+            if (!m_controller->document().findAssertion(normalizeIdentifier(candidate)))
+                m_name->setText(candidate);
+        }
+    }
+    m_enabled->setChecked(initial.enabled);
+    m_precondition->setText(initial.precondition);
+    if (initial.consequences.isEmpty())
+        m_consequences->addItem(QStringLiteral("1"));
+    else {
+        for (const QString &source : initial.consequences)
+            m_consequences->addItem(source);
+    }
+    configureEquation(m_precondition, m_controller);
+    configureEquation(m_consequence, m_controller);
+
+    auto *layout = new QVBoxLayout(this);
+    auto *form = new QFormLayout;
+    form->addRow(tr("Name"), m_name);
+    form->addRow(m_enabled);
+    layout->addLayout(form);
+    layout->addWidget(new QLabel(tr("Precondition"), this));
+    layout->addWidget(m_precondition);
+    layout->addWidget(new QLabel(tr("Consequences"), this));
+    layout->addWidget(m_consequences, 1);
+    auto *buttons = new QHBoxLayout;
+    buttons->addWidget(m_addConsequence);
+    buttons->addWidget(m_removeConsequence);
+    buttons->addStretch(1);
+    layout->addLayout(buttons);
+    layout->addWidget(m_consequence);
+    layout->addWidget(m_buttons);
+    resize(600, 520);
+
+    connect(m_consequences, &QListWidget::currentRowChanged, this, &AssertionEditorDialog::selectConsequence);
+    connect(m_consequence, &QPlainTextEdit::textChanged, this, [this]() {
+        if (m_syncingConsequence)
+            return;
+        if (QListWidgetItem *item = m_consequences->currentItem())
+            item->setText(m_consequence->text());
+    });
+    connect(m_addConsequence, &QPushButton::clicked, this, [this]() {
+        m_consequences->addItem(QStringLiteral("1"));
+        m_consequences->setCurrentRow(m_consequences->count() - 1);
+    });
+    connect(m_removeConsequence, &QPushButton::clicked, this, [this]() {
+        if (m_consequences->count() <= 1)
+            return;
+        delete m_consequences->takeItem(m_consequences->currentRow());
+        m_consequences->setCurrentRow(qMax(0, m_consequences->currentRow()));
+    });
+    m_consequences->setCurrentRow(0);
+}
+
+ConditionalAssertionData AssertionEditorDialog::data() const
+{
+    ConditionalAssertionData result;
+    result.displayName = m_name->text().trimmed();
+    result.enabled = m_enabled->isChecked();
+    result.precondition = m_precondition->text();
+    for (int row = 0; row < m_consequences->count(); ++row)
+        result.consequences.push_back(m_consequences->item(row)->text());
+    return result;
+}
+
+void AssertionEditorDialog::selectConsequence(int row)
+{
+    m_syncingConsequence = true;
+    m_consequence->setText(row >= 0 && m_consequences->item(row)
+        ? m_consequences->item(row)->text() : QString());
+    m_syncingConsequence = false;
+    m_removeConsequence->setEnabled(m_consequences->count() > 1);
+}
+
+void AssertionEditorDialog::setReadOnly(bool readOnly)
+{
+    m_name->setReadOnly(readOnly);
+    m_enabled->setDisabled(readOnly);
+    m_precondition->setReadOnly(readOnly);
+    m_consequences->setDisabled(readOnly);
+    m_consequence->setReadOnly(readOnly);
+    m_addConsequence->setDisabled(readOnly);
+    m_removeConsequence->setDisabled(readOnly || m_consequences->count() <= 1);
+    m_buttons->button(QDialogButtonBox::Ok)->setEnabled(!readOnly);
+}
+
+void AssertionEditorDialog::accept()
+{
+    if (!m_controller)
+        return;
+    const ConditionalAssertionData assertion = data();
+    if (assertion.displayName.isEmpty() || assertion.consequences.isEmpty()
+        || std::any_of(assertion.consequences.begin(), assertion.consequences.end(),
+            [](const QString &source) { return source.trimmed().isEmpty(); })) {
+        QMessageBox::warning(this, tr("Invalid assertion"),
+            tr("Enter a name and at least one nonempty consequence."));
+        return;
+    }
+    const bool applied = m_nameKey.isEmpty() ? m_controller->defineAssertion(assertion)
+        : m_controller->setAssertion(m_nameKey, assertion);
+    if (!applied) {
+        QMessageBox::warning(this, tr("Invalid assertion"),
+            tr("The assertion name is duplicate or the definition cannot be applied."));
         return;
     }
     QDialog::accept();

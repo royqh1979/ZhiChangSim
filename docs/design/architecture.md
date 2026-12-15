@@ -19,7 +19,7 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 
 - [SFD 查看与编辑器设计](sfd-editor.md)：完整功能清单、连接线/布线子系统和实施计划。
 - [SFD 核心模型与画布 Item 架构](sfd-item-architecture.md)：DocumentElement、统一 ID 与命名、Flow/Connector、ChangeSet 撤销、ChangeNotification 同步、生命周期及阀门几何。
-- [Model 定义入口与独立编辑器](model-definition-editors.md)：模拟定义分类、Lookup/Data 编辑、Macro 签名级更新与撤销、Data 原子写回及原始标量序列。
+- [Model 定义入口与独立编辑器](model-definition-editors.md)：非空模拟/分析定义分类、统一 New、节点拖放、Flow Show、Lookup/Data/Macro/Assertion 编辑与撤销；View 集成交互已实现并等待审核。
 - [UI 对象生命周期与指针规则](object-lifetime.md)：Qt 父子所有权、长期 QPointer 引用、Scene/Worker 析构通知及结果数据寿命。
 - [应用设置与通用设置对话框](app-settings.md)：图标目录页面注册、Appearance 值对象、QSettings 持久化、字体与彩色 SVG 图标即时应用及语言重启边界。
 - [应用版本号](application-version.md)：CMake 单一基础版本、Git 提交数构建号、应用标题与 Windows 文件属性；About 复用同一份版本元数据。
@@ -66,7 +66,7 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [Run 持久化、RunCatalog 与模态管理器设计](run-persistence.md)：单文件 `.qdsrun`、唯一目录、文件失败原子性、External/Unknown、独立 Load Runs、多选卸载/重载/删除、可配置目录与模态管理；已实现并合并。
 - [画布 Chart 与 Flow Run 图例设计](canvas-charts.md)：View 私有 ChartDefinition、逐图 visibleRunIds、Flow Layout 图例、竖向滚动、RunPresentation、输入 tooltip 和 Scene 会话生命周期；Graph 分析结果与独立 Canvas Chart 入口并存，已实现并完成双构建验收。
 - [模型分析与验证工具设计](model-analysis.md)：CLD 绘图标注、因果树/使用树/因果链、单位分析、Loop 分析、Simulation Assertions 的定位、共享基础设施与实施顺序总纲；待评审。
-- [Simulation Assertions 总体设计](simulation-assertions.md)：Boundary Check、Conditional Assertion、Constant/Stock 初值输入网格、违例中止与高效共享执行计划；总体设计待评审。
+- [Simulation Assertions 总体设计](simulation-assertions.md)：Boundary Check、Conditional Assertion、默认关闭的 Assertion Checking 工具栏状态按钮、Constant/Stock 初值输入网格、违例中止与高效共享执行计划；被动断言 Core 与 UI 已实现，UI 批次等待审核，其余批次待评审。
 - [Scenario Analysis 总体设计](scenario-analysis.md)：结构化 Set/Hold/Release 场景事件、Stock Shock、场景断言与响应曲线；后续功能，未排期。
 - [CLD Connector 标注详细设计](cld-connector-annotations.md)：Connector 极性、Delay 记号、编辑撤销及 QDS/XMILE/MDL 映射；已实现。
 - [CLD Loop Identifier 详细设计](cld-loop-identifiers.md)：L/R/B 环标记、持久化连续序号、编辑撤销、QDS 与 MDL 导入映射；已实现。
@@ -79,8 +79,8 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [窗口布局与菜单组织设计](window-layout.md)：Panels/Toolbars 显隐子菜单、Routing 并入 Edit 子菜单、菜单目标结构；已实现待验收。
 - [View Level / Hide Level 旧设计（已废弃）](hide-depth.md)：仅保留 MDL/旧 QDS 的 Layer 导入迁移边界。
 - [Layer 核心模型、面板与分析投影](layers.md)：View 局部 Layer、Visible/Selectable/Locked、Scene 渲染容器、MDL 导入迁移和 View Level 退役；已实现并验收。
-- [多 View 核心与管理详细设计](views.md)：显式 ViewId、ViewProjection、ElementSnapshot/ElementViewSnapshot、ViewSnapshot undo、活动 Scene、QDS views 集合和分析定位；已定稿，实施中。
-- [可视化工作区、Run 管理与多 View](visualization-workspace.md)：三个常驻 Dock、模态 Run 管理器、逐 Chart 图例、Chart/画布 Slider 面板 画布对象及共享模型多 View；已定稿，分阶段实施。
+- [多 View 核心与管理详细设计](views.md)：显式 ViewId、ViewProjection、逐 View undo、Add to View 严格选择集合与 Cloud 例外；核心与 Add to View 改造已实现并等待审核。
+- [可视化工作区、Run 管理与多 View](visualization-workspace.md)：三个常驻 Dock、模态 Run 管理器、逐 Chart 图例、Chart/画布 Slider 面板画布对象及共享模型多 View；既有功能、Model 面板 View 集成与 Add to View 新规则已实现并等待审核。
 - [可视化工作区与多 View 重构计划](../history/2026-12-10-visualization-workspace.md)：RunCatalog、画布 Chart/图例、画布 Slider 面板、分析对话框迁移与多 View 的分阶段边界；分阶段实施中。
 - [Monte Carlo 分布计算设计](monte-carlo-analysis.md)：逐参数固定值或随机分布、默认 N=10000、同步进度、lazy 分布结果、时间分位数带、参数配置 QDS 持久化和 CSV 导出；已定稿，实施中。
 - [交互式仿真设计](interactive-simulation.md)：全部合法标量的直接当前值编辑、专用步进工具栏、Checkpoint 日志恢复、分支结果与 Snapshot；逐元素权限已删除，见 [编辑资格重构完成记录](../history/2026-12-14-interactive-editing-eligibility-done.md)；输入 UI 与持续 HOLD 均已实现。

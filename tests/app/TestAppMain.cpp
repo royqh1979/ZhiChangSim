@@ -5,6 +5,7 @@
 
 QObject *createTestEditor();
 QObject *createTestSimulationController();
+QObject *createTestAssertionUI();
 QObject *createTestLiveSimulation();
 QObject *createTestInteractiveSimulationUi();
 QObject *createTestRunCatalog();
@@ -13,6 +14,8 @@ QObject *createTestSensitivityDialog();
 QObject *createTestExperimentController();
 QObject *createTestLayers();
 QObject *createTestViews();
+QObject *createTestProjectionAddition();
+QObject *createTestModelPanelIntegration();
 QObject *createTestCanvasCharts();
 QObject *createTestSliderGroups();
 QObject *createTestMonteCarloDialog();
@@ -27,6 +30,7 @@ int main(int argc, char **argv)
     qds::testing::TestSuiteRunner runner(argc, argv);
     runner.run(createTestEditor);
     runner.run(createTestSimulationController);
+    runner.run(createTestAssertionUI);
     runner.run(createTestLiveSimulation);
     runner.run(createTestInteractiveSimulationUi);
     runner.run(createTestRunCatalog);
@@ -35,6 +39,8 @@ int main(int argc, char **argv)
     runner.run(createTestExperimentController);
     runner.run(createTestLayers);
     runner.run(createTestViews);
+    runner.run(createTestProjectionAddition);
+    runner.run(createTestModelPanelIntegration);
     runner.run(createTestCanvasCharts);
     runner.run(createTestSliderGroups);
     runner.run(createTestMonteCarloDialog);

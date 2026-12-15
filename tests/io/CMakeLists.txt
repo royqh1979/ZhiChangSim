@@ -4,6 +4,7 @@ set(test_io_sources
     TestIoMain.cpp
     TestXmileFile.cpp
     TestViewFiles.cpp
+    TestAssertionFiles.cpp
     TestMdlFile.cpp
     TestExternalData.cpp
     TestExperimentExport.cpp
@@ -28,6 +29,7 @@ else()
 endif()
 
 target_compile_definitions(test-io PRIVATE
+    QDS_ASSERTION_EXAMPLE_PATH="${CMAKE_SOURCE_DIR}/examples/assertion-checking.qds"
     QDS_SIR_XMILE_PATH="${CMAKE_SOURCE_DIR}/3rdparty/test-models/samples/SIR/SIR.xmile"
     QDS_SIR_RECIPROCAL_XMILE_PATH="${CMAKE_SOURCE_DIR}/3rdparty/test-models/samples/SIR/SIR_reciprocal-dt.xmile"
     QDS_ABS_MDL_PATH="${CMAKE_SOURCE_DIR}/3rdparty/test-models/tests/abs/test_abs.mdl"
@@ -140,6 +142,7 @@ endif()
 qds_configure_test_target(test-io)
 qds_add_suite_test(io-xmile test-io TestXmileFile)
 qds_add_suite_test(io-view-files test-io TestViewFiles)
+qds_add_suite_test(io-assertions test-io TestAssertionFiles)
 qds_add_suite_test(io-mdl test-io TestMdlFile)
 qds_add_suite_test(io-external-data test-io TestExternalData)
 qds_add_suite_test(io-experiment-export test-io TestExperimentExport)

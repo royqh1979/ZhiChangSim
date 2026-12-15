@@ -123,8 +123,8 @@
 
 ### 3.6 属性与方程编辑
 
-- 不设置常驻属性面板或导航面板。主窗口左侧 Model 面板只按 Stocks、Flows、Variables、Lookups、Data、Macros 收录可模拟定义，六类即使为空也显示；Connector、Comment 和自动维护的 Cloud 不收录。Lookup/Macro 等未使用定义仍列出。完整分类、右键新建/删除和独立 Lookup/Data/Macro 对话框见 [Model 定义入口与独立编辑器](model-definition-editors.md)。
-- Model 面板顶部保留名称搜索，组内按 displayName 本地化排序，nameKey/签名用于稳定次序；双击已有模型元素统一选中并居中画布，Macro 无图元则不动作，编辑器统一从实际元素右键菜单打开。只有 Macro 分类右键提供 New Macro，实际元素右键提供 Edit/Delete，分类、元素和空白区域均提供共享 Lock/Unlock；不在列表中放置 New XXX 伪元素。删除沿用 DocumentController 级联和 undo/redo。面板不拥有或复制可写模型。
+- 不设置常驻属性面板或导航面板。主窗口左侧 Model 面板按 Stocks、Flows、Variables、Lookups、Data、Macros、Assertions 收录模拟与分析定义，只显示实际非空类别；Connector、Comment 和自动维护的 Cloud 不收录。Lookup/Macro/Assertion 等未使用定义仍列出。完整分类、统一 New、拖放/Show、右键删除和独立编辑器见 [Model 定义入口与独立编辑器](model-definition-editors.md)。
+- Model 面板顶部保留名称搜索，组内按 displayName 本地化排序，nameKey/签名用于稳定次序；双击已有模型元素统一选中并居中画布，Macro/Assertion 打开各自编辑器，编辑器统一从实际元素右键菜单打开。空白和分类右键提供统一 New 子菜单，实际元素右键提供 Edit/Delete，分类、元素和空白区域均提供共享 Lock/Unlock；不在列表中放置 New XXX 伪元素。删除沿用 DocumentController 级联和 undo/redo。面板不拥有或复制可写模型。
 - Document 通知后刷新分类、名称和过滤状态，撤销/重做及文档替换保持一致。文本变化只切换现有条目的可见性，不重复创建树节点；Document 刷新通过分类和 EntityId/签名索引复用节点，仅处理实际增删、改名和排序移动，期间暂停视图刷新。
 - `ModelElementEditorDialog` 是模态对话框，负责 ModelElement 的名称、方程/Stock 初值、单位、模型注释和只读 Stock 流入/流出摘要。用户公式、内部转换、分类高亮和补全统一按 [公式编辑、显示与转换设计](formula-editing.md)。`DisplayPropertiesDialog` 负责非路由元素的位置、字体族和字号，Comment 另包含正文。两个入口均位于元素右键菜单和 Edit 菜单。画布名称/Comment 正文的直接编辑采用与当前值一致的选择门槛：首次点击只选择，元素已单独选中时单击文字进入编辑，多选不进入编辑；按下后移动距离达到 `QApplication::startDragDistance()`，或按住时间达到 `QApplication::startDragTime()`，都只处理选择/拖动，不在 release 时打开编辑器；单击编辑必须同时低于距离和时间阈值。不保留独立的双击改名分支；连续点击仍只按普通单击和当前选中状态处理。单选且悬停可编辑文字时使用 `Qt::PointingHandCursor`，实际 Textbox 使用 `Qt::IBeamCursor`；未选中、多选、Lock model 或不可编辑状态不显示点击编辑提示。该规则不机械扩展到 Model/Layer 面板或 View 标签。
 - 对话框打开时按 EntityId 读取最新 Document 值，Cancel 不修改文档；OK 先读取并校验全部输入，再用一个 undo 宏提交全部实际变化。空名称、重名和保留名称不关闭公式对话框。显示属性同步更新 Item，位置、字体和 Comment 正文均纳入 undo/redo 及原有持久化。

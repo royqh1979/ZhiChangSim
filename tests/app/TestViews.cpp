@@ -97,7 +97,7 @@ public:
             return false;
         seen = true;
         selection = m_scene->selectedElementIds();
-        if (QMenu *copy = menu->findChild<QMenu *>(QStringLiteral("copyToViewMenu"))) {
+        if (QMenu *copy = menu->findChild<QMenu *>(QStringLiteral("addToViewMenu"))) {
             copyMenuFound = true;
             copyMenuEnabled = copy->isEnabled();
         }
@@ -148,7 +148,7 @@ private slots:
     void viewCommandsAndUndo();
     void sharedAndPrivateDuplication();
     void globalDeletionAcrossViews();
-    void copyToViewCommands();
+    void addToViewCommands();
     void mainWindowTabsAndSceneSwitch();
     void viewTabContextActions();
     void tabDoubleClickMaximizesCanvas();
@@ -313,7 +313,7 @@ void TestViews::globalDeletionAcrossViews()
     QVERIFY(!controller.document().find(connector));
 }
 
-void TestViews::copyToViewCommands()
+void TestViews::addToViewCommands()
 {
     DocumentController controller;
     const EntityId stock = controller.createVariable(ElementKind::Stock, {10.0, 20.0});
@@ -335,16 +335,14 @@ void TestViews::copyToViewCommands()
     const int modelCount = std::distance(controller.document().model().elements().begin(),
         controller.document().model().elements().end());
 
-    QVERIFY(controller.copyElementsToView(target, {stock, auxiliary, comment, loop}));
+    QVERIFY(controller.addElementsToView(target, {stock, auxiliary, comment, loop}));
     QCOMPARE(controller.activeViewId(), kDefaultViewId);
     const ViewDefinition &targetView = controller.document().view(target);
     QVERIFY(targetView.isProjected(stock));
     QVERIFY(targetView.isProjected(auxiliary));
-    QVERIFY(targetView.isProjected(connector));
+    QVERIFY(!targetView.isProjected(connector));
     QCOMPARE(targetView.position(stock), Vec2({10.0, 20.0}));
-    QCOMPARE(targetView.route(connector), route);
     QCOMPARE(targetView.layerId(stock), targetLayer);
-    QCOMPARE(targetView.layerId(connector), targetLayer);
     QCOMPARE(std::distance(controller.document().model().elements().begin(),
         controller.document().model().elements().end()), modelCount);
     QCOMPARE(controller.simulationRevision(), simulationRevision);
@@ -372,17 +370,22 @@ void TestViews::copyToViewCommands()
     controller.undoStack().redo();
     QVERIFY(targetView.isProjected(stock));
     QVERIFY(controller.document().find(copiedComment));
-    QCOMPARE(targetView.route(connector), route);
+    QVERIFY(!targetView.isProjected(connector));
     const int repeatedCopyCommands = controller.undoStack().count();
-    QVERIFY(controller.copyElementsToView(target, {stock, auxiliary, connector}));
-    QCOMPARE(controller.undoStack().count(), repeatedCopyCommands);
+    QVERIFY(controller.addElementsToView(target, {stock, auxiliary, connector}));
+    QVERIFY(targetView.isProjected(connector));
+    QCOMPARE(targetView.route(connector), route);
+    QCOMPARE(targetView.layerId(connector), targetLayer);
+    QCOMPARE(controller.undoStack().count(), repeatedCopyCommands + 1);
+    QVERIFY(controller.addElementsToView(target, {stock, auxiliary, connector}));
+    QCOMPARE(controller.undoStack().count(), repeatedCopyCommands + 1);
 
     const EntityId extra = controller.createVariable(ElementKind::Variable, {400.0, 20.0});
     QVERIFY(controller.setActiveViewId(target));
     controller.setLayerState(targetLayer, true, true, true);
     QVERIFY(controller.setActiveViewId(kDefaultViewId));
     const int commandCount = controller.undoStack().count();
-    QVERIFY(!controller.copyElementsToView(target, {extra}));
+    QVERIFY(!controller.addElementsToView(target, {extra}));
     QVERIFY(!targetView.isProjected(extra));
     QCOMPARE(controller.undoStack().count(), commandCount);
 }
@@ -565,7 +568,7 @@ void TestViews::deleteViewGuards()
     auto *tabs = window.findChild<QTabBar *>(QStringLiteral("viewTabBar"));
     auto *close = window.findChild<QAction *>(QStringLiteral("deleteViewAction"));
     QVERIFY(controller && tabs && close);
-    QVERIFY(window.findChild<QMenu *>(QStringLiteral("copyToViewMenu")));
+    QVERIFY(window.findChild<QMenu *>(QStringLiteral("addToViewMenu")));
     QVERIFY(window.findChild<QAction *>(QStringLiteral("deleteFromModelAction")));
     QVERIFY(!tabs->tabsClosable());
     QVERIFY(!close->isEnabled());

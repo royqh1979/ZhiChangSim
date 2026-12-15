@@ -18,6 +18,19 @@ target_include_directories(profile-simulation PRIVATE ${CMAKE_SOURCE_DIR}/src/co
 target_link_libraries(profile-simulation PRIVATE QDS::IO Qt5::Core)
 add_dependencies(all-profile-targets profile-simulation)
 
+add_executable(profile-assertions
+    AssertionProfile.cpp
+)
+target_link_libraries(profile-assertions PRIVATE QDS::Core Qt5::Core)
+add_dependencies(all-profile-targets profile-assertions)
+
+add_executable(profile-assertions-ui
+    AssertionUiProfile.cpp
+    ../../src/app/resources/icons.qrc
+)
+target_link_libraries(profile-assertions-ui PRIVATE QDS::Editor Qt5::Widgets)
+add_dependencies(all-profile-targets profile-assertions-ui)
+
 add_executable(profile-interactive-simulation
     InteractiveSimulationProfile.cpp
 )
@@ -271,6 +284,12 @@ add_executable(profile-views
 )
 target_link_libraries(profile-views PRIVATE QDS::Editor Qt5::Widgets)
 add_dependencies(all-profile-targets profile-views)
+
+add_executable(profile-model-panel-integration
+    ModelPanelIntegrationProfile.cpp
+)
+target_link_libraries(profile-model-panel-integration PRIVATE QDS::Editor Qt5::Widgets)
+add_dependencies(all-profile-targets profile-model-panel-integration)
 
 add_executable(profile-recovery-layout
     RecoveryLayoutProfile.cpp

@@ -136,7 +136,7 @@ void TestSliderGroups::controllerLifecycle()
     controller.undoStack().undo();
     QVERIFY(!controller.document().find(layerCopy));
 
-    QVERIFY(controller.copyElementsToView(copy, {second}));
+    QVERIFY(controller.addElementsToView(copy, {second}));
 
     const auto clipboard = controller.copyElements({rate, coverage, second});
     const QVector<EntityId> pasted = controller.pasteClipboard(clipboard, QPointF(30.0, 40.0));
@@ -459,7 +459,7 @@ void TestSliderGroups::modelParameterTypesAndInvalidation()
     QVERIFY(!editor.findChild<QCheckBox *>(QStringLiteral("interactiveElement")));
     auto *tabs = editor.findChild<QTabWidget *>(QStringLiteral("formulaTabs"));
     QVERIFY(tabs);
-    QCOMPARE(tabs->tabText(1), QStringLiteral("Parameter range"));
+    QCOMPARE(tabs->tabText(2), QStringLiteral("Simulation range"));
     parameter->setChecked(true);
     editor.accept();
     QVERIFY(controller->document().isModelParameter(flow));

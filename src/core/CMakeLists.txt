@@ -25,6 +25,7 @@ add_library(qds-core STATIC
     include/core/Macro.h
     include/core/MissingValue.h
     include/core/Model.h
+    include/core/SimulationAssertions.h
     include/core/SimulationSettings.h
     include/core/sensitivity/Sensitivity.h
     include/core/simulation/Simulation.h
@@ -64,6 +65,7 @@ add_library(qds-core STATIC
     src/MacroExpansion.cpp
     src/MacroExpansion.h
     src/Model.cpp
+    src/SimulationAssertions.cpp
     src/SimulationSettings.cpp
     src/sensitivity/Sensitivity.cpp
     src/simulation/DependencyAnalysis.cpp

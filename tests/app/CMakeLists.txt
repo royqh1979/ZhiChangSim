@@ -2,6 +2,7 @@ add_executable(test-app
     TestAppMain.cpp
     TestEditor.cpp
     TestSimulationController.cpp
+    TestAssertionUI.cpp
     TestLiveSimulation.cpp
     TestInteractiveSimulation.cpp
     TestRunCatalog.cpp
@@ -10,6 +11,8 @@ add_executable(test-app
     TestExperimentController.cpp
     TestLayers.cpp
     TestViews.cpp
+    TestProjectionAddition.cpp
+    TestModelPanelIntegration.cpp
     TestCanvasCharts.cpp
     TestSliderGroups.cpp
     TestMonteCarloDialog.cpp
@@ -27,6 +30,7 @@ target_compile_definitions(test-app PRIVATE
 qds_configure_test_target(test-app)
 qds_add_suite_test(editor-commands test-app TestEditor)
 qds_add_suite_test(editor-simulation-controller test-app TestSimulationController)
+qds_add_suite_test(editor-assertions test-app TestAssertionUI)
 qds_add_suite_test(editor-live-simulation test-app TestLiveSimulation)
 qds_add_suite_test(editor-interactive-simulation test-app TestInteractiveSimulationUi)
 qds_add_suite_test(editor-run-catalog test-app TestRunCatalog)
@@ -35,6 +39,8 @@ qds_add_suite_test(editor-sensitivity-dialog test-app TestSensitivityDialog)
 qds_add_suite_test(editor-experiment-controller test-app TestExperimentController)
 qds_add_suite_test(editor-layers test-app TestLayers)
 qds_add_suite_test(editor-views test-app TestViews)
+qds_add_suite_test(editor-projection-addition test-app TestProjectionAddition)
+qds_add_suite_test(editor-model-panel-integration test-app TestModelPanelIntegration)
 qds_add_suite_test(editor-canvas-charts test-app TestCanvasCharts)
 qds_add_suite_test(editor-slider-groups test-app TestSliderGroups)
 qds_add_suite_test(editor-monte-carlo test-app TestMonteCarloDialog)

@@ -15,6 +15,7 @@
 #include "../../../tests/profile/DepreciationProfile.h"
 #include "../../../tests/profile/IrrProfile.h"
 #include "../../../tests/profile/CheckpointProfile.h"
+#include "../../../tests/profile/AssertionProfile.h"
 
 #include <core/formula/Analysis.h>
 #include <core/formula/Function.h>
@@ -377,6 +378,58 @@ bool randomFunction(FunctionId id)
 {
     return id == FunctionId::Exprnd || id == FunctionId::Lognormal || id == FunctionId::Normal
         || id == FunctionId::Poisson || id == FunctionId::Random;
+}
+
+bool assertionRandomFunction(FunctionId id)
+{
+    switch (id) {
+    case FunctionId::Exprnd:
+    case FunctionId::Lognormal:
+    case FunctionId::Normal:
+    case FunctionId::Poisson:
+    case FunctionId::Random:
+    case FunctionId::Random01:
+    case FunctionId::RandomExponential:
+    case FunctionId::RandomGamma:
+    case FunctionId::RandomUniform:
+    case FunctionId::RandomWeibull:
+    case FunctionId::RandomBinomial:
+    case FunctionId::RandomNegativeBinomial:
+    case FunctionId::RandomNormal:
+    case FunctionId::RandomPoisson:
+    case FunctionId::RandomBeta:
+    case FunctionId::RandomTriangular:
+    case FunctionId::RandomLookup:
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool validAssertionContent(const FormulaNode *root, const QString &owner, SimulationCompileResult &result)
+{
+    bool valid = true;
+    visitFormula(root, [&](const FormulaNode *current) {
+        if (current->kind() == FormulaNodeKind::Reference
+            && static_cast<const ReferenceNode *>(current)->nameKey() == QStringLiteral("self")) {
+            addIssue(result, owner, "Assertions cannot use stateful or random expressions", "impure-assertion",
+                current->span());
+            valid = false;
+            return;
+        }
+        if (current->kind() != FormulaNodeKind::Call)
+            return;
+        const CallNode &call = static_cast<const CallNode &>(*current);
+        const FunctionSignature *signature = findFunctionSignature(call.nameKey());
+        if (call.outputCount() == 0 && (!signature || (signature->stateKind == FunctionStateKind::None
+                && !assertionRandomFunction(signature->id) && !isExternalDataFunction(signature->id)))) {
+            return;
+        }
+        addIssue(result, owner, "Assertions cannot use stateful, random, external or output expressions",
+            "impure-assertion", current->span());
+        valid = false;
+    });
+    return valid;
 }
 
 bool validSimultaneousContent(const FormulaNode *root, const QString &owner, SimulationCompileResult &result)
@@ -2472,6 +2525,7 @@ public:
     {
         m_result = &result;
         m_owner = 0;
+        m_assertionOwner.clear();
         for (const ExpandedVariable &element : m_model.variables()) {
             if (element.kind() == ElementKind::Lookup || element.kind() == ElementKind::Data
                 || m_plan.scalarLiteralTargetKind(element.id()))
@@ -2514,6 +2568,21 @@ public:
         planData(m_plan).m_conveyorSlots = m_conveyorSlots;
         planData(m_plan).m_queueSlots = m_queueSlots;
         return true;
+    }
+
+    CompiledFormula compileAssertion(const Formula &formula, const QString &owner, SimulationCompileResult &result)
+    {
+        m_result = &result;
+        m_owner = 0;
+        m_assertionOwner = owner;
+        m_arrayCount = 1;
+        m_dimensions.clear();
+        m_shape.clear();
+        m_inElementEquation = false;
+        CompiledFormula compiled = compileFormula(formula);
+        if (formula.root() && !compiled.root())
+            addIssue(result, owner, "Failed to bind assertion formula", "simulation-binding", formula.root()->span());
+        return compiled;
     }
 
 private:
@@ -3230,13 +3299,14 @@ private:
 
     QString ownerName() const
     {
-        return nameFor(m_owner);
+        return m_assertionOwner.isEmpty() ? nameFor(m_owner) : m_assertionOwner;
     }
 
     ExpandedModel &m_model;
     SimulationPlan &m_plan;
     SimulationCompileResult *m_result = nullptr;
     EntityId m_owner = 0;
+    QString m_assertionOwner;
     QSet<EntityId> m_integralOwners;
     QSet<EntityId> m_simultaneousOwners;
     QHash<EntityId, SimultaneousNode *> m_simultaneousNodes;
@@ -3590,6 +3660,11 @@ bool SimulationPlan::requiresSplitScheduling() const
     return planData(*this).m_requiresSplitScheduling;
 }
 
+bool SimulationPlan::hasAssertions() const
+{
+    return !planData(*this).m_assertions.empty();
+}
+
 const QVector<SimulationTask> &SimulationPlan::evaluationTasks() const
 {
     return planData(*this).m_evaluationTasks;
@@ -3641,8 +3716,8 @@ QVector<EntityId> SimulationPlan::references(EntityId dependent) const
     return sortedIds(source != data.m_sourceReferences.constEnd() ? source.value() : data.m_references.value(dependent));
 }
 
-SimulationCompileResult compileSimulation(const Document &document, quint64 compilationRevision,
-    const QHash<QString, DataSeries> *externalSeries)
+SimulationCompileResult compileSimulationInternal(const Document &document, quint64 compilationRevision,
+    const QHash<QString, DataSeries> *externalSeries, bool assertionsEnabled, bool includeDisabledAssertions)
 {
     SimulationCompileResult result;
     const SimulationSettings &settings = document.simulationSettings();
@@ -3803,6 +3878,64 @@ SimulationCompileResult compileSimulation(const Document &document, quint64 comp
     SimulationBinder binder(model, plan);
     if (!binder.compile(result))
         return result;
+    if (assertionsEnabled) {
+        for (const ModelElement &element : document.model().elements()) {
+            if (!element.boundaryCheck() || !element.boundaryCheck()->enabled)
+                continue;
+            if (planData(plan).m_arrayLayouts.contains(element.id())) {
+                addIssue(result, element.nameKey(), "Array Boundary Check is not available in this implementation stage",
+                    "unsupported-assertion-array");
+                continue;
+            }
+            const BoundaryCheck &boundary = *element.boundaryCheck();
+            planData(plan).m_assertions.boundaries.push_back({element.id(),
+                planData(plan).m_stateSlots.value(element.id()), element.displayName(), boundary.minimum, boundary.maximum});
+        }
+        const bool hasActiveConditional = includeDisabledAssertions || std::any_of(document.assertions().begin(), document.assertions().end(),
+            [](const ConditionalAssertion &assertion) { return assertion.enabled(); });
+        if (hasActiveConditional) {
+            AssertionExpansionResult expandedAssertions = expandSimulationAssertions(document, includeDisabledAssertions);
+            result.issues.append(expandedAssertions.issues);
+            if (!result.issues.empty())
+                return result;
+            for (std::size_t index = 0; index < document.assertions().size(); ++index) {
+                const ConditionalAssertion &source = document.assertions()[index];
+                if (!source.enabled() && !includeDisabledAssertions)
+                    continue;
+                ConditionalAssertionPlan compiledAssertion;
+                compiledAssertion.displayName = source.displayName();
+                compiledAssertion.nameKey = source.nameKey();
+                if (source.precondition().root()) {
+                    Formula &formula = expandedAssertions.assertions.preconditions[index];
+                    appendFormulaIssues(result, source.nameKey(), source.precondition());
+                    scanSupportedCalls(formula.root(), source.nameKey(), result);
+                    validAssertionContent(formula.root(), source.nameKey(), result);
+                    compiledAssertion.preconditionSource = std::move(formula);
+                    compiledAssertion.precondition = binder.compileAssertion(compiledAssertion.preconditionSource,
+                        source.nameKey(), result);
+                }
+                compiledAssertion.consequenceSources.reserve(source.consequences().size());
+                compiledAssertion.consequences.reserve(source.consequences().size());
+                for (std::size_t consequence = 0; consequence < source.consequences().size(); ++consequence) {
+                    Formula &formula = expandedAssertions.assertions.consequences[index][consequence];
+                    if (!formula.root()) {
+                        addIssue(result, source.nameKey(), "Assertion consequence has no formula",
+                            "missing-assertion-formula");
+                        continue;
+                    }
+                    appendFormulaIssues(result, source.nameKey(), source.consequences()[consequence]);
+                    scanSupportedCalls(formula.root(), source.nameKey(), result);
+                    validAssertionContent(formula.root(), source.nameKey(), result);
+                    compiledAssertion.consequenceSources.push_back(std::move(formula));
+                    compiledAssertion.consequences.push_back(binder.compileAssertion(
+                        compiledAssertion.consequenceSources.back(), source.nameKey(), result));
+                }
+                planData(plan).m_assertions.conditionals.push_back(std::move(compiledAssertion));
+            }
+        }
+        if (!result.issues.empty())
+            return result;
+    }
     planData(plan).m_requiresSplitScheduling = binder.requiresSplitScheduling();
     const SimulationBindingView bindingView {&planData(plan).m_formulas, &outputProducers};
     SimulationDependencyAnalysis dependencies = analyzeSimulationDependencies(bindingView);
@@ -3899,6 +4032,45 @@ SimulationCompileResult compileSimulation(const Document &document, quint64 comp
     if (result.issues.empty())
         result.plan = std::move(plan);
     return result;
+}
+
+SimulationCompileResult compileSimulation(const Document &document, quint64 compilationRevision,
+    const QHash<QString, DataSeries> *externalSeries, bool assertionsEnabled)
+{
+    return compileSimulationInternal(document, compilationRevision, externalSeries, assertionsEnabled, false);
+}
+
+QVector<ModelIssue> validateSimulationAssertions(const Document &document)
+{
+    QVector<ModelIssue> issues;
+    QSet<QString> assertionNames;
+    QSet<QString> disabledNames;
+    for (const ConditionalAssertion &assertion : document.assertions()) {
+        assertionNames.insert(assertion.nameKey());
+        if (!assertion.enabled())
+            disabledNames.insert(assertion.nameKey());
+        const IssueSeverity severity = assertion.enabled() ? IssueSeverity::Error : IssueSeverity::Warning;
+        for (const FormulaIssue &issue : assertion.precondition().issues())
+            issues.push_back({assertion.nameKey(), severity, issue.message, QStringLiteral("parse"), issue.span});
+        for (const Formula &consequence : assertion.consequences()) {
+            for (const FormulaIssue &issue : consequence.issues())
+                issues.push_back({assertion.nameKey(), severity, issue.message, QStringLiteral("parse"), issue.span});
+        }
+    }
+    SimulationCompileResult compiled = compileSimulationInternal(document, 0, nullptr, true, true);
+    for (ModelIssue issue : compiled.issues) {
+        if (!assertionNames.contains(issue.elementNameKey))
+            continue;
+        if (disabledNames.contains(issue.elementNameKey))
+            issue.severity = IssueSeverity::Warning;
+        const bool duplicate = std::any_of(issues.begin(), issues.end(), [&issue](const ModelIssue &existing) {
+            return existing.elementNameKey == issue.elementNameKey && existing.message == issue.message
+                && existing.code == issue.code && existing.span == issue.span;
+        });
+        if (!duplicate)
+            issues.push_back(std::move(issue));
+    }
+    return issues;
 }
 
 SimulationRun SimulationRun::withInteractiveEditLog(QVector<InteractiveEditEntry> entries) const
@@ -4130,6 +4302,7 @@ public:
     SimulationCheckpoint captureCheckpoint() const;
     void restoreCheckpoint(const SimulationCheckpoint &checkpoint);
     bool evaluateCurrentPoint(const SimulationStepInputs *stepInputs = nullptr);
+    bool checkCurrentAssertions();
     bool integrateCurrentStep(const SimulationStepInputs *stepInputs = nullptr);
     void restoreInputValues(const SimulationStepInputs *stepInputs);
     void resume();
@@ -4229,6 +4402,103 @@ bool SimulationExecution::failEvaluation(const SimulationIssue &issue)
     run.m_status = cancellation ? SimulationRunStatus::Cancelled : SimulationRunStatus::Failed;
     run.m_endTime = evaluationTime;
     run.m_issues.push_back(publicModelIssue(planData(m_plan).m_model, issue));
+    return false;
+}
+
+ModelIssue conditionalAssertionIssue(const ConditionalAssertionPlan &assertion, QString message, QString code,
+    const Formula &source, SourceSpan span)
+{
+    return {assertion.nameKey, IssueSeverity::Error, std::move(message), std::move(code),
+        source.userSpan(span).value_or(SourceSpan {}), assertion.displayName};
+}
+
+std::optional<double> evaluateAssertionScalar(const CompiledFormula &formula, const Formula &source,
+    EvaluationContext &context, const ConditionalAssertionPlan &assertion, ModelIssue &issue)
+{
+    const EvaluationResult evaluated = evaluateFormula(formula.root(), context);
+    const auto *scalar = evaluated.value ? std::get_if<double>(&*evaluated.value) : nullptr;
+    if (!scalar || !std::isfinite(*scalar) || isMissingValue(*scalar)) {
+        const QString message = evaluated.value
+            ? QStringLiteral("Assertion formula must produce a finite scalar value")
+            : evaluated.error;
+        const SourceSpan span = evaluated.value ? formula.root()->span() : evaluated.errorSpan;
+        issue = conditionalAssertionIssue(assertion, message, QStringLiteral("assertion-evaluation"), source, span);
+        return std::nullopt;
+    }
+    return *scalar;
+}
+
+bool SimulationExecution::checkCurrentAssertions()
+{
+    const AssertionPlan &assertions = planData(m_plan).m_assertions;
+    if (assertions.empty())
+        return true;
+    ++qds_assertion_profile::checks;
+    bool failed = false;
+    for (const BoundaryAssertionPlan &assertion : assertions.boundaries) {
+        const auto *value = std::get_if<double>(&values.value(assertion.state));
+        if (!value) {
+            run.m_issues.push_back({planData(m_plan).m_model.find(assertion.source)->nameKey(), IssueSeverity::Error,
+                QStringLiteral("Boundary Check requires a scalar value at time %1 (step %2)")
+                    .arg(currentTime).arg(stepIndex),
+                QStringLiteral("assertion-evaluation"), {}});
+            failed = true;
+            continue;
+        }
+        ++qds_assertion_profile::boundaryComparisons;
+        const bool below = *value < assertion.minimum;
+        const bool above = *value > assertion.maximum;
+        if (!below && !above)
+            continue;
+        const QString limit = below ? QStringLiteral("minimum") : QStringLiteral("maximum");
+        const double bound = below ? assertion.minimum : assertion.maximum;
+        run.m_issues.push_back({planData(m_plan).m_model.find(assertion.source)->nameKey(), IssueSeverity::Error,
+            QStringLiteral("Assertion at time %1 (step %2): %3 = %4 is %5 %6 %7.")
+                .arg(currentTime).arg(stepIndex).arg(assertion.displayName).arg(*value)
+                .arg(below ? QStringLiteral("below") : QStringLiteral("above"), limit).arg(bound),
+            QStringLiteral("assertion-violation"), {}});
+        failed = true;
+    }
+    for (const ConditionalAssertionPlan &assertion : assertions.conditionals) {
+        context.scope = {};
+        if (assertion.precondition.root()) {
+            ++qds_assertion_profile::preconditionEvaluations;
+            ModelIssue issue;
+            const std::optional<double> precondition = evaluateAssertionScalar(assertion.precondition,
+                assertion.preconditionSource, context, assertion, issue);
+            if (!precondition) {
+                run.m_issues.push_back(std::move(issue));
+                failed = true;
+                continue;
+            }
+            if (*precondition == 0.0)
+                continue;
+        }
+        for (std::size_t index = 0; index < assertion.consequences.size(); ++index) {
+            ++qds_assertion_profile::consequenceEvaluations;
+            ModelIssue issue;
+            const std::optional<double> consequence = evaluateAssertionScalar(assertion.consequences[index],
+                assertion.consequenceSources[index], context, assertion, issue);
+            if (!consequence) {
+                run.m_issues.push_back(std::move(issue));
+                failed = true;
+                continue;
+            }
+            if (*consequence != 0.0)
+                continue;
+            run.m_issues.push_back(conditionalAssertionIssue(assertion,
+                QStringLiteral("Assertion '%1' at time %2 (step %3): consequence %4 is false.")
+                    .arg(assertion.displayName).arg(currentTime).arg(stepIndex).arg(index + 1),
+                QStringLiteral("assertion-violation"), assertion.consequenceSources[index],
+                assertion.consequences[index].root()->span()));
+            failed = true;
+        }
+    }
+    if (!failed)
+        return true;
+    m_status = ExecutionStatus::Failed;
+    run.m_status = SimulationRunStatus::Failed;
+    run.m_endTime = currentTime;
     return false;
 }
 
@@ -4535,6 +4805,8 @@ bool SimulationExecution::evaluateCurrentPoint(const SimulationStepInputs *stepI
         failEvaluation(*evaluationIssue);
         return false;
     }
+    if (!planData(m_plan).m_assertions.empty() && !checkCurrentAssertions())
+        return false;
 #ifdef QDS_PROFILE_SIMULATION_TIMING
     std::optional<SimulationProfileTimer> ratesTimer;
     ratesTimer.emplace(SimulationProfilePhase::Rates);

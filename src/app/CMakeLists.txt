@@ -46,6 +46,8 @@ add_library(qds-editor STATIC
     DefinitionEditorDialogs.h
     DocumentController.cpp
     DocumentController.h
+    ProjectionAdditionPlan.cpp
+    ProjectionAdditionPlan.h
     EditingSettingsPage.cpp
     EditingSettingsPage.h
     ElementPropertyDialogs.cpp

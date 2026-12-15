@@ -380,6 +380,7 @@ void TestSimulationController::definitionTypeUndoRedo()
 
     ElementSnapshot data = *document.document().capture(id);
     data.kind = ElementKind::Data;
+    data.boundaryCheck.reset();
     data.dataInterpolation = DataInterpolationMode::HoldBackward;
     QVERIFY(document.applyDefinition(data));
     QCOMPARE(document.undoStack().count(), initialCommands + 1);

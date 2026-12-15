@@ -1179,17 +1179,35 @@ void DiagramScene::clearCopyGhosts()
     m_copyGhosts.clear();
 }
 
-bool DiagramScene::copySelectedToView(ViewId targetViewId)
+bool DiagramScene::addSelectedToView(ViewId targetViewId)
 {
     if (!m_controller || m_editingLocked)
         return false;
     const QVector<EntityId> ids = selectedElementIds();
     if (ids.isEmpty())
         return false;
-    const bool copied = m_controller->copyElementsToView(targetViewId, ids);
-    if (!copied)
-        emit operationRejected(tr("Could not copy the selection. Check the target View's active Layer."));
-    return copied;
+    const ProjectionAdditionPlan plan = m_controller->addToViewPlan(targetViewId, ids);
+    if (!plan.issues.isEmpty()) {
+        emit operationRejected(plan.issues.front().message);
+        return false;
+    }
+    if (plan.confirmationRequired) {
+        const auto answer = QMessageBox::question(nullptr, tr("Add to View"),
+            tr("The selection requires %1 additional Cloud endpoint(s). Add them to the target View?")
+                .arg(plan.automaticClouds.size()),
+            QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Yes);
+        if (answer != QMessageBox::Yes)
+            return false;
+        const ProjectionAdditionPlan confirmed = m_controller->addToViewPlan(targetViewId, ids);
+        if (!confirmed.issues.isEmpty() || confirmed.automaticClouds != plan.automaticClouds) {
+            emit operationRejected(tr("The projection requirements changed while the confirmation was open."));
+            return false;
+        }
+    }
+    const bool added = m_controller->addElementsToView(targetViewId, ids, true);
+    if (!added)
+        emit operationRejected(tr("Could not add the selection. Check the target View's active Layer and endpoints."));
+    return added;
 }
 
 void DiagramScene::deleteSelectedFromModel()
@@ -1446,15 +1464,15 @@ void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
             });
         }
     }
-    QMenu *copyViewMenu = menu.addMenu(tr("Copy to View"));
-    copyViewMenu->setObjectName(QStringLiteral("copyToViewMenu"));
+    QMenu *copyViewMenu = menu.addMenu(tr("Add to View"));
+    copyViewMenu->setObjectName(QStringLiteral("addToViewMenu"));
     for (const ViewDefinition *view : m_controller->document().views()) {
         if (view->id() == m_controller->activeViewId())
             continue;
         QAction *action = copyViewMenu->addAction(view->name());
         action->setData(static_cast<qulonglong>(view->id()));
         connect(action, &QAction::triggered, this, [this, target = view->id()]() {
-            copySelectedToView(target);
+            addSelectedToView(target);
         });
     }
     copyViewMenu->setEnabled(!m_editingLocked && !selectedElementIds().isEmpty()

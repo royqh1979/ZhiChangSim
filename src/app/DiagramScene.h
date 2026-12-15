@@ -70,7 +70,7 @@ signals:
 
 public:
     void removeSelected();
-    bool copySelectedToView(qds::core::ViewId targetViewId);
+    bool addSelectedToView(qds::core::ViewId targetViewId);
     void deleteSelectedFromModel();
     bool renameSelected(const QString &newName);
     bool setSelectedEquation(const QString &equation);

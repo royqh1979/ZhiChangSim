@@ -64,7 +64,7 @@ ChartRunSession
 - 状态键为 `(ViewId, Chart EntityId)`，由 MainWindow 的文档会话持有，寿命超过单次活动 Scene；不能用即将销毁的 CanvasChartWidget 作为唯一存储。
 - RunCatalog 仍是 Run 数据和 Loaded 的唯一权威。ChartRunSession 不复制 SimulationRun，不保存文件路径，也不反写 Loaded。
 - visibleRunIds、initializedRunIds、RunPresentation 和交互 viewRange 不进入 Document、undo 或 QDS。
-- 新 ChartId 使用默认会话；Copy/Paste、Copy to View 和 Duplicate View 复制持久定义，但不把源 Chart 的 Run 勾选状态当成持久配置复制。
+- 新 ChartId 使用默认会话；Copy/Paste、Add to View 和 Duplicate View 复制持久定义，但不把源 Chart 的 Run 勾选状态当成持久配置复制。
 - Delete View 或删除 Chart 清理对应会话；undo 恢复持久定义后按新会话处理，不伪造 Run 显隐的撤销历史。
 
 ### 2.3 Run 展示身份
@@ -83,7 +83,7 @@ RunPresentation 是 RunCatalogEntry 的非持久固有属性，包含颜色和�
 - 默认位置取当前视口内确定性空位，新 Chart 默认尺寸为原 480×360 的 5/7，即 2400/7×1800/7 Scene 单位，保证绘图与图例可用；已有 QDS 尺寸和 240×180 最小调整尺寸不变。创建是一次 DocumentController 原子命令，可 undo/redo。
 - Chart 创建后保持选中，但不自动运行模型、不加载外部 Run、不改变 Workbench Variable。
 - Graph 动作继续打开现有分析结果界面，不创建 Chart；普通 Run 完成继续自动显示当前 Graph 结果，同时更新已有 Chart，但不自动创建 Chart。Graph、Table、Causes Strip 和 Runs Compare 在本阶段保持现有结构，后续统一迁移为对话框。
-- Chart 直接复用 DiagramScene 现有右键菜单及其 Display properties、Move to Layer、Copy to View、Remove/Delete、Lock 等公共菜单项和处理路径，不建立 Chart 专用菜单或平行操作实现。Chart 不提供 Formula editor；Chart Settings... 位于 Display properties... 上方，其后才是公共 Layer/View/Delete 操作。Copy to Layer 插入现有 Layer 操作区。变量选择只列当前模型中无维度（标量）的 Stock/Variable/Flow；变量 ComboBox 与分析结果界面共用可编辑、包含匹配筛选实现。无绑定时编辑区真正为空，不插入“请选择变量”占位项；空白允许清空，输入不存在的变量时 OK 弹出明确提示并保持对话框打开。对话框 OK 一次性修改当前 Chart 的持久定义，不改 Workbench Variable，Cancel 无副作用。
+- Chart 直接复用 DiagramScene 现有右键菜单及其 Display properties、Move to Layer、Add to View、Remove/Delete、Lock 等公共菜单项和处理路径，不建立 Chart 专用菜单或平行操作实现。Chart 不提供 Formula editor；Chart Settings... 位于 Display properties... 上方，其后才是公共 Layer/View/Delete 操作。Copy to Layer 插入现有 Layer 操作区。变量选择只列当前模型中无维度（标量）的 Stock/Variable/Flow；变量 ComboBox 与分析结果界面共用可编辑、包含匹配筛选实现。无绑定时编辑区真正为空，不插入“请选择变量”占位项；空白允许清空，输入不存在的变量时 OK 弹出明确提示并保持对话框打开。对话框 OK 一次性修改当前 Chart 的持久定义，不改 Workbench Variable，Cancel 无副作用。
 - Copy to Layer 仅对已明确的 Chart View 私有对象克隆持久定义并分配新 ChartId，位置相对源对象偏移，目标 Layer 必须 Visible 且未 Locked；复制和后续 undo/redo 是一个原子命令，不复制源 Chart 的 Run 勾选会话。不扩展模型实体的同 View 投影规则，不隐式创建新模型变量。
 - Chart 配置和类型编辑修改持久定义并进入 undo；Run 勾选、图例滚动、曲线缩放/平移和 Manage Runs 不进入 undo。Manage Runs 继续从 Simulation 菜单打开，不占图例行。
 
@@ -214,7 +214,7 @@ Run 条目 tooltip 使用与交互设计一致的规则：
 ### 10.1 Core 与 I/O
 
 - Chart 创建、绑定配置、移动、尺寸、删除、复制、Layer 归属和 undo/redo；
-- View 私有归属、Copy to View、Duplicate View、Delete View/undo 和文档 reset；
+- View 私有归属、Add to View、Duplicate View、Delete View/undo 和文档 reset；
 - QDS 全字段往返、Graph/Causes Strip 类型、非法尺寸/范围/多个或空绑定拒绝、缺失历史绑定；
 - Chart 不进入 Connector 端点、Model 定义分类或仿真编译，不推进无关 simulationRevision；
 - MDL/XMILE 的明确丢弃诊断。

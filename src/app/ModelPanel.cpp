@@ -3,8 +3,10 @@
 #include "DocumentController.h"
 
 #include <QLineEdit>
+#include <QAbstractItemView>
 #include <QMenu>
 #include <QMessageBox>
+#include <QMimeData>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -18,6 +20,46 @@ constexpr int categoryRankRole = Qt::UserRole + 1;
 constexpr int macroNameRole = Qt::UserRole + 3;
 constexpr int macroParametersRole = Qt::UserRole + 4;
 constexpr int macroOutputsRole = Qt::UserRole + 5;
+constexpr int assertionNameRole = Qt::UserRole + 6;
+constexpr int elementKindRole = Qt::UserRole + 7;
+
+bool draggableItem(const QTreeWidgetItem *item)
+{
+    if (!item || !item->parent() || item->data(0, Qt::UserRole).toULongLong() == 0)
+        return false;
+    const auto kind = static_cast<ElementKind>(item->data(0, elementKindRole).toInt());
+    return kind == ElementKind::Stock || kind == ElementKind::Variable || kind == ElementKind::Lookup
+        || kind == ElementKind::Data;
+}
+
+class ModelTreeWidget final : public QTreeWidget
+{
+public:
+    using QTreeWidget::QTreeWidget;
+
+    QStringList mimeTypes() const override
+    {
+        return {QString::fromLatin1(kModelElementMimeType)};
+    }
+
+    QMimeData *mimeData(const QList<QTreeWidgetItem *> items) const override
+    {
+        if (items.size() != 1 || !draggableItem(items.front()))
+            return nullptr;
+        auto *mime = new QMimeData;
+        mime->setData(QString::fromLatin1(kModelElementMimeType),
+            QByteArray::number(items.front()->data(0, Qt::UserRole).toULongLong()));
+        mime->setText(items.front()->text(0));
+        return mime;
+    }
+
+protected:
+    void startDrag(Qt::DropActions supportedActions) override
+    {
+        if (draggableItem(currentItem()))
+            QTreeWidget::startDrag(supportedActions);
+    }
+};
 
 QString macroEntryKey(const MacroSignature &signature)
 {
@@ -31,7 +73,7 @@ ModelPanel::ModelPanel(DocumentController *controller, QWidget *parent, QAction 
     , m_controller(controller)
     , m_lockAction(lockAction)
     , m_filterEdit(new QLineEdit(this))
-    , m_tree(new QTreeWidget(this))
+    , m_tree(new ModelTreeWidget(this))
 {
     setObjectName(QStringLiteral("modelPanel"));
     m_filterEdit->setObjectName(QStringLiteral("modelFilter"));
@@ -40,6 +82,9 @@ ModelPanel::ModelPanel(DocumentController *controller, QWidget *parent, QAction 
     m_tree->setHeaderLabel(tr("Model"));
     m_tree->setUniformRowHeights(true);
     m_tree->setSortingEnabled(false);
+    m_tree->setDragEnabled(true);
+    m_tree->setDragDropMode(QAbstractItemView::DragOnly);
+    m_tree->setDefaultDropAction(Qt::CopyAction);
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_tree, &QWidget::customContextMenuRequested, this, &ModelPanel::showContextMenu);
     QVBoxLayout *layout = new QVBoxLayout(this);
@@ -77,6 +122,8 @@ QString ModelPanel::categoryName(Category category) const
         return tr("Data");
     case Category::Macros:
         return tr("Macros");
+    case Category::Assertions:
+        return tr("Assertions");
     }
     return tr("Other");
 }
@@ -101,9 +148,19 @@ void ModelPanel::activateItem(QTreeWidgetItem *item)
 {
     if (!item || !(item->flags() & Qt::ItemIsSelectable))
         return;
+    if (item->parent() && static_cast<Category>(item->data(0, categoryRankRole).toInt()) == Category::Assertions) {
+        emit assertionActivated(item->data(0, assertionNameRole).toString());
+        return;
+    }
     const qulonglong id = item->data(0, Qt::UserRole).toULongLong();
     if (id != 0) {
-        if (m_controller && !m_controller->document().view(m_controller->activeViewId()).isProjected(id))
+        const DocumentElement *element = m_controller ? m_controller->document().find(id) : nullptr;
+        const bool projected = m_controller && m_controller->document().view(m_controller->activeViewId()).isProjected(id);
+        if (element && element->kind() == ElementKind::Flow && !projected) {
+            emit showFlowRequested(static_cast<EntityId>(id));
+            return;
+        }
+        if (m_controller && !projected)
             emit addToViewRequested(static_cast<EntityId>(id));
         else
             emit elementActivated(static_cast<EntityId>(id));
@@ -116,34 +173,68 @@ void ModelPanel::showContextMenu(const QPoint &position)
     QMenu menu(this);
     const auto category = item ? static_cast<Category>(item->data(0, categoryRankRole).toInt()) : Category::Stocks;
     const bool categoryItem = item && !item->parent();
-    if (categoryItem && category == Category::Macros) {
-        QAction *action = menu.addAction(tr("New Macro..."));
-        action->setObjectName(QStringLiteral("newMacroAction"));
-        connect(action, &QAction::triggered, this, [this]() { emit macroActivated(MacroSignature {}); });
+    if (!item || categoryItem) {
+        QMenu *newMenu = menu.addMenu(tr("New"));
+        newMenu->setObjectName(QStringLiteral("newDefinitionMenu"));
+        const struct {
+            QString text;
+            ElementKind kind;
+            const char *objectName;
+        } definitions[] = {
+            {tr("Stock"), ElementKind::Stock, "newStockAction"},
+            {tr("Variable"), ElementKind::Variable, "newVariableAction"},
+            {tr("Lookup"), ElementKind::Lookup, "newLookupAction"},
+            {tr("Data"), ElementKind::Data, "newDataAction"}
+        };
+        for (const auto &definition : definitions) {
+            QAction *action = newMenu->addAction(definition.text);
+            action->setObjectName(QString::fromLatin1(definition.objectName));
+            action->setEnabled(!m_lockAction || !m_lockAction->isChecked());
+            connect(action, &QAction::triggered, this, [this, kind = definition.kind]() {
+                emit newDefinitionRequested(kind);
+            });
+        }
+        QAction *macro = newMenu->addAction(tr("Macro"));
+        macro->setObjectName(QStringLiteral("newMacroAction"));
+        macro->setEnabled(!m_lockAction || !m_lockAction->isChecked());
+        connect(macro, &QAction::triggered, this, [this]() { emit macroActivated(MacroSignature {}); });
+        QAction *assertion = newMenu->addAction(tr("Assertion"));
+        assertion->setObjectName(QStringLiteral("newAssertionAction"));
+        assertion->setEnabled(!m_lockAction || !m_lockAction->isChecked());
+        connect(assertion, &QAction::triggered, this, [this]() { emit assertionActivated(QString()); });
     }
     const qulonglong id = item && !categoryItem ? item->data(0, Qt::UserRole).toULongLong() : 0;
     const bool isMacro = item && !categoryItem && category == Category::Macros;
+    const bool isAssertion = item && !categoryItem && category == Category::Assertions;
+    const QString assertionName = isAssertion ? item->data(0, assertionNameRole).toString() : QString();
     if (id != 0 && !isMacro && m_controller) {
         const bool projected = m_controller->document().view(m_controller->activeViewId()).isProjected(id);
+        const bool flow = m_controller->document().find(id)->kind() == ElementKind::Flow;
         const bool locked = m_lockAction && m_lockAction->isChecked();
-        QAction *projection = menu.addAction(projected ? tr("Remove from Current View") : tr("Add to Current View"));
-        projection->setObjectName(projected ? QStringLiteral("removeFromViewAction") : QStringLiteral("addToViewAction"));
+        QAction *projection = menu.addAction(projected ? tr("Remove from Current View")
+            : flow ? tr("Show in Current View") : tr("Add to Current View"));
+        projection->setObjectName(projected ? QStringLiteral("removeFromViewAction")
+            : flow ? QStringLiteral("showFlowAction") : QStringLiteral("addToViewAction"));
         projection->setEnabled(!locked && (projected || m_controller->canCreateInActiveLayer()));
-        connect(projection, &QAction::triggered, this, [this, id, projected]() {
+        connect(projection, &QAction::triggered, this, [this, id, projected, flow]() {
             if (projected)
                 m_controller->removeProjections({static_cast<EntityId>(id)});
+            else if (flow)
+                emit showFlowRequested(static_cast<EntityId>(id));
             else
                 emit addToViewRequested(static_cast<EntityId>(id));
         });
         menu.addSeparator();
     }
-    if (id != 0 || isMacro) {
+    if (id != 0 || isMacro || isAssertion) {
         QAction *edit = menu.addAction(tr("Edit..."));
         edit->setObjectName(QStringLiteral("editElementAction"));
         const MacroSignature signature {item->data(0, macroNameRole).toString(),
             item->data(0, macroParametersRole).toInt(), item->data(0, macroOutputsRole).toInt()};
-        connect(edit, &QAction::triggered, this, [this, id, category, isMacro, signature]() {
-            if (isMacro)
+        connect(edit, &QAction::triggered, this, [this, id, category, isMacro, isAssertion, assertionName, signature]() {
+            if (isAssertion)
+                emit assertionActivated(assertionName);
+            else if (isMacro)
                 emit macroActivated(signature);
             else if (category == Category::Lookups)
                 emit lookupActivated(static_cast<EntityId>(id));
@@ -155,7 +246,7 @@ void ModelPanel::showContextMenu(const QPoint &position)
         QAction *remove = menu.addAction(tr("Delete from Model..."));
         remove->setObjectName(QStringLiteral("deleteElementAction"));
         remove->setEnabled(!m_lockAction || !m_lockAction->isChecked());
-        connect(remove, &QAction::triggered, this, [this, id, isMacro, signature]() {
+        connect(remove, &QAction::triggered, this, [this, id, isMacro, isAssertion, assertionName, signature]() {
             if (!m_controller)
                 return;
             const auto answer = QMessageBox::warning(this, tr("Delete from model"),
@@ -163,7 +254,9 @@ void ModelPanel::showContextMenu(const QPoint &position)
                 QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
             if (answer != QMessageBox::Yes)
                 return;
-            if (isMacro)
+            if (isAssertion)
+                m_controller->removeAssertion(assertionName);
+            else if (isMacro)
                 m_controller->removeMacro(signature);
             else
                 m_controller->removeElements({static_cast<EntityId>(id)});
@@ -183,12 +276,14 @@ void ModelPanel::refresh()
     if (!m_controller) {
         m_entries.clear();
         m_macroEntries.clear();
+        m_assertionEntries.clear();
         m_categories.clear();
         m_tree->clear();
         return;
     }
     const Category categories[] = {
-        Category::Stocks, Category::Flows, Category::Variables, Category::Lookups, Category::Data, Category::Macros};
+        Category::Stocks, Category::Flows, Category::Variables, Category::Lookups, Category::Data, Category::Macros,
+        Category::Assertions};
     m_tree->setUpdatesEnabled(false);
     for (auto it = m_entries.begin(); it != m_entries.end();) {
         if (m_controller->document().find(it.key())) {
@@ -210,7 +305,19 @@ void ModelPanel::refresh()
         it = m_macroEntries.erase(it);
     }
 
-    for (int categoryRank = 0; categoryRank < 6; ++categoryRank) {
+    QSet<QString> assertionKeys;
+    for (const ConditionalAssertion &assertion : m_controller->document().assertions())
+        assertionKeys.insert(assertion.nameKey());
+    for (auto it = m_assertionEntries.begin(); it != m_assertionEntries.end();) {
+        if (assertionKeys.contains(it.key())) {
+            ++it;
+            continue;
+        }
+        delete it.value();
+        it = m_assertionEntries.erase(it);
+    }
+
+    for (int categoryRank = 0; categoryRank < 7; ++categoryRank) {
         const Category categoryKind = categories[categoryRank];
         QVector<QPair<QString, EntityId>> entries;
         for (const DocumentElement &element : m_controller->document().elements()) {
@@ -237,8 +344,8 @@ void ModelPanel::refresh()
             m_categories.insert(categoryKind, category);
             m_tree->addTopLevelItem(category);
         }
-        category->setHidden(false);
-        const int entryCount = categoryKind == Category::Macros ? int(m_controller->document().macros().size()) : entries.size();
+        const int entryCount = categoryKind == Category::Macros ? int(m_controller->document().macros().size())
+            : categoryKind == Category::Assertions ? int(m_controller->document().assertions().size()) : entries.size();
         const QString title = tr("%1 (%2)").arg(categoryName(categoryKind)).arg(entryCount);
         if (category->text(0) != title)
             category->setText(0, title);
@@ -251,6 +358,7 @@ void ModelPanel::refresh()
                 m_entries.insert(entry.second, item);
             }
             item->setData(0, categoryRankRole, categoryRank);
+            item->setData(0, elementKindRole, static_cast<int>(m_controller->document().find(entry.second)->kind()));
             if (item->text(0) != entry.first)
                 item->setText(0, entry.first);
             if (item->parent() != category) {
@@ -290,6 +398,29 @@ void ModelPanel::refresh()
                 ++position;
             }
         }
+        if (categoryKind == Category::Assertions) {
+            int position = 0;
+            for (const ConditionalAssertion &assertion : m_controller->document().assertions()) {
+                QTreeWidgetItem *item = m_assertionEntries.value(assertion.nameKey(), nullptr);
+                if (!item) {
+                    item = new QTreeWidgetItem;
+                    m_assertionEntries.insert(assertion.nameKey(), item);
+                }
+                if (item->text(0) != assertion.displayName())
+                    item->setText(0, assertion.displayName());
+                item->setData(0, categoryRankRole, categoryRank);
+                item->setData(0, assertionNameRole, assertion.nameKey());
+                if (item->parent() != category) {
+                    if (item->parent())
+                        item->parent()->removeChild(item);
+                    category->insertChild(position, item);
+                } else if (category->indexOfChild(item) != position) {
+                    category->removeChild(item);
+                    category->insertChild(position, item);
+                }
+                ++position;
+            }
+        }
     }
     m_tree->expandAll();
     applyFilter();
@@ -310,8 +441,12 @@ void ModelPanel::applyFilter()
                 item->setHidden(!visible);
             visibleCount += visible ? 1 : 0;
         }
-        const bool hidden = !filter.isEmpty() && visibleCount == 0;
+        const bool hidden = category->childCount() == 0 || (!filter.isEmpty() && visibleCount == 0);
         if (category->isHidden() != hidden)
             category->setHidden(hidden);
+    }
+    if (QTreeWidgetItem *current = m_tree->currentItem()) {
+        if (current->isHidden() || (current->parent() && current->parent()->isHidden()))
+            m_tree->setCurrentItem(nullptr);
     }
 }
