@@ -49,8 +49,8 @@ int main(int argc, char **argv)
     for (int index = 0; index < nodes.size(); ++index)
         controller.setElementsLayer({nodes[index], connectors[index]}, layers[index % layers.size()]);
     controller.undoStack().clear();
-    const quint64 simulationRevision = controller.simulationRevision();
-    const quint64 compilationRevision = controller.compilationRevision();
+    const quint64 definitionRevision = controller.definitionRevision();
+    const quint64 planRevision = controller.planRevision();
     if (scene.sceneLayerCount() != 100)
         return 2;
 
@@ -130,7 +130,7 @@ int main(int argc, char **argv)
         && firstHighlightItems == 1000 && secondHighlightItems == 1000 && scene.assistLayerItemCount() == 0
         && scene.sceneLayerCount() == 100 && documentResets == 0
         && panelReorderOperations == 100 && panelRows == 100 && panelButtons == 205
-        && controller.simulationRevision() == simulationRevision
-        && controller.compilationRevision() == compilationRevision;
+        && controller.definitionRevision() == definitionRevision
+        && controller.planRevision() == planRevision;
     return valid ? 0 : 3;
 }

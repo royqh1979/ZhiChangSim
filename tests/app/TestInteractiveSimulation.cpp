@@ -246,7 +246,7 @@ void TestInteractiveSimulationUi::allScalarElementsAcceptCurrentValues()
     const ModelIds ids = createModel(window);
     auto *documents = window.findChild<DocumentController *>();
     auto *simulation = window.findChild<SimulationController *>();
-    const quint64 simulationRevision = documents->simulationRevision();
+    const quint64 definitionRevision = documents->definitionRevision();
     window.findChild<QAction *>("interactiveSimulationAction")->trigger();
     QTRY_VERIFY(simulation->interactiveSimulationEnabled());
     const QVector<QPair<EntityId, double>> edits {{ids.stock, 10.0}, {ids.rate, 3.0}, {ids.flow, 4.0}};
@@ -257,7 +257,7 @@ void TestInteractiveSimulationUi::allScalarElementsAcceptCurrentValues()
     QVERIFY(results);
     for (int row = 0; row < results->rowCount(); ++row)
         QVERIFY(results->item(row, 2)->flags() & Qt::ItemIsEditable);
-    QCOMPARE(documents->simulationRevision(), simulationRevision);
+    QCOMPARE(documents->definitionRevision(), definitionRevision);
 }
 
 void TestInteractiveSimulationUi::selectedExternalTextUsesSelectionColor()

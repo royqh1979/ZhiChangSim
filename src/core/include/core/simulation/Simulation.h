@@ -23,7 +23,7 @@ struct SimulationIssue;
 struct SimulationCompileResult;
 
 using RunId = quint64;
-using SimulationInputValues = QHash<QString, double>;
+using SimulationLiteralValues = QHash<QString, double>;
 
 class RunVariableInfo
 {
@@ -48,7 +48,7 @@ private:
 struct SimulationRunMetadata {
     RunId id = 0;
     QString name;
-    quint64 modelRevision = 0;
+    quint64 modelDefinitionRevision = 0;
     QVector<RunVariableInfo> variables;
     QHash<QString, QVector<QString>> causes;
 };
@@ -63,9 +63,9 @@ public:
     std::optional<std::size_t> flatIndex(const QVector<std::size_t> &indices) const;
 
 private:
-    friend SimulationCompileResult compileSimulation(const Document &document, quint64 compilationRevision,
+    friend SimulationCompileResult compileSimulation(const Document &document, quint64 modelPlanRevision,
         const QHash<QString, DataSeries> *externalSeries, bool assertionsEnabled);
-    friend SimulationCompileResult compileSimulationInternal(const Document &document, quint64 compilationRevision,
+    friend SimulationCompileResult compileSimulationInternal(const Document &document, quint64 modelPlanRevision,
         const QHash<QString, DataSeries> *externalSeries, bool assertionsEnabled, bool includeDisabledAssertions);
     ArrayLayout(QVector<QString> dimensions, QVector<std::size_t> shape);
 
@@ -103,8 +103,8 @@ public:
     const SimulationSettings &settings() const;
     QVector<QString> outputNameKeys() const;
     QVector<RunVariableInfo> outputVariables() const;
-    SimulationInputValues defaultInputValues() const;
-    quint64 compilationRevision() const;
+    SimulationLiteralValues defaultLiteralValues() const;
+    quint64 modelPlanRevision() const;
     bool isLiteralVariable(const QString &nameKey) const;
     bool isScalarLiteralVariable(const QString &nameKey) const;
     std::optional<ScalarLiteralTargetKind> scalarLiteralTargetKind(const QString &nameKey) const;
@@ -116,9 +116,9 @@ public:
     QVector<QString> directCauses(const QString &nameKey) const;
 
 private:
-    friend SimulationCompileResult compileSimulation(const Document &document, quint64 compilationRevision,
+    friend SimulationCompileResult compileSimulation(const Document &document, quint64 modelPlanRevision,
         const QHash<QString, DataSeries> *externalSeries, bool assertionsEnabled);
-    friend SimulationCompileResult compileSimulationInternal(const Document &document, quint64 compilationRevision,
+    friend SimulationCompileResult compileSimulationInternal(const Document &document, quint64 modelPlanRevision,
         const QHash<QString, DataSeries> *externalSeries, bool assertionsEnabled, bool includeDisabledAssertions);
     friend class SimulationBinder;
     friend class SimulationScheduler;
@@ -142,7 +142,7 @@ struct SimulationCompileResult {
     bool cancelled = false;
 };
 
-SimulationCompileResult compileSimulation(const Document &document, quint64 compilationRevision = 0,
+SimulationCompileResult compileSimulation(const Document &document, quint64 modelPlanRevision = 0,
     const QHash<QString, DataSeries> *externalSeries = nullptr, bool assertionsEnabled = false);
 QVector<ModelIssue> validateSimulationAssertions(const Document &document);
 
@@ -168,7 +168,7 @@ struct SimulationRunVariableData {
 struct SimulationRunData {
     RunId id = 0;
     QString name;
-    quint64 modelRevision = 0;
+    quint64 modelDefinitionRevision = 0;
     SimulationRunStatus status = SimulationRunStatus::Failed;
     SimulationSettings settings;
     QVector<double> times;
@@ -176,7 +176,7 @@ struct SimulationRunData {
     QHash<QString, QVector<QString>> causes;
     QVector<ModelIssue> issues;
     std::optional<double> endTime;
-    QHash<QString, double> inputValues;
+    QHash<QString, double> literalValues;
     QVector<InteractiveEditEntry> interactiveEditLog;
 };
 
@@ -185,7 +185,7 @@ class SimulationRun
 public:
     RunId id() const { return m_id; }
     const QString &name() const { return m_name; }
-    quint64 modelRevision() const { return m_modelRevision; }
+    quint64 modelDefinitionRevision() const { return m_modelDefinitionRevision; }
     const QVector<RunVariableInfo> &variables() const { return m_variables; }
     QVector<QString> causes(const QString &nameKey) const;
     static std::optional<SimulationRun> fromData(SimulationRunData data);
@@ -200,7 +200,7 @@ public:
     QVector<double> series(const QString &nameKey) const;
     QVector<ArrayValue> arraySeries(const QString &nameKey) const;
     bool isArraySeries(const QString &nameKey) const;
-    std::optional<double> inputValue(const QString &nameKey) const;
+    std::optional<double> literalValue(const QString &nameKey) const;
     const QVector<InteractiveEditEntry> &interactiveEditLog() const { return m_interactiveEditLog; }
 
 private:
@@ -212,7 +212,7 @@ private:
 
     RunId m_id = 0;
     QString m_name;
-    quint64 m_modelRevision = 0;
+    quint64 m_modelDefinitionRevision = 0;
     QVector<RunVariableInfo> m_variables;
     QHash<QString, QVector<QString>> m_causes;
     SimulationRunStatus m_status = SimulationRunStatus::Failed;
@@ -228,7 +228,7 @@ private:
     QVector<VariableHistory> m_histories;
     QVector<ModelIssue> m_issues;
     std::optional<double> m_endTime;
-    QHash<QString, double> m_inputValues;
+    QHash<QString, double> m_literalValues;
     QVector<InteractiveEditEntry> m_interactiveEditLog;
 };
 
@@ -254,13 +254,13 @@ public:
     using Cancellation = std::function<bool()>;
 
     explicit SimulationRunner(const SimulationPlan &plan);
-    SimulationRunner(const SimulationPlan &plan, SimulationInputValues inputValues,
+    SimulationRunner(const SimulationPlan &plan, SimulationLiteralValues literalValues,
         std::optional<quint32> randomSeedOverride = std::nullopt);
     SimulationRun run(const Cancellation &cancelled = {});
 
 private:
     const SimulationPlan &m_plan;
-    SimulationInputValues m_inputValues;
+    SimulationLiteralValues m_literalValues;
     std::optional<quint32> m_randomSeedOverride;
 };
 
@@ -285,7 +285,7 @@ class InteractiveSimulationSession
 public:
     using Cancellation = SimulationRunner::Cancellation;
 
-    InteractiveSimulationSession(const SimulationPlan &plan, SimulationInputValues inputValues,
+    InteractiveSimulationSession(const SimulationPlan &plan, SimulationLiteralValues literalValues,
         std::optional<quint32> randomSeedOverride = std::nullopt, InteractiveSimulationSettings settings = {});
     ~InteractiveSimulationSession();
     InteractiveSimulationSession(const InteractiveSimulationSession &) = delete;

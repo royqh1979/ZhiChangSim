@@ -118,7 +118,7 @@ SimulationCompileResult
 └─ diagnostics
 
 SimulationPlan                    自持有展开执行模型的不可变执行描述
-├─ settings / compilationRevision
+├─ settings / modelPlanRevision
 ├─ ExpandedModel：展开变量、原始 AST 克隆、Dimension 和 LookupDefinition
 ├─ literalVariables / scalarLiteralVariables：源 Document 普通 Variable 的 Literal 及其无维度标量子集
 ├─ compiledFormulas：模型/Stock 初值/逐元素绑定 AST
@@ -136,7 +136,7 @@ InteractiveSimulationSession     交互功能目标；见 interactive-simulation
 └─ bounded checkpoints           有界派生缓存；第二阶段实现，可全部淘汰
 
 SimulationRun                     一次运行的完整不可变记录
-├─ RunId / runName / modelRevision
+├─ RunId / runName / modelDefinitionRevision
 ├─ settings / method
 ├─ times
 ├─ nameKey/StateSlot → 标量时间序列 / ArrayValue 时间序列（与 Plan 变量布局一致）
@@ -149,12 +149,12 @@ SimulationRun                     一次运行的完整不可变记录
 约束：
 
 - SimulationPlan 拥有 ExpandedModel、全部 CompiledFormula 和绑定 AST；Document 唯一持有源文本、宏定义和原始 AST，编译不修改 Document。Plan 仅可移动，内部节点和 Lookup 引用不逃逸到历史 Run。详见 [统一名称管理、宏展开与绑定 AST 设计](call-resolution.md)。
-- RunId、runName、modelRevision、RunVariableInfo 和 causes 与数值结果属于同一个 SimulationRun，保证 nameKey 与运行副本元数据自洽；不再使用 NamedRun 平行保存这些字段。
+- RunId、runName、modelDefinitionRevision、RunVariableInfo 和 causes 与数值结果属于同一个 SimulationRun，保证 nameKey 与运行副本元数据自洽；不再使用 NamedRun 平行保存这些字段。
 - `withMetadata()` 返回补齐身份的新对象，原结果不变，禁止发布后改写元数据。RunId 是运行记录身份，不是 EntityId，也不是跨 Run 的模型元素 ID。
 - 对外结果和元数据统一使用 nameKey：`series(nameKey)`、`arraySeries(nameKey)`、`causes(nameKey)` 和 `scalarLiteralValue(nameKey)`。Run 不保存公开 EntityId 身份；内部 nameKey→StateSlot 映射只用于结果访问边界，不向应用层 Controller 开放 EntityId 查询。
 - Qt 容器利用写时复制，值拷贝不主动复制数值矩阵；Worker 和跨视图仍共享不可变对象。
 - Plan 和 Run 不进入 Document，也不进入编辑器 ChangeSet。
-- Document 的非字面量修改必须使旧 Plan 失效；纯数字字面量按 5.2 作为 Run 输入复用 Plan，UI 不得让旧 Plan 静默作用于新结构。
+- Document 的 Plan 内容修改必须使旧 Plan 失效；纯 Model Parameter 数值变化复用 Plan。非参数 Literal 数值变化使旧 Run 过期，但可继续复用 Literal 值槽；UI 不得让旧 Plan 静默作用于新结构。
 - 首批运行采用同步调用，Plan 和 Runner 的生命周期由同一调用栈保证。异步 Worker 以共享 const Request 持有完整 Plan，不需要 Document 或 raw reference 随线程存活。
 - Run 完成后不可变，可由 UI 以共享 const 对象读取；运行历史不属于 QDS 模型文件，后续多 Run 持久化另行设计。
 

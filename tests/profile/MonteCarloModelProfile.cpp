@@ -54,7 +54,7 @@ int main(int argc, char **argv)
     spec.mode = ExperimentMode::MonteCarlo;
     spec.sampleCount = sampleCount;
     spec.designSeed = 42;
-    SimulationInputValues baseValues;
+    SimulationLiteralValues baseValues;
     for (const ModelElement &element : document.model().elements()) {
         if (document.isScalarLiteralVariable(element.id())) {
             const std::optional<double> value = numericLiteralValue(element.formula());

@@ -78,6 +78,7 @@ private slots:
     void definitionTypeUndoRedo();
     void namedRunsAndOverwrite();
     void modelParameterPlanReuse();
+    void definitionAndRoleRevisionRules();
     void revisionsAndReset();
     void compilationFailure();
     void stockDiagnosticSourceMapping();
@@ -326,21 +327,21 @@ void TestSimulationController::settingsUndoRedo()
     const SimulationSettings custom {2.0, 4.0, 0.5, 1.0, IntegrationMethod::RungeKutta4, "Year"};
     QVERIFY(document.setSimulationSettings(custom));
     QCOMPARE(document.document().simulationSettings(), custom);
-    QCOMPARE(document.simulationRevision(), quint64(1));
-    QCOMPARE(document.compilationRevision(), quint64(1));
+    QCOMPARE(document.definitionRevision(), quint64(1));
+    QCOMPARE(document.planRevision(), quint64(1));
     document.undoStack().undo();
     QCOMPARE(document.document().simulationSettings(), original);
-    QCOMPARE(document.simulationRevision(), quint64(2));
-    QCOMPARE(document.compilationRevision(), quint64(2));
+    QCOMPARE(document.definitionRevision(), quint64(2));
+    QCOMPARE(document.planRevision(), quint64(2));
     document.undoStack().redo();
     QCOMPARE(document.document().simulationSettings(), custom);
-    QCOMPARE(document.simulationRevision(), quint64(3));
-    QCOMPARE(document.compilationRevision(), quint64(3));
+    QCOMPARE(document.definitionRevision(), quint64(3));
+    QCOMPARE(document.planRevision(), quint64(3));
     const int commands = document.undoStack().count();
     QVERIFY(!document.setSimulationSettings({0.0, 1.0, 0.0, 0.0}));
     QCOMPARE(document.document().simulationSettings(), custom);
-    QCOMPARE(document.simulationRevision(), quint64(3));
-    QCOMPARE(document.compilationRevision(), quint64(3));
+    QCOMPARE(document.definitionRevision(), quint64(3));
+    QCOMPARE(document.planRevision(), quint64(3));
     QCOMPARE(document.undoStack().count(), commands);
 }
 
@@ -350,15 +351,15 @@ void TestSimulationController::parameterRangeUndoRedo()
     const EntityId rate = document.createVariable(ElementKind::Variable, QPointF());
     document.setEquation(rate, "2");
     QVERIFY(document.setModelParameter(rate, true));
-    const quint64 simulationRevision = document.simulationRevision();
-    const quint64 compilationRevision = document.compilationRevision();
+    const quint64 definitionRevision = document.definitionRevision();
+    const quint64 planRevision = document.planRevision();
     const SimulationRange range {0.0, 10.0, 0.5};
     QVERIFY(document.setParameterRange(rate, range));
     const auto *model = static_cast<const ModelElement *>(document.document().find(rate));
     QVERIFY(model->parameterRange());
     QCOMPARE(*model->parameterRange(), range);
-    QCOMPARE(document.simulationRevision(), simulationRevision);
-    QCOMPARE(document.compilationRevision(), compilationRevision);
+    QCOMPARE(document.definitionRevision(), definitionRevision);
+    QCOMPARE(document.planRevision(), planRevision);
     document.undoStack().undo();
     QVERIFY(model->parameterRange());
     QCOMPARE(*model->parameterRange(), (SimulationRange {0.0, 4.0, 0.02}));
@@ -375,8 +376,8 @@ void TestSimulationController::definitionTypeUndoRedo()
     document.renameElement(id, "Definition");
     document.setEquation(id, "2 + 3");
     const int initialCommands = document.undoStack().count();
-    const quint64 simulationRevision = document.simulationRevision();
-    const quint64 compilationRevision = document.compilationRevision();
+    const quint64 definitionRevision = document.definitionRevision();
+    const quint64 planRevision = document.planRevision();
 
     ElementSnapshot data = *document.document().capture(id);
     data.kind = ElementKind::Data;
@@ -384,8 +385,8 @@ void TestSimulationController::definitionTypeUndoRedo()
     data.dataInterpolation = DataInterpolationMode::HoldBackward;
     QVERIFY(document.applyDefinition(data));
     QCOMPARE(document.undoStack().count(), initialCommands + 1);
-    QVERIFY(document.simulationRevision() > simulationRevision);
-    QVERIFY(document.compilationRevision() > compilationRevision);
+    QVERIFY(document.definitionRevision() > definitionRevision);
+    QVERIFY(document.planRevision() > planRevision);
     QVERIFY(dynamic_cast<const DataVariable *>(document.document().find(id)));
     document.undoStack().undo();
     QVERIFY(dynamic_cast<const Variable *>(document.document().find(id)));
@@ -395,10 +396,10 @@ void TestSimulationController::definitionTypeUndoRedo()
     QCOMPARE(*document.document().capture(id), data);
 
     const int beforeNoOp = document.undoStack().count();
-    const quint64 noOpRevision = document.simulationRevision();
+    const quint64 noOpRevision = document.definitionRevision();
     QVERIFY(document.applyDefinition(data));
     QCOMPARE(document.undoStack().count(), beforeNoOp);
-    QCOMPARE(document.simulationRevision(), noOpRevision);
+    QCOMPARE(document.definitionRevision(), noOpRevision);
 
     ElementSnapshot raw = data;
     raw.equation.clear();
@@ -483,8 +484,8 @@ void TestSimulationController::modelParameterPlanReuse()
     model.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
     DocumentController document;
     document.replaceDocument(std::move(model));
-    const quint64 originalCompilationRevision = document.compilationRevision();
-    const quint64 originalSimulationRevision = document.simulationRevision();
+    const quint64 originalPlanRevision = document.planRevision();
+    const quint64 originalModelDefinitionRevision = document.definitionRevision();
     SimulationController controller(&document);
 
     QVERIFY(controller.start("first"));
@@ -498,9 +499,9 @@ void TestSimulationController::modelParameterPlanReuse()
 
     QVERIFY(document.setModelParameterValue(initial, 3.0));
     QVERIFY(document.setModelParameterValue(rate, 4.0));
-    QCOMPARE(document.compilationRevision(), originalCompilationRevision);
-    QCOMPARE(document.simulationRevision(), originalSimulationRevision + 2);
-    QVERIFY(controller.isOutdated(original));
+    QCOMPARE(document.planRevision(), originalPlanRevision);
+    QCOMPARE(document.definitionRevision(), originalModelDefinitionRevision);
+    QVERIFY(!controller.isOutdated(original));
     QVERIFY(!document.setModelParameterValue(stock, 10.0));
     QVERIFY(!document.setModelParameterValue(rate, std::numeric_limits<double>::infinity()));
     QVERIFY(controller.start("changed"));
@@ -508,28 +509,145 @@ void TestSimulationController::modelParameterPlanReuse()
     QCOMPARE(controller.compilationCount(), quint64(1));
     const SimulationRun changed = controller.runs().front();
     QCOMPARE(changed.series("stock"), (QVector<double> {3.0, 7.0, 11.0}));
-    QCOMPARE(changed.inputValue("rate").value_or(0.0), 4.0);
+    QCOMPARE(changed.literalValue("rate").value_or(0.0), 4.0);
     QCOMPARE(original.series("stock"), (QVector<double> {2.0, 5.0, 8.0}));
-    QCOMPARE(original.inputValue("rate").value_or(0.0), 3.0);
+    QCOMPARE(original.literalValue("rate").value_or(0.0), 3.0);
     document.undoStack().undo();
-    QCOMPARE(document.compilationRevision(), originalCompilationRevision);
+    QCOMPARE(document.planRevision(), originalPlanRevision);
     QCOMPARE(document.document().findByName("rate")->equation(), QStringLiteral("3"));
     document.undoStack().redo();
-    QCOMPARE(document.compilationRevision(), originalCompilationRevision);
+    QCOMPARE(document.planRevision(), originalPlanRevision);
     QCOMPARE(document.document().findByName("rate")->equation(), QStringLiteral("4"));
 
     document.setEquation(flow, "rate * 2");
-    QCOMPARE(document.compilationRevision(), originalCompilationRevision + 1);
+    QCOMPARE(document.planRevision(), originalPlanRevision + 1);
     QVERIFY(controller.start("structural"));
     waitCompleted(controller);
     QCOMPARE(controller.compilationCount(), quint64(2));
     QCOMPARE(controller.lastRun()->series("stock"), (QVector<double> {3.0, 11.0, 19.0}));
     document.undoStack().undo();
-    QCOMPARE(document.compilationRevision(), originalCompilationRevision + 2);
+    QCOMPARE(document.planRevision(), originalPlanRevision + 2);
     QVERIFY(controller.start("undone"));
     waitCompleted(controller);
     QCOMPARE(controller.compilationCount(), quint64(3));
     QCOMPARE(controller.lastRun()->series("stock"), changed.series("stock"));
+}
+
+void TestSimulationController::definitionAndRoleRevisionRules()
+{
+    DocumentController document;
+    const EntityId rate = document.createVariable(ElementKind::Variable, QPointF());
+    document.renameElement(rate, QStringLiteral("rate"));
+    document.setEquation(rate, QStringLiteral("2"));
+    QVERIFY(document.setModelParameter(rate, true));
+    const EntityId fixed = document.createVariable(ElementKind::Variable, QPointF(150.0, 0.0));
+    document.renameElement(fixed, QStringLiteral("fixed"));
+    document.setEquation(fixed, QStringLiteral("3"));
+    const EntityId output = document.createVariable(ElementKind::Variable, QPointF(300.0, 0.0));
+    document.renameElement(output, QStringLiteral("output"));
+    document.setEquation(output, QStringLiteral("rate * fixed"));
+    QVERIFY(document.setSimulationSettings({0.0, 2.0, 1.0, 1.0}));
+
+    SimulationController simulation(&document);
+    QVERIFY(simulation.start(QStringLiteral("Baseline")));
+    waitCompleted(simulation);
+    const SimulationRun baseline = simulation.runs().front();
+    quint64 definitionRevision = document.definitionRevision();
+    quint64 planRevision = document.planRevision();
+    QVector<ChangeNotification> notifications;
+    connect(&document, &DocumentController::documentChanged, &document,
+        [&notifications](const ChangeNotification &notification) { notifications.push_back(notification); });
+
+    QVERIFY(document.setModelParameterValue(rate, 4.0));
+    QCOMPARE(document.definitionRevision(), definitionRevision);
+    QCOMPARE(document.planRevision(), planRevision);
+    QVERIFY(!notifications.isEmpty());
+    QVERIFY(!notifications.back().modelDefinitionChanged);
+    QVERIFY(notifications.back().evaluationRequired);
+    QVERIFY(!simulation.isOutdated(baseline));
+
+    QVERIFY(document.setModelParameterValue(rate, 4.0));
+    QVERIFY(!notifications.back().modelDefinitionChanged);
+    QVERIFY(!notifications.back().evaluationRequired);
+
+    QVERIFY(document.setParameterRange(rate, SimulationRange {0.0, 10.0, 0.5}));
+    QCOMPARE(document.definitionRevision(), definitionRevision);
+    QCOMPARE(document.planRevision(), planRevision);
+    QVERIFY(!notifications.back().modelDefinitionChanged);
+    QVERIFY(!notifications.back().evaluationRequired);
+
+    QVERIFY(document.setModelParameter(rate, false));
+    QCOMPARE(document.definitionRevision(), ++definitionRevision);
+    QCOMPARE(document.planRevision(), planRevision);
+    QVERIFY(notifications.back().modelDefinitionChanged);
+    QVERIFY(!notifications.back().evaluationRequired);
+    QVERIFY(simulation.isOutdated(baseline));
+
+    QVERIFY(document.setModelParameter(rate, true));
+    QCOMPARE(document.definitionRevision(), ++definitionRevision);
+    QCOMPARE(document.planRevision(), planRevision);
+    QVERIFY(notifications.back().modelDefinitionChanged);
+    QVERIFY(!notifications.back().evaluationRequired);
+
+    document.setEquation(fixed, QStringLiteral("3.0"));
+    QCOMPARE(document.definitionRevision(), definitionRevision);
+    QCOMPARE(document.planRevision(), planRevision);
+    QVERIFY(!notifications.back().modelDefinitionChanged);
+    QVERIFY(!notifications.back().evaluationRequired);
+
+    document.setEquation(fixed, QStringLiteral("4"));
+    QCOMPARE(document.definitionRevision(), ++definitionRevision);
+    QCOMPARE(document.planRevision(), planRevision);
+    QVERIFY(notifications.back().modelDefinitionChanged);
+    QVERIFY(notifications.back().evaluationRequired);
+    QVERIFY(simulation.isOutdated(baseline));
+
+    QVERIFY(simulation.start(QStringLiteral("Fixed value")));
+    waitCompleted(simulation);
+    QCOMPARE(simulation.compilationCount(), quint64(1));
+    QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")), (QVector<double> {16.0, 16.0, 16.0}));
+    const SimulationRun fixedValueRun = simulation.runs().front();
+
+    ElementSnapshot combined = *document.document().capture(fixed);
+    combined.modelParameter = true;
+    combined.equation = QStringLiteral("5");
+    combined.parameterRange = SimulationRange {0.0, 10.0, 0.5};
+    QVERIFY(document.applyDefinition(combined));
+    QCOMPARE(document.definitionRevision(), ++definitionRevision);
+    QCOMPARE(document.planRevision(), planRevision);
+    QVERIFY(notifications.back().modelDefinitionChanged);
+    QVERIFY(notifications.back().evaluationRequired);
+    QVERIFY(simulation.isOutdated(fixedValueRun));
+
+    QVERIFY(simulation.start(QStringLiteral("Role and value")));
+    waitCompleted(simulation);
+    QCOMPARE(simulation.compilationCount(), quint64(1));
+    QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")), (QVector<double> {20.0, 20.0, 20.0}));
+    const SimulationRun combinedRun = simulation.runs().front();
+
+    QVERIFY(document.setModelParameterValue(fixed, 6.0));
+    QCOMPARE(document.definitionRevision(), definitionRevision);
+    QCOMPARE(document.planRevision(), planRevision);
+    QVERIFY(!notifications.back().modelDefinitionChanged);
+    QVERIFY(notifications.back().evaluationRequired);
+    QVERIFY(!simulation.isOutdated(combinedRun));
+
+    document.setEquation(output, QStringLiteral("rate * fixed + 1"));
+    QCOMPARE(document.definitionRevision(), ++definitionRevision);
+    QCOMPARE(document.planRevision(), ++planRevision);
+    QVERIFY(notifications.back().modelDefinitionChanged);
+    QVERIFY(notifications.back().evaluationRequired);
+    QVERIFY(simulation.isOutdated(combinedRun));
+    QVERIFY(simulation.start(QStringLiteral("Structural")));
+    waitCompleted(simulation);
+    QCOMPARE(simulation.compilationCount(), quint64(2));
+    QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")), (QVector<double> {25.0, 25.0, 25.0}));
+
+    document.undoStack().undo();
+    QCOMPARE(document.definitionRevision(), ++definitionRevision);
+    QCOMPARE(document.planRevision(), ++planRevision);
+    QVERIFY(notifications.back().modelDefinitionChanged);
+    QVERIFY(notifications.back().evaluationRequired);
 }
 
 void TestSimulationController::revisionsAndReset()

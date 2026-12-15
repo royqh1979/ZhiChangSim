@@ -54,6 +54,8 @@ struct ChangeNotification {
     bool layersChanged = false;
     bool viewsChanged = false;
     bool documentReset = false;
+    bool modelDefinitionChanged = false;
+    bool evaluationRequired = false;
 };
 
 } // namespace qds::core

@@ -84,7 +84,7 @@
 - Boundary Check 和非画布 Conditional Assertion 在正常仿真中被动检查；违例直接中止当前 Run，不提供警告聚合模式。
 - 主动输入检查只使用 Constant 与 Stock 初值的确定性 Cartesian 网格，复用普通 Runner 和 Case 隔离；不实现整套 Vensim RC Test Input 函数族。
 - Vensim `:THE CONDITION:`/`:IMPLIES:` 兼容及动态 RC 函数是后续独立 I/O/语义议题，不进入当前实施范围。
-- 主动反事实试验采用独立的结构化 [Scenario Analysis](scenario-analysis.md) 方向：以 Set/Hold/Release 和 Stock Shock 描述事件并保留响应曲线，不把 RC 公式语言带入当前 Assertions/Input Grid。
+- 主动反事实试验采用独立的结构化 [What-if / Scenario Analysis](scenario-analysis.md) 方向：以 Baseline Values、External Shock Timeline、Set/Hold/Release 和 Stock Shock 描述 Case 并保留响应曲线，不把 RC 公式语言带入当前 Assertions/Input Grid。
 
 ## 9. 实施顺序与门禁
 

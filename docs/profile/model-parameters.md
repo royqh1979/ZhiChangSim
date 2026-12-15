@@ -1,5 +1,7 @@
 # Model Parameters 与 Plan/Slider Profile
 
+> 早期轮次使用旧 simulation/compilation revision 语义；当前 definition/plan 双修订与通知计数见 [Model Definition / Plan Revision](model-definition-revisions.md)。本文保留历史负载和原始结果，不据此推断新语义。
+
 ## 范围与运行命令
 
 验证 Literal Variable、Stock 初值和 Constant Flow 的固定输入复用，以及同一参数在多个画布 Slider 面板中的刷新边界。使用 Windows、MinGW GCC 8.1、Qt 5.15.18 静态 Release，前台直接运行：

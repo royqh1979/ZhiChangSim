@@ -188,7 +188,7 @@ private:
     std::shared_ptr<const qds::core::SimulationPlan> m_cachedPlan;
     QVector<qds::core::RunVariableInfo> m_cachedVariables;
     QHash<QString, QVector<QString>> m_cachedCauses;
-    quint64 m_cachedCompilationRevision = 0;
+    quint64 m_cachedModelPlanRevision = 0;
     std::shared_ptr<const qds::core::SimulationRun> m_lastRun;
     QString m_lastRunName;
     RunId m_lastRunId = 0;
@@ -210,7 +210,6 @@ private:
     bool m_liveSimulationEnabled = false;
     quint32 m_liveSessionSeed = 0;
     quint32 m_liveSessionSerial = 0;
-    quint64 m_liveInputRevision = 0;
     int m_nextSnapshotNumber = 1;
     std::shared_ptr<const SimulationRun> m_liveRun;
     std::shared_ptr<const qds::core::SimulationPlan> m_interactivePlan;

@@ -14,13 +14,13 @@ SimulationRun sampleRun(const QString &name = QStringLiteral("Baseline"))
 {
     SimulationRunData data;
     data.name = name;
-    data.modelRevision = 9;
+    data.modelDefinitionRevision = 9;
     data.status = SimulationRunStatus::Completed;
     data.settings = {-1.0, 2.0, 0.5, 0.5, IntegrationMethod::RungeKutta4, QStringLiteral("Month"), true};
     data.times = {-1.0, 0.0, 2.0};
     data.endTime = 2.0;
     data.causes = {{QStringLiteral("rate,\"odd\""), {QStringLiteral("input")}}};
-    data.inputValues = {{QStringLiteral("rate,\"odd\""), 0.25}};
+    data.literalValues = {{QStringLiteral("rate,\"odd\""), 0.25}};
     data.interactiveEditLog = {
         {1, QStringLiteral("rate,\"odd\""), 0.25, 0.5, false, false},
         {2, QStringLiteral("rate,\"odd\""), 0.5, 0.5, false, true},
@@ -88,7 +88,7 @@ void TestRunFile::completeRoundTrip()
     QVERIFY2(loaded, qPrintable(error));
     QCOMPARE(loaded->id(), RunId(0));
     QCOMPARE(loaded->name(), original.name());
-    QCOMPARE(loaded->modelRevision(), original.modelRevision());
+    QCOMPARE(loaded->modelDefinitionRevision(), original.modelDefinitionRevision());
     QCOMPARE(loaded->status(), original.status());
     QCOMPARE(loaded->settings(), original.settings());
     QCOMPARE(loaded->times(), original.times());
@@ -101,7 +101,7 @@ void TestRunFile::completeRoundTrip()
     QCOMPARE(loaded->arraySeries(QStringLiteral("array")), original.arraySeries(QStringLiteral("array")));
     QVERIFY(loaded->isArraySeries(QStringLiteral("array")));
     QCOMPARE(loaded->causes(QStringLiteral("rate,\"odd\"")), (QVector<QString> {QStringLiteral("input")}));
-    QCOMPARE(loaded->inputValue(QStringLiteral("rate,\"odd\"")), std::optional<double>(0.25));
+    QCOMPARE(loaded->literalValue(QStringLiteral("rate,\"odd\"")), std::optional<double>(0.25));
     QCOMPARE(loaded->interactiveEditLog().size(), 3);
     QCOMPARE(loaded->interactiveEditLog().front().stepIndex, quint64(1));
     QCOMPARE(loaded->interactiveEditLog().front().newValue, 0.5);

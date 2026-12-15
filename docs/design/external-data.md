@@ -99,7 +99,7 @@ DataSeries 转换             LookupDefinition 转换
 
 - 格式 Reader 不认识 DataVariable、Lookup、DocumentController 或 SimulationPlan。
 - DATA 与 LOOKUPS 只在目标转换和语义校验上分叉，不复制文件解码和区域定位。Lookup/Data 编辑器的 Save/Load、Data 文件表格预览和编译期 DIRECT 读取也复用同一分隔文本 Reader；预览不再维护 `QString::split()` 或第二套 CSV 解析。
-- UI 导入是一次明确的模型编辑：调用同一 Reader/转换器，成功后通过 DocumentController 写回 LookupDefinition 或 DataSeries，参与撤销/重做、simulationRevision 和 QDS 持久化。之后编译与运行不再访问来源文件。Data 文件来源页则只保存 GET DIRECT DATA 用户公式，文件内容仍由编译期 Loader 读取，两种操作不得混淆。
+- UI 导入是一次明确的模型编辑：调用同一 Reader/转换器，成功后通过 DocumentController 写回 LookupDefinition 或 DataSeries，参与撤销/重做、modelDefinitionRevision/planRevision 和 QDS 持久化。之后编译与运行不再访问来源文件。Data 文件来源页则只保存 GET DIRECT DATA 用户公式，文件内容仍由编译期 Loader 读取，两种操作不得混淆。
 - 编译期 GET 函数调用同一 Reader/转换器，但结果只进入 Plan，不写回 Document。
 - Reader 不拥有全局缓存；UI 导入只读一次，编译加载在同次编译内去重。
 - 读取复用不自动带来写入支持。外部格式 writer 按实际需求单独评审，尤其不能假定 VDFX 写出天然可用。
@@ -108,11 +108,11 @@ DataSeries 转换             LookupDefinition 转换
 
 首版保持当前行为：**每次执行 Simulation 都重新编译，因此每次编译加载一次外部文件，不跨编译缓存，不保存 mtime/size，也不做 Plan 复用判断。**
 
-“重新加载外部数据”就是显式发起一次新编译，不修改 Document、不推进或伪造 `simulationRevision`，也不改变历史 Run。同一编译内，同一规范化来源只读取和解析一次；相同文件的不同选择器可以共享文件字节/解析文档，但分别生成 DataSeries。
+“重新加载外部数据”就是显式发起一次新编译，不修改 Document、不推进或伪造 `modelDefinitionRevision/planRevision`，也不改变历史 Run。同一编译内，同一规范化来源只读取和解析一次；相同文件的不同选择器可以共享文件字节/解析文档，但分别生成 DataSeries。
 
 后续若引入 Plan 复用，外部依赖失效检查与“仅修改常数字面量公式时复用 Plan”作为一个独立功能共同设计，不在首版提前保存半套元数据。届时至少需要：
 
-- Document simulationRevision 与编译选项；
+- Document modelDefinitionRevision/planRevision 与编译选项；
 - 规范化来源路径及上次存在性；
 - size、mtime 或经评审的内容哈希；
 - 字符串参数、相对路径基准和其它影响来源解析的输入。

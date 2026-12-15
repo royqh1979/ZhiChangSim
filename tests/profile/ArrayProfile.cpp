@@ -82,10 +82,10 @@ int main(int argc, char **argv)
     if (!macroExpanded.model)
         return 4;
 
-    QVector<double> inputValues(arraySize);
+    QVector<double> literalValues(arraySize);
     for (int index = 0; index < arraySize; ++index)
-        inputValues[index] = index + 1.0;
-    const ArrayValue input {{"N"}, {static_cast<std::size_t>(arraySize)}, inputValues};
+        literalValues[index] = index + 1.0;
+    const ArrayValue input {{"N"}, {static_cast<std::size_t>(arraySize)}, literalValues};
     QVector<double> leftValues;
     QVector<double> rightValues;
     for (int m = 0; m < 3; ++m) {

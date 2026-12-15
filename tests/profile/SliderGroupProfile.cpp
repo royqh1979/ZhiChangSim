@@ -89,7 +89,7 @@ Measurement measure(const QList<SliderGroupItem *> &panels)
 }
 
 void report(const char *operation, int operations, const QElapsedTimer &timer, const Measurement &before,
-    const QList<SliderGroupItem *> &panels, DiagramScene &scene, quint64 compilationRevision, quint64 checksum)
+    const QList<SliderGroupItem *> &panels, DiagramScene &scene, quint64 planRevision, quint64 checksum)
 {
     const Measurement after = measure(panels);
     const qint64 elapsed = timer.nsecsElapsed();
@@ -99,7 +99,7 @@ void report(const char *operation, int operations, const QElapsedTimer &timer, c
         << after.allocations - before.allocations << ',' << after.bytes - before.bytes << ','
         << after.targetRefreshes - before.targetRefreshes << ',' << after.otherRefreshes - before.otherRefreshes << ','
         << sliderCount(panels) << ',' << proxyCount(scene) << ',' << handleCount(scene) << ','
-        << compilationRevision << ',' << checksum << '\n';
+        << planRevision << ',' << checksum << '\n';
 }
 
 }
@@ -169,14 +169,14 @@ int main(int argc, char **argv)
     if (items.size() != panelCount || sliderCount(items) != panelCount * parametersPerPanel)
         return 4;
     const quint64 createChecksum = quint64(items.size()) * 100000 + sliderCount(items);
-    report("create_panels", panelCount, timer, before, items, scene, controller.compilationRevision(), createChecksum);
+    report("create_panels", panelCount, timer, before, items, scene, controller.planRevision(), createChecksum);
 
-    const quint64 compilationRevision = controller.compilationRevision();
+    const quint64 planRevision = controller.planRevision();
     timer.restart();
     before = measure(items);
     for (int index = 0; index < updates; ++index)
         controller.setModelParameterValue(data.parameterIds.front(), index + 3.0);
-    if (controller.compilationRevision() != compilationRevision)
+    if (controller.planRevision() != planRevision)
         return 5;
     const int expectedRefreshes = updates * panelCount;
     const Measurement afterUpdate = measure(items);
@@ -184,7 +184,7 @@ int main(int argc, char **argv)
         || afterUpdate.otherRefreshes != before.otherRefreshes)
         return 6;
     const quint64 updateChecksum = createChecksum + quint64(expectedRefreshes);
-    report("update_parameter", updates, timer, before, items, scene, controller.compilationRevision(), updateChecksum);
+    report("update_parameter", updates, timer, before, items, scene, controller.planRevision(), updateChecksum);
 
     timer.restart();
     before = measure(items);
@@ -195,7 +195,7 @@ int main(int argc, char **argv)
         return 7;
     if (sliderCount(items) != panelCount * parametersPerPanel)
         return 8;
-    report("resize_one", 1, timer, before, items, scene, controller.compilationRevision(), updateChecksum + 1);
+    report("resize_one", 1, timer, before, items, scene, controller.planRevision(), updateChecksum + 1);
 
     timer.restart();
     before = measure(items);
@@ -208,7 +208,7 @@ int main(int argc, char **argv)
     if (items.size() != panelCount || sliderCount(items) != panelCount * parametersPerPanel
         || refreshCount(items, 0) != 2 * panelCount || refreshCount(items, 1) != 2 * panelCount)
         return 10;
-    report("view_restore", 1, timer, before, items, scene, controller.compilationRevision(), updateChecksum + 2);
+    report("view_restore", 1, timer, before, items, scene, controller.planRevision(), updateChecksum + 2);
 
     timer.restart();
     before = measure(items);
@@ -231,6 +231,6 @@ int main(int argc, char **argv)
     }
     if (bindingChecksum != static_cast<quint64>(panelCount * parametersPerPanel))
         return 14;
-    report("qds_roundtrip", 1, timer, before, items, scene, controller.compilationRevision(), bindingChecksum);
+    report("qds_roundtrip", 1, timer, before, items, scene, controller.planRevision(), bindingChecksum);
     return 0;
 }

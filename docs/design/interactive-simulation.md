@@ -115,7 +115,7 @@ Checkpoint 是最终功能必须实现的第二阶段能力，不是可以无限
 
 ```text
 InteractiveSimulationSession
-├─ initialize(plan, inputValues, randomSeed)
+├─ initialize(plan, literalValues, randomSeed)
 ├─ advance(stepCount)
 ├─ rewind(stepCount)
 ├─ setCurrentValue(nameKey, value)
@@ -138,7 +138,7 @@ InteractiveSimulationSession
 
 现有 **Simulation settings** 对话框增加独立的 **Interactive Simulation** 页，位于 Integration Method 后、Random 前。首版只包含 `Checkpoint interval (steps)` 整数输入，默认 1024，范围 0–10,000,000，0 显示为 Disabled。这里使用实际积分步而不是 SAVEPER 采样点；数量和内存预算不暴露为用户设置。
 
-配置归 Document 的独立 `InteractiveSimulationSettings`，不并入数值积分 `SimulationSettings`，不进入 Plan 或普通 Run。QDS 始终显式写入 `<interactive-simulation checkpoint-interval="...">`，包括默认值 1024；读取没有该元素的旧文件时采用 1024。MDL/XMILE 没有对应标准字段，导入使用默认值，导出丢弃。设置修改进入现有文档 undo/redo 和设置对话框 undo 宏，但不推进 simulationRevision/compilationRevision，不使既有 Plan/Run 过期。活动会话仍禁止 Document 修改，因此新值只影响之后创建的会话。
+配置归 Document 的独立 `InteractiveSimulationSettings`，不并入数值积分 `SimulationSettings`，不进入 Plan 或普通 Run。QDS 始终显式写入 `<interactive-simulation checkpoint-interval="...">`，包括默认值 1024；读取没有该元素的旧文件时采用 1024。MDL/XMILE 没有对应标准字段，导入使用默认值，导出丢弃。设置修改进入现有文档 undo/redo 和设置对话框 undo 宏，但不推进 modelDefinitionRevision/planRevision，不使既有 Plan/Run 过期。活动会话仍禁止 Document 修改，因此新值只影响之后创建的会话。
 
 后续统一为设置对话框的每个配置项补充 tooltip 说明；该项工作本轮不实施。
 
@@ -209,9 +209,9 @@ InteractiveSimulationSession
 - 参考 `3rdparty/test-models/tests/game/test_game.mdl` 与 `output.tab` 验证普通 Run：`Gamed Variable=12`，Stock 每 DT 增加 12，`Gamed Equation=Stock+3`。
 - 验收覆盖 Variable、Flow、Stock、大小写/空白、普通 Run 数值、全部合法标量的当前值输入、QDS/MDL 往返、数组/嵌入/宏诊断、undo 和文档 reset；`profile-mdl` 保留 GAME 语料导入对照。
 
-## 11. 后续设计讨论：直接 What-if、统一干预日志与场景
+## 11. 后续设计讨论：直接 What-if、交互编辑历史与外部冲击
 
-状态：11.1–11.2 为后续场景设计讨论，未形成实施授权；直接 What-if 和编辑资格已由第 2、7、10 节及 [编辑资格重构完成记录](../history/2026-12-14-interactive-editing-eligibility-done.md) 单独定义。
+状态：11.1–11.2 为后续场景设计讨论，未形成实施授权；直接 What-if 和编辑资格已由第 2、7、10 节及 [编辑资格重构完成记录](../history/2026-12-14-interactive-editing-eligibility-done.md) 单独定义。Interactive 恢复/Replay 当前暂停，见 [交互式恢复与回放讨论](interactive-replay.md)。
 
 ### 11.1 直接交互与预先编写场景的取舍
 
@@ -219,22 +219,26 @@ InteractiveSimulationSession
 
 预先定义的命名场景仍适合固定回归、团队共享、自动执行和长期维护。日志可能受元素改名、结构或 DT 变化影响，因此直接交互与命名场景不是互相替代的两个执行引擎。
 
-### 11.2 倾向的统一模型
+### 11.2 历史与 External Shock Timeline 的边界
 
 ```text
 Interactive 当前值操作
         ↓
-Intervention Log（唯一干预事实）
+Interactive Edit History（当前分支编辑事实）
         ├─ 当前会话 Backward/分支恢复
-        ├─ 快速或逐段 Replay
-        ├─ 保存为命名 Scenario
-        └─ 可选的表格化事件编辑
+        └─ 显式转换
+              ↓
+       External Shock Timeline（完整外部冲击定义）
+              ├─ 保存为命名 Scenario / What-if Case
+              └─ 可选的表格化事件编辑
 ```
 
-- 优先完善真实操作的记录、保存、载入、兼容校验和回放，再考虑预先手填事件计划。
-- Snapshot 继续只是普通 Run，不负责恢复仿真过程；可恢复会话/场景需要显式日志、初始输入、实际随机种子和模型兼容信息。
+- Interactive Edit History 在 Backward 时截断目标之后记录；External Shock Timeline 在导航时保留完整未来事件。两者不得共用名称或互相猜测。
+- Snapshot 继续只是普通 Run，不负责恢复仿真过程；可恢复会话/场景需要显式记录、初始输入、实际随机种子和模型兼容信息。
 - Replay 需要明确模型修订、时间网格和输入兼容规则，不把不兼容旧日志静默套用到新模型。
-- 场景编辑器如果以后实现，应是同一日志的可读/可编辑投影，不建立另一套干预执行算法或 RC 公式语言。
+- 场景编辑器如果以后实现，应是 External Shock Timeline 的可读/可编辑投影，不建立另一套外部冲击执行算法或 RC 公式语言。转换时丢弃分支相关 Previous value，并校验动作能力差异。
+
+完整 Case、组合入口和执行规则见 [What-if / Scenario Analysis](scenario-analysis.md)。
 
 ## 12. HOLD：持续保持当前值（已实现）
 
@@ -255,17 +259,17 @@ HOLD 用于在连续 Forward 中固定某个合法标量的当前值，回答“
 `InteractiveEditEntry` 扩展为同一净状态结构：`stepIndex + nameKey + previousValue/newValue + previousHeld/newHeld`。Hold 时 `newHeld=true`，Unhold 时为 false；Hold 期间的 SetValue 同时更新 `newValue` 和派生 Hold 值表，使后续步骤使用最新输入。同一实际步、同一元素始终只有一条记录，不设置事件类型或 `sequence` 字段，也不创建第二条事件通道。
 
 ```text
-Intervention Log（同步每元素一条净状态）
+Interactive Edit History（当前分支每元素一条净状态）
 ├─ previousValue / newValue
 ├─ previousHeld / newHeld
 └─ 净零时删除整条记录
         ↓
-当前 Hold 值表（日志前缀的派生状态）
+当前 Hold 值表（编辑历史前缀的派生状态）
         ↓
 每步 SimulationStepInputs / 日志重放 / Checkpoint
 ```
 
-- Intervention Log 是唯一权威。当前 Hold 值表仅由当前日志前缀派生；不得在 Canvas、Controller、Results 或 Session 中各自保存可写的独立保持状态。
+- Interactive Edit History 是当前分支的唯一编辑历史。当前 Hold 值表仅由当前历史前缀派生；不得在 Canvas、Controller、Results 或 Session 中各自保存可写的独立保持状态。
 - 常规 Forward 使用当前 Hold 表，不逐步从头扫描全部历史。Replay 从日志前缀重新推导 Hold 表，只扫描尚未恢复的日志后缀；首版不把 Hold 表复制进 Checkpoint，因此缓存格式不增加第二份保持状态。
 - Backward 到 Hold 之前会解除该 Hold；Backward 后形成新分支时截断后续 Set/Hold/Unhold。无 Checkpoint 完整重放与最近 Checkpoint 加后缀重放必须得到相同当前值、Hold 集合、输出和后续路径。
 - 当前值查询、画布Hold 标记和 Results 的编辑状态都来自同一会话投影。Snapshot 继续只是普通 Run；其 `interactive-log` 保存前后数值和 Hold 状态，使分析历史完整，但仍不能用于恢复仿真过程。

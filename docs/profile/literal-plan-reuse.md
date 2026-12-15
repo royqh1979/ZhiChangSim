@@ -1,6 +1,6 @@
 # 标量 Literal 输入与 Plan 复用 Profile
 
-> 当前功能名称已统一为 Model Parameters。历史输出 `simulation_literal_*` 对应当前 `simulation_model_parameter_*`，`update_literal` 对应 `update_parameter`；本文保留历史记录原名。最新同场景结果见 [Model Parameters](model-parameters.md)。
+> 当前功能名称已统一为 Model Parameters。历史输出 `simulation_literal_*` 对应当前 `simulation_model_parameter_*`，`update_literal` 对应 `update_parameter`；本文保留历史记录原名。最新同场景结果见 [Model Parameters](model-parameters.md)。早期 revision 语义也已由 [Model Definition / Plan Revision](model-definition-revisions.md) 重构，本文旧计数仅作历史记录。
 
 ## 场景与不变量
 

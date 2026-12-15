@@ -24,15 +24,15 @@ using namespace qds::core;
 class SimulationRunRequest
 {
 public:
-    SimulationRunRequest(std::shared_ptr<const SimulationPlan> plan, SimulationInputValues inputValues,
-        QString runName, quint64 modelRevision, QVector<RunVariableInfo> variables,
+    SimulationRunRequest(std::shared_ptr<const SimulationPlan> plan, SimulationLiteralValues literalValues,
+        QString runName, quint64 modelDefinitionRevision, QVector<RunVariableInfo> variables,
         QHash<QString, QVector<QString>> causes, QStringList sensitivityTargets = {},
         SensitivityRanges sensitivityRanges = {}, std::optional<quint32> randomSeedOverride = std::nullopt,
         QSet<QString> modelParameters = {})
         : plan(std::move(plan))
-        , inputValues(std::move(inputValues))
+        , literalValues(std::move(literalValues))
         , runName(std::move(runName))
-        , modelRevision(modelRevision)
+        , modelDefinitionRevision(modelDefinitionRevision)
         , variables(std::move(variables))
         , causes(std::move(causes))
         , sensitivityTargets(std::move(sensitivityTargets))
@@ -43,9 +43,9 @@ public:
     }
 
     std::shared_ptr<const SimulationPlan> plan;
-    SimulationInputValues inputValues;
+    SimulationLiteralValues literalValues;
     QString runName;
-    quint64 modelRevision = 0;
+    quint64 modelDefinitionRevision = 0;
     QVector<RunVariableInfo> variables;
     QHash<QString, QVector<QString>> causes;
     QStringList sensitivityTargets;
@@ -58,16 +58,16 @@ class ExperimentRunRequest
 {
 public:
     ExperimentRunRequest(std::shared_ptr<const SimulationPlan> plan, ExperimentSpec spec,
-        SimulationInputValues inputValues)
+        SimulationLiteralValues literalValues)
         : plan(std::move(plan))
         , spec(std::move(spec))
-        , inputValues(std::move(inputValues))
+        , literalValues(std::move(literalValues))
     {
     }
 
     std::shared_ptr<const SimulationPlan> plan;
     ExperimentSpec spec;
-    SimulationInputValues inputValues;
+    SimulationLiteralValues literalValues;
 };
 
 namespace {
@@ -105,9 +105,9 @@ RunPresentation generatedRunPresentation(quint64 serial)
     return {QColor::fromHsvF(hue, saturation, value), serial % 2 == 0 ? Qt::SolidLine : Qt::DashLine};
 }
 
-SimulationInputValues currentScalarInputValues(const Document &document)
+SimulationLiteralValues currentLiteralValues(const Document &document)
 {
-    SimulationInputValues values;
+    SimulationLiteralValues values;
     for (const ModelElement &element : document.model().elements()) {
         const std::optional<double> value = document.scalarLiteralTargetValue(element.id());
         if (value)
@@ -181,12 +181,12 @@ public:
     {
         if (!m_request->sensitivityTargets.isEmpty()) {
             const SensitivityResult result = evaluateSensitivity(*m_request->plan, m_request->sensitivityTargets,
-                m_request->inputValues, m_request->sensitivityRanges, [this]() { return m_cancelRequested->load(); },
+                m_request->literalValues, m_request->sensitivityRanges, [this]() { return m_cancelRequested->load(); },
                 m_request->modelParameters);
             emit sensitivityFinished(std::make_shared<const SensitivityResult>(result), m_generation);
             return;
         }
-        const SimulationRun result = SimulationRunner(*m_request->plan, m_request->inputValues,
+        const SimulationRun result = SimulationRunner(*m_request->plan, m_request->literalValues,
             m_request->randomSeedOverride).run([this]() {
             return m_cancelRequested->load();
         });
@@ -226,7 +226,7 @@ public:
                 emit experimentProgress(completed, total);
         };
         const ExperimentResult result = evaluateExperiment(*m_request->plan, m_request->spec,
-            m_request->inputValues, [this]() { return m_cancelRequested->load(); }, progress);
+            m_request->literalValues, [this]() { return m_cancelRequested->load(); }, progress);
         emit finished(std::make_shared<const ExperimentResult>(result), m_generation);
     }
 
@@ -272,18 +272,19 @@ SimulationController::SimulationController(DocumentController *documentControlle
                 return;
             }
             bool revisionChanged = false;
-            for (RunCatalogEntry &entry : m_entries) {
-                if (entry.revisionStatus == RunRevisionStatus::Unknown || !entry.run)
-                    continue;
-                const RunRevisionStatus status = entry.run->modelRevision() == m_documentController->simulationRevision()
-                    ? RunRevisionStatus::Current : RunRevisionStatus::Outdated;
-                revisionChanged = revisionChanged || entry.revisionStatus != status;
-                entry.revisionStatus = status;
+            if (notification.modelDefinitionChanged) {
+                for (RunCatalogEntry &entry : m_entries) {
+                    if (entry.revisionStatus == RunRevisionStatus::Unknown || !entry.run)
+                        continue;
+                    const RunRevisionStatus status = entry.run->modelDefinitionRevision() == m_documentController->definitionRevision()
+                        ? RunRevisionStatus::Current : RunRevisionStatus::Outdated;
+                    revisionChanged = revisionChanged || entry.revisionStatus != status;
+                    entry.revisionStatus = status;
+                }
             }
             if (revisionChanged)
                 emit namedRunsChanged();
-            if (m_liveSimulationEnabled
-                && m_documentController->simulationRevision() != m_liveInputRevision)
+            if (m_liveSimulationEnabled && notification.evaluationRequired)
                 requestLiveRun();
             if (m_workbenchVariable == 0)
                 return;
@@ -349,8 +350,8 @@ bool SimulationController::prepareSimulationPlan(const QString &externalDataBase
         return false;
     }
     setStatus(SimulationSessionStatus::Compiling);
-    const quint64 compilationRevision = m_documentController->compilationRevision();
-    if (!m_cachedPlan || m_cachedCompilationRevision != compilationRevision
+    const quint64 modelPlanRevision = m_documentController->planRevision();
+    if (!m_cachedPlan || m_cachedModelPlanRevision != modelPlanRevision
         || m_cachedAssertionsEnabled != m_assertionCheckingEnabled) {
         m_cachedPlan.reset();
         m_cachedVariables.clear();
@@ -370,7 +371,7 @@ bool SimulationController::prepareSimulationPlan(const QString &externalDataBase
         externalContext.baseDirectory = externalDataBaseDirectory;
         ++m_compilationCount;
         SimulationCompileResult compiled = qds::io::compileSimulationWithExternalData(*model, externalContext,
-            compilationRevision, m_assertionCheckingEnabled);
+            modelPlanRevision, m_assertionCheckingEnabled);
         if (compiled.cancelled) {
             setStatus(SimulationSessionStatus::Cancelled);
             return false;
@@ -383,7 +384,7 @@ bool SimulationController::prepareSimulationPlan(const QString &externalDataBase
         m_cachedVariables = planVariables(*compiled.plan);
         m_cachedCauses = planCauses(*compiled.plan);
         m_cachedPlan = std::make_shared<const SimulationPlan>(std::move(*compiled.plan));
-        m_cachedCompilationRevision = compilationRevision;
+        m_cachedModelPlanRevision = modelPlanRevision;
         m_cachedAssertionsEnabled = m_assertionCheckingEnabled;
     }
     return true;
@@ -410,8 +411,8 @@ bool SimulationController::startInternal(const QString &runName, bool overwrite,
         m_lastRunName = name;
 
     m_activeRequest = std::make_shared<SimulationRunRequest>(m_cachedPlan,
-        currentScalarInputValues(m_documentController->document()), name,
-        m_documentController->simulationRevision(), m_cachedVariables, m_cachedCauses, sensitivityTargets,
+        currentLiteralValues(m_documentController->document()), name,
+        m_documentController->definitionRevision(), m_cachedVariables, m_cachedCauses, sensitivityTargets,
         !sensitivityTargets.isEmpty() ? currentSensitivityRanges(m_documentController->document())
                           : SensitivityRanges {}, std::nullopt,
         !sensitivityTargets.isEmpty() ? currentModelParameters(m_documentController->document()) : QSet<QString> {});
@@ -444,7 +445,7 @@ bool SimulationController::startExperiment(const ExperimentSpec &spec, const QSt
         return false;
     m_taskKind = TaskKind::Experiment;
     auto request = std::make_shared<ExperimentRunRequest>(m_cachedPlan, spec,
-        currentScalarInputValues(m_documentController->document()));
+        currentLiteralValues(m_documentController->document()));
     m_cancelRequested = std::make_shared<std::atomic_bool>(false);
     const quint64 generation = ++m_generation;
     auto *thread = new QThread(this);
@@ -472,7 +473,7 @@ std::shared_ptr<const ExperimentResult> SimulationController::runExperimentSync(
         return {};
     m_taskKind = TaskKind::Experiment;
     const auto request = std::make_shared<ExperimentRunRequest>(m_cachedPlan, spec,
-        currentScalarInputValues(m_documentController->document()));
+        currentLiteralValues(m_documentController->document()));
     m_cancelRequested = std::make_shared<std::atomic_bool>(false);
     const quint64 generation = ++m_generation;
     const auto cancelFlag = m_cancelRequested;
@@ -490,7 +491,7 @@ std::shared_ptr<const ExperimentResult> SimulationController::runExperimentSync(
         QCoreApplication::processEvents();
     };
     const ExperimentResult result = evaluateExperiment(*request->plan, spec,
-        request->inputValues, cancelled, progress);
+        request->literalValues, cancelled, progress);
     if (guard.isNull() || generation != m_generation)
         return {};
     m_activeRequest.reset();
@@ -543,7 +544,6 @@ bool SimulationController::setLiveSimulationEnabled(bool enabled)
             stopActiveTask();
         m_liveSimulationEnabled = false;
         m_liveSessionSeed = 0;
-        m_liveInputRevision = 0;
         m_liveRun.reset();
         emit liveRunReady({});
         emit liveSimulationChanged(false);
@@ -579,10 +579,9 @@ bool SimulationController::requestLiveRun()
         return false;
     }
     m_taskKind = TaskKind::Live;
-    m_liveInputRevision = m_documentController->simulationRevision();
     m_activeRequest = std::make_shared<SimulationRunRequest>(m_cachedPlan,
-        currentScalarInputValues(m_documentController->document()), QStringLiteral("Live"),
-        m_liveInputRevision, m_cachedVariables, m_cachedCauses, QStringList(), SensitivityRanges {}, m_liveSessionSeed);
+        currentLiteralValues(m_documentController->document()), QStringLiteral("Live"),
+        m_documentController->definitionRevision(), m_cachedVariables, m_cachedCauses, QStringList(), SensitivityRanges {}, m_liveSessionSeed);
     m_cancelRequested = std::make_shared<std::atomic_bool>(false);
     const quint64 generation = ++m_generation;
     auto *thread = new QThread(this);
@@ -621,7 +620,7 @@ bool SimulationController::setInteractiveSimulationEnabled(bool enabled)
     const quint64 clock = static_cast<quint64>(QDateTime::currentMSecsSinceEpoch());
     const quint32 seed = static_cast<quint32>(clock ^ (clock >> 32)) ^ (++m_liveSessionSerial * quint32(0x9e3779b9));
     auto session = std::make_unique<InteractiveSimulationSession>(*m_cachedPlan,
-        currentScalarInputValues(m_documentController->document()), seed,
+        currentLiteralValues(m_documentController->document()), seed,
         m_documentController->document().interactiveSimulationSettings());
     const SimulationRun initial = session->initialize();
     if (initial.status() != SimulationRunStatus::Completed) {
@@ -646,7 +645,7 @@ void SimulationController::publishInteractiveResult(const SimulationRun &result)
     if (!m_interactiveSession || !m_documentController)
         return;
     const SimulationRun current = result.withMetadata({0, QStringLiteral("Interactive"),
-        m_documentController->simulationRevision(), m_cachedVariables, m_cachedCauses});
+        m_documentController->definitionRevision(), m_cachedVariables, m_cachedCauses});
     m_interactiveRun = std::make_shared<const SimulationRun>(current);
     emit interactiveRunReady(m_interactiveRun);
 }
@@ -826,7 +825,7 @@ void SimulationController::reset()
     m_cachedPlan.reset();
     m_cachedVariables.clear();
     m_cachedCauses.clear();
-    m_cachedCompilationRevision = 0;
+    m_cachedModelPlanRevision = 0;
     m_compilationCount = 0;
     m_cancelRequested.reset();
     m_lastRun.reset();
@@ -840,7 +839,6 @@ void SimulationController::reset()
     m_configuredResultsDirectory.clear();
     m_customResultsDirectory = false;
     m_liveSessionSeed = 0;
-    m_liveInputRevision = 0;
     m_nextSnapshotNumber = 1;
     m_liveRun.reset();
     m_interactiveSession.reset();
@@ -960,7 +958,7 @@ RunId SimulationController::takeSnapshot()
     QHash<QString, QVector<QString>> causes;
     for (const RunVariableInfo &variable : source->variables())
         causes.insert(variable.nameKey(), source->causes(variable.nameKey()));
-    SimulationRun snapshot = source->withMetadata({id, name, source->modelRevision(),
+    SimulationRun snapshot = source->withMetadata({id, name, source->modelDefinitionRevision(),
         source->variables(), causes});
     if (m_interactiveSession && source == m_interactiveRun)
         snapshot = snapshot.withInteractiveEditLog(m_interactiveSession->editLog());
@@ -984,7 +982,7 @@ RunId SimulationController::takeSnapshot()
     entry.loaded = true;
     entry.run = std::make_shared<const SimulationRun>(snapshot);
     entry.revisionStatus = m_documentController
-            && snapshot.modelRevision() == m_documentController->simulationRevision()
+            && snapshot.modelDefinitionRevision() == m_documentController->definitionRevision()
         ? RunRevisionStatus::Current : RunRevisionStatus::Outdated;
     entry.contentHash = path.isEmpty() ? QByteArray() : fileHash(path);
     m_entries.prepend(std::move(entry));
@@ -1003,7 +1001,7 @@ bool SimulationController::isOutdated(const SimulationRun &run) const
     const int index = entryIndex(run.id());
     if (index >= 0)
         return m_entries[index].revisionStatus != RunRevisionStatus::Current;
-    return !m_documentController || run.modelRevision() != m_documentController->simulationRevision();
+    return !m_documentController || run.modelDefinitionRevision() != m_documentController->definitionRevision();
 }
 
 bool SimulationController::loadEntry(RunCatalogEntry &entry, QString *errorMessage)
@@ -1029,7 +1027,7 @@ bool SimulationController::loadEntry(RunCatalogEntry &entry, QString *errorMessa
     QHash<QString, QVector<QString>> causes;
     for (const RunVariableInfo &variable : loaded->variables())
         causes.insert(variable.nameKey(), loaded->causes(variable.nameKey()));
-    const SimulationRun bound = loaded->withMetadata({entry.id, entry.displayName, loaded->modelRevision(),
+    const SimulationRun bound = loaded->withMetadata({entry.id, entry.displayName, loaded->modelDefinitionRevision(),
         loaded->variables(), causes});
     entry.run = std::make_shared<const SimulationRun>(bound);
     entry.loaded = true;
@@ -1128,7 +1126,7 @@ bool SimulationController::renameRun(RunId id, const QString &name, QString *err
         for (const RunVariableInfo &variable : entry.run->variables())
             causes.insert(variable.nameKey(), entry.run->causes(variable.nameKey()));
         entry.run = std::make_shared<const SimulationRun>(entry.run->withMetadata({entry.id, trimmed,
-            entry.run->modelRevision(), entry.run->variables(), causes}));
+            entry.run->modelDefinitionRevision(), entry.run->variables(), causes}));
     }
     emit namedRunsChanged();
     return true;
@@ -1368,7 +1366,7 @@ void SimulationController::workerFinished(std::shared_ptr<const SimulationRun> r
     switch (m_lastRun->status()) {
     case SimulationRunStatus::Completed: {
         SimulationRun named = m_lastRun->withMetadata({m_nextRunId++, m_activeRequest->runName,
-            m_activeRequest->modelRevision, m_activeRequest->variables, m_activeRequest->causes});
+            m_activeRequest->modelDefinitionRevision, m_activeRequest->variables, m_activeRequest->causes});
         m_lastRun = std::make_shared<const SimulationRun>(named);
         m_lastRunId = 0;
         const int existing = nameIndex(m_activeRequest->runName);
@@ -1404,7 +1402,7 @@ void SimulationController::workerFinished(std::shared_ptr<const SimulationRun> r
         entry.loaded = true;
         entry.run = m_lastRun;
         entry.revisionStatus = m_documentController
-                && named.modelRevision() == m_documentController->simulationRevision()
+                && named.modelDefinitionRevision() == m_documentController->definitionRevision()
             ? RunRevisionStatus::Current : RunRevisionStatus::Outdated;
         entry.contentHash = path.isEmpty() ? QByteArray() : fileHash(path);
         if (existing >= 0)
@@ -1434,7 +1432,7 @@ void SimulationController::liveWorkerFinished(std::shared_ptr<const SimulationRu
         return;
     switch (run->status()) {
     case SimulationRunStatus::Completed: {
-        const SimulationRun live = run->withMetadata({0, QStringLiteral("Live"), m_activeRequest->modelRevision,
+        const SimulationRun live = run->withMetadata({0, QStringLiteral("Live"), m_activeRequest->modelDefinitionRevision,
             m_activeRequest->variables, m_activeRequest->causes});
         m_liveRun = std::make_shared<const SimulationRun>(live);
         setStatus(SimulationSessionStatus::Completed);

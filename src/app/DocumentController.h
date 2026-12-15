@@ -29,8 +29,8 @@ public:
     explicit DocumentController(QObject *parent = nullptr);
 
     const qds::core::Document &document() const;
-    quint64 simulationRevision() const { return m_simulationRevision; }
-    quint64 compilationRevision() const { return m_compilationRevision; }
+    quint64 definitionRevision() const { return m_definitionRevision; }
+    quint64 planRevision() const { return m_planRevision; }
     QUndoStack &undoStack();
 
     qds::core::ViewId activeViewId() const { return m_activeViewId; }
@@ -152,7 +152,8 @@ private:
         qds::core::ChangeNotification &notification);
     void applyViewRecord(const qds::core::ViewChangeRecord &record, bool after,
         qds::core::ChangeNotification &notification);
-    void updateSimulationRevisions(const qds::core::ChangeSet &changes);
+    void applyModelChangeEffects(const qds::core::ChangeSet &changes,
+        qds::core::ChangeNotification &notification);
     void notifyDefinitionChange();
     void notify(const qds::core::ChangeNotification &notification);
 
@@ -161,6 +162,6 @@ private:
     QSet<qds::core::EntityId> m_newPlaceholders;
     qds::core::ViewId m_activeViewId = qds::core::kDefaultViewId;
     QHash<qds::core::ViewId, qds::core::LayerId> m_activeLayerIds;
-    quint64 m_simulationRevision = 0;
-    quint64 m_compilationRevision = 0;
+    quint64 m_definitionRevision = 0;
+    quint64 m_planRevision = 0;
 };

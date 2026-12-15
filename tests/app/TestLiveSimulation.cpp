@@ -140,6 +140,7 @@ class TestLiveSimulation : public QObject
 private slots:
     void liveSessionAndSnapshot();
     void latestValueWinsWithoutRecompilation();
+    void definitionChangesControlLiveRefresh();
     void sessionSeedReproducesRandomRuns();
     void explicitRunAndResetIsolation();
     void compilationFailureAndRecovery();
@@ -172,7 +173,7 @@ void TestLiveSimulation::liveSessionAndSnapshot()
     QCOMPARE(controller.compilationCount(), quint64(1));
 
     document.setModelParameterValue(ids.rate, 3.0);
-    QTRY_VERIFY(controller.liveRun()->inputValue(QStringLiteral("rate")).value_or(0.0) == 3.0);
+    QTRY_VERIFY(controller.liveRun()->literalValue(QStringLiteral("rate")).value_or(0.0) == 3.0);
     QTRY_VERIFY(!controller.isBusy());
     QCOMPARE(controller.compilationCount(), quint64(1));
     QCOMPARE(controller.liveRun()->series(QStringLiteral("output")), (QVector<double> {3.0, 3.0, 3.0}));
@@ -180,7 +181,7 @@ void TestLiveSimulation::liveSessionAndSnapshot()
     const RunId snapshot = controller.takeSnapshot();
     QVERIFY(snapshot != 0);
     QCOMPARE(controller.runEntries().front().displayName, QStringLiteral("Snapshot1"));
-    QCOMPARE(controller.runEntries().front().run->inputValue(QStringLiteral("rate")).value_or(0.0), 3.0);
+    QCOMPARE(controller.runEntries().front().run->literalValue(QStringLiteral("rate")).value_or(0.0), 3.0);
     QCOMPARE(document.undoStack().count(), undoCount);
     QVERIFY(!controller.lastRun());
     QVERIFY(ready.count() >= 2);
@@ -191,7 +192,7 @@ void TestLiveSimulation::liveSessionAndSnapshot()
     QVERIFY(!controller.runEntries().front().run);
     QVERIFY(controller.liveRun());
     QVERIFY(controller.setRunLoaded(snapshot, true));
-    QCOMPARE(controller.runEntries().front().run->inputValue(QStringLiteral("rate")).value_or(0.0), 3.0);
+    QCOMPARE(controller.runEntries().front().run->literalValue(QStringLiteral("rate")).value_or(0.0), 3.0);
 
     const quint32 oldSeed = controller.liveSessionSeed();
     QVERIFY(controller.setLiveSimulationEnabled(false));
@@ -213,10 +214,62 @@ void TestLiveSimulation::latestValueWinsWithoutRecompilation()
     for (int index = 0; index < 30; ++index)
         document.setModelParameterValue(ids.rate, index + 3.0);
     QTRY_VERIFY(!controller.isBusy());
-    QTRY_VERIFY(controller.liveRun()->inputValue(QStringLiteral("rate")).value_or(0.0) == 32.0);
+    QTRY_VERIFY(controller.liveRun()->literalValue(QStringLiteral("rate")).value_or(0.0) == 32.0);
     QCOMPARE(controller.liveRun()->series(QStringLiteral("output")).last(), 32.0);
     QCOMPARE(controller.compilationCount(), quint64(1));
     QVERIFY(ready.count() < 30);
+}
+
+void TestLiveSimulation::definitionChangesControlLiveRefresh()
+{
+    DocumentController document;
+    const ModelIds ids = createModel(document);
+    const EntityId fixed = document.createVariable(ElementKind::Variable, QPointF(0.0, 200.0));
+    document.renameElement(fixed, QStringLiteral("fixed"));
+    document.setEquation(fixed, QStringLiteral("2"));
+    document.setEquation(ids.output, QStringLiteral("rate * fixed"));
+    SimulationController controller(&document);
+    QVERIFY(controller.setLiveSimulationEnabled(true));
+    waitLive(controller);
+    QCOMPARE(controller.compilationCount(), quint64(1));
+    QSignalSpy ready(&controller, &SimulationController::liveRunReady);
+
+    QVERIFY(document.setModelParameter(ids.rate, false));
+    QCoreApplication::processEvents();
+    QCOMPARE(ready.count(), 0);
+    QVERIFY(document.setModelParameter(ids.rate, true));
+    QCoreApplication::processEvents();
+    QCOMPARE(ready.count(), 0);
+    QVERIFY(document.setParameterRange(ids.rate, SimulationRange {0.0, 20.0, 0.5}));
+    QCoreApplication::processEvents();
+    QCOMPARE(ready.count(), 0);
+
+    document.setEquation(fixed, QStringLiteral("3"));
+    QTRY_VERIFY(!controller.isBusy());
+    QTRY_VERIFY(controller.liveRun() && controller.liveRun()->series(QStringLiteral("output")).last() == 6.0);
+    QCOMPARE(controller.compilationCount(), quint64(1));
+
+    QVERIFY(document.setModelParameterValue(ids.rate, 4.0));
+    QTRY_VERIFY(!controller.isBusy());
+    QTRY_VERIFY(controller.liveRun() && controller.liveRun()->series(QStringLiteral("output")).last() == 12.0);
+    QCOMPARE(controller.compilationCount(), quint64(1));
+
+    const int beforeEquivalent = ready.count();
+    document.setEquation(fixed, QStringLiteral("3.0"));
+    QCoreApplication::processEvents();
+    QCOMPARE(ready.count(), beforeEquivalent);
+
+    document.setEquation(ids.output, QStringLiteral("rate * fixed + 0"));
+    QTRY_VERIFY(!controller.isBusy());
+    QCOMPARE(controller.compilationCount(), quint64(2));
+    QTRY_VERIFY(controller.liveRun() && controller.liveRun()->series(QStringLiteral("output")).last() == 12.0);
+
+    document.undoStack().undo();
+    QTRY_VERIFY(!controller.isBusy());
+    QCOMPARE(controller.compilationCount(), quint64(3));
+    document.undoStack().redo();
+    QTRY_VERIFY(!controller.isBusy());
+    QCOMPARE(controller.compilationCount(), quint64(4));
 }
 
 void TestLiveSimulation::sessionSeedReproducesRandomRuns()
@@ -417,7 +470,7 @@ void TestLiveSimulation::mainWindowActionsAndTable()
     QCOMPARE(datasets->item(1)->text(), QStringLiteral("Snapshot1"));
 
     document->setModelParameterValue(ids.rate, 4.0);
-    QTRY_VERIFY(simulation->liveRun()->inputValue(QStringLiteral("rate")).value_or(0.0) == 4.0);
+    QTRY_VERIFY(simulation->liveRun()->literalValue(QStringLiteral("rate")).value_or(0.0) == 4.0);
     QTRY_VERIFY(table->item(0, 1) && table->item(0, 1)->text() == QStringLiteral("4"));
     QTRY_VERIFY(qobject_cast<QtCharts::QLineSeries *>(resultsChart->chart()->series().back())->points().last().y() == 4.0);
     QCOMPARE(simulation->runEntries().front().run->series(QStringLiteral("output")).first(), 2.0);

@@ -1026,10 +1026,10 @@ void TestMdlFile::gameFunction()
     QCOMPARE(direct.series("stock").back(), 1200.0);
     QCOMPARE(direct.series("gamed_equation").back(), 1203.0);
 
-    SimulationInputValues literals;
+    SimulationLiteralValues literals;
     for (const RunVariableInfo &variable : compiled.plan->outputVariables()) {
         if (variable.inputKind())
-            literals.insert(variable.nameKey(), *direct.inputValue(variable.nameKey()));
+            literals.insert(variable.nameKey(), *direct.literalValue(variable.nameKey()));
     }
     InteractiveSimulationSession session(*compiled.plan, literals, 1234);
     session.initialize();

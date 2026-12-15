@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 修正 Run 过时判定与 Plan 复用的职责：Model Parameter 数值变化不再使历史 Run 过期；非参数 Literal 数值、Model Parameter 角色和模型定义变化会标记 Outdated。Plan 是否重编译独立判断，Live 使用明确的求值通知，角色-only 与 Range 修改不触发冗余重算。
 - 统一绘图工具退出规则：Stock、Variable、Cloud、Comment、Loop、Canvas Chart 和画布 Slider 面板创建后均保持当前工具以支持连续放置；Flow/Connector 及其它创建工具在任意阶段右键或 Esc 都会取消当前操作并回到 Select，工具栏勾选状态同步更新，Select 下右键上下文菜单不变。
 - Flow 箭头由 Boundary minimum 自动联动：minimum >= 0 保持 `to` 端正向单箭头，minimum < 0（包括负无穷）在 `from` 端增加开放 `<`，两条管线分别与两臂近接并保留小间隙，形成 `<────▶`；正向端点不随实际流量正负交换。Boundary enabled 与 Assertion Checking 运行开关不影响外观。Input Grid Check 暂停，待重新讨论必要性。
 - Model 面板改为只显示非空类别，空白/分类右键统一提供 Stock、Variable、Lookup、Data、Macro、Assertion 的 New 子菜单；Stock/Variable/Lookup/Data 可拖入当前 View。Copy to View 更名 Add to View，默认只添加明确选择，不再隐式补 Connector/Stock；Flow 支持 Show in Current View，Stock 端点必须可见，缺失 Cloud 按选择与提示规则自动补入。统一 ProjectionAdditionPlan 预检、Layer/隐藏端点约束、原子 undo 和全矩阵回归。

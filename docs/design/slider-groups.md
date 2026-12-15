@@ -26,7 +26,7 @@ ViewProjection
 - 面板是 View 私有对象，复制到其它 View、Duplicate View 或同文档复制时分配新 EntityId；参数绑定仍指向共享模型实体。同 View 多面板没有 singleton 限制。
 - 同文档粘贴保留参数EntityId；跨文档粘贴按 nameKey 重映射，只保留目标模型中合法存在的 Model Parameter，无法映射的绑定丢弃，不留悬空 ID。
 - 删除参数时，Document 在同一原子 ChangeSet 中从所有面板移除绑定并保留空面板。取消 Model Parameter 时保留绑定但不生成活动控件，恢复参数声明后可再次使用；重命名不影响 EntityId 绑定。
-- 组配置、尺寸、位置、Layer、创建/删除/复制全部进入 undo/redo 和 QDS。参数当前值只经 `setModelParameterValue()` 修改，沿用现有单次手势 undo 宏和 simulationRevision/compilationRevision 规则。
+- 组配置、尺寸、位置、Layer、创建/删除/复制全部进入 undo/redo 和 QDS。参数当前值只经 `setModelParameterValue()` 修改，沿用现有单次手势 undo 宏和 modelDefinitionRevision/planRevision 规则。
 - QDS version 2 追加 sliderGroup 元素及有序 parameter 引用；不保存 QWidget、QGraphicsItem、当前值副本或选择状态。MDL/XMILE 没有等价表达时按既有警告边界丢弃，不伪造标准对象。
 
 ## 3. 创建与成员配置
@@ -86,7 +86,7 @@ ViewProjection
 新增 `profile-slider-groups`，Release 前台运行，固定 10 个面板、每面板 20 个参数：
 
 - 创建面板与控件数、分配、实际 Proxy/手柄数；
-- 同一参数更新后的目标控件刷新次数、非目标控件刷新次数、面板重建次数和 compilationRevision；
+- 同一参数更新后的目标控件刷新次数、非目标控件刷新次数、面板重建次数和 planRevision；
 - 单面板 resize 与 View 恢复，确认没有横向/纵向滚动控件和全场景重复创建；
 - QDS 保存/打开往返及绑定数。
 

@@ -33,7 +33,7 @@
 
 ## 2. 技术前提（已验证）
 
-- 参数值是 `SimulationRunner` 的运行时输入（`SimulationInputValues`），不编入 Plan；改参数只递增 `simulationRevision`，不递增 `compilationRevision`（DocumentController.cpp:801），缓存 Plan 直接复用，拖动不重编译。
+- Model Parameter 值是 `SimulationRunner` 的运行时 Literal 值（`SimulationLiteralValues`），不编入 Plan；改参数只发出 `evaluationRequired` 通知，不推进 `modelDefinitionRevision` 或 `planRevision`，缓存 Plan 直接复用，历史 Run 仍保持 Current，拖动不重编译。非参数 Literal 数值变化属于模型固定定义编辑，推进 modelDefinitionRevision、使旧 Run 过期，但可继续复用 Plan。
 - 典型模型 1000 步单次 Run 约 0.85ms（参数实验执行器 profile），低于 60Hz 拖动的帧预算；实时性瓶颈在 Worker 调度与重绘，不在积分循环。
 - `ModelParameterSlider` 已实现按拖动手势合并 undo 宏（sliderPressed/Released 包一个 macro），实时改动不污染撤销栈粒度。
 - Plan 期已完成引用绑定、固定布局与上下文复用（docs/profile/simulation-hotspots.md 四个阶段），无需为实时性另建执行路径。
@@ -46,13 +46,13 @@ Simulation 菜单/工具栏新增 checkable QAction `Live simulation`（objectNa
 
 ### 3.2 实时 Run 触发
 
-会话开启期间，文档的 `simulationRevision` 前进（任何参数值变化，含 slider、Constants 表、撤销/重做）即请求一次实时 Run：
+会话开启期间，`ChangeNotification::evaluationRequired` 为 true 即请求一次实时 Run。任意 Literal 实际数值变化或 planRevision 推进都会设置该事实；Model Parameter 角色-only、Parameter range、布局和无实际变化的编辑不触发 Worker。输入变化复用 Plan，Plan 内容变化使旧 Plan 失效。
 
 - **软实时边界**：Live 表示输入变化后尽快自动重算并只保留最新结果，不承诺硬实时截止期限、固定帧率或每次中间值都产生一个 Run。
 - **Latest-wins 合并**：同一时刻至多一个在途实时 Worker；新请求到来时协作式取消在途 Worker，立即以最新参数快照启动新 Run，不排队积压。
 - **可被显式任务抢占**：会话期间启动命名 Run、参数扫描或 Sensitivity 时，Controller 先取消在途实时 Run 再执行显式任务，不报"已有运行"错误；显式任务进行期间的实时请求直接丢弃，下一次值变化重新触发。
 - 实时 Run 使用与普通 Run 相同的 QThread/Worker/generation 机制；`isBusy()` 在在途期间为 true（毫秒级瞬态），不为此引入第二执行通道。
-- 结构编辑（compilationRevision 前进）后下一次实时请求走正常重编译路径，不特判。
+- 结构编辑（planRevision 前进）后下一次实时请求走正常重编译路径，不特判。
 
 ### 3.3 会话种子
 
@@ -64,9 +64,9 @@ Simulation 菜单/工具栏新增 checkable QAction `Live simulation`（objectNa
 
 ## 4. 结果呈现
 
-- Chart 画布对象：实时曲线作为各 Chart 图例中的独立 `Live` 项叠加在该图已选命名 Run 之上，使用固定区分色与虚线样式；每次 `liveRunReady` 整体替换上一条实时曲线。每张 Chart 是否显示 Live 独立设置，缩放/平移状态不因实时更新而复位。Live 中可通过既有 Chart Settings 改变量、类型或样式；这些纯 Chart 修改不推进 simulationRevision、不启动额外 Worker，而是用当前 Live Run 立即重绘。
+- Chart 画布对象：实时曲线作为各 Chart 图例中的独立 `Live` 项叠加在该图已选命名 Run 之上，使用固定区分色与虚线样式；每次 `liveRunReady` 整体替换上一条实时曲线。每张 Chart 是否显示 Live 独立设置，缩放/平移状态不因实时更新而复位。Live 中可通过既有 Chart Settings 改变量、类型或样式；这些纯 Chart 修改不推进任何模型定义/Plan revision、不启动额外 Worker，而是用当前 Live Run 立即重绘。
 - Run results 对话框：当前 Live Run 可用时，Graph、Data 和 Causes Strip 同时显示 Live 与全部已勾选命名 Run，状态行标识 Live；Graph/Causes 的命名序列先添加、Live 最后添加，Data 和 Compare 保持 Live 在前。会话关闭恢复局部选择的命名 Run。隐藏的结果对话框不为每次 Live 更新重建图表和表格，重新显示时一次性同步当前状态；只有可见对话框持续实时刷新。左侧 Run 列表把 Live 置顶为始终勾选、不可取消勾选的临时项，但不改变 Loaded、不进入 RunCatalog。Runs Compare 将 Live 作为 newer、最新已加载命名 Run 作为 older，Difference 为 Live − 命名 Run；关闭 Live 后移除该项并恢复命名 Run 比较。
-- **Run 输入值悬停提示**：Chart 图例与 Run 管理器条目悬停时，tooltip 列出该 Run 的**全部固定输入值（含非参数 Literal）**，名称和数值使用 HTML 富文本；与当前文档值不同的项用区分色高亮（palette 新增颜色），基准是当前文档值、随拖动实时变化，回答“这条曲线和我现在的取值差在哪”。列表过长时超出部分省略并显示总数。命名 Run、快照和实时 Run 都适用同一 tooltip 规则；Live 只在 Chart 图例出现，不进入 Run 管理器。
+- **Run Literal 值悬停提示**：Chart 图例与 Run 管理器条目悬停时，tooltip 列出该 Run 的**全部 Literal Values（含非参数固定定义）**，名称和数值使用 HTML 富文本；与当前文档值不同的项用区分色高亮（palette 新增颜色），基准是当前文档值、随拖动实时变化，回答“这条曲线和我现在的取值差在哪”。列表过长时超出部分省略并显示总数。命名 Run、快照和实时 Run 都适用同一 tooltip 规则；Live 只在 Chart 图例出现，不进入 Run 管理器。
 - 会话关闭、文档替换或编译失败时移除实时曲线；编译失败沿用现有 `compilationFailed` 诊断通道，不弹额外错误框。
 
 ## 5. 快照
@@ -74,7 +74,7 @@ Simulation 菜单/工具栏新增 checkable QAction `Live simulation`（objectNa
 快照把当前实时 Run 提升为命名 Run，是探索过程的"冻结帧"：
 
 - **建立时机与入口**：会话开启且当前存在成功的实时 Run 时可用；入口为 Simulation 菜单/工具栏的 `Take snapshot` action（objectName `snapshotAction`）。
-- **语义**：当前实时 Run 以自动生成的名称（Snapshot1、Snapshot2…，会话内递增、不与现有命名 Run 冲突）进入 RunCatalog 的命名 Run 集合，此后与普通命名 Run 完全同等：可由各 Chart 图例独立选择、由模态 Run 管理器管理、参与 Runs Compare 和过期判定。`SimulationRun` 元数据已记录当次全部固定输入，因此快照同时冻结输入参数与结果曲线，不需要第二套快照数据结构。
+- **语义**：当前实时 Run 以自动生成的名称（Snapshot1、Snapshot2…，会话内递增、不与现有命名 Run 冲突）进入 RunCatalog 的命名 Run 集合，此后与普通命名 Run 完全同等：可由各 Chart 图例独立选择、由模态 Run 管理器管理、参与 Runs Compare 和过期判定。`SimulationRun` 元数据已记录当次全部 Literal Values，因此快照同时冻结参数、固定定义值与结果曲线，不需要第二套快照数据结构。
 - **不修改 Document**：快照只是结果登记，不进撤销栈；建立后探索继续，实时曲线继续随拖动替换，已快照曲线作为命名 Run 保留。
 - **会话边界**：快照属于文档会话而非交互会话——关闭交互模式不影响已建立的快照；文档替换时随 RunCatalog 一起清空。
 - **持久性**：快照提升后即命名 Run，其落盘、重开文档后的列出/加载、重命名/删除统一由 [Run 持久化设计](run-persistence.md) 提供，本功能不含持久化特例。
@@ -97,7 +97,7 @@ Simulation 菜单/工具栏新增 checkable QAction `Live simulation`（objectNa
 ## 8. 集成要点
 
 - `SimulationController` 新增 `setLiveSimulationEnabled(bool)`、`liveSessionSeed()`、`liveRunReady` 信号和内部 latest-wins 请求合并；实时请求载荷复用普通 Run 的 Plan + 参数快照，无 runName/覆盖语义。
-- MainWindow 持有模式 action，转发 documentChanged 的 simulationRevision 前进为实时请求；文档替换/关闭时自动关闭会话。快照 action 由 MainWindow 持有，调用 `SimulationController` 的提升入口（取当前实时 Run、分配 SnapshotN 名称、登记 RunCatalog 并发目录变更通知），仅在会话开启且有成功实时 Run 时启用。
+- MainWindow 持有模式 action，SimulationController 直接根据 `documentChanged` 的 `evaluationRequired` 请求实时 Run；不使用独立 Live 输入 revision。文档替换/关闭时自动关闭会话。快照 action 由 MainWindow 持有，调用 `SimulationController` 的提升入口（取当前实时 Run、分配 SnapshotN 名称、登记 RunCatalog 并发目录变更通知），仅在会话开启且有成功实时 Run 时启用。
 - 各 Chart 画布对象接收 `liveRunReady` 维护自己的实时叠加曲线；它们只读共享 Run 值，不各自创建会话或 Worker。Live 与当前勾选的命名 Run 同时显示，Live 图例固定置首，命名序列先添加而 Live 最后添加并覆盖其它曲线；Run results 使用同一顺序和 RunPresentation。非活动 View 的 Chart 不持续重绘，激活时刷新。每个成功 Live 结果都在当前 View 没有 Graph 类型画布 Chart 时自动打开 Run results，位置避开活动 Slider；用户上次关闭不抑制后续结果的自动打开。
 - 画布 Slider 面板 通过 DocumentController 编辑同一参数值，组成员、布局和 Layer 归属持久化；所属 Layer Locked 禁止编辑，全局 Lock model 下仍遵循 Slider 例外。
 - 用户可见字符串全部 `tr()` 英文，中文只改 TS；新增图标登记 icons.qrc。
@@ -113,7 +113,7 @@ Simulation 菜单/工具栏新增 checkable QAction `Live simulation`（objectNa
 - 快照：建立后进入 RunCatalog 且名称不冲突、元数据含当次参数值、实时曲线继续替换而快照曲线保留；无实时 Run 或会话关闭时快照 action 禁用；快照不产生撤销项；关闭会话后快照仍可用。
 - 画布：输入变量颜色与普通变量区分；未选中输入变量显示当前数值；slider 拖动后未选中项数值同步刷新；非参数元素无数值行。每个成功 Live 结果在当前 View 无 Graph 时自动打开 Run results 且不遮挡活动 Slider，用户上次关闭不抑制后续自动打开。
 - 画布 Slider 面板/Chart：组配置和图配置参与 QDS 与 undo/redo；同 View 多面板及同一参数多组同步；Layer Locked 禁止组编辑，全局 Lock 仍允许值编辑；各 Chart 的 Live 显隐独立，非活动 View 不重复重绘。
-- Run 输入 tooltip：列出全部固定输入值（含非参数 Literal）；与当前文档值不同的项高亮；命名 Run、快照、实时 Run 行为一致；拖动后 tooltip 基准跟随当前值。
+- Run Literal 值 tooltip：列出全部 Literal Values（含非参数固定定义）；与当前文档值不同的项高亮；命名 Run、快照、实时 Run 行为一致；拖动后 tooltip 基准跟随当前值。
 - 生命周期：文档替换、关闭会话、销毁顺序下无悬挂更新。
 - profile：在 `docs/profile/` 新增交互式小节，模拟 N 次连续值变化，测量单次更新端到端延迟（请求→Run→发布→重绘）的分布，Release 前台运行并记录负载规模与结论；完成后 Release 后 Debug 全量回归。
 

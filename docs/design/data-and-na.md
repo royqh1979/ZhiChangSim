@@ -45,7 +45,7 @@ DataVariable 拥有：
 1. 原始 Data 的公式为空；派生 Data 的公式非空且不保存原始序列。不能同时存在两个可写数据源。
 2. 派生序列不存回 Document，避免原始定义与派生结果双写；它由 DataCompiler 生成并由 Plan 持有。
 3. 数据类型、取数方式、原始序列和方程都经过 Document 编辑接口，参与 Capture/Apply/Restore、撤销/重做、复制粘贴和 QDS 持久化。
-4. Data 类型及其内容变化推进 simulationRevision；仅不影响数据或仿真的布局变化不推进。
+4. Data 类型及其内容变化推进 modelDefinitionRevision/planRevision；仅不影响数据或仿真的布局变化不推进。
 5. DataVariable 的公式、维度和原始序列变更后旧 Plan 不可继续使用。
 
 ## 3. NA：明确的数值哨兵，不是普通 NaN
@@ -251,7 +251,7 @@ Data 在模型/视图中映射为 aux。原始序列、Data 类型和取数策�
 ### 阶段 B：DataVariable 与原始序列
 
 - 完成核心类型、Document 编辑、QDS/MDL、DataPlan 和四种取数方式。
-- 覆盖空/单点/多点、精确点/区间/范围外、显式 NA、数组、Euler/RK4、多 Run、撤销/重做、复制粘贴和 simulationRevision。
+- 覆盖空/单点/多点、精确点/区间/范围外、显式 NA、数组、Euler/RK4、多 Run、撤销/重做、复制粘贴和 modelDefinitionRevision/planRevision。
 - Profile 编译、二分取数、数组 COW、Run 分配和无 Data 模型对照。
 
 ### 阶段 C：派生 Data

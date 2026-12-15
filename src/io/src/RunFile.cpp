@@ -336,7 +336,7 @@ QByteArray metadataXml(const SimulationRun &run, const QVector<VariableColumns> 
     writer.writeAttribute(QStringLiteral("save-per-time-step"), QString::number(settings.savePerTimeStep() ? 1 : 0));
     writer.writeEmptyElement(QStringLiteral("status"));
     writer.writeAttribute(QStringLiteral("value"), statusName(run.status()));
-    writer.writeAttribute(QStringLiteral("model-revision"), QString::number(run.modelRevision()));
+    writer.writeAttribute(QStringLiteral("model-definition-revision"), QString::number(run.modelDefinitionRevision()));
     if (run.endTime())
         writer.writeAttribute(QStringLiteral("end-time"), number(*run.endTime()));
     writer.writeStartElement(QStringLiteral("variables"));
@@ -380,7 +380,7 @@ QByteArray metadataXml(const SimulationRun &run, const QVector<VariableColumns> 
     writer.writeEndElement();
     writer.writeStartElement(QStringLiteral("literals"));
     for (const RunVariableInfo &variable : run.variables()) {
-        const auto value = run.inputValue(variable.nameKey());
+        const auto value = run.literalValue(variable.nameKey());
         if (!value)
             continue;
         writer.writeEmptyElement(QStringLiteral("literal"));
@@ -546,7 +546,7 @@ bool parseMetadata(const QByteArray &xml, SimulationRunData &data, QStringList &
         } else if (reader.name() == QStringLiteral("status")) {
             const auto status = runStatus(reader.attributes().value(QStringLiteral("value")).toString());
             bool revisionOk = false;
-            data.modelRevision = reader.attributes().value(QStringLiteral("model-revision")).toULongLong(&revisionOk);
+            data.modelDefinitionRevision = reader.attributes().value(QStringLiteral("model-definition-revision")).toULongLong(&revisionOk);
             if (!status || !revisionOk)
                 return false;
             data.status = *status;
@@ -614,7 +614,7 @@ bool parseMetadata(const QByteArray &xml, SimulationRunData &data, QStringList &
                 const auto value = parseNumber(reader.attributes().value(QStringLiteral("value")).toString(), valid);
                 if (!valid || !value || isMissingValue(*value))
                     return false;
-                data.inputValues.insert(reader.attributes().value(QStringLiteral("name")).toString(), *value);
+                data.literalValues.insert(reader.attributes().value(QStringLiteral("name")).toString(), *value);
                 reader.skipCurrentElement();
             }
         } else if (reader.name() == QStringLiteral("interactive-log")) {

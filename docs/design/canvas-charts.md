@@ -216,7 +216,7 @@ Run 条目 tooltip 使用与交互设计一致的规则：
 - Chart 创建、绑定配置、移动、尺寸、删除、复制、Layer 归属和 undo/redo；
 - View 私有归属、Add to View、Duplicate View、Delete View/undo 和文档 reset；
 - QDS 全字段往返、Graph/Causes Strip 类型、非法尺寸/范围/多个或空绑定拒绝、缺失历史绑定；
-- Chart 不进入 Connector 端点、Model 定义分类或仿真编译，不推进无关 simulationRevision；
+- Chart 不进入 Connector 端点、Model 定义分类或仿真编译，不推进无关 modelDefinitionRevision/planRevision；
 - MDL/XMILE 的明确丢弃诊断。
 
 ### 10.2 图例与真实界面

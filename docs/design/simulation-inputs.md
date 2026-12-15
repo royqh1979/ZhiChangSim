@@ -16,22 +16,24 @@
 
 数值 Literal 只是技术前提，不自动代表业务上的参数角色。Model Parameter 是用户的显式声明，不是由当前公式反推出来的临时状态。本文的合法 Literal 均指有限数值；NaN、Inf、数组 Literal 和字符串不属于本功能。
 
-### 1.1 Model Parameters 与 Input Values
+### 1.1 Model Parameters 与 Literal Values
 
-`inputValues` 是一次 Run 所需的完整固定输入值，`modelParameters` 是其中允许用户调节或扰动的参数子集。二者不能合并：只保存参数会漏掉非参数固定输入；把所有固定输入都视为参数又会重新引入“Literal 自动成为参数”的旧语义。
+`literalValues` 是执行和结果追溯所需的完整 Literal 数值表，`modelParameters` 是其中由用户显式声明为外部可调输入的子集。非参数 Literal 是模型固定定义，不因被放入运行时值槽就变成用户输入。二者不能合并：只保存参数会漏掉非参数固定定义；把所有 Literal 都视为参数会重新引入“Literal 自动成为参数”的旧语义。
 
-| 元素 | inputValues | modelParameters | 原因 |
+| 元素 | literalValues | modelParameters | 原因 |
 | --- | --- | --- | --- |
 | Literal Variable，已声明为参数 | 包含 | 包含 | 可用 Slider、Sensitivity、Monte Carlo |
-| Literal Variable，未声明为参数 | 包含 | 不包含 | 仍影响计算，但不是自变量 |
-| 数值 Stock 初值，未声明为参数 | 包含 | 不包含 | Run 仍需要初始值 |
-| Constant Flow，未声明为参数 | 包含 | 不包含 | Run 仍需要固定流量 |
+| Literal Variable，未声明为参数 | 包含 | 不包含 | 属于模型固定定义，其数值修改推进模型定义 revision |
+| 数值 Stock 初值，未声明为参数 | 包含 | 不包含 | 属于固定初始定义，其数值修改推进模型定义 revision |
+| Constant Flow，未声明为参数 | 包含 | 不包含 | 属于固定流量定义，其数值修改推进模型定义 revision |
 | 普通公式 Variable/Flow | 不包含 | 不包含 | 由公式逐点计算 |
 | 非 Literal Stock 初值 | 不包含 | 不包含 | 由 initialEquation 初始化 |
 
-- `inputValues` 服务执行和结果复现：Runner、Live、实验 Case、Snapshot 和 `.qdsrun` 都需要完整固定输入。
+- `literalValues` 服务执行和结果追溯：Runner、Live、实验 Case、Snapshot 和 `.qdsrun` 都需要完整 Literal 值。
 - `modelParameters` 服务界面和分析资格：决定哪些值可以出现在元素 Slider、画布 Slider 面板、Sensitivity 和 Monte Carlo 中。
-- 参数角色变化不需要重建 Plan；实际输入值变化只需建立新的 `inputValues` 快照并复用 Plan。
+- 参数角色变化属于模型定义变化，推进 `definitionRevision` 并使旧 Run 成为 Outdated，但 Plan 不保存角色，`planRevision` 不变；仅角色变化不触发 Live 重算。
+- 实际 Model Parameter 数值变化只需建立新的 `literalValues` 快照并复用 Plan，不推进任何 revision，也不使旧 Run 过期；`evaluationRequired` 通知驱动 Live。
+- 非参数 Literal 数值变化推进 `definitionRevision` 并使旧 Run 过期，但 `planRevision` 可保持不变并复用值槽；同样发出 `evaluationRequired`。
 
 ## 2. 核心不变量
 
@@ -164,8 +166,10 @@ Model Parameter = false
 
 ### 7.3 普通 Run 与 Live
 
-- 参数声明和 range 修改不改变普通 Run 数值语义，不使 Plan 失效，也不触发 Live。
-- Slider 修改实际参数值才推进 simulationRevision；三类目标的纯 Literal 值变化均应复用 Plan。
+- Model Parameter 角色声明推进 `definitionRevision`，旧 Run 成为 Outdated；Plan 不保存角色，`planRevision` 不变。仅角色变化不改变数值，不触发 Live。
+- Parameter range 修改不改变普通 Run 数值语义，不使 Plan/Run 失效，也不触发 Live。
+- 三类 Model Parameter 的纯 Literal 值变化均复用 Plan，不推进任何 revision，也不使旧 Run 过期；`evaluationRequired` 通知触发 Live。
+- 非参数 Literal 数值变化属于模型固定定义编辑：推进 `definitionRevision`、旧 Run 过期，`planRevision` 可保持不变并复用 Literal 值槽；同样发出 `evaluationRequired`。
 - 普通 Worker 的请求不可变，Slider 只影响后续 Run。
 - Live 修改任何 Model Parameter 都从 initialTime 完整重算。
 
@@ -173,8 +177,8 @@ Model Parameter = false
 
 - Runner 仍需要本功能三类目标中的全部无维度有限数值 Literal 固定值，包括非参数 Literal，以保证计算和复现；Model Parameters 只是可扰动子集。数组和其它 Literal 继续走各自既有执行路径，不被此集合隐含扩张。
 - Stock 初值只在初始化时应用一次；Constant Flow 在整个 Run 固定。
-- Run、Snapshot 和 `.qdsrun` 保存完整实际固定输入及其类型。
-- Tooltip 可以展示全部固定输入；Sensitivity/Monte Carlo 结果明确哪些 Model Parameters 被扰动。
+- Run、Snapshot 和 `.qdsrun` 保存完整实际 Literal Values 及其类型，用于结果解释和追溯。
+- Tooltip 可以展示全部 Literal Values；Sensitivity/Monte Carlo 结果明确哪些 Model Parameters 被扰动。
 - Runs Compare 是否扩展到 Stock/Flow 留待独立功能，不影响本设计。
 
 ## 9. 顶层验收场景

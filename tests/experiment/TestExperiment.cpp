@@ -15,7 +15,7 @@ namespace {
 struct Fixture {
     Document document;
     SimulationCompileResult compiled;
-    SimulationInputValues values;
+    SimulationLiteralValues values;
 };
 
 Fixture makeFixture()
@@ -159,7 +159,7 @@ void TestExperiment::stockAndConstantFlowParameters()
     spec.mode = ExperimentMode::Cartesian;
     spec.parameters = {listParameter("stock", {10.0, 20.0}), listParameter("supply", {2.0, 3.0})};
     spec.targets = QStringList {QStringLiteral("stock")};
-    const SimulationInputValues base {{QStringLiteral("stock"), 10.0}, {QStringLiteral("supply"), 2.0}};
+    const SimulationLiteralValues base {{QStringLiteral("stock"), 10.0}, {QStringLiteral("supply"), 2.0}};
     const ExperimentResult result = evaluateExperiment(*compiled.plan, spec, base);
     QCOMPARE(result.status, SimulationRunStatus::Completed);
     QCOMPARE(result.runCount, 5);
@@ -172,7 +172,7 @@ void TestExperiment::stockAndConstantFlowParameters()
 
 void TestExperiment::cartesianMatrixOrder()
 {
-    const SimulationInputValues base {{QStringLiteral("a"), 1.0}, {QStringLiteral("b"), 2.0}};
+    const SimulationLiteralValues base {{QStringLiteral("a"), 1.0}, {QStringLiteral("b"), 2.0}};
     ExperimentSpec spec;
     spec.mode = ExperimentMode::Cartesian;
     spec.parameters = {listParameter("a", {0.0, 1.0}), rangeParameter("b", 0.0, 2.0)};
@@ -187,7 +187,7 @@ void TestExperiment::cartesianMatrixOrder()
 
 void TestExperiment::rangeEndpoints()
 {
-    const SimulationInputValues base {{QStringLiteral("a"), 0.0}};
+    const SimulationLiteralValues base {{QStringLiteral("a"), 0.0}};
     ExperimentSpec spec;
     spec.parameters = {rangeParameter("a", 0.0, 0.3, 0.2)};
     ExperimentMatrixResult result = buildExperimentMatrix(spec, base);
@@ -211,7 +211,7 @@ void TestExperiment::rangeEndpoints()
 
 void TestExperiment::validationAndMatrixCancellation()
 {
-    const SimulationInputValues base {{QStringLiteral("a"), 1.0}};
+    const SimulationLiteralValues base {{QStringLiteral("a"), 1.0}};
     ExperimentSpec spec;
     QVERIFY(!buildExperimentMatrix(spec, base).issues.isEmpty());
     ExperimentSpec zeroParameters;
@@ -221,7 +221,7 @@ void TestExperiment::validationAndMatrixCancellation()
     const ExperimentMatrixResult zeroMatrix = buildExperimentMatrix(zeroParameters, base);
     QVERIFY(zeroMatrix.issues.isEmpty());
     QCOMPARE(zeroMatrix.matrix.cases.size(), 4);
-    for (const SimulationInputValues &values : zeroMatrix.matrix.cases)
+    for (const SimulationLiteralValues &values : zeroMatrix.matrix.cases)
         QCOMPARE(values, base);
     zeroParameters.mode = ExperimentMode::LatinHypercube;
     QVERIFY(!buildExperimentMatrix(zeroParameters, base).issues.isEmpty());
@@ -255,7 +255,7 @@ void TestExperiment::validationAndMatrixCancellation()
 
 void TestExperiment::monteCarloGoldenSequence()
 {
-    const SimulationInputValues base {{QStringLiteral("a"), 0.5}, {QStringLiteral("b"), 0.0}};
+    const SimulationLiteralValues base {{QStringLiteral("a"), 0.5}, {QStringLiteral("b"), 0.0}};
     ExperimentSpec spec;
     spec.mode = ExperimentMode::MonteCarlo;
     spec.sampleCount = 8;
@@ -282,7 +282,7 @@ void TestExperiment::monteCarloGoldenSequence()
 
 void TestExperiment::latinHypercubeGoldenSequence()
 {
-    const SimulationInputValues base {{QStringLiteral("a"), 0.0}, {QStringLiteral("b"), 0.0}};
+    const SimulationLiteralValues base {{QStringLiteral("a"), 0.0}, {QStringLiteral("b"), 0.0}};
     ExperimentSpec spec;
     spec.mode = ExperimentMode::LatinHypercube;
     spec.sampleCount = 8;
@@ -423,7 +423,7 @@ void TestExperiment::zeroParameterMonteCarlo()
         const ExperimentCase &item = result.cases[index];
         QCOMPARE(item.caseIndex, index);
         QCOMPARE(item.caseRunSeed, expectedSeeds[index]);
-        QCOMPARE(item.values, compiled.plan->defaultInputValues());
+        QCOMPARE(item.values, compiled.plan->defaultLiteralValues());
         QCOMPARE(item.run->series("stock"), (QVector<double> {10.0, 13.0}));
         const SimulationRun expected = SimulationRunner(*compiled.plan, item.values, item.caseRunSeed).run();
         QCOMPARE(item.run->series("output"), expected.series("output"));

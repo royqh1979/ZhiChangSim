@@ -160,7 +160,7 @@ bool parameterValues(const ExperimentParameter &parameter, ParameterValues &valu
     return false;
 }
 
-bool validateCommon(const ExperimentSpec &spec, const SimulationInputValues &baseValues,
+bool validateCommon(const ExperimentSpec &spec, const SimulationLiteralValues &baseValues,
     QVector<ModelIssue> &issues)
 {
     if (spec.parameters.isEmpty() && spec.mode != ExperimentMode::MonteCarlo)
@@ -202,10 +202,10 @@ bool validateCommon(const ExperimentSpec &spec, const SimulationInputValues &bas
 }
 
 bool appendCartesianCases(const QVector<ExperimentParameter> &parameters, const QVector<ParameterValues> &sequences,
-    int index, SimulationInputValues &current, QVector<SimulationInputValues> &cases,
+    int index, SimulationLiteralValues &current, QVector<SimulationLiteralValues> &cases,
     const SimulationRunner::Cancellation &cancelled);
 
-bool deterministicMatrix(const ExperimentSpec &spec, const SimulationInputValues &baseValues,
+bool deterministicMatrix(const ExperimentSpec &spec, const SimulationLiteralValues &baseValues,
     ExperimentMatrixResult &result, const SimulationRunner::Cancellation &cancelled)
 {
     QVector<ParameterValues> sequences;
@@ -225,7 +225,7 @@ bool deterministicMatrix(const ExperimentSpec &spec, const SimulationInputValues
             for (const double value : sequences[index]) {
                 if (isCancelled(cancelled))
                     return false;
-                SimulationInputValues values = baseValues;
+                SimulationLiteralValues values = baseValues;
                 values[spec.parameters[index].nameKey] = value;
                 result.matrix.cases.push_back(std::move(values));
             }
@@ -242,12 +242,12 @@ bool deterministicMatrix(const ExperimentSpec &spec, const SimulationInputValues
         count *= values.size();
     }
     result.matrix.cases.reserve(static_cast<int>(count));
-    SimulationInputValues current = baseValues;
+    SimulationLiteralValues current = baseValues;
     return appendCartesianCases(spec.parameters, sequences, 0, current, result.matrix.cases, cancelled);
 }
 
 bool appendCartesianCases(const QVector<ExperimentParameter> &parameters, const QVector<ParameterValues> &sequences,
-    int index, SimulationInputValues &current, QVector<SimulationInputValues> &cases,
+    int index, SimulationLiteralValues &current, QVector<SimulationLiteralValues> &cases,
     const SimulationRunner::Cancellation &cancelled)
 {
     if (isCancelled(cancelled))
@@ -265,7 +265,7 @@ bool appendCartesianCases(const QVector<ExperimentParameter> &parameters, const 
     return true;
 }
 
-ExperimentMatrixResult samplingMatrix(const ExperimentSpec &spec, const SimulationInputValues &baseValues,
+ExperimentMatrixResult samplingMatrix(const ExperimentSpec &spec, const SimulationLiteralValues &baseValues,
     const SimulationRunner::Cancellation &cancelled)
 {
     ExperimentMatrixResult result;
@@ -355,7 +355,7 @@ QStringList validateTargets(const SimulationPlan &plan, const QStringList &reque
     return targets;
 }
 
-SimulationRun runExperiment(const SimulationPlan &plan, const SimulationInputValues &values, quint32 seed,
+SimulationRun runExperiment(const SimulationPlan &plan, const SimulationLiteralValues &values, quint32 seed,
     ExperimentProfilePhase phase, const SimulationRunner::Cancellation &cancelled)
 {
 #ifdef QDS_PROFILE_EXPERIMENT_TIMING
@@ -414,7 +414,7 @@ bool targetSummaries(const SimulationRun &run, const QStringList &targets,
 } // namespace
 
 ExperimentMatrixResult buildExperimentMatrix(const ExperimentSpec &spec,
-    const SimulationInputValues &baseValues, const SimulationRunner::Cancellation &cancelled)
+    const SimulationLiteralValues &baseValues, const SimulationRunner::Cancellation &cancelled)
 {
     ExperimentMatrixResult result;
 #ifdef QDS_PROFILE_EXPERIMENT_TIMING
@@ -437,12 +437,12 @@ ExperimentMatrixResult buildExperimentMatrix(const ExperimentSpec &spec,
 }
 
 ExperimentResult evaluateExperiment(const SimulationPlan &plan, const ExperimentSpec &spec,
-    SimulationInputValues baseValues, const SimulationRunner::Cancellation &cancelled,
+    SimulationLiteralValues baseValues, const SimulationRunner::Cancellation &cancelled,
     const ExperimentProgressCallback &progress)
 {
     ExperimentResult result;
     if (baseValues.isEmpty())
-        baseValues = plan.defaultInputValues();
+        baseValues = plan.defaultLiteralValues();
     const QStringList targets = validateTargets(plan, spec.targets, result.issues);
     for (const ExperimentParameter &parameter : spec.parameters) {
         if (!plan.scalarLiteralTargetKind(parameter.nameKey))

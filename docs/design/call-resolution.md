@@ -63,10 +63,10 @@ SimulationRunRequest
     ├─ 初始化/运行期执行顺序、ArrayLayout 和 Stock/Flow 关系
     ├─ Delay/CachedValue/IntegratedState 计划
     ├─ 执行依赖与原始变量源级 Causes
-    └─ simulationRevision 和其它不可变执行信息
+    └─ modelPlanRevision 和其它不可变执行信息
 ```
 
-UI 每次运行仍通过现有 QDS 内存通道创建 Document 副本并完成编译，但副本不进入 Request。Runner 只接收 Plan；Run 只保存不可变结果和元数据，不持有 Document、Plan 或 AST 指针。
+UI 每次运行仍通过现有 QDS 内存通道创建 Document 副本并完成编译，但副本不进入 Request。Runner 只接收 Plan；Run 只保存不可变结果和元数据，不持有 Document、Plan 或 AST 指针。Plan 的 modelPlanRevision 与 Document 的 planRevision 一致；完整 Literal Values 只进入每次请求的独立值表。
 
 CompiledFormula 保存其内部 CachedValueNode 的 Initial/Previous const 指针列表，分别供初始化补齐和完整 DT 推进。节点由 CompiledFormula 自持有的 unique_ptr 独立分配，移动 Plan 不改变节点地址。LookupCallNode 的 const 指针只指向同一 Plan 的 ExpandedModel 内 LookupDefinition；Plan 发布后不可变，移动 vector 不改变其堆缓冲区地址。上述内部指针均不进入历史 SimulationRun。
 
@@ -97,7 +97,7 @@ CompiledFormula 保存其内部 CachedValueNode 的 Initial/Previous const 指�
 - 展开参数变量进入同一依赖 DAG，实参和默认参数只求值一次；宏主返回、内部变量和输出与普通变量使用同一求值器。
 - ExecutionStack 只保存内置函数的直接 Value 参数和 entrySP；ValueArena 只保存固定全局状态区。宏 Frame、LocalReference、ValueSlot、输出引用和递归深度限制已删除。
 - 通用无编译 `evaluateFormula()` 继续接受原始或展开 AST 及现有 readers，用于非仿真公式求值；它不再提供 MacroReader。需要求值含宏的 Document 公式时，先展开，再以同一 evaluateFormula 求值展开 AST，测试辅助通道集中实现这一顺序。
-- 当前编辑 Document 的后续修改不影响 Worker；Request 的 Plan 所有权覆盖整个执行期间。Run 的 modelRevision 使用 Plan 保存的源 simulationRevision 判断过期。
+- 当前编辑 Document 的后续修改不影响 Worker；Request 的 Plan 所有权覆盖整个执行期间。Run 的 modelDefinitionRevision 使用创建时的源模型定义修订判断过期；不同 Model Parameters 仅表示不同历史实验，不构成 Outdated。Plan 是否复用由 planRevision 独立判断。
 
 ## 7. 验证与 profile
 
