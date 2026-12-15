@@ -234,10 +234,17 @@ void prependSliderGroupUpdates(const Document &document, const QHash<EntityId, E
     }
 }
 
+double flowBoundaryMinimum(const ElementSnapshot &data)
+{
+    return data.boundaryCheck ? data.boundaryCheck->minimum : 0.0;
+}
+
 bool diagramChanged(const ElementSnapshot &before, const ElementSnapshot &after)
 {
     return before.kind != after.kind || before.displayName != after.displayName
         || before.content != after.content || before.flowEndpoints != after.flowEndpoints
+        || (after.kind == ElementKind::Flow
+            && flowBoundaryMinimum(before) != flowBoundaryMinimum(after))
         || (before.equation != after.equation
             && (scalarLiteralTargetKind(before) || scalarLiteralTargetKind(after)))
         || (before.initialEquation != after.initialEquation

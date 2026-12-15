@@ -1,6 +1,6 @@
 # Simulation Assertions 总体设计
 
-状态：第 1 批“被动断言 Core”与第 2 批“被动断言 UI”已实现并完成测试与 profile，第 2 批等待用户审核；其余批次待评审。本文统一 Boundary Check、Conditional Assertion 和输入网格检查；实现按第 12 节分批，每批独立审核，不因总体设计一次获批而自动连续实施。
+状态：被动断言 Core/UI 与 Flow 双向箭头联动已实现并完成测试与 profile，Flow 批次等待用户审核；Input Grid Check 暂停，必要性另行讨论。本文统一 Boundary Check、Conditional Assertion 和输入网格检查；实现按批准批次独立审核，不自动连续实施。
 
 ## 1. 定位与范围
 
@@ -220,11 +220,13 @@ Stock 初值即使原公式是复杂表达式，也允许被显式场景值覆�
 
 Flow 不新增与 Connector 类似的手工方向类型，Boundary minimum 是唯一方向语义来源：
 
-- `minimum >= 0`：现有正向单箭头。
-- `minimum < 0`，包括 `-∞`：双向箭头。
+- `minimum >= 0`：现有正向单箭头，只在 `to` 端绘制实心三角箭头。
+- `minimum < 0`，包括 `-∞`：`from` 端增加由两条线段组成的开放箭头 `<`，不闭合、不填充；`to` 端仍为实心三角箭头 `▶`，即 `<────▶`。两条 Flow 管线的中心线相对主路径偏移 ±3；源端两臂与主路径成 30°，管线先按 `3 / tan(30°)` 找到与对应臂的理论交点，再向管线侧多裁 2 个场景单位，使两条管线分别止于两臂附近并保留小间隙，避免严格相交时线帽和抗锯齿穿模。源端不得复用目标实心箭头的 16 单位裁剪，目标端规则不变。
 - maximum 已限定为 `> 0`，不存在全负区间和反向单箭头状态。
 
 该外观由 Boundary 数值决定，与全局 Assertions 开关和本项 Boundary enabled 无关；关闭检查不能改变模型图。固定反向流通过 Flow 端点方向表达，不使用全负 Boundary。
+
+`FlowEndpoints::from/to` 始终表示公式定义的正向来源和目标：正值从 `from` 流向 `to`，负值表示反向净流量。双向外观只增加反向能力，不把两个端点变为对称角色；两端标记不随当前流量正负交换，也不表示实际瞬时源汇。
 
 箭头联动是独立实施批次，不与首个断言核心同时修改画布路径代码。
 
@@ -258,7 +260,7 @@ Flow 不新增与 Connector 类似的手工方向类型，Boundary minimum 是�
 - Model 面板 Assertions 分类、新建/编辑/删除、无双击入 View、公式改名同步和诊断定位。
 - 失败时 Model Check 面板显示/raise，同点多条目和静态检查内容不被无关成功 Run 清除。
 - QDS 全字段往返、旧文件默认值、`.qdsrun` 诊断往返；MDL/XMILE 不错误写入 Slider range。
-- Flow 单/双向箭头由 minimum 驱动，单项开关和运行开关不改变外观。
+- Flow 单/双向箭头由 minimum 驱动，单项开关和运行开关不改变外观；双向时验证 `from` 端开放 `<` 的两条描边线段、两条管线分别与两臂近接且不穿模，以及 `to` 端实心 `▶`，并验证正向端点语义不随数值符号交换。
 
 ### 11.3 Profile
 
@@ -281,7 +283,7 @@ Profile 必须同时输出 Plan 编译次数、precondition/consequence 实际�
 
 1. **被动断言 Core**：Document 定义、QDS、AssertionPlan、Boundary/Conditional 标量执行、中止和 Run 诊断；同步测试与 profile。本批遇到活动数组 Boundary 时以 `unsupported-assertion-array` 明确拒绝，数组 Boundary 执行留待后续独立 Core 批次，不静默跳过。提供 `examples/assertion-checking.qds` 作为可直接打开和运行的真实示例，包含默认非负 Stock/Flow Boundary、一个空 precondition 的 Conditional Assertion 和一个带 precondition 的 Conditional Assertion；默认模型参数下全部通过，用户调整参数后可产生违例。正式 I/O 测试验证该示例可读取且定义完整，普通 Core 测试验证开启断言后的通过与违例场景，不使用一次性临时模型文件代替入库示例。
 2. **被动断言 UI**：Simulation 状态按钮、Boundary 页、Model 面板 Assertions 分类、编辑器和 Model Check 展示。
-3. **Input Grid Check**：Stock 初值 Run 输入、Cartesian 编排、模态表格结果和 Case 隔离。
-4. **Flow 箭头联动**：由 Boundary minimum 驱动单/双向外观，不增加手工类型。
+3. **Input Grid Check**：Stock 初值 Run 输入、Cartesian 编排、模态表格结果和 Case 隔离；当前暂停，先重新讨论必要性。
+4. **Flow 箭头联动**：由 Boundary minimum 驱动单/双向外观，不增加手工类型；已实现并完成测试与 profile，等待用户审核。
 
 明确非目标：优化求解、分布计算、时变测试输入、动态跨越/至少一次检查、数组 Conditional Assertion、自动从现实数据生成断言，以及 MDL/XMILE Reality Check 兼容。主动反事实试验由独立的 [Scenario Analysis](scenario-analysis.md) 采用结构化 Set/Hold/Release 和响应曲线实现，不在 Input Grid 中扩展时变事件。Stock 初值和 Literal Flow 的日常 Model Parameter Slider 也属于后续独立功能，其语义见 [Model Parameters](simulation-inputs.md)。后续需求必须另行评审，不在实施中顺带加入。

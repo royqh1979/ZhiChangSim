@@ -26,6 +26,7 @@ cmake --build <RELEASE_BUILD_DIR> --target all-profile-targets --parallel
 <RELEASE_BUILD_DIR>/tests/profile/profile-simulation.exe 1000
 <RELEASE_BUILD_DIR>/tests/profile/profile-assertions.exe 1000 1000
 <RELEASE_BUILD_DIR>/tests/profile/profile-assertions-ui.exe 100
+<RELEASE_BUILD_DIR>/tests/profile/profile-bidirectional-flow.exe 1000
 <RELEASE_BUILD_DIR>/tests/profile/profile-interactive-simulation.exe 100
 <RELEASE_BUILD_DIR>/tests/profile/profile-execution-state.exe 1000 1000
 <RELEASE_BUILD_DIR>/tests/profile/profile-sensitivity.exe 10 1000 8 1
@@ -67,6 +68,7 @@ python tests/profile/check_random_samples.py random-samples.csv
 - [参数实验执行器](parameter-experiments.md)：Independent/Cartesian、Monte Carlo/LHS 的矩阵、Run、摘要和分阶段耗时。
 - [标量 Literal 输入、Plan 复用与 Lock/Slider](literal-plan-reuse.md)。
 - [Model Parameters 与 Plan/画布 Slider 面板](model-parameters.md)：三类固定输入的 Plan 复用、checksum 和多面板刷新计数。
+- [双向 Flow 箭头](bidirectional-flow.md)：Boundary minimum 驱动的单/双向几何、双端管线裁剪和刷新计数。
 - [应用设置对话框](app-settings.md)。
 - [About 对话框](about-dialog.md)：真实对话框构造、完整版本/Qt/链接校验计数及模态交互测试边界。
 - [Model 定义编辑器](model-definition-editors.md)。

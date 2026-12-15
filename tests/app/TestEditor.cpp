@@ -92,6 +92,7 @@
 #include <QStandardPaths>
 #include <QStyle>
 #include <QStyleOption>
+#include <QStyleOptionGraphicsItem>
 #include <QStyleOptionToolButton>
 #include <QStatusBar>
 #include <QTemporaryDir>
@@ -403,6 +404,7 @@ private slots:
     void routeModesAndGeometry();
     void bezierControlGeometry();
     void flowRoutesAndValveGeometry();
+    void bidirectionalFlowBoundaries();
     void flowLabelRepaint();
     void flowDefaultAndSelectionColors();
     void bezierControlGuideRendering();
@@ -2529,6 +2531,122 @@ void TestEditor::flowRoutesAndValveGeometry()
     invalid.mode = RouteMode::Orthogonal;
     controller.setRoute(detached, invalid);
     QCOMPARE(controller.document().view(kDefaultViewId).route(detached).mode, RouteMode::Straight);
+}
+
+void TestEditor::bidirectionalFlowBoundaries()
+{
+    DocumentController controller;
+    DiagramScene scene(&controller);
+    const EntityId stock = controller.createVariable(ElementKind::Stock, QPointF());
+    const EntityId cloud = controller.createCloud(QPointF(300.0, 0.0));
+    const EntityId id = controller.createFlow(stock, cloud);
+    auto *flow = dynamic_cast<FlowItem *>(scene.item(id));
+    QVERIFY(flow);
+    QVERIFY(!flow->bidirectional());
+    QVERIFY(flow->sourceArrowPath().isEmpty());
+
+    const auto setBoundary = [&controller, id](double minimum, bool enabled) {
+        ElementSnapshot data = *controller.document().capture(id);
+        data.boundaryCheck = BoundaryCheck {enabled, minimum, 100.0};
+        QVERIFY(controller.applyDefinition(data));
+    };
+    setBoundary(-1.0, true);
+    QVERIFY(flow->bidirectional());
+    const QPainterPath source = flow->sourceArrowPath();
+    QVERIFY(!flow->arrowHead().isEmpty());
+    QCOMPARE(source.elementCount(), 3);
+    QCOMPARE(source.elementAt(0).type, QPainterPath::MoveToElement);
+    QCOMPARE(source.elementAt(1).type, QPainterPath::LineToElement);
+    QCOMPARE(source.elementAt(2).type, QPainterPath::LineToElement);
+    const QPointF tip = source.elementAt(1);
+    QCOMPARE(tip, flow->geometryPath().elementAt(0));
+    const QPointF base = (QPointF(source.elementAt(0)) + QPointF(source.elementAt(2))) / 2.0;
+    QVERIFY(QLineF(tip, base).length() > 8.0);
+    const QVector<QPainterPath> pipelines = flow->linePaths();
+    QCOMPARE(pipelines.size(), 2);
+    const auto distanceToSegment = [](const QPointF &point, const QLineF &segment) {
+        const QPointF delta = segment.p2() - segment.p1();
+        const qreal lengthSquared = QPointF::dotProduct(delta, delta);
+        if (lengthSquared < 1e-12)
+            return QLineF(point, segment.p1()).length();
+        const qreal projection = qBound(0.0,
+            QPointF::dotProduct(point - segment.p1(), delta) / lengthSquared, 1.0);
+        return QLineF(point, segment.p1() + projection * delta).length();
+    };
+    for (int index = 0; index < pipelines.size(); ++index) {
+        const QPointF armEnd = source.elementAt(index == 0 ? 0 : 2);
+        const qreal distance = distanceToSegment(pipelines[index].pointAtPercent(0.0), QLineF(tip, armEnd));
+        QVERIFY(distance >= 0.5);
+        QVERIFY(distance <= 1.5);
+    }
+
+    const QRectF bounds = flow->boundingRect();
+    constexpr qreal scale = 4.0;
+    QImage image(qCeil(bounds.width() * scale), qCeil(bounds.height() * scale), QImage::Format_ARGB32);
+    image.fill(Qt::white);
+    QPainter painter(&image);
+    painter.scale(scale, scale);
+    painter.translate(-bounds.topLeft());
+    QStyleOptionGraphicsItem option;
+    flow->paint(&painter, &option, nullptr);
+    painter.end();
+    const auto pixelAt = [&image, bounds](const QPointF &point) {
+        const QPointF scaled = (point - bounds.topLeft()) * scale;
+        return image.pixelColor(qRound(scaled.x()), qRound(scaled.y()));
+    };
+    const QPointF sourceInterior = (QPointF(source.elementAt(0)) + tip + QPointF(source.elementAt(2))) / 3.0;
+    QCOMPARE(pixelAt(sourceInterior), QColor(Qt::white));
+    const QPointF sourceStroke = (QPointF(source.elementAt(0)) + tip) / 2.0;
+    QCOMPARE(pixelAt(sourceStroke), QColor(diagram_palette::EntityOutlineColor));
+    const QPolygonF target = flow->arrowHead();
+    const QPointF targetInterior = (target[0] + target[1] + target[2]) / 3.0;
+    QCOMPARE(pixelAt(targetInterior), QColor(diagram_palette::EntityOutlineColor));
+
+    QCOMPARE(flow->from(), scene.item(stock));
+    QCOMPARE(flow->to(), scene.item(cloud));
+    flow->setSimulationValue(10.0, true);
+    QCOMPARE(flow->sourceArrowPath(), source);
+    flow->setSimulationValue(-10.0, true);
+    QCOMPARE(flow->sourceArrowPath(), source);
+    flow->setSimulationValue({}, false);
+
+    setBoundary(-1.0, false);
+    QVERIFY(flow->bidirectional());
+    setBoundary(-std::numeric_limits<double>::infinity(), false);
+    QVERIFY(flow->bidirectional());
+    setBoundary(0.0, false);
+    QVERIFY(!flow->bidirectional());
+    QVERIFY(flow->sourceArrowPath().isEmpty());
+    controller.undoStack().undo();
+    QVERIFY(flow->bidirectional());
+    controller.undoStack().redo();
+    QVERIFY(!flow->bidirectional());
+
+    setBoundary(-10.0, false);
+    const QByteArray xml = qds::io::DocumentFile::toXml(controller.document(), {});
+    QVERIFY(!xml.isEmpty());
+    Document loaded;
+    qds::io::Workspace workspace;
+    QString error;
+    QVERIFY2(qds::io::DocumentFile::fromXml(xml, loaded, workspace, &error), qPrintable(error));
+    DocumentController restored;
+    DiagramScene restoredScene(&restored);
+    restored.replaceDocument(std::move(loaded));
+    auto *restoredFlow = dynamic_cast<FlowItem *>(restoredScene.item(id));
+    QVERIFY(restoredFlow && restoredFlow->bidirectional());
+    QVERIFY(!restoredFlow->sourceArrowPath().isEmpty());
+
+    DocumentController shortController;
+    DiagramScene shortScene(&shortController);
+    const EntityId shortStock = shortController.createVariable(ElementKind::Stock, QPointF());
+    const EntityId shortCloud = shortController.createCloud(QPointF(70.0, 0.0));
+    const EntityId shortFlow = shortController.createFlow(shortStock, shortCloud);
+    ElementSnapshot shortData = *shortController.document().capture(shortFlow);
+    shortData.boundaryCheck->minimum = -1.0;
+    QVERIFY(shortController.applyDefinition(shortData));
+    auto *shortItem = dynamic_cast<FlowItem *>(shortScene.item(shortFlow));
+    QVERIFY(shortItem->bidirectional());
+    QVERIFY(shortItem->linePaths().isEmpty());
 }
 
 void TestEditor::flowLabelRepaint()
