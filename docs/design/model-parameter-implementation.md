@@ -33,7 +33,7 @@
 - Core 执行器只接受 Plan 中存在的三类 Literal 目标和完整值表，不持有另一份角色缓存。
 - ExperimentMatrix 每个 Case 复制完整 Literal Values，只修改显式参数；Sensitivity 同样从完整基准值建立上下 Run。
 - 取消角色或失去 Literal 资格后，既有 Range/Distribution 保留但 Controller 启动校验失败，不静默删行或跳过。
-- Runs Compare 继续只比较 Literal Variable；Run tooltip 和 `.qdsrun` 使用完整 Literal Values 及目标类型。
+- Compare Parameters 比较 Current Run 的三类 Model Parameters；Run tooltip 和 `.qdsrun` 继续使用完整 Literal Values 及目标类型，二者范围不得混淆。
 
 ## 4. I/O
 

@@ -35,6 +35,12 @@
 - 实际 Model Parameter 数值变化只需建立新的 `literalValues` 快照并复用 Plan，不推进任何 revision，也不使旧 Run 过期；`evaluationRequired` 通知驱动 Live。
 - 非参数 Literal 数值变化推进 `definitionRevision` 并使旧 Run 过期，但 `planRevision` 可保持不变并复用值槽；同样发出 `evaluationRequired`。
 
+### 1.2 Lookup 参数扩展（方向已确认，未实施）
+
+Model Parameter 的长期语义不限于数值 Literal：具有多组命名备选表的 Lookup 也可声明为 Model Parameter，其输入值是当前选中的表，用户通过下拉框切换。这样数值参数使用 Slider、Lookup 参数使用命名表选择，公式和逻辑 Lookup 身份均不改变。
+
+该扩展依赖 [Lookup 的 Run 级值通道与命名备选表设计](lookup.md#42-命名备选表与-lookup-model-parameter方向已确认未实施)。当前版本仍只支持上述三类标量 Literal；Parameter range、Sensitivity/Monte Carlo 数值扰动及现有 Apply/Compare 实现不因该方向而自动扩张。
+
 ## 2. 核心不变量
 
 ```text
@@ -179,7 +185,7 @@ Model Parameter = false
 - Stock 初值只在初始化时应用一次；Constant Flow 在整个 Run 固定。
 - Run、Snapshot 和 `.qdsrun` 保存完整实际 Literal Values 及其类型，用于结果解释和追溯。
 - Tooltip 可以展示全部 Literal Values；Sensitivity/Monte Carlo 结果明确哪些 Model Parameters 被扰动。
-- Runs Compare 是否扩展到 Stock/Flow 留待独立功能，不影响本设计。
+- Compare Parameters 对 Current Run 比较当前 Document 声明的全部三类 Model Parameters，包括 Literal Variable、Stock 初值和 Constant Flow；非参数 Literal、Outdated 和 External/Unknown 不列值。
 
 ## 9. 顶层验收场景
 
@@ -199,6 +205,6 @@ Model Parameter = false
 
 ## 10. 非目标与后续实现门禁
 
-非目标：非 Literal/数组参数、Interactive 联动、Boundary Check、Scenario 事件、Input Grid 扩展、通用参数扫描 UI、Stock/Flow Runs Compare、XMILE 私有扩展。
+非目标：非 Literal/数组参数、Interactive 联动、Boundary Check、Scenario 事件、Input Grid 扩展、通用参数扫描 UI、完整 Runs 差异分析、XMILE 私有扩展。
 
 本顶层设计评审通过后，下一步先重新提出 Core 表示、Plan 输入、I/O 迁移和两类 Slider 的实现方案及测试/profile 计划；不得直接在此前已撤销的局部代码尝试上继续打补丁。实施仍须独立提交、完整测试、profile、Release 后 Debug 全量回归，并在完成后停止等待审核。

@@ -181,7 +181,7 @@ Lock 本身不改变编译语义；只要结构缓存键不变，字面量编辑
 - Runner 在任何初始化或求值任务之前，将本次字面量值直接填入 ValueArena Slot；Plan 不为这些字面量生成 CompiledFormula、DAG 节点或初始化/求值任务。输出顺序、Slot、名称/单位和结果元数据仍保留，原始公式文本继续由 Document 保存。这样不存在旧 AST 覆盖新值的问题，也不需要用拓扑任务包装常量写入。字面量当前值和模型修订一并进入 Run 元数据，`scalarLiteralValue(nameKey)` 只读查询历史值，历史 Run 不随当前编辑改变。未显式传值的同步 Runner 从 Plan 保留的源 Literal AST 建立本次值表，只读取数字及正负号，不求值一般表达式；Controller/Worker 总是显式传值。
 
 `INITIAL(X)` 与直接字面量不是同一机制：`INITIAL` 可以在初始时刻对任意表达式求值，并按调用点/数组元素缓存供运行期读取，仍有 CachedValue 状态、初始化依赖和执行任务；直接字面量只是 Run 前已知输入，不需要执行公式或缓存调用点。即使 `INITIAL(1)` 的数值也恒为 1，也不能据此把一般 `INITIAL(X)` 当成字面量删除。
-- DocumentController 分别维护结果修订和编译修订。纯字面量数值变化只使旧结果过期，不增加编译修订；其它现有仿真语义变化继续增加两者。Document reset、设置变化、结构/名称/端点变化和外部数据输入变化使缓存失效。
+- DocumentController 分别维护定义修订和 Plan 修订。Model Parameter 纯数值变化不推进任何修订，旧 Run 保持 Current；非参数 Literal 数值变化推进 definitionRevision、使旧 Run 过期，但不推进 planRevision，缓存 Plan 仍可复用。Plan 复用只是编译优化，不代表模型定义未变。Document reset、设置变化、结构/名称/端点变化和外部数据输入变化使缓存失效。
 - 多次 Run 共享 Plan 只减少编译，不共享积分状态、随机流、取消标记、运行历史或 Worker 代次。
 
 ### 5.3 验收边界

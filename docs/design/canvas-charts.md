@@ -19,7 +19,7 @@
 
 - 画布 Slider 面板；
 - 参数实验 Case 隐式提升为命名 Run；
-- Graph、Table、Causes Strip、Runs Compare 的对话框迁移或局部 Run 选择改造；它们暂时保留现有控件，不获得画布 Chart 式图例；
+- Graph、Table、Causes Strip、Compare Parameters 的对话框迁移或局部 Run 选择改造；它们暂时保留现有控件，不获得画布 Chart 式图例；
 - 普通 CSV 导出、非时间序列图、单 Run 多变量自定义 Graph、多 Y 轴、X 变量、数组元素挑选器、实验统计图；
 - 跨会话恢复 visibleRunIds、RunPresentation、图例滚动位置或交互缩放状态。
 
@@ -82,7 +82,7 @@ RunPresentation 是 RunCatalogEntry 的非持久固有属性，包含颜色和�
 - Canvas Chart 仅作为绘图工具栏动作，位于 Loop 后、Delete 前，不进入 Simulation 菜单。分析结果 Graph 使用另一图标。激活只设置创建状态，不读取 Workbench 或当前选择，也不立即修改 Document；鼠标移动显示半透明白绑定 Chart 预览，点击画布才通过 DocumentController 创建空绑定，保持工具可连续添加，Esc/Select 退出。用户随后在 Chart Settings 中显式选择变量。
 - 默认位置取当前视口内确定性空位，新 Chart 默认尺寸为原 480×360 的 5/7，即 2400/7×1800/7 Scene 单位，保证绘图与图例可用；已有 QDS 尺寸和 240×180 最小调整尺寸不变。创建是一次 DocumentController 原子命令，可 undo/redo。
 - Chart 创建后保持选中，但不自动运行模型、不加载外部 Run、不改变 Workbench Variable。
-- Graph 动作继续打开现有分析结果界面，不创建 Chart；普通 Run 完成继续自动显示当前 Graph 结果，同时更新已有 Chart，但不自动创建 Chart。Graph、Table、Causes Strip 和 Runs Compare 在本阶段保持现有结构，后续统一迁移为对话框。
+- Graph 动作继续打开现有分析结果界面，不创建 Chart；普通 Run 完成继续自动显示当前 Graph 结果，同时更新已有 Chart，但不自动创建 Chart。Graph、Table、Causes Strip 和 Compare Parameters 在本阶段保持现有结构，后续统一迁移为对话框。
 - Chart 直接复用 DiagramScene 现有右键菜单及其 Display properties、Move to Layer、Add to View、Remove/Delete、Lock 等公共菜单项和处理路径，不建立 Chart 专用菜单或平行操作实现。Chart 不提供 Formula editor；Chart Settings... 位于 Display properties... 上方，其后才是公共 Layer/View/Delete 操作。Copy to Layer 插入现有 Layer 操作区。变量选择只列当前模型中无维度（标量）的 Stock/Variable/Flow；变量 ComboBox 与分析结果界面共用可编辑、包含匹配筛选实现。无绑定时编辑区真正为空，不插入“请选择变量”占位项；空白允许清空，输入不存在的变量时 OK 弹出明确提示并保持对话框打开。对话框 OK 一次性修改当前 Chart 的持久定义，不改 Workbench Variable，Cancel 无副作用。
 - Copy to Layer 仅对已明确的 Chart View 私有对象克隆持久定义并分配新 ChartId，位置相对源对象偏移，目标 Layer 必须 Visible 且未 Locked；复制和后续 undo/redo 是一个原子命令，不复制源 Chart 的 Run 勾选会话。不扩展模型实体的同 View 投影规则，不隐式创建新模型变量。
 - Chart 配置和类型编辑修改持久定义并进入 undo；Run 勾选、图例滚动、曲线缩放/平移和 Manage Runs 不进入 undo。Manage Runs 继续从 Simulation 菜单打开，不占图例行。
@@ -238,7 +238,7 @@ Run 条目 tooltip 使用与交互设计一致的规则：
 
 - RunManager 删除/覆盖后活动和非活动 Chart 均失效正确；
 - View 删除/undo、文档 reset、Controller/Scene 不同销毁顺序和 Worker 收尾无悬挂更新；
-- Graph、Table、Causes Strip、Runs Compare 未获得画布 Chart 的 visibleRunIds，不发生全局 Loaded 反写；Graph 动作和普通 Run 完成不创建 Chart；
+- Graph、Table、Causes Strip、Compare Parameters 未获得画布 Chart 的 visibleRunIds，不发生全局 Loaded 反写；Graph 动作和普通 Run 完成不创建 Chart；
 - Worker 数值、取消、Plan 复用、Run 文件读写和既有分析功能保持原语义。
 
 ## 11. Profile 与性能审查

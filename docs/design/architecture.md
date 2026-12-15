@@ -43,7 +43,7 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [NPV / NPVE 离散状态协议](npv.md)：现金流与折现因子的完整 DT 递推、当前输出和分阶段验证。
 - [DEPRECIATE 财期折旧设计](depreciation.md)：年龄层资产、schedule 归一化、财期投资归并、边界滚动和完整 DT 提交。
 - [INTERNAL RATE OF RETURN 财期现金流设计](internal-rate-of-return.md)：财期归并、NPV 求根、NA、TIME STEP 输出缓存和独立历史。
-- [Lookup 模型与求解器设计](lookup.md)：不可变 X–Y 定义、独立/内联 Lookup、插值/外推、编译求值与持久化。
+- [Lookup 模型与求解器设计](lookup.md)：不可变 X–Y 定义、独立/内联 Lookup、插值/外推、编译求值与持久化；命名备选表、Lookup Model Parameter 与 Run 级值通道为已确认方向、未实施。
 - [分配函数设计](allocation.md)：ALLOCATE BY PRIORITY 的批维映射、优先级分段分配和只读执行协议。
 - [纯时间输入函数设计](time-functions.md)：STEP/PULSE/PULSE TRAIN/RAMP、测试输入冻结、数组广播及参考验证。
 - [随机函数与 Run 随机流设计](random-functions.md)：RANDOM/NORMAL/LOGNORMAL/POISSON/EXPRND、种子、独立 Stream ID 和 Euler/RK4 取样。
@@ -64,6 +64,8 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [随机分析输入与零参数 Monte Carlo](random-analysis-inputs.md)：零参数执行、默认系统随机逐 Case 种子、显式复现序列及 Sensitivity target/parameter 边界；零参数与 Case 种子已实现。
 - [系统行为阈值与长期行为分析议题](behavior-analysis.md)：行为分类、暂态/观察窗口、步长复核、阈值搜索、局部运行边界和不可判定语义的想法记录；未评审。
 - [Run 持久化、RunCatalog 与模态管理器设计](run-persistence.md)：单文件 `.qdsrun`、唯一目录、文件失败原子性、External/Unknown、独立 Load Runs、多选卸载/重载/删除、可配置目录与模态管理；已实现并合并。另含已定稿、待实施的 Apply Model Parameters from Run，仅复用当前 Model Parameters 的匹配值，不恢复完整 Literal Values。
+- [完整 Runs 差异分析后续方向](runs-compare-analysis.md)：Vensim 的设置、常量/初值、时间序列、Lookup、多 Run 矩阵与过滤阈值参考；未排期，不改变 Current Run 的 Compare Parameters。
+- [主要功能示例设计](examples.md)：所有主要功能的业务背景、可操作 QDS、验收边界及现有示例补齐任务；下一项实际工作，尚未实施。
 - [画布 Chart 与 Flow Run 图例设计](canvas-charts.md)：View 私有 ChartDefinition、逐图 visibleRunIds、Flow Layout 图例、竖向滚动、RunPresentation、输入 tooltip 和 Scene 会话生命周期；Graph 分析结果与独立 Canvas Chart 入口并存，已实现并完成双构建验收。
 - [模型分析与验证工具设计](model-analysis.md)：CLD 绘图标注、因果树/使用树/因果链、单位分析、Loop 分析、Simulation Assertions 的定位、共享基础设施与实施顺序总纲；待评审。
 - [Simulation Assertions 总体设计](simulation-assertions.md)：Boundary Check、Conditional Assertion、Assertion Checking、Flow 双向箭头与输入网格；被动 Core/UI 和 Flow 联动已实现，Input Grid 暂停讨论必要性。

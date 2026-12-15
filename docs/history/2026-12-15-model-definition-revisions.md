@@ -202,3 +202,5 @@ Live 只消费 `evaluationRequired`，删除 `m_liveInputRevision`，不保存�
 
 - 阶段 2 最终 Release 与 Debug 均通过完整 CTest 58/58；期间一次既有 connectorAnnotationTools 菜单断言在完整 Release 中失败，但单独复测和随后的完整 Release 重跑均通过，未修改无关代码。新增 Live 场景 `applyRunParametersRefreshLive` 随后在 Release/Debug 分别通过，验证 Apply 后实际曲线恢复且 Plan 编译次数不变。
 - 自审确认无 RunManager 平行入口、无诊断输出或测试产物残留。当前停止等待审核，不提交、合并、推送或继续其它功能。
+- 后续讨论发现阶段 1 的 Lookup 覆盖存在遗漏：setLookup() 产生的定义变化未进入 modelChangeEffects()，因而实际不会推进双 revision。当前 Plan 内嵌并直接绑定 LookupDefinition，正确修复应同时使旧 Run Outdated、重编 Plan 并刷新 Live；独立/内联、undo/redo 和实际绑定更新均需纳入回归。该缺陷只记录为后续独立修复，不在 Apply 已完成实现上追加补丁。Run 级不可变 Lookup 值快照及免重编实验属于另一种所有权设计，详见 docs/design/lookup.md §4.1，当前不实施。
+- 后续设计明确以 definitionRevision 同时作为 Run Current、Apply 和 Compare Parameters 的一致性门禁。Apply Model Parameters from Run 继续仅限 Current；现有 Runs Compare 将单独迁移为 Compare Parameters，只并列 Current Run 的三类 Model Parameters，不列非参数 Literal、不计算差值。Outdated 和 External/Unknown 只列名称与不可比较原因，提示使用“模型定义已变化”而非窄化为“结构变化”。该比较改造尚未实施。完整 Runs 差异分析是另一项后续功能：允许跨 definitionRevision 比较 Constant/Initial 等值，但要求同 planRevision，不做公式或结构 Diff；Lookup 差异比较依赖 Run 级 Lookup 值通道，当前 Run 尚需补存 modelPlanRevision，跨会话数字相等不冒充同 Plan。
