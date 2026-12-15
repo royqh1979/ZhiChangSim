@@ -1004,6 +1004,59 @@ bool SimulationController::isOutdated(const SimulationRun &run) const
     return !m_documentController || run.modelDefinitionRevision() != m_documentController->definitionRevision();
 }
 
+void SimulationController::applyModelParametersError(const QString &message)
+{
+    emit errorOccurred(message);
+}
+
+std::optional<int> SimulationController::applyModelParametersFromRun(RunId id)
+{
+    if (!m_documentController || isBusy() || interactiveSimulationEnabled()) {
+        applyModelParametersError(tr("Model Parameters can only be applied while no simulation or Interactive session is active."));
+        return std::nullopt;
+    }
+    const int index = entryIndex(id);
+    if (index < 0) {
+        applyModelParametersError(tr("The selected Run is not available."));
+        return std::nullopt;
+    }
+    const RunCatalogEntry &entry = m_entries[index];
+    if (!entry.loaded || !entry.run || entry.revisionStatus != RunRevisionStatus::Current) {
+        applyModelParametersError(tr("Model Parameters can only be applied from a loaded Current Run."));
+        return std::nullopt;
+    }
+
+    const SimulationRun &run = *entry.run;
+    QHash<QString, ScalarLiteralTargetKind> sourceKinds;
+    for (const RunVariableInfo &variable : run.variables()) {
+        if (variable.inputKind())
+            sourceKinds.insert(variable.nameKey(), *variable.inputKind());
+    }
+    QVector<QPair<EntityId, double>> values;
+    const Document &document = m_documentController->document();
+    for (const ModelElement &element : document.model().elements()) {
+        const EntityId elementId = element.id();
+        if (!document.isModelParameter(elementId))
+            continue;
+        const auto kind = document.scalarLiteralTargetKind(elementId);
+        const auto source = sourceKinds.constFind(element.nameKey());
+        if (!kind || source == sourceKinds.constEnd() || source.value() != *kind)
+            continue;
+        const std::optional<double> value = run.literalValue(element.nameKey());
+        if (!value || !std::isfinite(*value)) {
+            applyModelParametersError(tr("The selected Run contains an invalid Literal value."));
+            return std::nullopt;
+        }
+        values.push_back({elementId, *value});
+    }
+    const std::optional<int> applied = m_documentController->applyModelParameterValues(values);
+    if (!applied) {
+        applyModelParametersError(tr("The Model Parameters could not be applied."));
+        return std::nullopt;
+    }
+    return applied;
+}
+
 bool SimulationController::loadEntry(RunCatalogEntry &entry, QString *errorMessage)
 {
     if (entry.filePath.isEmpty()) {

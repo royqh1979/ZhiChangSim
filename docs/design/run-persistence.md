@@ -108,7 +108,7 @@ Simulation → Manage Runs... 打开模态对话框；后续 Chart 图例按钮�
 
 ## 9. 从 Run 应用 Model Parameters（已定稿，待实施）
 
-非 Interactive 的普通 Run 也应能作为 Model Parameters 的来源。入口位于 RunManagerDialog，名称为 **Apply Model Parameters from Run**，统一使用 Model Parameters 术语，不使用 Initial Inputs、Literal Values 或 Replay 代替。
+非 Interactive 的普通 Run 也应能作为 Model Parameters 的来源。入口位于分析结果界面的 Run 列表右键菜单，名称为 **Apply Model Parameters from Run**，统一使用 Model Parameters 术语，不使用 Initial Inputs、Literal Values 或 Replay 代替。RunManagerDialog 继续只负责驻留、文件和目录管理，不重复提供 Apply 动作，也不新增 Source Run Combo。
 
 本功能只复用来源 Run 中与当前 Model Parameters 匹配的可调参数值，**不恢复完整实验基准，也不以复现来源 Run 为目的**；来源结果已经计算并保留，可继续用于比较。
 
@@ -118,13 +118,13 @@ Simulation → Manage Runs... 打开模态对话框；后续 Chart 图例按钮�
 - 覆盖无维度 Literal Variable 的公式值、数值 Stock 初值和数值 Literal Flow，沿用 Model Parameters 的三类目标及现有写入路径。
 - 不修改 Interactive 当前值、External Shock Timeline、仿真设置、随机种子或来源 Run。
 - 应用后仍停留在当前模型编辑状态，不自动开始 Run；新结果由用户显式运行。
-- 整个应用是一个原子 Document 编辑和一个 undo/redo 步骤；来源 Run 与其曲线、日志和元数据保持不可变。
+- 整个应用是一个原子 Document 编辑、一个 undo/redo 步骤和一次 ChangeNotification；不得逐项发送通知导致 Live 重复启动。来源 Run 与其曲线、日志和元数据保持不可变。
 
 ### 9.2 校验与边界
 
 Run 当前保存执行与追溯所需的完整 `literalValues`，但不保存来源文档的 Model Parameter 角色；角色由当前 Document 持有。本操作以**当前 Document 显式声明的 Model Parameters**为过滤条件，从来源 Run 的完整 Literal Values 中取匹配值，不恢复或猜测来源参数角色。
 
-- 入口仅对单个已 Loaded 且 Current 的 Run 可用；Discovered/未载入条目没有已解析的完整 Literal Values，多选不提供该操作。
+- 入口仅对单个已 Loaded 且 Current 的 Run 可用；Discovered/未载入条目没有已解析的完整 Literal Values。右键某一行时以该行 Run 为目标，不要求预先选择，也不受其它行的选择状态影响。
 - Current 只表示来源 Run 的 modelDefinitionRevision 与当前 Document 的 definitionRevision 一致；纯 Model Parameters 数值差异不影响 Current。非参数 Literal 数值和 Model Parameter 角色变化都会推进定义修订并禁止 Apply。Outdated 或 External/Unknown 一律禁止，不做逐项兼容性推断。
 - 只应用“当前 Model Parameters ∩ 来源 Run 中具有相同 nameKey/inputKind 的记录值”。当前未被声明为 Model Parameter 的固定 Literal 定义保持原值，即使来源 Run 记录了它。
 - 当前 Model Parameter 在来源 Run 中没有匹配值时保持不变；来源中的其它 Literal Values 不应用到当前非参数目标。

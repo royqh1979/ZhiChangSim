@@ -141,6 +141,7 @@ private slots:
     void liveSessionAndSnapshot();
     void latestValueWinsWithoutRecompilation();
     void definitionChangesControlLiveRefresh();
+    void applyRunParametersRefreshLive();
     void sessionSeedReproducesRandomRuns();
     void explicitRunAndResetIsolation();
     void compilationFailureAndRecovery();
@@ -270,6 +271,31 @@ void TestLiveSimulation::definitionChangesControlLiveRefresh()
     document.undoStack().redo();
     QTRY_VERIFY(!controller.isBusy());
     QCOMPARE(controller.compilationCount(), quint64(4));
+}
+
+void TestLiveSimulation::applyRunParametersRefreshLive()
+{
+    DocumentController document;
+    const ModelIds ids = createModel(document);
+    SimulationController controller(&document);
+    QVERIFY(controller.start(QStringLiteral("Baseline")));
+    QTRY_VERIFY(!controller.isBusy());
+    QCOMPARE(controller.status(), SimulationSessionStatus::Completed);
+    const RunId baseline = controller.lastRunId();
+    QVERIFY(controller.setLiveSimulationEnabled(true));
+    waitLive(controller);
+    QCOMPARE(controller.liveRun()->series(QStringLiteral("output")).last(), 2.0);
+
+    QVERIFY(document.setModelParameterValue(ids.rate, 4.0));
+    QTRY_VERIFY(!controller.isBusy());
+    QTRY_VERIFY(controller.liveRun()->series(QStringLiteral("output")).last() == 4.0);
+    const auto applied = controller.applyModelParametersFromRun(baseline);
+    QVERIFY(applied && *applied == 1);
+    QTRY_VERIFY(!controller.isBusy());
+    QTRY_VERIFY(controller.liveRun()->series(QStringLiteral("output")).last() == 2.0);
+    QCOMPARE(controller.compilationCount(), quint64(1));
+    QCOMPARE(controller.runEntries().front().revisionStatus, RunRevisionStatus::Current);
+    QVERIFY(controller.setLiveSimulationEnabled(false));
 }
 
 void TestLiveSimulation::sessionSeedReproducesRandomRuns()

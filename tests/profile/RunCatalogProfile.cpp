@@ -89,6 +89,27 @@ quint64 mix(quint64 state, const QByteArray &bytes)
     return state;
 }
 
+bool waitForCompleted(SimulationController &simulation)
+{
+    QElapsedTimer timeout;
+    timeout.start();
+    while (simulation.isBusy() && timeout.elapsed() < 60000)
+        QApplication::processEvents();
+    return !simulation.isBusy() && simulation.status() == SimulationSessionStatus::Completed;
+}
+
+void reportApply(const char *operation, int iterations, const QElapsedTimer &timer, const Measurement &start,
+    int evaluations, int definitions, int commands, quint64 definitionRevision, quint64 compilations, quint64 checksum)
+{
+    const qint64 elapsed = timer.nsecsElapsed();
+    QTextStream output(stdout);
+    output << operation << ',' << iterations << ',' << QString::number(elapsed / 1e6, 'f', 3) << ','
+           << QString::number(iterations > 0 ? elapsed / 1000.0 / iterations : 0.0, 'f', 3) << ','
+           << allocationCount.load() - start.allocations << ',' << allocationBytes.load() - start.bytes << ','
+           << evaluations - start.notifications << ',' << definitions << ',' << commands << ',' << definitionRevision << ','
+           << compilations << ',' << checksum << '\n';
+}
+
 }
 
 void *operator new(std::size_t size)
@@ -222,5 +243,69 @@ int main(int argc, char **argv)
         return 15;
     checksum = mix(checksum, QByteArray::number(simulation.runs().front().series(QStringLiteral("scalar")).back()));
     report("reload_one", 1, timer, start, notifications, simulation.runEntries().size(), 0, fileBytes, checksum);
+
+    DocumentController applyDocument;
+    QVector<EntityId> parameters;
+    constexpr int parameterCount = 100;
+    for (int index = 0; index < parameterCount; ++index) {
+        const EntityId id = applyDocument.createVariable(ElementKind::Variable, QPointF(index * 150.0, 0.0));
+        applyDocument.renameElement(id, QStringLiteral("p%1").arg(index));
+        applyDocument.setEquation(id, QString::number(index + 1));
+        if (!applyDocument.setModelParameter(id, true))
+            return 20;
+        parameters.push_back(id);
+    }
+    if (!applyDocument.setSimulationSettings({0.0, 2.0, 1.0, 1.0}))
+        return 21;
+    SimulationController applySimulation(&applyDocument);
+    if (!applySimulation.start(QStringLiteral("Values A")) || !waitForCompleted(applySimulation))
+        return 22;
+    const RunId valuesA = applySimulation.lastRunId();
+    for (const EntityId id : parameters)
+        applyDocument.setModelParameterValue(id, applyDocument.document().scalarLiteralTargetValue(id).value_or(0.0) + 1.0);
+    if (!applySimulation.start(QStringLiteral("Values B")) || !waitForCompleted(applySimulation))
+        return 23;
+    const RunId valuesB = applySimulation.lastRunId();
+    const quint64 applyDefinitionRevision = applyDocument.definitionRevision();
+    const quint64 applyCompilations = applySimulation.compilationCount();
+    int evaluations = 0;
+    int definitions = 0;
+    QObject::connect(&applyDocument, &DocumentController::documentChanged, &application,
+        [&](const ChangeNotification &notification) {
+            evaluations += notification.evaluationRequired ? 1 : 0;
+            definitions += notification.modelDefinitionChanged ? 1 : 0;
+        });
+
+    const int applyIterations = 1000;
+    quint64 applyChecksum = 0;
+    timer.restart();
+    start = startMeasurement(0);
+    for (int index = 0; index < applyIterations; ++index) {
+        const auto applied = applySimulation.applyModelParametersFromRun(index % 2 == 0 ? valuesA : valuesB);
+        if (!applied || *applied != parameterCount)
+            return 24;
+        applyChecksum += parameters.isEmpty() ? 0 : static_cast<quint64>(*applyDocument.document().scalarLiteralTargetValue(parameters.front()));
+    }
+    const int applyCommands = applyDocument.undoStack().count();
+    reportApply("apply_values", applyIterations, timer, start, evaluations, definitions, applyCommands,
+        applyDocument.definitionRevision() - applyDefinitionRevision, applySimulation.compilationCount(), applyChecksum);
+    if (evaluations != applyIterations || definitions != 0
+        || applyDocument.definitionRevision() != applyDefinitionRevision
+        || applySimulation.compilationCount() != applyCompilations)
+        return 25;
+
+    timer.restart();
+    start = startMeasurement(evaluations);
+    for (int index = 0; index < applyIterations; ++index) {
+        const auto applied = applySimulation.applyModelParametersFromRun(valuesB);
+        if (!applied || *applied != 0)
+            return 26;
+    }
+    reportApply("apply_noop", applyIterations, timer, start, evaluations, definitions,
+        applyDocument.undoStack().count(), applyDocument.definitionRevision() - applyDefinitionRevision,
+        applySimulation.compilationCount(), applyChecksum);
+    if (evaluations != applyIterations || definitions != 0
+        || applyDocument.undoStack().count() != applyCommands)
+        return 27;
     return 0;
 }

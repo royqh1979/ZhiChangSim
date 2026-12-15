@@ -36,6 +36,7 @@ protected:
 
 private:
     void refreshRuns();
+    void showRunContextMenu(const QPoint &position);
     void refreshModelVariables();
     void refreshWorkbench();
     void refreshLiveResults();
