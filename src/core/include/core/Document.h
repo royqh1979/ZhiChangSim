@@ -29,6 +29,7 @@ struct ElementSnapshot {
     QString comment;
     std::optional<LookupDefinition> lookup;
     std::optional<SimulationRange> parameterRange;
+    std::optional<BoundaryCheck> boundaryCheck;
     bool modelParameter = false;
     DataInterpolationMode dataInterpolation = DataInterpolationMode::Interpolate;
     DataSeries rawSeries;
@@ -52,6 +53,7 @@ struct ElementSnapshot {
             && initialEquation == other.initialEquation && unit == other.unit && comment == other.comment
             && lookup == other.lookup && dataInterpolation == other.dataInterpolation && rawSeries == other.rawSeries
             && content == other.content && parameterRange == other.parameterRange && modelParameter == other.modelParameter
+            && boundaryCheck == other.boundaryCheck
             && flowEndpoints == other.flowEndpoints && loopKind == other.loopKind
             && loopDirection == other.loopDirection && loopName == other.loopName && loopSerial == other.loopSerial
             && from == other.from && to == other.to && polarity == other.polarity && delayMark == other.delayMark
@@ -104,6 +106,11 @@ public:
     const MacroDefinition *findMacro(const QString &name, int argumentCount, int outputCount = 1) const;
     const MacroDefinition *findMacroByNameKey(const QString &nameKey, int argumentCount, int outputCount = 1) const;
     MacroRange macros() const { return MacroRange(m_macros); }
+    bool defineAssertion(ConditionalAssertionData data);
+    bool setAssertion(const QString &nameKey, ConditionalAssertionData data);
+    bool removeAssertion(const QString &nameKey);
+    const ConditionalAssertion *findAssertion(const QString &nameKey) const;
+    const std::vector<ConditionalAssertion> &assertions() const { return m_assertions; }
 
     ElementRange<DocumentElement> elements() const { return ElementRange<DocumentElement>(m_elements); }
     const Model &model() const { return m_model; }
@@ -173,6 +180,7 @@ public:
     bool setSliderGroup(EntityId id, SliderGroupDefinition::Data data);
     bool setLookup(EntityId id, const std::optional<LookupDefinition> &lookup);
     bool setParameterRange(EntityId id, const std::optional<SimulationRange> &range);
+    bool setBoundaryCheck(EntityId id, const BoundaryCheck &boundary);
     bool setModelParameter(EntityId id, bool parameter);
     bool setPosition(ViewId viewId, EntityId id, Vec2 position);
     bool setFontStyle(ViewId viewId, EntityId id, const FontStyle &font);
@@ -212,6 +220,7 @@ private:
     std::vector<ArrayElementFormula> makeElementFormulas(const QVector<ArrayElementEquation> &equations,
         const QVector<FormulaSymbol> &locals = {}) const;
     std::unique_ptr<MacroDefinition> makeMacro(const MacroDefinitionData &macro);
+    std::optional<ConditionalAssertion> makeAssertion(ConditionalAssertionData data) const;
     bool hasMacroName(const QString &nameKey) const;
     bool hasName(const QString &nameKey) const;
     bool validArrayData(const QVector<QString> &dimensions, const QVector<ArrayElementEquation> &elementEquations,
@@ -237,6 +246,7 @@ private:
     QVector<Dimension> m_dimensions;
     QHash<QString, InvokableBinding> m_invokableIndex;
     std::map<MacroSignature, std::unique_ptr<MacroDefinition>> m_macros;
+    std::vector<ConditionalAssertion> m_assertions;
     std::unordered_map<ElementKind, std::uint64_t> m_nextNameSuffix;
     EntityId m_nextId = 1;
     Model m_model;

@@ -77,6 +77,17 @@ struct MacroExpansionResult {
     QVector<ModelIssue> issues;
 };
 
+struct ExpandedConditionalAssertions {
+    std::vector<Formula> preconditions;
+    std::vector<std::vector<Formula>> consequences;
+};
+
+struct AssertionExpansionResult {
+    ExpandedConditionalAssertions assertions;
+    QVector<ModelIssue> issues;
+};
+
 MacroExpansionResult expandSimulationModel(const Document &document);
+AssertionExpansionResult expandSimulationAssertions(const Document &document);
 
 } // namespace qds::core

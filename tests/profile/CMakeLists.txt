@@ -18,6 +18,12 @@ target_include_directories(profile-simulation PRIVATE ${CMAKE_SOURCE_DIR}/src/co
 target_link_libraries(profile-simulation PRIVATE QDS::IO Qt5::Core)
 add_dependencies(all-profile-targets profile-simulation)
 
+add_executable(profile-assertions
+    AssertionProfile.cpp
+)
+target_link_libraries(profile-assertions PRIVATE QDS::Core Qt5::Core)
+add_dependencies(all-profile-targets profile-assertions)
+
 add_executable(profile-interactive-simulation
     InteractiveSimulationProfile.cpp
 )

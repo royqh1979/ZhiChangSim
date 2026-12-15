@@ -92,6 +92,7 @@
 #include <QStandardPaths>
 #include <QStyle>
 #include <QStyleOption>
+#include <QStyleOptionToolButton>
 #include <QStatusBar>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -230,6 +231,24 @@ QAction *editorToolAction(MainWindow &window, const QString &name)
             return action;
     }
     return nullptr;
+}
+
+void clickToolButtonAction(QWidget *button)
+{
+    QPoint actionPoint = button->rect().center();
+    auto *toolButton = qobject_cast<QToolButton *>(button);
+    if (toolButton && toolButton->popupMode() == QToolButton::MenuButtonPopup) {
+        QStyleOptionToolButton option;
+        option.initFrom(toolButton);
+        option.subControls = QStyle::SC_ToolButton | QStyle::SC_ToolButtonMenu;
+        option.features = QStyleOptionToolButton::MenuButtonPopup;
+        const QRect menuRect = toolButton->style()->subControlRect(QStyle::CC_ToolButton, &option,
+            QStyle::SC_ToolButtonMenu, toolButton);
+        QRect actionRect = toolButton->rect();
+        actionRect.setRight(menuRect.left() - 1);
+        actionPoint = actionRect.center();
+    }
+    QTest::mouseClick(button, Qt::LeftButton, Qt::NoModifier, actionPoint);
 }
 
 void clickScene(DiagramView &view, const QPointF &scenePosition)
@@ -3950,7 +3969,8 @@ void TestEditor::modelPanelContextActions()
             const bool hasNewLookup = menu->findChild<QAction *>(QStringLiteral("newLookupAction")) != nullptr;
             const bool hasLock = menu->actions().contains(lockAction);
             menu->close();
-            QCOMPARE(hasEditor, editor);
+            QVERIFY2(hasEditor == editor, qPrintable(QStringLiteral("%1: editor=%2 expected=%3")
+                .arg(item ? item->text(0) : QStringLiteral("blank")).arg(hasEditor).arg(editor)));
             QCOMPARE(hasRemove, remove);
             QCOMPARE(hasNewLookup, newLookup);
             QVERIFY(hasLock);
@@ -3959,19 +3979,28 @@ void TestEditor::modelPanelContextActions()
             : QPoint(tree->viewport()->width() - 3, tree->viewport()->height() - 3);
         if (item) {
             tree->scrollToItem(item);
-            QApplication::processEvents();
+        } else {
+            window.findChild<QLineEdit *>(QStringLiteral("modelFilter"))->setText(
+                QStringLiteral("__no_matching_definition__"));
         }
+        QApplication::processEvents();
         const QPoint scrolledPosition = item ? tree->visualItemRect(item).center() : position;
         if (item) {
             const QTreeWidgetItem *hit = tree->itemAt(scrolledPosition);
             QVERIFY2(hit == item, qPrintable(QStringLiteral("Expected %1, hit %2 at %3,%4")
                 .arg(item->text(0), hit ? hit->text(0) : QStringLiteral("none"))
                 .arg(scrolledPosition.x()).arg(scrolledPosition.y())));
+        } else {
+            QVERIFY(!tree->itemAt(scrolledPosition));
         }
         QContextMenuEvent context(QContextMenuEvent::Mouse, scrolledPosition,
             tree->viewport()->mapToGlobal(scrolledPosition));
         QApplication::sendEvent(tree->viewport(), &context);
         QVERIFY2(checked, qPrintable(item ? item->text(0) : QStringLiteral("blank")));
+        if (!item) {
+            window.findChild<QLineEdit *>(QStringLiteral("modelFilter"))->clear();
+            QApplication::processEvents();
+        }
     };
     QTreeWidgetItem *lookupCategory = nullptr;
     for (int index = 0; index < tree->topLevelItemCount(); ++index) {
@@ -4124,8 +4153,9 @@ void TestEditor::toolbarClickPreviewPlacement()
             ? toolWindow.findChild<QToolButton *>(QStringLiteral("connectorToolButton"))
             : editToolBar->widgetForAction(action);
         QVERIFY(button);
-        QTest::mouseClick(button, Qt::LeftButton, Qt::NoModifier, button->rect().center());
-        QCOMPARE(toolScene->tool(), toolbarTools[index]);
+        QVERIFY2(button->isVisible(), toolbarNames[index]);
+        clickToolButtonAction(button);
+        QVERIFY2(toolScene->tool() == toolbarTools[index], toolbarNames[index]);
     }
     QVERIFY(editorToolAction(toolWindow, QStringLiteral("Cloud")) == nullptr);
 
@@ -4275,7 +4305,7 @@ void TestEditor::toolbarClickPreviewPlacement()
 
     auto *connectorButton = toolWindow.findChild<QToolButton *>(QStringLiteral("connectorToolButton"));
     QVERIFY(connectorButton);
-    QTest::mouseClick(connectorButton, Qt::LeftButton, Qt::NoModifier, connectorButton->rect().center());
+    clickToolButtonAction(connectorButton);
     QCOMPARE(toolScene->tool(), DiagramScene::Tool::Connect);
     for (int index = 0; index < 2; ++index) {
         clickConnection(*toolView, toolScene->item(routeNodes[index])->center(), toolScene->item(routeNodes[index + 1])->center());

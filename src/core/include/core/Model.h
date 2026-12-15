@@ -5,6 +5,7 @@
 #include <core/ElementRange.h>
 #include <core/formula/Formula.h>
 #include <core/Lookup.h>
+#include <core/SimulationAssertions.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -85,12 +86,17 @@ public:
     const QString &comment() const { return m_comment; }
     const std::optional<LookupDefinition> &lookup() const { return m_lookup; }
     const std::optional<SimulationRange> &parameterRange() const { return m_parameterRange; }
+    const std::optional<BoundaryCheck> &boundaryCheck() const { return m_boundaryCheck; }
     bool isModelParameter() const { return m_modelParameter; }
 
 protected:
     ModelElement(EntityId id, ElementKind kind)
         : DocumentElement(id, kind)
     {
+        if (kind == ElementKind::Stock || kind == ElementKind::Flow || kind == ElementKind::Variable) {
+            m_boundaryCheck = BoundaryCheck {kind == ElementKind::Stock || kind == ElementKind::Flow,
+                0.0, std::numeric_limits<double>::infinity()};
+        }
     }
 
 private:
@@ -127,6 +133,7 @@ private:
     void setComment(QString comment) { m_comment = std::move(comment); }
     void setLookup(std::optional<LookupDefinition> lookup) { m_lookup = std::move(lookup); }
     void setParameterRange(std::optional<SimulationRange> range) { m_parameterRange = range; }
+    void setBoundaryCheck(std::optional<BoundaryCheck> boundary) { m_boundaryCheck = std::move(boundary); }
     void setModelParameter(bool parameter) { m_modelParameter = parameter; }
 
     QVector<ArrayElementEquation> elementEquationData() const
@@ -146,6 +153,7 @@ private:
     QString m_comment;
     std::optional<LookupDefinition> m_lookup;
     std::optional<SimulationRange> m_parameterRange;
+    std::optional<BoundaryCheck> m_boundaryCheck;
     bool m_modelParameter = false;
 };
 

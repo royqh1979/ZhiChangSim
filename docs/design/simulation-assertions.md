@@ -1,6 +1,6 @@
 # Simulation Assertions 总体设计
 
-状态：总体设计，待评审。本文统一 Boundary Check、Conditional Assertion 和输入网格检查；实现按第 12 节分批，每批独立审核，不因总体设计一次获批而自动连续实施。
+状态：第 1 批“被动断言 Core”已实现并完成测试与 profile，等待用户审核；其余批次待评审。本文统一 Boundary Check、Conditional Assertion 和输入网格检查；实现按第 12 节分批，每批独立审核，不因总体设计一次获批而自动连续实施。
 
 ## 1. 定位与范围
 
@@ -279,7 +279,7 @@ Profile 必须同时输出 Plan 编译次数、precondition/consequence 实际�
 
 每批完成后停止等待审核：
 
-1. **被动断言 Core**：Document 定义、QDS、AssertionPlan、Boundary/Conditional 标量执行、中止和 Run 诊断；同步测试与 profile。
+1. **被动断言 Core**：Document 定义、QDS、AssertionPlan、Boundary/Conditional 标量执行、中止和 Run 诊断；同步测试与 profile。本批遇到活动数组 Boundary 时以 `unsupported-assertion-array` 明确拒绝，数组 Boundary 执行留待后续独立 Core 批次，不静默跳过。提供 `examples/assertion-checking.qds` 作为可直接打开和运行的真实示例，包含默认非负 Stock/Flow Boundary、一个空 precondition 的 Conditional Assertion 和一个带 precondition 的 Conditional Assertion；默认模型参数下全部通过，用户调整参数后可产生违例。正式 I/O 测试验证该示例可读取且定义完整，普通 Core 测试验证开启断言后的通过与违例场景，不使用一次性临时模型文件代替入库示例。
 2. **被动断言 UI**：Simulation 状态按钮、Boundary 页、Model 面板 Assertions 分类、编辑器和 Model Check 展示。
 3. **Input Grid Check**：Stock 初值 Run 输入、Cartesian 编排、模态表格结果和 Case 隔离。
 4. **Flow 箭头联动**：由 Boundary minimum 驱动单/双向外观，不增加手工类型。

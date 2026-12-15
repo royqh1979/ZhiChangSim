@@ -23,6 +23,7 @@ cmake --build <RELEASE_BUILD_DIR> --target all-profile-targets --parallel
 <RELEASE_BUILD_DIR>/tests/profile/profile-unit-analysis.exe 100
 <RELEASE_BUILD_DIR>/tests/profile/profile-formula.exe 1000
 <RELEASE_BUILD_DIR>/tests/profile/profile-simulation.exe 1000
+<RELEASE_BUILD_DIR>/tests/profile/profile-assertions.exe 1000 1000
 <RELEASE_BUILD_DIR>/tests/profile/profile-interactive-simulation.exe 100
 <RELEASE_BUILD_DIR>/tests/profile/profile-execution-state.exe 1000 1000
 <RELEASE_BUILD_DIR>/tests/profile/profile-sensitivity.exe 10 1000 8 1
@@ -59,6 +60,7 @@ python tests/profile/check_random_samples.py random-samples.csv
 - [核心与编辑器架构基线](sfd-item-architecture.md)。
 - [公式分析性能基线](formula-analysis.md)。
 - [仿真设置与引擎性能](simulation.md)。
+- [Simulation Assertions Core](simulation-assertions.md)：标量 Boundary/Conditional 的检查计数、Euler/RK4、违例中止与环境异常轮次。
 - [多目标敏感性分析共享 Run](sensitivity.md)。
 - [参数实验执行器](parameter-experiments.md)：Independent/Cartesian、Monte Carlo/LHS 的矩阵、Run、摘要和分阶段耗时。
 - [标量 Literal 输入、Plan 复用与 Lock/Slider](literal-plan-reuse.md)。

@@ -44,6 +44,30 @@ struct FindZeroGroupPlan {
     EntityId owner = 0;
 };
 
+struct BoundaryAssertionPlan {
+    EntityId source = 0;
+    StateSlot state = 0;
+    QString displayName;
+    double minimum = 0.0;
+    double maximum = 0.0;
+};
+
+struct ConditionalAssertionPlan {
+    QString displayName;
+    QString nameKey;
+    Formula preconditionSource;
+    CompiledFormula precondition;
+    std::vector<Formula> consequenceSources;
+    std::vector<CompiledFormula> consequences;
+};
+
+struct AssertionPlan {
+    QVector<BoundaryAssertionPlan> boundaries;
+    std::vector<ConditionalAssertionPlan> conditionals;
+
+    bool empty() const { return boundaries.isEmpty() && conditionals.empty(); }
+};
+
 struct PlanData {
     ExpandedModel m_model;
     SimulationSettings m_settings;
@@ -81,6 +105,7 @@ struct PlanData {
     std::size_t m_queueSlots = 0;
     QVector<SimultaneousGroupPlan> m_simultaneousGroups;
     QVector<FindZeroGroupPlan> m_findZeroGroups;
+    AssertionPlan m_assertions;
     std::unordered_map<EntityId, CompiledElementFormula> m_formulas;
 };
 

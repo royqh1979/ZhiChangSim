@@ -88,9 +88,17 @@ public:
         return source.withAst(expandNode(source.root(), context));
     }
 
+    Formula expandAssertionFormula(const Formula &source)
+    {
+        Formula expanded = expandFormula(source, {});
+        QSet<EntityId> active;
+        return expanded.withAst(inlineAssertionNode(expanded.root(), active));
+    }
+
     bool failed() const { return m_failed; }
 
 private:
+    std::unique_ptr<FormulaNode> inlineAssertionNode(const FormulaNode *node, QSet<EntityId> &active);
     ExpandedVariable &appendVariable(const QString &displayName, ElementKind kind = ElementKind::Variable,
         EntityId id = 0, QString nameKey = {})
     {
@@ -388,12 +396,129 @@ private:
     bool m_failed = false;
 };
 
+std::unique_ptr<FormulaNode> MacroExpander::inlineAssertionNode(const FormulaNode *node, QSet<EntityId> &active)
+{
+    if (!node || m_failed)
+        return nullptr;
+    switch (node->kind()) {
+    case FormulaNodeKind::Number: {
+        const auto *number = static_cast<const NumberNode *>(node);
+        return std::make_unique<NumberNode>(number->value(), node->span());
+    }
+    case FormulaNodeKind::StringLiteral: {
+        const auto *literal = static_cast<const StringLiteralNode *>(node);
+        return std::make_unique<StringLiteralNode>(literal->value(), node->span());
+    }
+    case FormulaNodeKind::Reference: {
+        const auto *reference = static_cast<const ReferenceNode *>(node);
+        const ExpandedVariable *variable = m_model.findByName(reference->nameKey());
+        if (!variable || m_document.find(variable->id()))
+            return std::make_unique<ReferenceNode>(reference->nameKey(), node->span());
+        if (active.contains(variable->id())) {
+            addIssue(m_result, m_model, 0, "Macro expansion produced a cyclic assertion expression",
+                "invalid-assertion-macro", node->span());
+            m_failed = true;
+            return nullptr;
+        }
+        active.insert(variable->id());
+        auto inlined = inlineAssertionNode(variable->formula().root(), active);
+        active.remove(variable->id());
+        return inlined;
+    }
+    case FormulaNodeKind::Unary: {
+        const auto *unary = static_cast<const UnaryNode *>(node);
+        return std::make_unique<UnaryNode>(unary->op(), inlineAssertionNode(unary->operand(), active), node->span());
+    }
+    case FormulaNodeKind::Binary: {
+        const auto *binary = static_cast<const BinaryNode *>(node);
+        return std::make_unique<BinaryNode>(binary->op(), inlineAssertionNode(binary->left(), active),
+            inlineAssertionNode(binary->right(), active), node->span());
+    }
+    case FormulaNodeKind::Call: {
+        const auto *call = static_cast<const CallNode *>(node);
+        std::vector<std::unique_ptr<FormulaNode>> arguments;
+        std::vector<std::unique_ptr<FormulaNode>> outputs;
+        arguments.reserve(call->argumentCount());
+        outputs.reserve(call->outputCount());
+        for (std::size_t index = 0; index < call->argumentCount(); ++index)
+            arguments.push_back(inlineAssertionNode(call->argument(index), active));
+        for (std::size_t index = 0; index < call->outputCount(); ++index)
+            outputs.push_back(inlineAssertionNode(call->output(index), active));
+        return std::make_unique<CallNode>(call->nameKey(), std::move(arguments), std::move(outputs), node->span());
+    }
+    case FormulaNodeKind::Conditional: {
+        const auto *conditional = static_cast<const ConditionalNode *>(node);
+        return std::make_unique<ConditionalNode>(inlineAssertionNode(conditional->condition(), active),
+            inlineAssertionNode(conditional->thenExpression(), active),
+            inlineAssertionNode(conditional->elseExpression(), active), node->span());
+    }
+    case FormulaNodeKind::Subscript: {
+        const auto *subscript = static_cast<const SubscriptNode *>(node);
+        std::vector<std::unique_ptr<FormulaNode>> indices;
+        indices.reserve(subscript->indexCount());
+        for (std::size_t index = 0; index < subscript->indexCount(); ++index)
+            indices.push_back(inlineAssertionNode(subscript->index(index), active));
+        QVector<bool> reductions;
+        for (std::size_t index = 0; index < subscript->indexCount(); ++index)
+            reductions.push_back(subscript->isReduction(index));
+        return std::make_unique<SubscriptNode>(inlineAssertionNode(subscript->target(), active), std::move(indices),
+            node->span(), std::move(reductions));
+    }
+    case FormulaNodeKind::Wildcard:
+        return std::make_unique<WildcardNode>(node->span());
+    case FormulaNodeKind::Range: {
+        const auto *range = static_cast<const RangeNode *>(node);
+        return std::make_unique<RangeNode>(inlineAssertionNode(range->begin(), active),
+            inlineAssertionNode(range->end(), active), node->span());
+    }
+    case FormulaNodeKind::DimensionPosition: {
+        const auto *position = static_cast<const DimensionPositionNode *>(node);
+        return std::make_unique<DimensionPositionNode>(position->position(), node->span());
+    }
+    case FormulaNodeKind::ArrayLiteral: {
+        const auto *literal = static_cast<const ArrayLiteralNode *>(node);
+        std::vector<std::unique_ptr<FormulaNode>> values;
+        values.reserve(literal->valueCount());
+        for (std::size_t index = 0; index < literal->valueCount(); ++index)
+            values.push_back(inlineAssertionNode(literal->value(index), active));
+        return std::make_unique<ArrayLiteralNode>(std::move(values), node->span());
+    }
+    }
+    return nullptr;
+}
+
 MacroExpansionResult expandSimulationModel(const Document &document)
 {
     MacroExpansionResult result;
     MacroExpander expander(document, result);
     if (!expander.failed())
         result.model = expander.takeModel();
+    return result;
+}
+
+AssertionExpansionResult expandSimulationAssertions(const Document &document)
+{
+    MacroExpansionResult expansion;
+    MacroExpander expander(document, expansion);
+    AssertionExpansionResult result;
+    const std::vector<ConditionalAssertion> &definitions = document.assertions();
+    result.assertions.preconditions.resize(definitions.size());
+    result.assertions.consequences.resize(definitions.size());
+    for (std::size_t index = 0; index < definitions.size() && !expander.failed(); ++index) {
+        const ConditionalAssertion &definition = definitions[index];
+        if (!definition.enabled())
+            continue;
+        if (definition.precondition().root()) {
+            result.assertions.preconditions[index] = expander.expandAssertionFormula(definition.precondition());
+        }
+        result.assertions.consequences[index].reserve(definition.consequences().size());
+        for (const Formula &consequence : definition.consequences()) {
+            result.assertions.consequences[index].push_back(expander.expandAssertionFormula(consequence));
+            if (expander.failed())
+                break;
+        }
+    }
+    result.issues = std::move(expansion.issues);
     return result;
 }
 

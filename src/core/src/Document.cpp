@@ -124,6 +124,44 @@ bool validParameterData(const ElementSnapshot &data)
     return kind && data.parameterRange && data.parameterRange->isValid();
 }
 
+bool validBoundaryValues(ElementKind kind, const BoundaryCheck &boundary)
+{
+    if (std::isnan(boundary.minimum) || std::isnan(boundary.maximum)
+        || boundary.minimum == std::numeric_limits<double>::infinity()
+        || boundary.maximum == -std::numeric_limits<double>::infinity()
+        || boundary.minimum >= boundary.maximum) {
+        return false;
+    }
+    if (kind == ElementKind::Stock)
+        return boundary.maximum >= 0.0;
+    if (kind == ElementKind::Flow)
+        return boundary.maximum > 0.0;
+    return kind == ElementKind::Variable;
+}
+
+bool literalVariableData(const ElementSnapshot &data)
+{
+    return data.kind == ElementKind::Variable && numericLiteralValue(analyzeFormula(data.equation)).has_value();
+}
+
+bool validBoundaryData(const ElementSnapshot &data)
+{
+    if (!data.boundaryCheck)
+        return true;
+    if (data.kind != ElementKind::Stock && data.kind != ElementKind::Flow && data.kind != ElementKind::Variable)
+        return false;
+    return !literalVariableData(data) && validBoundaryValues(data.kind, *data.boundaryCheck);
+}
+
+std::optional<BoundaryCheck> defaultBoundaryData(const ElementSnapshot &data)
+{
+    if (data.kind == ElementKind::Stock || data.kind == ElementKind::Flow)
+        return data.boundaryCheck.value_or(BoundaryCheck {true, 0.0, std::numeric_limits<double>::infinity()});
+    if (data.kind == ElementKind::Variable && !literalVariableData(data))
+        return data.boundaryCheck.value_or(BoundaryCheck {});
+    return std::nullopt;
+}
+
 QVector<QString> displayDimensions(const Document &document, const QVector<QString> &keys)
 {
     QVector<QString> result;
@@ -183,6 +221,7 @@ Document::Document(Document &&other) noexcept
     , m_dimensions(std::move(other.m_dimensions))
     , m_invokableIndex(std::move(other.m_invokableIndex))
     , m_macros(std::move(other.m_macros))
+    , m_assertions(std::move(other.m_assertions))
     , m_nextNameSuffix(std::move(other.m_nextNameSuffix))
     , m_nextId(other.m_nextId)
     , m_model(*this)
@@ -209,6 +248,7 @@ Document &Document::operator=(Document &&other) noexcept
     m_dimensions = std::move(other.m_dimensions);
     m_invokableIndex = std::move(other.m_invokableIndex);
     m_macros = std::move(other.m_macros);
+    m_assertions = std::move(other.m_assertions);
     m_nextNameSuffix = std::move(other.m_nextNameSuffix);
     m_nextId = other.m_nextId;
     m_views.clear();
@@ -598,6 +638,67 @@ bool Document::updateMacro(const MacroSignature &signature, MacroDefinitionData 
         return true;
     defineMacro(previous);
     return false;
+}
+
+std::optional<ConditionalAssertion> Document::makeAssertion(ConditionalAssertionData data) const
+{
+    data.displayName = trimDisplayName(data.displayName);
+    const QString nameKey = normalizeIdentifier(data.displayName);
+    if (hasExplicitLineBreak(data.displayName) || nameKey.isEmpty() || data.consequences.isEmpty())
+        return std::nullopt;
+    std::vector<Formula> consequences;
+    consequences.reserve(static_cast<std::size_t>(data.consequences.size()));
+    for (const QString &source : data.consequences)
+        consequences.push_back(makeFormula(source));
+    return ConditionalAssertion(data.displayName, nameKey, data.enabled, makeFormula(data.precondition),
+        std::move(consequences));
+}
+
+bool Document::defineAssertion(ConditionalAssertionData data)
+{
+    auto assertion = makeAssertion(std::move(data));
+    if (!assertion || findAssertion(assertion->nameKey()))
+        return false;
+    m_assertions.push_back(std::move(*assertion));
+    return true;
+}
+
+bool Document::setAssertion(const QString &nameKey, ConditionalAssertionData data)
+{
+    auto found = std::find_if(m_assertions.begin(), m_assertions.end(), [&nameKey](const ConditionalAssertion &entry) {
+        return entry.nameKey() == nameKey;
+    });
+    if (found == m_assertions.end())
+        return false;
+    auto replacement = makeAssertion(std::move(data));
+    if (!replacement)
+        return false;
+    for (auto it = m_assertions.begin(); it != m_assertions.end(); ++it) {
+        if (it != found && it->nameKey() == replacement->nameKey())
+            return false;
+    }
+    *found = std::move(*replacement);
+    return true;
+}
+
+bool Document::removeAssertion(const QString &nameKey)
+{
+    const auto found = std::find_if(m_assertions.begin(), m_assertions.end(), [&nameKey](const ConditionalAssertion &entry) {
+        return entry.nameKey() == nameKey;
+    });
+    if (found == m_assertions.end())
+        return false;
+    m_assertions.erase(found);
+    return true;
+}
+
+const ConditionalAssertion *Document::findAssertion(const QString &nameKey) const
+{
+    for (const ConditionalAssertion &assertion : m_assertions) {
+        if (assertion.nameKey() == nameKey)
+            return &assertion;
+    }
+    return nullptr;
 }
 
 const MacroDefinition *Document::findMacro(const QString &name, int argumentCount, int outputCount) const
@@ -1282,6 +1383,7 @@ std::optional<ElementSnapshot> Document::capture(EntityId id) const
         data.comment = model->comment();
         data.lookup = model->lookup();
         data.parameterRange = model->parameterRange();
+        data.boundaryCheck = model->boundaryCheck();
         data.modelParameter = model->isModelParameter();
         if (const auto *dataVariable = dynamic_cast<const DataVariable *>(model)) {
             data.dataInterpolation = dataVariable->interpolationMode();
@@ -1328,6 +1430,7 @@ std::unique_ptr<DocumentElement> Document::makeElement(const ElementSnapshot &da
         return nullptr;
     if (!validLookupData(data.kind, data.lookup)
         || !validParameterData(data)
+        || !validBoundaryData(data)
         || !validDataDefinition(*this, data.kind, data.equation, data.dimensions, data.rawSeries))
         return nullptr;
     std::unique_ptr<DocumentElement> element;
@@ -1379,6 +1482,7 @@ std::unique_ptr<DocumentElement> Document::makeElement(const ElementSnapshot &da
         model->setComment(data.comment);
         model->setLookup(data.lookup);
         model->setParameterRange(data.parameterRange);
+        model->setBoundaryCheck(defaultBoundaryData(data));
         model->setModelParameter(data.modelParameter);
         if (auto *stock = dynamic_cast<Stock *>(element.get()))
             stock->setInitialEquation(makeFormula(data.initialEquation));
@@ -1421,7 +1525,9 @@ bool Document::replaceDefinition(const ElementSnapshot &data)
     if (!current || !replaceableDefinitionKind(current->kind()) || !replaceableDefinitionKind(data.kind)
         || current->kind() == data.kind)
         return false;
-    std::unique_ptr<DocumentElement> replacement = makeElement(data, data.id, true);
+    ElementSnapshot replacementData = data;
+    replacementData.boundaryCheck.reset();
+    std::unique_ptr<DocumentElement> replacement = makeElement(replacementData, data.id, true);
     if (!replacement)
         return false;
     const QString oldName = current->displayName();
@@ -1448,12 +1554,15 @@ bool Document::apply(const ElementSnapshot &data)
         return restore(data);
     if (element->kind() != data.kind)
         return replaceDefinition(data);
+    ElementSnapshot normalized = data;
+    if (data.kind == ElementKind::Variable && literalVariableData(data))
+        normalized.boundaryCheck.reset();
     if ((data.kind == ElementKind::LoopIdentifier && data.loopSerial <= 0)
         || (data.kind != ElementKind::LoopIdentifier && data.loopSerial != 0)
         || (data.kind == ElementKind::Chart && !validChartData(data.chartData))
         || (data.kind == ElementKind::SliderGroup && !validSliderGroupData(data.sliderGroupData)))
         return false;
-    if (!validLookupData(data.kind, data.lookup) || !validParameterData(data))
+    if (!validLookupData(data.kind, data.lookup) || !validParameterData(data) || !validBoundaryData(normalized))
         return false;
     if (dynamic_cast<ModelElement *>(element)
         && (!validArrayData(data.dimensions, data.elementEquations,
@@ -1478,6 +1587,7 @@ bool Document::apply(const ElementSnapshot &data)
         model->setComment(data.comment);
         model->setLookup(data.lookup);
         model->setParameterRange(data.parameterRange);
+        model->setBoundaryCheck(defaultBoundaryData(normalized));
         model->setModelParameter(data.modelParameter);
         if (auto *stock = dynamic_cast<Stock *>(element))
             stock->setInitialEquation(makeFormula(data.initialEquation));
@@ -1565,11 +1675,18 @@ bool Document::setEquation(EntityId id, const QString &equation)
     }
     Formula formula = makeFormula(equation);
     const std::optional<double> literal = numericLiteralValue(formula);
+    const bool wasLiteral = numericLiteralValue(model->formula()).has_value();
     if (model->isModelParameter()
         && (!model->dimensions().isEmpty() || !literal || !std::isfinite(*literal))) {
         return false;
     }
     model->setEquation(std::move(formula));
+    if (model->kind() == ElementKind::Variable) {
+        if (literal)
+            model->setBoundaryCheck(std::nullopt);
+        else if (wasLiteral || !model->boundaryCheck())
+            model->setBoundaryCheck(BoundaryCheck {});
+    }
     if (model->isModelParameter()) {
         const auto &range = model->parameterRange();
         if (!range || *literal < range->minimum || *literal > range->maximum)
@@ -1762,6 +1879,19 @@ bool Document::setParameterRange(EntityId id, const std::optional<SimulationRang
     return true;
 }
 
+bool Document::setBoundaryCheck(EntityId id, const BoundaryCheck &boundary)
+{
+    auto *model = dynamic_cast<ModelElement *>(findMutable(id));
+    if (!model || (model->kind() != ElementKind::Stock && model->kind() != ElementKind::Flow
+            && model->kind() != ElementKind::Variable)
+        || (model->kind() == ElementKind::Variable && numericLiteralValue(model->formula()))
+        || !validBoundaryValues(model->kind(), boundary)) {
+        return false;
+    }
+    model->setBoundaryCheck(boundary);
+    return true;
+}
+
 bool Document::setModelParameter(EntityId id, bool parameter)
 {
     auto *model = dynamic_cast<ModelElement *>(findMutable(id));
@@ -1901,6 +2031,7 @@ void Document::clear()
     m_dimensions.clear();
     m_invokableIndex.clear();
     m_macros.clear();
+    m_assertions.clear();
     m_nextNameSuffix.clear();
     m_views.clear();
     m_views.push_back(std::make_unique<ViewDefinition>(*this, kDefaultViewId, QStringLiteral("Default"), 1));
@@ -1932,6 +2063,11 @@ void Document::rebuildFormulas()
         rebuilt.emplace(definition->signature(), std::move(definition));
     }
     m_macros = std::move(rebuilt);
+    for (ConditionalAssertion &assertion : m_assertions) {
+        auto rebuiltAssertion = makeAssertion(assertion.data());
+        if (rebuiltAssertion)
+            assertion = std::move(*rebuiltAssertion);
+    }
 }
 
 bool Document::validChartData(const ChartDefinition::Data &data)
@@ -2119,6 +2255,24 @@ void Document::updateReferences(EntityId, const QString &oldName, const QString 
     }
     for (auto &update : updates)
         updateMacro(update.first, update.second);
+    for (ConditionalAssertion &assertion : m_assertions) {
+        ConditionalAssertionData data = assertion.data();
+        const QString precondition = renameReferenceSource(data.precondition, oldName, symbols, rename);
+        QVector<QString> consequences;
+        bool changed = precondition != data.precondition;
+        data.precondition = precondition;
+        for (const QString &consequence : data.consequences) {
+            const QString updated = renameReferenceSource(consequence, oldName, symbols, rename);
+            changed = changed || updated != consequence;
+            consequences.push_back(updated);
+        }
+        data.consequences = consequences;
+        if (changed) {
+            auto updated = makeAssertion(std::move(data));
+            if (updated)
+                assertion = std::move(*updated);
+        }
+    }
 }
 
 } // namespace qds::core
