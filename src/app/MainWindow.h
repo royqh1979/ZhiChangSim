@@ -82,6 +82,7 @@ private:
     void editLookup(qds::core::EntityId id);
     void editData(qds::core::EntityId id);
     void editMacro(const qds::core::MacroSignature &signature);
+    void editAssertion(const QString &nameKey);
     void editDisplayProperties(qds::core::EntityId id);
     void restoreWindowLayout();
     void saveWindowLayout();
@@ -101,6 +102,7 @@ private:
     void refreshValidation();
     void updateIssueList(const QVector<qds::core::ModelIssue> &issues, const QString &emptyMessage = QString());
     void presentIssues(const QVector<qds::core::ModelIssue> &issues, const QString &emptyMessage = QString());
+    void presentAssertionIssues(const QVector<qds::core::ModelIssue> &issues, const QString &runName);
     void updateRecentFiles();
     void updateStatusIndicators();
     enum class SimulationResultView {
@@ -174,6 +176,7 @@ private:
     };
     QHash<qds::core::EntityId, ChartRunSession> m_chartSessions;
     QListWidget *m_issueList = nullptr;
+    bool m_assertionIssuesVisible = false;
     QMenu *m_recentMenu = nullptr;
     QMenu *m_panelsMenu = nullptr;
     QMenu *m_toolbarsMenu = nullptr;
@@ -187,6 +190,7 @@ private:
     QAction *m_cancelAction = nullptr;
     QAction *m_liveSimulationAction = nullptr;
     QAction *m_interactiveSimulationAction = nullptr;
+    QAction *m_assertionCheckingAction = nullptr;
     QToolBar *m_interactiveToolBar = nullptr;
     QAction *m_interactiveBackwardAction = nullptr;
     QAction *m_interactiveForwardAction = nullptr;

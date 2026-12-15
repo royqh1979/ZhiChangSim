@@ -80,6 +80,8 @@ public:
     void cancel();
     void reset();
 
+    bool setAssertionCheckingEnabled(bool enabled);
+    bool assertionCheckingEnabled() const { return m_assertionCheckingEnabled; }
     bool setLiveSimulationEnabled(bool enabled);
     bool liveSimulationEnabled() const { return m_liveSimulationEnabled; }
     bool requestLiveRun();
@@ -138,6 +140,7 @@ signals:
     void sensitivityTerminated(std::shared_ptr<const qds::core::SensitivityResult> result);
     void experimentProgress(int completedRuns, int totalRuns);
     void experimentTerminated(std::shared_ptr<const qds::core::ExperimentResult> result);
+    void assertionCheckingChanged(bool enabled);
     void liveSimulationChanged(bool enabled);
     void liveRunReady(std::shared_ptr<const qds::core::SimulationRun> run);
     void interactiveSimulationChanged(bool enabled);
@@ -145,6 +148,7 @@ signals:
     void namedRunsChanged();
     void workbenchVariableChanged();
     void compilationFailed(const QVector<qds::core::ModelIssue> &issues);
+    void assertionIssuesDetected(const QVector<qds::core::ModelIssue> &issues, const QString &runName);
     void errorOccurred(const QString &message);
 
 private:
@@ -166,6 +170,7 @@ private:
     bool loadEntry(RunCatalogEntry &entry, QString *errorMessage);
     bool persistMemoryRuns();
     void publishInteractiveResult(const qds::core::SimulationRun &result);
+    bool reportAssertionIssues(const QVector<qds::core::ModelIssue> &issues, const QString &runName);
     std::optional<qds::core::ModelIssue> setInteractiveCurrentValueHeld(qds::core::EntityId id, bool held);
     QHash<qds::core::EntityId, double> interactiveCurrentValues() const;
 
@@ -200,6 +205,8 @@ private:
     bool m_customResultsDirectory = false;
     quint64 m_compilationCount = 0;
     TaskKind m_taskKind = TaskKind::None;
+    bool m_assertionCheckingEnabled = false;
+    bool m_cachedAssertionsEnabled = false;
     bool m_liveSimulationEnabled = false;
     quint32 m_liveSessionSeed = 0;
     quint32 m_liveSessionSerial = 0;

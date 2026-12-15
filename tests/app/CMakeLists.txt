@@ -2,6 +2,7 @@ add_executable(test-app
     TestAppMain.cpp
     TestEditor.cpp
     TestSimulationController.cpp
+    TestAssertionUI.cpp
     TestLiveSimulation.cpp
     TestInteractiveSimulation.cpp
     TestRunCatalog.cpp
@@ -27,6 +28,7 @@ target_compile_definitions(test-app PRIVATE
 qds_configure_test_target(test-app)
 qds_add_suite_test(editor-commands test-app TestEditor)
 qds_add_suite_test(editor-simulation-controller test-app TestSimulationController)
+qds_add_suite_test(editor-assertions test-app TestAssertionUI)
 qds_add_suite_test(editor-live-simulation test-app TestLiveSimulation)
 qds_add_suite_test(editor-interactive-simulation test-app TestInteractiveSimulationUi)
 qds_add_suite_test(editor-run-catalog test-app TestRunCatalog)

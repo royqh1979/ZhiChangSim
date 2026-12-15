@@ -350,7 +350,8 @@ bool SimulationController::prepareSimulationPlan(const QString &externalDataBase
     }
     setStatus(SimulationSessionStatus::Compiling);
     const quint64 compilationRevision = m_documentController->compilationRevision();
-    if (!m_cachedPlan || m_cachedCompilationRevision != compilationRevision) {
+    if (!m_cachedPlan || m_cachedCompilationRevision != compilationRevision
+        || m_cachedAssertionsEnabled != m_assertionCheckingEnabled) {
         m_cachedPlan.reset();
         m_cachedVariables.clear();
         m_cachedCauses.clear();
@@ -369,7 +370,7 @@ bool SimulationController::prepareSimulationPlan(const QString &externalDataBase
         externalContext.baseDirectory = externalDataBaseDirectory;
         ++m_compilationCount;
         SimulationCompileResult compiled = qds::io::compileSimulationWithExternalData(*model, externalContext,
-            compilationRevision);
+            compilationRevision, m_assertionCheckingEnabled);
         if (compiled.cancelled) {
             setStatus(SimulationSessionStatus::Cancelled);
             return false;
@@ -383,6 +384,7 @@ bool SimulationController::prepareSimulationPlan(const QString &externalDataBase
         m_cachedCauses = planCauses(*compiled.plan);
         m_cachedPlan = std::make_shared<const SimulationPlan>(std::move(*compiled.plan));
         m_cachedCompilationRevision = compilationRevision;
+        m_cachedAssertionsEnabled = m_assertionCheckingEnabled;
     }
     return true;
 }
@@ -521,6 +523,17 @@ void SimulationController::launchWorker(QObject *worker, QThread *thread, quint6
     thread->start();
 }
 
+bool SimulationController::setAssertionCheckingEnabled(bool enabled)
+{
+    if (m_assertionCheckingEnabled == enabled)
+        return true;
+    if (isBusy() || m_liveSimulationEnabled || interactiveSimulationEnabled())
+        return false;
+    m_assertionCheckingEnabled = enabled;
+    emit assertionCheckingChanged(enabled);
+    return true;
+}
+
 bool SimulationController::setLiveSimulationEnabled(bool enabled)
 {
     if (m_liveSimulationEnabled == enabled)
@@ -613,7 +626,8 @@ bool SimulationController::setInteractiveSimulationEnabled(bool enabled)
     const SimulationRun initial = session->initialize();
     if (initial.status() != SimulationRunStatus::Completed) {
         setStatus(SimulationSessionStatus::Failed);
-        emit compilationFailed(initial.issues());
+        if (!reportAssertionIssues(initial.issues(), QStringLiteral("Interactive")))
+            emit compilationFailed(initial.issues());
         return false;
     }
     m_interactivePlan = m_cachedPlan;
@@ -646,8 +660,10 @@ bool SimulationController::advanceInteractive(quint64 stepCount)
         ? result : m_interactiveSession->currentResult());
     if (result.status() == SimulationRunStatus::Completed)
         return true;
-    if (!result.issues().isEmpty())
+    if (!reportAssertionIssues(result.issues(), QStringLiteral("Interactive"))
+        && !result.issues().isEmpty()) {
         emit errorOccurred(result.issues().first().message);
+    }
     return false;
 }
 
@@ -790,8 +806,11 @@ void SimulationController::cancel()
 
 void SimulationController::reset()
 {
+    const bool hadAssertionChecking = m_assertionCheckingEnabled;
     const bool hadLiveSession = m_liveSimulationEnabled || m_liveRun != nullptr;
     const bool hadInteractiveSession = interactiveSimulationEnabled() || m_interactiveRun != nullptr;
+    m_assertionCheckingEnabled = false;
+    m_cachedAssertionsEnabled = false;
     m_liveSimulationEnabled = false;
     ++m_generation;
     if (m_cancelRequested)
@@ -831,6 +850,8 @@ void SimulationController::reset()
     m_interactiveSnapshotValues.reset();
     emit workbenchVariableChanged();
     m_nextRunId = 1;
+    if (hadAssertionChecking)
+        emit assertionCheckingChanged(false);
     if (hadLiveSession) {
         emit liveRunReady({});
         emit liveSimulationChanged(false);
@@ -1324,6 +1345,16 @@ void SimulationController::setStatus(SimulationSessionStatus status)
     emit busyChanged(isBusy());
 }
 
+bool SimulationController::reportAssertionIssues(const QVector<ModelIssue> &issues, const QString &runName)
+{
+    const bool found = std::any_of(issues.begin(), issues.end(), [](const ModelIssue &issue) {
+        return issue.code.startsWith(QStringLiteral("assertion-"));
+    });
+    if (found)
+        emit assertionIssuesDetected(issues, runName);
+    return found;
+}
+
 void SimulationController::workerFinished(std::shared_ptr<const SimulationRun> run, quint64 generation)
 {
     if (generation != m_generation || !m_activeRequest)
@@ -1391,6 +1422,7 @@ void SimulationController::workerFinished(std::shared_ptr<const SimulationRun> r
     case SimulationRunStatus::Failed:
         m_lastRunId = 0;
         setStatus(SimulationSessionStatus::Failed);
+        reportAssertionIssues(m_lastRun->issues(), m_activeRequest->runName);
         break;
     }
     emit runTerminated(m_lastRun);
@@ -1414,6 +1446,7 @@ void SimulationController::liveWorkerFinished(std::shared_ptr<const SimulationRu
         break;
     case SimulationRunStatus::Failed:
         setStatus(SimulationSessionStatus::Failed);
+        reportAssertionIssues(run->issues(), QStringLiteral("Live"));
         break;
     }
 }

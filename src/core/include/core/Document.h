@@ -107,6 +107,7 @@ public:
     const MacroDefinition *findMacroByNameKey(const QString &nameKey, int argumentCount, int outputCount = 1) const;
     MacroRange macros() const { return MacroRange(m_macros); }
     bool defineAssertion(ConditionalAssertionData data);
+    bool restoreAssertion(ConditionalAssertionData data, int index);
     bool setAssertion(const QString &nameKey, ConditionalAssertionData data);
     bool removeAssertion(const QString &nameKey);
     const ConditionalAssertion *findAssertion(const QString &nameKey) const;

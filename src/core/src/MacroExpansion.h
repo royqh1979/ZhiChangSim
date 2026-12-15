@@ -88,6 +88,6 @@ struct AssertionExpansionResult {
 };
 
 MacroExpansionResult expandSimulationModel(const Document &document);
-AssertionExpansionResult expandSimulationAssertions(const Document &document);
+AssertionExpansionResult expandSimulationAssertions(const Document &document, bool includeDisabled = false);
 
 } // namespace qds::core

@@ -1,6 +1,6 @@
 # Simulation Assertions 总体设计
 
-状态：第 1 批“被动断言 Core”已实现并完成测试与 profile，等待用户审核；其余批次待评审。本文统一 Boundary Check、Conditional Assertion 和输入网格检查；实现按第 12 节分批，每批独立审核，不因总体设计一次获批而自动连续实施。
+状态：第 1 批“被动断言 Core”与第 2 批“被动断言 UI”已实现并完成测试与 profile，第 2 批等待用户审核；其余批次待评审。本文统一 Boundary Check、Conditional Assertion 和输入网格检查；实现按第 12 节分批，每批独立审核，不因总体设计一次获批而自动连续实施。
 
 ## 1. 定位与范围
 

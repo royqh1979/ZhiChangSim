@@ -100,12 +100,12 @@ private:
     MonteCarloSettings m_after;
 };
 
-class MacroCommand : public QUndoCommand
+class DocumentCommand : public QUndoCommand
 {
 public:
     using Apply = std::function<void(bool)>;
 
-    MacroCommand(const Apply &apply, bool alreadyApplied)
+    DocumentCommand(const Apply &apply, bool alreadyApplied)
         : m_apply(apply)
         , m_alreadyApplied(alreadyApplied)
     {
@@ -1070,16 +1070,16 @@ bool DocumentController::defineMacro(const MacroDefinitionData &macro)
         return false;
     const MacroSignature signature {normalizeIdentifier(macro.displayName), int(macro.parameters.size()),
         int(macro.outputs.size()) + 1};
-    auto *command = new MacroCommand([this, signature, macro](bool after) {
+    auto *command = new DocumentCommand([this, signature, macro](bool after) {
         if (after)
             m_document.defineMacro(macro);
         else
             m_document.removeMacro(signature);
-        notifyMacroChange();
+        notifyDefinitionChange();
     }, true);
     command->setText(tr("Define macro"));
     m_undoStack.push(command);
-    notifyMacroChange();
+    notifyDefinitionChange();
     return true;
 }
 
@@ -1093,16 +1093,16 @@ bool DocumentController::setMacro(const MacroSignature &signature, const MacroDe
         return false;
     const MacroSignature updated {normalizeIdentifier(macro.displayName), int(macro.parameters.size()),
         int(macro.outputs.size()) + 1};
-    auto *command = new MacroCommand([this, signature, updated, macro, previous](bool after) {
+    auto *command = new DocumentCommand([this, signature, updated, macro, previous](bool after) {
         if (after)
             m_document.updateMacro(signature, macro);
         else
             m_document.updateMacro(updated, previous);
-        notifyMacroChange();
+        notifyDefinitionChange();
     }, true);
     command->setText(tr("Edit macro"));
     m_undoStack.push(command);
-    notifyMacroChange();
+    notifyDefinitionChange();
     return true;
 }
 
@@ -1114,20 +1114,88 @@ bool DocumentController::removeMacro(const MacroSignature &signature)
     const MacroDefinitionData macro = existing->data();
     if (!m_document.removeMacro(signature))
         return false;
-    auto *command = new MacroCommand([this, signature, macro](bool after) {
+    auto *command = new DocumentCommand([this, signature, macro](bool after) {
         if (after)
             m_document.removeMacro(signature);
         else
             m_document.defineMacro(macro);
-        notifyMacroChange();
+        notifyDefinitionChange();
     }, true);
     command->setText(tr("Remove macro"));
     m_undoStack.push(command);
-    notifyMacroChange();
+    notifyDefinitionChange();
     return true;
 }
 
-void DocumentController::notifyMacroChange()
+bool DocumentController::defineAssertion(const ConditionalAssertionData &assertion)
+{
+    if (!m_document.defineAssertion(assertion))
+        return false;
+    const QString nameKey = normalizeIdentifier(assertion.displayName);
+    auto *command = new DocumentCommand([this, nameKey, assertion](bool after) {
+        if (after)
+            m_document.defineAssertion(assertion);
+        else
+            m_document.removeAssertion(nameKey);
+        notifyDefinitionChange();
+    }, true);
+    command->setText(tr("Define assertion"));
+    m_undoStack.push(command);
+    notifyDefinitionChange();
+    return true;
+}
+
+bool DocumentController::setAssertion(const QString &nameKey, const ConditionalAssertionData &assertion)
+{
+    const ConditionalAssertion *existing = m_document.findAssertion(nameKey);
+    if (!existing)
+        return false;
+    const ConditionalAssertionData previous = existing->data();
+    if (previous == assertion)
+        return true;
+    if (!m_document.setAssertion(nameKey, assertion))
+        return false;
+    const QString updated = normalizeIdentifier(assertion.displayName);
+    auto *command = new DocumentCommand([this, nameKey, updated, assertion, previous](bool after) {
+        if (after)
+            m_document.setAssertion(nameKey, assertion);
+        else
+            m_document.setAssertion(updated, previous);
+        notifyDefinitionChange();
+    }, true);
+    command->setText(tr("Edit assertion"));
+    m_undoStack.push(command);
+    notifyDefinitionChange();
+    return true;
+}
+
+bool DocumentController::removeAssertion(const QString &nameKey)
+{
+    const ConditionalAssertion *existing = m_document.findAssertion(nameKey);
+    if (!existing)
+        return false;
+    const ConditionalAssertionData assertion = existing->data();
+    int index = 0;
+    while (index < static_cast<int>(m_document.assertions().size())
+        && m_document.assertions()[index].nameKey() != nameKey) {
+        ++index;
+    }
+    if (!m_document.removeAssertion(nameKey))
+        return false;
+    auto *command = new DocumentCommand([this, nameKey, assertion, index](bool after) {
+        if (after)
+            m_document.removeAssertion(nameKey);
+        else
+            m_document.restoreAssertion(assertion, index);
+        notifyDefinitionChange();
+    }, true);
+    command->setText(tr("Remove assertion"));
+    m_undoStack.push(command);
+    notifyDefinitionChange();
+    return true;
+}
+
+void DocumentController::notifyDefinitionChange()
 {
     ++m_simulationRevision;
     ++m_compilationRevision;

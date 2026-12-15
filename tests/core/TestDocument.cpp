@@ -2,6 +2,7 @@
 #include <core/Identifier.h>
 #include <core/formula/Analysis.h>
 #include <core/Validation.h>
+#include <core/simulation/Simulation.h>
 
 #include <QVector>
 #include <QtTest>
@@ -996,6 +997,28 @@ void TestDocument::validation()
 
     document.setEquation(first, "\u5E93\u5B58 + ");
     QVERIFY(!validateDocument(document).empty());
+
+    Document assertions;
+    const EntityId input = assertions.createVariable(kDefaultViewId, ElementKind::Variable);
+    assertions.setEquation(input, "TIME");
+    ConditionalAssertionData invalid;
+    invalid.displayName = "Random assertion";
+    invalid.consequences = {QStringLiteral("RANDOM(0, 1)")};
+    QVERIFY(assertions.defineAssertion(invalid));
+    QVector<ModelIssue> assertionIssues = validateSimulationAssertions(assertions);
+    QCOMPARE(assertionIssues.size(), 1);
+    QCOMPARE(assertionIssues.front().code, QStringLiteral("impure-assertion"));
+    QCOMPARE(assertionIssues.front().severity, IssueSeverity::Error);
+    invalid.enabled = false;
+    QVERIFY(assertions.setAssertion(QStringLiteral("random_assertion"), invalid));
+    assertionIssues = validateSimulationAssertions(assertions);
+    QCOMPARE(assertionIssues.size(), 1);
+    QCOMPARE(assertionIssues.front().code, QStringLiteral("impure-assertion"));
+    QCOMPARE(assertionIssues.front().severity, IssueSeverity::Warning);
+    const QVector<ModelIssue> allIssues = validateDocument(assertions);
+    QVERIFY(std::any_of(allIssues.begin(), allIssues.end(), [](const ModelIssue &issue) {
+        return issue.code == QStringLiteral("impure-assertion") && issue.severity == IssueSeverity::Warning;
+    }));
 }
 
 QObject *createTestDocument()

@@ -5,6 +5,7 @@
 
 QObject *createTestEditor();
 QObject *createTestSimulationController();
+QObject *createTestAssertionUI();
 QObject *createTestLiveSimulation();
 QObject *createTestInteractiveSimulationUi();
 QObject *createTestRunCatalog();
@@ -27,6 +28,7 @@ int main(int argc, char **argv)
     qds::testing::TestSuiteRunner runner(argc, argv);
     runner.run(createTestEditor);
     runner.run(createTestSimulationController);
+    runner.run(createTestAssertionUI);
     runner.run(createTestLiveSimulation);
     runner.run(createTestInteractiveSimulationUi);
     runner.run(createTestRunCatalog);

@@ -3716,8 +3716,8 @@ QVector<EntityId> SimulationPlan::references(EntityId dependent) const
     return sortedIds(source != data.m_sourceReferences.constEnd() ? source.value() : data.m_references.value(dependent));
 }
 
-SimulationCompileResult compileSimulation(const Document &document, quint64 compilationRevision,
-    const QHash<QString, DataSeries> *externalSeries, bool assertionsEnabled)
+SimulationCompileResult compileSimulationInternal(const Document &document, quint64 compilationRevision,
+    const QHash<QString, DataSeries> *externalSeries, bool assertionsEnabled, bool includeDisabledAssertions)
 {
     SimulationCompileResult result;
     const SimulationSettings &settings = document.simulationSettings();
@@ -3891,16 +3891,16 @@ SimulationCompileResult compileSimulation(const Document &document, quint64 comp
             planData(plan).m_assertions.boundaries.push_back({element.id(),
                 planData(plan).m_stateSlots.value(element.id()), element.displayName(), boundary.minimum, boundary.maximum});
         }
-        const bool hasActiveConditional = std::any_of(document.assertions().begin(), document.assertions().end(),
+        const bool hasActiveConditional = includeDisabledAssertions || std::any_of(document.assertions().begin(), document.assertions().end(),
             [](const ConditionalAssertion &assertion) { return assertion.enabled(); });
         if (hasActiveConditional) {
-            AssertionExpansionResult expandedAssertions = expandSimulationAssertions(document);
+            AssertionExpansionResult expandedAssertions = expandSimulationAssertions(document, includeDisabledAssertions);
             result.issues.append(expandedAssertions.issues);
             if (!result.issues.empty())
                 return result;
             for (std::size_t index = 0; index < document.assertions().size(); ++index) {
                 const ConditionalAssertion &source = document.assertions()[index];
-                if (!source.enabled())
+                if (!source.enabled() && !includeDisabledAssertions)
                     continue;
                 ConditionalAssertionPlan compiledAssertion;
                 compiledAssertion.displayName = source.displayName();
@@ -4032,6 +4032,45 @@ SimulationCompileResult compileSimulation(const Document &document, quint64 comp
     if (result.issues.empty())
         result.plan = std::move(plan);
     return result;
+}
+
+SimulationCompileResult compileSimulation(const Document &document, quint64 compilationRevision,
+    const QHash<QString, DataSeries> *externalSeries, bool assertionsEnabled)
+{
+    return compileSimulationInternal(document, compilationRevision, externalSeries, assertionsEnabled, false);
+}
+
+QVector<ModelIssue> validateSimulationAssertions(const Document &document)
+{
+    QVector<ModelIssue> issues;
+    QSet<QString> assertionNames;
+    QSet<QString> disabledNames;
+    for (const ConditionalAssertion &assertion : document.assertions()) {
+        assertionNames.insert(assertion.nameKey());
+        if (!assertion.enabled())
+            disabledNames.insert(assertion.nameKey());
+        const IssueSeverity severity = assertion.enabled() ? IssueSeverity::Error : IssueSeverity::Warning;
+        for (const FormulaIssue &issue : assertion.precondition().issues())
+            issues.push_back({assertion.nameKey(), severity, issue.message, QStringLiteral("parse"), issue.span});
+        for (const Formula &consequence : assertion.consequences()) {
+            for (const FormulaIssue &issue : consequence.issues())
+                issues.push_back({assertion.nameKey(), severity, issue.message, QStringLiteral("parse"), issue.span});
+        }
+    }
+    SimulationCompileResult compiled = compileSimulationInternal(document, 0, nullptr, true, true);
+    for (ModelIssue issue : compiled.issues) {
+        if (!assertionNames.contains(issue.elementNameKey))
+            continue;
+        if (disabledNames.contains(issue.elementNameKey))
+            issue.severity = IssueSeverity::Warning;
+        const bool duplicate = std::any_of(issues.begin(), issues.end(), [&issue](const ModelIssue &existing) {
+            return existing.elementNameKey == issue.elementNameKey && existing.message == issue.message
+                && existing.code == issue.code && existing.span == issue.span;
+        });
+        if (!duplicate)
+            issues.push_back(std::move(issue));
+    }
+    return issues;
 }
 
 SimulationRun SimulationRun::withInteractiveEditLog(QVector<InteractiveEditEntry> entries) const

@@ -18,6 +18,7 @@ constexpr int categoryRankRole = Qt::UserRole + 1;
 constexpr int macroNameRole = Qt::UserRole + 3;
 constexpr int macroParametersRole = Qt::UserRole + 4;
 constexpr int macroOutputsRole = Qt::UserRole + 5;
+constexpr int assertionNameRole = Qt::UserRole + 6;
 
 QString macroEntryKey(const MacroSignature &signature)
 {
@@ -77,6 +78,8 @@ QString ModelPanel::categoryName(Category category) const
         return tr("Data");
     case Category::Macros:
         return tr("Macros");
+    case Category::Assertions:
+        return tr("Assertions");
     }
     return tr("Other");
 }
@@ -101,6 +104,10 @@ void ModelPanel::activateItem(QTreeWidgetItem *item)
 {
     if (!item || !(item->flags() & Qt::ItemIsSelectable))
         return;
+    if (item->parent() && static_cast<Category>(item->data(0, categoryRankRole).toInt()) == Category::Assertions) {
+        emit assertionActivated(item->data(0, assertionNameRole).toString());
+        return;
+    }
     const qulonglong id = item->data(0, Qt::UserRole).toULongLong();
     if (id != 0) {
         if (m_controller && !m_controller->document().view(m_controller->activeViewId()).isProjected(id))
@@ -121,8 +128,16 @@ void ModelPanel::showContextMenu(const QPoint &position)
         action->setObjectName(QStringLiteral("newMacroAction"));
         connect(action, &QAction::triggered, this, [this]() { emit macroActivated(MacroSignature {}); });
     }
+    if (categoryItem && category == Category::Assertions) {
+        QAction *action = menu.addAction(tr("New Assertion..."));
+        action->setObjectName(QStringLiteral("newAssertionAction"));
+        action->setEnabled(!m_lockAction || !m_lockAction->isChecked());
+        connect(action, &QAction::triggered, this, [this]() { emit assertionActivated(QString()); });
+    }
     const qulonglong id = item && !categoryItem ? item->data(0, Qt::UserRole).toULongLong() : 0;
     const bool isMacro = item && !categoryItem && category == Category::Macros;
+    const bool isAssertion = item && !categoryItem && category == Category::Assertions;
+    const QString assertionName = isAssertion ? item->data(0, assertionNameRole).toString() : QString();
     if (id != 0 && !isMacro && m_controller) {
         const bool projected = m_controller->document().view(m_controller->activeViewId()).isProjected(id);
         const bool locked = m_lockAction && m_lockAction->isChecked();
@@ -137,13 +152,15 @@ void ModelPanel::showContextMenu(const QPoint &position)
         });
         menu.addSeparator();
     }
-    if (id != 0 || isMacro) {
+    if (id != 0 || isMacro || isAssertion) {
         QAction *edit = menu.addAction(tr("Edit..."));
         edit->setObjectName(QStringLiteral("editElementAction"));
         const MacroSignature signature {item->data(0, macroNameRole).toString(),
             item->data(0, macroParametersRole).toInt(), item->data(0, macroOutputsRole).toInt()};
-        connect(edit, &QAction::triggered, this, [this, id, category, isMacro, signature]() {
-            if (isMacro)
+        connect(edit, &QAction::triggered, this, [this, id, category, isMacro, isAssertion, assertionName, signature]() {
+            if (isAssertion)
+                emit assertionActivated(assertionName);
+            else if (isMacro)
                 emit macroActivated(signature);
             else if (category == Category::Lookups)
                 emit lookupActivated(static_cast<EntityId>(id));
@@ -155,7 +172,7 @@ void ModelPanel::showContextMenu(const QPoint &position)
         QAction *remove = menu.addAction(tr("Delete from Model..."));
         remove->setObjectName(QStringLiteral("deleteElementAction"));
         remove->setEnabled(!m_lockAction || !m_lockAction->isChecked());
-        connect(remove, &QAction::triggered, this, [this, id, isMacro, signature]() {
+        connect(remove, &QAction::triggered, this, [this, id, isMacro, isAssertion, assertionName, signature]() {
             if (!m_controller)
                 return;
             const auto answer = QMessageBox::warning(this, tr("Delete from model"),
@@ -163,7 +180,9 @@ void ModelPanel::showContextMenu(const QPoint &position)
                 QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
             if (answer != QMessageBox::Yes)
                 return;
-            if (isMacro)
+            if (isAssertion)
+                m_controller->removeAssertion(assertionName);
+            else if (isMacro)
                 m_controller->removeMacro(signature);
             else
                 m_controller->removeElements({static_cast<EntityId>(id)});
@@ -183,12 +202,14 @@ void ModelPanel::refresh()
     if (!m_controller) {
         m_entries.clear();
         m_macroEntries.clear();
+        m_assertionEntries.clear();
         m_categories.clear();
         m_tree->clear();
         return;
     }
     const Category categories[] = {
-        Category::Stocks, Category::Flows, Category::Variables, Category::Lookups, Category::Data, Category::Macros};
+        Category::Stocks, Category::Flows, Category::Variables, Category::Lookups, Category::Data, Category::Macros,
+        Category::Assertions};
     m_tree->setUpdatesEnabled(false);
     for (auto it = m_entries.begin(); it != m_entries.end();) {
         if (m_controller->document().find(it.key())) {
@@ -210,7 +231,19 @@ void ModelPanel::refresh()
         it = m_macroEntries.erase(it);
     }
 
-    for (int categoryRank = 0; categoryRank < 6; ++categoryRank) {
+    QSet<QString> assertionKeys;
+    for (const ConditionalAssertion &assertion : m_controller->document().assertions())
+        assertionKeys.insert(assertion.nameKey());
+    for (auto it = m_assertionEntries.begin(); it != m_assertionEntries.end();) {
+        if (assertionKeys.contains(it.key())) {
+            ++it;
+            continue;
+        }
+        delete it.value();
+        it = m_assertionEntries.erase(it);
+    }
+
+    for (int categoryRank = 0; categoryRank < 7; ++categoryRank) {
         const Category categoryKind = categories[categoryRank];
         QVector<QPair<QString, EntityId>> entries;
         for (const DocumentElement &element : m_controller->document().elements()) {
@@ -238,7 +271,8 @@ void ModelPanel::refresh()
             m_tree->addTopLevelItem(category);
         }
         category->setHidden(false);
-        const int entryCount = categoryKind == Category::Macros ? int(m_controller->document().macros().size()) : entries.size();
+        const int entryCount = categoryKind == Category::Macros ? int(m_controller->document().macros().size())
+            : categoryKind == Category::Assertions ? int(m_controller->document().assertions().size()) : entries.size();
         const QString title = tr("%1 (%2)").arg(categoryName(categoryKind)).arg(entryCount);
         if (category->text(0) != title)
             category->setText(0, title);
@@ -279,6 +313,29 @@ void ModelPanel::refresh()
                     item->setData(0, macroNameRole, signature.nameKey);
                 item->setData(0, macroParametersRole, signature.parameterCount);
                 item->setData(0, macroOutputsRole, signature.outputCount);
+                if (item->parent() != category) {
+                    if (item->parent())
+                        item->parent()->removeChild(item);
+                    category->insertChild(position, item);
+                } else if (category->indexOfChild(item) != position) {
+                    category->removeChild(item);
+                    category->insertChild(position, item);
+                }
+                ++position;
+            }
+        }
+        if (categoryKind == Category::Assertions) {
+            int position = 0;
+            for (const ConditionalAssertion &assertion : m_controller->document().assertions()) {
+                QTreeWidgetItem *item = m_assertionEntries.value(assertion.nameKey(), nullptr);
+                if (!item) {
+                    item = new QTreeWidgetItem;
+                    m_assertionEntries.insert(assertion.nameKey(), item);
+                }
+                if (item->text(0) != assertion.displayName())
+                    item->setText(0, assertion.displayName());
+                item->setData(0, categoryRankRole, categoryRank);
+                item->setData(0, assertionNameRole, assertion.nameKey());
                 if (item->parent() != category) {
                     if (item->parent())
                         item->parent()->removeChild(item);

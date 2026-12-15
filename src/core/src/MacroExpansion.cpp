@@ -496,7 +496,7 @@ MacroExpansionResult expandSimulationModel(const Document &document)
     return result;
 }
 
-AssertionExpansionResult expandSimulationAssertions(const Document &document)
+AssertionExpansionResult expandSimulationAssertions(const Document &document, bool includeDisabled)
 {
     MacroExpansionResult expansion;
     MacroExpander expander(document, expansion);
@@ -506,7 +506,7 @@ AssertionExpansionResult expandSimulationAssertions(const Document &document)
     result.assertions.consequences.resize(definitions.size());
     for (std::size_t index = 0; index < definitions.size() && !expander.failed(); ++index) {
         const ConditionalAssertion &definition = definitions[index];
-        if (!definition.enabled())
+        if (!definition.enabled() && !includeDisabled)
             continue;
         if (definition.precondition().root()) {
             result.assertions.preconditions[index] = expander.expandAssertionFormula(definition.precondition());

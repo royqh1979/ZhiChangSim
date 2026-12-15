@@ -1193,8 +1193,8 @@ void TestEditor::formulaEditorDialog()
     auto *maximum = rangeDialog.findChild<NumericSpinBox *>(QStringLiteral("rangeMaximum"));
     auto *step = rangeDialog.findChild<NumericSpinBox *>(QStringLiteral("rangeStep"));
     QVERIFY(tabs && minimum && maximum && step);
-    QCOMPARE(tabs->count(), 2);
-    QCOMPARE(tabs->tabText(1), QStringLiteral("Parameter range"));
+    QCOMPARE(tabs->count(), 3);
+    QCOMPARE(tabs->tabText(2), QStringLiteral("Simulation range"));
     QCOMPARE(minimum->text(), QStringLiteral("0"));
     QCOMPARE(maximum->text(), QStringLiteral("4"));
     QCOMPARE(step->text(), QStringLiteral("0.02"));
@@ -2013,7 +2013,7 @@ void TestEditor::replaceDocumentResetsScene()
     int visibleCategories = 0;
     for (int index = 0; index < modelTree->topLevelItemCount(); ++index)
         visibleCategories += modelTree->topLevelItem(index)->isHidden() ? 0 : 1;
-    QCOMPARE(visibleCategories, 6);
+    QCOMPARE(visibleCategories, 7);
     QCOMPARE(controller.undoStack().count(), 0);
     QVERIFY(controller.undoStack().isClean());
 
@@ -3811,7 +3811,7 @@ void TestEditor::modelPanelSearchAndSorting()
     QCOMPARE(panel.layout()->contentsMargins(), QMargins(5, 5, 5, 5));
     QCOMPARE(panel.layout()->spacing(), 5);
     QCOMPARE(tree->geometry().top() - filter->geometry().bottom() - 1, 5);
-    QCOMPARE(tree->topLevelItemCount(), 6);
+    QCOMPARE(tree->topLevelItemCount(), 7);
     const QStringList expectedCategories {QStringLiteral("Stocks"), QStringLiteral("Flows"), QStringLiteral("Variables"),
         QStringLiteral("Lookups"), QStringLiteral("Data"), QStringLiteral("Macros")};
     for (int index = 0; index < expectedCategories.size(); ++index)
@@ -3909,13 +3909,13 @@ void TestEditor::modelPanelSearchAndSorting()
     filter->setText(QStringLiteral("note"));
     QCOMPARE(visibleCategories().size(), 0);
     filter->clear();
-    QCOMPARE(visibleCategories().size(), 6);
+    QCOMPARE(visibleCategories().size(), 7);
     QCOMPARE(scene.findElements(QStringLiteral("alp")).front(), alpha);
 
     DocumentController emptyController;
     ModelPanel emptyPanel(&emptyController);
     auto *emptyTree = emptyPanel.findChild<QTreeWidget *>(QStringLiteral("modelTree"));
-    QCOMPARE(emptyTree->topLevelItemCount(), 6);
+    QCOMPARE(emptyTree->topLevelItemCount(), 7);
     for (int index = 0; index < emptyTree->topLevelItemCount(); ++index)
         QVERIFY(!emptyTree->topLevelItem(index)->isHidden());
 }
@@ -7216,7 +7216,7 @@ void TestEditor::menuOrganization()
         simulationTitles.push_back(action->text());
     QCOMPARE(simulationTitles, QStringList({QStringLiteral("Run"), QStringLiteral("Cancel"),
         QStringLiteral("Live simulation"), QStringLiteral("Take snapshot"), QStringLiteral("Interactive simulation"),
-        QStringLiteral("Sensitivity to all..."),
+        QStringLiteral("Assertion Checking"), QStringLiteral("Sensitivity to all..."),
         QStringLiteral("Monte Carlo..."), QStringLiteral("Graph"), QStringLiteral("Table"), QStringLiteral("Causes Strip"), QStringLiteral("Runs Compare"),
         QStringLiteral("Manage Runs..."), QStringLiteral("Simulation settings"), QStringLiteral("Lock model")}));
     QVERIFY(!simulationTitles.contains(QStringLiteral("Canvas Chart")));

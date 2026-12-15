@@ -30,6 +30,7 @@ signals:
     void lookupActivated(qds::core::EntityId id);
     void dataActivated(qds::core::EntityId id);
     void macroActivated(const qds::core::MacroSignature &signature);
+    void assertionActivated(const QString &nameKey);
 
 private:
     enum class Category {
@@ -38,7 +39,8 @@ private:
         Variables,
         Lookups,
         Data,
-        Macros
+        Macros,
+        Assertions
     };
 
     QString categoryName(Category category) const;
@@ -54,4 +56,5 @@ private:
     QMap<Category, QTreeWidgetItem *> m_categories;
     QHash<qds::core::EntityId, QTreeWidgetItem *> m_entries;
     QHash<QString, QTreeWidgetItem *> m_macroEntries;
+    QHash<QString, QTreeWidgetItem *> m_assertionEntries;
 };

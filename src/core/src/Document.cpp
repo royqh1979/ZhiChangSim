@@ -663,6 +663,17 @@ bool Document::defineAssertion(ConditionalAssertionData data)
     return true;
 }
 
+bool Document::restoreAssertion(ConditionalAssertionData data, int index)
+{
+    auto assertion = makeAssertion(std::move(data));
+    if (!assertion || findAssertion(assertion->nameKey()) || index < 0
+        || index > static_cast<int>(m_assertions.size())) {
+        return false;
+    }
+    m_assertions.insert(m_assertions.begin() + index, std::move(*assertion));
+    return true;
+}
+
 bool Document::setAssertion(const QString &nameKey, ConditionalAssertionData data)
 {
     auto found = std::find_if(m_assertions.begin(), m_assertions.end(), [&nameKey](const ConditionalAssertion &entry) {

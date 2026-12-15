@@ -444,7 +444,7 @@ ExternalDataLoadResult loadExternalData(const Document &document, const External
 }
 
 SimulationCompileResult compileSimulationWithExternalData(const Document &document,
-    const ExternalDataLoadContext &context, quint64 compilationRevision)
+    const ExternalDataLoadContext &context, quint64 compilationRevision, bool assertionsEnabled)
 {
     ExternalDataLoadResult loaded = loadExternalData(document, context);
     if (loaded.cancelled) {
@@ -457,7 +457,7 @@ SimulationCompileResult compileSimulationWithExternalData(const Document &docume
         result.issues = std::move(loaded.issues);
         return result;
     }
-    return qds::core::compileSimulation(document, compilationRevision, &loaded.series);
+    return qds::core::compileSimulation(document, compilationRevision, &loaded.series, assertionsEnabled);
 }
 
 } // namespace qds::io

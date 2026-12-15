@@ -459,7 +459,7 @@ void TestSliderGroups::modelParameterTypesAndInvalidation()
     QVERIFY(!editor.findChild<QCheckBox *>(QStringLiteral("interactiveElement")));
     auto *tabs = editor.findChild<QTabWidget *>(QStringLiteral("formulaTabs"));
     QVERIFY(tabs);
-    QCOMPARE(tabs->tabText(1), QStringLiteral("Parameter range"));
+    QCOMPARE(tabs->tabText(2), QStringLiteral("Simulation range"));
     parameter->setChecked(true);
     editor.accept();
     QVERIFY(controller->document().isModelParameter(flow));

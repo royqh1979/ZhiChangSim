@@ -24,6 +24,13 @@ add_executable(profile-assertions
 target_link_libraries(profile-assertions PRIVATE QDS::Core Qt5::Core)
 add_dependencies(all-profile-targets profile-assertions)
 
+add_executable(profile-assertions-ui
+    AssertionUiProfile.cpp
+    ../../src/app/resources/icons.qrc
+)
+target_link_libraries(profile-assertions-ui PRIVATE QDS::Editor Qt5::Widgets)
+add_dependencies(all-profile-targets profile-assertions-ui)
+
 add_executable(profile-interactive-simulation
     InteractiveSimulationProfile.cpp
 )

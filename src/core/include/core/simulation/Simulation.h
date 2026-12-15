@@ -65,6 +65,8 @@ public:
 private:
     friend SimulationCompileResult compileSimulation(const Document &document, quint64 compilationRevision,
         const QHash<QString, DataSeries> *externalSeries, bool assertionsEnabled);
+    friend SimulationCompileResult compileSimulationInternal(const Document &document, quint64 compilationRevision,
+        const QHash<QString, DataSeries> *externalSeries, bool assertionsEnabled, bool includeDisabledAssertions);
     ArrayLayout(QVector<QString> dimensions, QVector<std::size_t> shape);
 
     QVector<QString> m_dimensions;
@@ -116,6 +118,8 @@ public:
 private:
     friend SimulationCompileResult compileSimulation(const Document &document, quint64 compilationRevision,
         const QHash<QString, DataSeries> *externalSeries, bool assertionsEnabled);
+    friend SimulationCompileResult compileSimulationInternal(const Document &document, quint64 compilationRevision,
+        const QHash<QString, DataSeries> *externalSeries, bool assertionsEnabled, bool includeDisabledAssertions);
     friend class SimulationBinder;
     friend class SimulationScheduler;
     friend class SimulationRunner;
@@ -140,6 +144,7 @@ struct SimulationCompileResult {
 
 SimulationCompileResult compileSimulation(const Document &document, quint64 compilationRevision = 0,
     const QHash<QString, DataSeries> *externalSeries = nullptr, bool assertionsEnabled = false);
+QVector<ModelIssue> validateSimulationAssertions(const Document &document);
 
 enum class SimulationRunStatus {
     Completed,

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - 新增 Simulation Assertions Core：支持标量 Stock/Flow/普通 Variable 的 Boundary Check、Document 级 Conditional Assertion、逐实际积分点检查、同点违例聚合与失败前缀；提供可复现 profile 和 `examples/assertion-checking.qds` 真实示例。运行开关与编辑器界面属于后续批次。
+- 新增被动断言 UI：Simulation 菜单/工具栏提供默认关闭的 Assertion Checking 状态按钮；公式编辑器增加 Boundary Check 页，Model 面板增加 Assertions 分类及断言编辑器，支持完整 undo/redo。Named/Live/Interactive 的断言失败显示在 Model Check 面板并支持元素/断言定位，静态检查结果不被无关成功 Run 清除。
 - 新增逐元素 Model Parameter 角色：支持 Literal Variable、数值 Stock 初值和 Constant Flow，提供模型级 Model Parameters 设置页及公式编辑器公共参数属性区。参数可使用元素 Slider 与画布 Slider 面板，并可逐项进入 Sensitivity/Monte Carlo；三类输入共享 Plan 复用、Live 全量重算、Snapshot 和 `.qdsrun` 元数据，MDL/XMILE 导入自动应用明确默认转换。
 - 参数必须使用标量有限数值 Literal；取消参数角色会删除 Parameter range 并禁用既有面板成员，相关实验配置保留但需恢复声明或显式移除后才能再次执行。新建原生元素默认非参数。
 - 新增统一应用图标：反馈环与 Stock 标识用于窗口、对话框、Windows 可执行文件和 macOS Bundle，提供 SVG、多尺寸 ICO、ICNS 与主 PNG 资源。

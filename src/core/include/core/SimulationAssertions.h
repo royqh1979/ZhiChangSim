@@ -28,6 +28,13 @@ struct ConditionalAssertionData {
     bool enabled = true;
     QString precondition;
     QVector<QString> consequences;
+
+    bool operator==(const ConditionalAssertionData &other) const
+    {
+        return displayName == other.displayName && enabled == other.enabled
+            && precondition == other.precondition && consequences == other.consequences;
+    }
+    bool operator!=(const ConditionalAssertionData &other) const { return !(*this == other); }
 };
 
 class ConditionalAssertion

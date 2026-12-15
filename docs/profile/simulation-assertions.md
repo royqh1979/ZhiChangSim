@@ -49,3 +49,21 @@ cmake --build <RELEASE_BUILD_DIR> --target profile-assertions --parallel
 - false precondition 完全短路 consequences；true precondition 只求值一次，consequence 次数与检查点一致。
 - Euler/RK4 都是初始点加实际完整步数，违例为 54 点；没有 RK 中间阶段检查。
 - 本批不修改积分、状态函数、历史采样或数组执行，也未基于墙钟波动追加优化。后续数组 Boundary 与 Input Grid 必须扩展独立场景，不能复用本批标量结论。
+
+## UI Profile
+
+```bash
+cmake --build <RELEASE_BUILD_DIR> --target profile-assertions-ui --parallel
+<RELEASE_BUILD_DIR>/tests/profile/profile-assertions-ui.exe 100
+```
+
+100 次真实控件构造/刷新及状态切换结果：
+
+| 操作 | 总耗时 ms | 每次 µs | 校验值 |
+| --- | ---: | ---: | ---: |
+| Boundary 对话框构造 | 1279.220 | 12792.200 | 300（3 页 × 100） |
+| Assertion 对话框构造 | 698.518 | 6985.180 | 200（2 consequences × 100） |
+| 100 断言的 Model 面板刷新 | 9.452 | 94.515 | 10000 |
+| 工具栏状态切换 | 0.239 | 2.388 | 50 |
+
+每次面板刷新均核对 7 个分类和 100 个断言条目；状态切换前后 simulation/compilation revision 完全不变。没有逐步创建对话框、重复编译或文档修订。构造计时包含 Qt 控件树建立，不作为仿真执行耗时；核心执行开销以上述 Core profile 为准。

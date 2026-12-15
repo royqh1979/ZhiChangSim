@@ -80,6 +80,9 @@ public:
     bool defineMacro(const qds::core::MacroDefinitionData &macro);
     bool setMacro(const qds::core::MacroSignature &signature, const qds::core::MacroDefinitionData &macro);
     bool removeMacro(const qds::core::MacroSignature &signature);
+    bool defineAssertion(const qds::core::ConditionalAssertionData &assertion);
+    bool setAssertion(const QString &nameKey, const qds::core::ConditionalAssertionData &assertion);
+    bool removeAssertion(const QString &nameKey);
     bool setParameterRange(qds::core::EntityId id, const std::optional<qds::core::SimulationRange> &range);
     bool setModelParameter(qds::core::EntityId id, bool parameter);
     bool setSimulationSettings(const qds::core::SimulationSettings &settings);
@@ -145,7 +148,7 @@ private:
     void applyViewRecord(const qds::core::ViewChangeRecord &record, bool after,
         qds::core::ChangeNotification &notification);
     void updateSimulationRevisions(const qds::core::ChangeSet &changes);
-    void notifyMacroChange();
+    void notifyDefinitionChange();
     void notify(const qds::core::ChangeNotification &notification);
 
     qds::core::Document m_document;
