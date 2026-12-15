@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 形成 13 个带业务背景、操作步骤和预期结果的正式 QDS 示例（新增 12 个并补充既有 Assertions 示例说明），覆盖参数控制、Live/Interactive、Run 管理、Assertions、Lookup、外部数据、状态函数、Monte Carlo/敏感性、宏、数组、市场分配、财务和代数求解；提供可重复生成器、全示例运行/QDS 重开测试、真实 MainWindow 验收和 profile-examples。
 - 修复 Run results 在非 Interactive 状态下直接把 Results/Edit history 表格显示在左上角、覆盖变量选择器的问题；两个页面由 QTabWidget 持有并使用 setTabVisible 随会话显隐，停止或重开对话框不会残留表头或滚动条。
 - 分析结果界面的 Run 列表新增 Apply Model Parameters from Run 右键操作：对 Loaded Current Run 生效，仅更新当前 Model Parameters，非参数 Literal 和参数角色不变。三类参数使用一次原子 undo/redo 和一次通知，no-op 不产生命令，不自动创建新 Run。
 - 修正 Run 过时判定与 Plan 复用的职责：Model Parameter 数值变化不再使历史 Run 过期；非参数 Literal 数值、Model Parameter 角色和模型定义变化会标记 Outdated。Plan 是否重编译独立判断，Live 使用明确的求值通知，角色-only 与 Range 修改不触发冗余重算。

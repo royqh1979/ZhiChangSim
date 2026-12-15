@@ -5,6 +5,7 @@ set(test_io_sources
     TestXmileFile.cpp
     TestViewFiles.cpp
     TestAssertionFiles.cpp
+    TestExamples.cpp
     TestMdlFile.cpp
     TestExternalData.cpp
     TestExperimentExport.cpp
@@ -19,7 +20,10 @@ if(QDS_ENABLE_XMILE_CORPUS_TESTS)
 endif()
 
 add_executable(test-io ${test_io_sources})
-target_include_directories(test-io PRIVATE "${CMAKE_SOURCE_DIR}/src/io/src")
+target_include_directories(test-io PRIVATE
+    "${CMAKE_SOURCE_DIR}/src/io/src"
+    "${CMAKE_SOURCE_DIR}/examples"
+)
 target_link_libraries(test-io PRIVATE QDS::IO Qt5::Test)
 if(TARGET Qt5::Zlib)
     target_link_libraries(test-io PRIVATE Qt5::Zlib)
@@ -29,6 +33,7 @@ else()
 endif()
 
 target_compile_definitions(test-io PRIVATE
+    QDS_EXAMPLES_DIR="${CMAKE_SOURCE_DIR}/examples"
     QDS_ASSERTION_EXAMPLE_PATH="${CMAKE_SOURCE_DIR}/examples/assertion-checking.qds"
     QDS_SIR_XMILE_PATH="${CMAKE_SOURCE_DIR}/3rdparty/test-models/samples/SIR/SIR.xmile"
     QDS_SIR_RECIPROCAL_XMILE_PATH="${CMAKE_SOURCE_DIR}/3rdparty/test-models/samples/SIR/SIR_reciprocal-dt.xmile"
@@ -143,6 +148,7 @@ qds_configure_test_target(test-io)
 qds_add_suite_test(io-xmile test-io TestXmileFile)
 qds_add_suite_test(io-view-files test-io TestViewFiles)
 qds_add_suite_test(io-assertions test-io TestAssertionFiles)
+qds_add_suite_test(io-examples test-io TestExamples)
 qds_add_suite_test(io-mdl test-io TestMdlFile)
 qds_add_suite_test(io-external-data test-io TestExternalData)
 qds_add_suite_test(io-experiment-export test-io TestExperimentExport)

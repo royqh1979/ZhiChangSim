@@ -56,8 +56,13 @@ To run one suite or test function, use the domain executable and its Qt Test cla
 ```bash
 build-zhichangsim-qt5-release/tests/core/test-simulation --suite=TestSimulation dataVariables
 build-zhichangsim-qt5-release/tests/io/test-io --suite=TestExternalData directArraysAndMissingValues
+```
 
 For XMILE import changes, configure with `QDS_ENABLE_XMILE_CORPUS_TESTS=ON` and run the complete `io-xmile-corpus` test. Profile tools and their commands are indexed in `docs/profile/README.md`.
+
+## Examples
+
+The `examples/` directory contains runnable native QDS models with business backgrounds, operating instructions, and expected results. Start with `teacup.qds` for interactive parameter controls or `workforce-inventory.qds` for the complete modeling and analysis workflow. See [examples/README.md](examples/README.md).
 
 ## Source Layout
 
@@ -65,6 +70,7 @@ For XMILE import changes, configure with `QDS_ENABLE_XMILE_CORPUS_TESTS=ON` and 
 src/app/                 Qt Widgets application and diagram editor
 src/core/                UI-independent model and simulation core
 src/io/                  QtCore-based document and external-data I/O
+examples/                Runnable QDS models and operating instructions
 docs/design/             Architecture and module designs
 translations/            Qt Linguist sources; QM files are embedded at build time
 3rdparty/test-models/    Fixed SDXorg test-model snapshot
