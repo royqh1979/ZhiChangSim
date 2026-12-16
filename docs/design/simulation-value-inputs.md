@@ -1,6 +1,6 @@
 # 仿真执行结构、运行值与数据快照顶层设计
 
-状态：顶层方案已评审，阶段 0、1、2、3 已完成；阶段 3 已通过专项测试、Profile 和 Release/Debug 全量回归，等待用户审核，其余阶段尚未实施。当前版本已将 DataSeries、DataInterpolationMode 和 LookupDefinition 移出 SimulationPlan，分别由 DataSnapshot、SimulationDataOptions、SimulationLookupValues 固定到 Request；外部文件内容仍随编译形成新快照，尚无独立 Reload 入口。现阶段行为见 [Lookup 设计](lookup.md)、[Data 与 NA 设计](data-and-na.md) 和 [外部数据设计](external-data.md)。实施计划见 [仿真执行结构与运行值重构计划](../history/2026-12-16-simulation-value-inputs.md)。
+状态：顶层方案已评审，阶段 0、1、2、3、4 已完成；阶段 4 已通过专项测试、Profile 和 Release/Debug 全量回归，等待用户审核，阶段 5 尚未实施。当前版本已将 DataSeries、DataInterpolationMode 和 LookupDefinition 移出 SimulationPlan，分别由 DataSnapshot、SimulationDataOptions、SimulationLookupValues 固定到 Request；外部文件可通过显式 Reload 形成新快照，普通缓存命中不读取文件。现阶段行为见 [Lookup 设计](lookup.md)、[Data 与 NA 设计](data-and-na.md) 和 [外部数据设计](external-data.md)。实施计划见 [仿真执行结构与运行值重构计划](../history/2026-12-16-simulation-value-inputs.md)。
 
 ## 1. 目标与原则
 
@@ -200,3 +200,32 @@ Profile 使用阶段 1 交错基线方法，重点记录 Lookup 编译/求解、
 3. 分支 Data-only DAG 分别修改叶值、叶 mode、中间节点 mode、Lookup 和 Literal，断言实际派生/复用节点数及结果；无关节点共享，受影响下游全部更新，失败诊断保持。
 4. 原始值与公式/维度/来源同时变化、no-op、reset、缓存重编、外部 Data 与手工 Data 混合，验证结构重编优先且文件读取次数不变。
 5. Profile 使用阶段 2 的交错基线，记录普通积分、Data bound Run、全量/增量派生准备、分配、编译/准备/复用计数和 checksum；不得只以 Live 总耗时声称增量准备有效。
+
+## 11. 阶段 4 实施约定
+
+### 11.1 显式入口与会话边界
+
+- SimulationController 提供 `reloadExternalData(baseDirectory)`。Simulation 菜单在 Run 后增加 Reload External Data，工具栏不新增按钮、不设置快捷键；动作只在普通空闲状态启用。Controller 对 Busy、Live 或 Interactive 会话明确拒绝，用户需先停止会话，不在本阶段实现活动 Live 的自动中断/重启。
+- Reload 使用调用方提供的当前模型目录解析相对路径，沿用 ExternalDataLoadContext、Reader、来源去重和既有诊断。同步加载期间不新增 UI 取消机制；IO 既有显式取消回调协议保持不变。
+- Reload 不自动创建 Run、不改变 Run name/lastRun、不写 Document、不增加 undo 命令，也不推进 definition/plan revision。后续普通 Run、Sensitivity 和 Experiment 使用新快照；重新开启 Live/Interactive 时也固定新快照。
+
+### 11.2 缓存有效时的原子 Reload
+
+- 缓存 Plan 与 SimulationPlanCacheKey 有效时，Controller 直接以当前 Document 调用 `loadExternalData`，再以新 externalSeries、当前 DataOptions/Lookup/Literal 和旧快照基线调用同一 `prepareSimulationDataSnapshot`。不得通过完整 Plan 编译顺便刷新文件。
+- 新加载和准备都先在局部结果中完成；成功后才一次性替换缓存 externalSeries/DataSnapshot 及对应输入，增加数据准备计数。Plan、编译计数和缓存键不变。相同文件内容允许显式重读，未变化序列和派生结果按阶段 3 规则共享。
+- 文件打开、读取、UTF-8、解析、单元格、时间轴、数组布局或派生求值失败时，旧 externalSeries、DataSnapshot、DataOptions、Lookup/Literal、历史 Run 和状态内容保持可用；不发布半成品。取消同样不提交局部结果。
+- 没有外部来源时不改变缓存或数据准备计数，作为成功 no-op；不伪造空序列覆盖现有数据。
+
+### 11.3 无缓存、结构变化与历史结果
+
+- 无可用 Plan、reset 后或缓存键失效时，Reload 委托统一完整准备入口；该入口可以建立新 Plan，并且同次只加载一次外部文件。来源公式、映射参数、数组形状或其它结构变化仍推进双 revision 并实际重编，不得用旧 Plan 强行套用新来源。
+- 已发布 Request、活动/历史 Run 的结果不变。纯文件 Reload 不改变 Document 的 Run Current/Outdated 判定，旧 Run 仍可与其模型定义保持一致；本阶段不扩展 `.qdsrun` 外部内容归档、Compare Parameters 或完整 Runs 差异分析。
+- Save As 只影响下一次显式加载使用的 baseDirectory，不改写来源字符串。普通缓存命中仍不自动读取文件，更不能以 mtime/size 代替 Reload。
+
+### 11.4 验收矩阵
+
+1. 有效缓存下修改 CSV/TAB 内容并 Reload：数值更新、编译数不变、准备数增加一次、同来源只读一次；普通 Run、Sensitivity/Experiment 后续请求使用新值，旧 Run 不变且 revision/undo 不变。
+2. 相同内容 Reload、无外部来源、相对/绝对路径、空序列、NA、数组及外部+手工派生 DAG：验证共享/重算节点数、文件读取/解析和 checksum。
+3. 文件缺失、非法 UTF-8/值/时间、错误数组形状和派生失败：Reload 返回失败并保留旧缓存可继续 Run；取消不发布部分结果。
+4. 无缓存、reset、来源公式/映射/维度变化：统一入口实际重编且只加载一次；Busy/Live/Interactive 拒绝，菜单启停和真实 MainWindow Run → 修改文件 → Reload → Run 端到端通过。
+5. Profile 区分文件读取/解析与快照准备，记录 changed/unchanged Reload 的总耗时、ns/次、派生/复用计数、文件次数和 checksum；普通积分、Data bound Run 与阶段 3 同场景复核，不把文件 I/O 波动当作 Core 优化。

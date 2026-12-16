@@ -1,6 +1,6 @@
 # 外部数据与 GET DATA 协议设计
 
-状态：E1 GET DATA 查询、E2 CSV/TAB/TXT DIRECT 加载、E3 DAT 导入 API 和 E4 DIRECT 多维数组映射已实现；数组 AT TIME/BETWEEN TIMES 查询已实现。DAT 暂无 UI，其它数组统计查询、VDF/VDFX 和 Excel 不在当前实现范围。本文是 [Data 与 NA 目标设计](data-and-na.md) 阶段 E 的展开；外部加载、Data 查询和字符串参数分开推进，不作为一个大功能同时修改。
+状态：E1 GET DATA 查询、E2 CSV/TAB/TXT DIRECT 加载、E3 DAT 导入 API 和 E4 DIRECT 多维数组映射已实现；数组 AT TIME/BETWEEN TIMES 查询及运行值阶段 4 的显式外部 Reload 已实现。DAT 暂无 UI，其它数组统计查询、VDF/VDFX 和 Excel 不在当前实现范围。本文是 [Data 与 NA 目标设计](data-and-na.md) 阶段 E 的展开；外部加载、Data 查询和字符串参数分开推进，不作为一个大功能同时修改。
 
 ## 1. 范围与依据
 
@@ -65,8 +65,8 @@ Run 初始化及 Euler/RK4：只读取 DataSnapshot，不访问外部文件
 Document
 └─ DataVariable::formula       外部来源定义，保留原始参数和 SourceSpan
 
-ExternalDataLoader 编译工作集
-└─ 来源 → LoadResult           仅本次编译去重，编译结束即释放
+ExternalDataLoader 加载工作集
+└─ 来源 → LoadResult           仅本次编译或 Reload 去重，加载结束即释放
 
 DataCompiler / DataSnapshot
 └─ 最终不可变 DataSeries       外部原始序列或派生结果的唯一执行事实；Plan 只保存 DataLayout
@@ -78,7 +78,7 @@ SimulationRun
 
 外部 Data 的公式是来源定义，加载结果不是 Document 中第二个可写数据源。不得同时保留“生效的外部公式”和“可独立编辑的 rawSeries”而形成双写状态。普通手工原始 Data 仍只使用 rawSeries；未来若提供“导入为快照”操作，应明确转换为普通原始 Data，外部公式不再生效。
 
-编译结果发布 DataSnapshot 后，加载器和文件句柄即可释放。多个 Run 只读共享同一快照的序列；当前编辑 Document 的后续变化不影响旧 Plan、旧快照或历史 Run。
+编译或 Reload 发布 DataSnapshot 后，加载器和文件句柄即可释放。多个 Run 只读共享同一快照的序列；当前编辑 Document 的后续变化不影响旧 Plan、旧快照或历史 Run。
 
 ### 2.3 与 Lookup 和 UI 导入共享格式读取
 
@@ -100,17 +100,17 @@ DataSeries 转换             LookupDefinition 转换
 - 格式 Reader 不认识 DataVariable、Lookup、DocumentController 或 SimulationPlan。
 - DATA 与 LOOKUPS 只在目标转换和语义校验上分叉，不复制文件解码和区域定位。Lookup/Data 编辑器的 Save/Load、Data 文件表格预览和编译期 DIRECT 读取也复用同一分隔文本 Reader；预览不再维护 `QString::split()` 或第二套 CSV 解析。
 - UI 导入是一次明确的模型编辑：调用同一 Reader/转换器，成功后通过 DocumentController 写回 LookupDefinition 或 DataSeries，参与撤销/重做、modelDefinitionRevision/planRevision 和 QDS 持久化。之后编译与运行不再访问来源文件。Data 文件来源页则只保存 GET DIRECT DATA 用户公式，文件内容仍由编译期 Loader 读取，两种操作不得混淆。
-- 编译期 GET 函数调用同一 Reader/转换器，但结果只进入 Plan，不写回 Document。
-- Reader 不拥有全局缓存；UI 导入只读一次，编译加载在同次编译内去重。
+- 编译期/Reload GET 函数调用同一 Reader/转换器，但结果只进入执行 DataSnapshot，不写回 Document。
+- Reader 不拥有全局缓存；UI 导入只读一次，编译或 Reload 加载在同次操作内去重。
 - 读取复用不自动带来写入支持。外部格式 writer 按实际需求单独评审，尤其不能假定 VDFX 写出天然可用。
 
 ## 3. 编译、重载与 Plan 复用边界
 
-当前 SimulationController 按 SimulationPlanCacheKey 一起复用 Plan 与 DataSnapshot；每次实际编译加载一次外部文件，缓存命中时不重新读取。外部内容没有独立 Reload 入口，也不保存 mtime/size 或自动判断文件变化。结构变化、编译选项变化或 reset 后的新编译会建立新快照，不修改 Document、不伪造 revision，也不改变历史 Run。
+SimulationController 按 SimulationPlanCacheKey 复用 Plan；每次实际编译加载一次外部文件，普通缓存命中时不重新读取。阶段 4 提供独立显式 Reload，不保存 mtime/size，也不自动判断文件变化。结构变化、编译选项变化或 reset 后的新编译会建立新快照，不修改 Document、不伪造 revision，也不改变历史 Run。
 
-同一编译内，同一规范化来源只读取和解析一次；相同文件的不同选择器可以共享文件字节/解析文档，但分别生成 DataSeries。已经发布的 Request 固定自己的快照，后续新编译不影响活动或历史 Run。
+同一加载/编译内，同一规范化来源只读取和解析一次；相同文件的不同选择器可以共享文件字节/解析文档，但分别生成 DataSeries。已经发布的 Request 固定自己的快照，后续 Reload 或新编译不影响活动或历史 Run。
 
-外部显式 Reload 属于运行值重构阶段 4：届时只准备新 DataSnapshot 并重算必要派生数据，来源公式和映射参数变化仍重建 Plan。自动文件监听和自动改模不在范围内。若未来需要自动发现文件变化，必须另行评审规范化路径、存在性、相对路径基准以及 size、mtime 或内容哈希；mtime + size 不能发现所有同大小且保留时间的修改，不能据此宣称绝对一致。
+显式 Reload 契约见运行值顶层设计 §11：缓存 Plan 有效时只重读文件、准备新 DataSnapshot 并重算必要派生数据；来源公式和映射参数变化仍重建 Plan。自动文件监听和自动改模不在范围内。若未来需要自动发现文件变化，必须另行评审规范化路径、存在性、相对路径基准以及 size、mtime 或内容哈希；mtime + size 不能发现所有同大小且保留时间的修改，不能据此宣称绝对一致。
 
 ## 4. 来源、路径与取消
 
@@ -252,7 +252,7 @@ DAT 使用独立 `DatReader`，不套用到 DIRECT 的 `time row or col` 和 `ce
 ## 10. 持久化与互操作
 
 - QDS 保存 Data 类型、原始外部公式及其字符串/数值参数、取数模式和模型布局；首版不保存已加载序列作为第二份权威数据。
-- 重新打开 QDS 后，只有新编译才访问外部文件；打开模型本身不触发隐式 I/O。
+- 重新打开 QDS 后，只有新编译或用户显式 Reload 才访问外部文件；打开模型本身不触发隐式 I/O。
 - MDL 保留整个 Data 方程和 `:INTERPOLATE:` 等取数关键字；不能因外部加载成功就把公式改写成普通派生表达式。
 - 手工原始 Data 仍保存 rawSeries。若未来提供来源快照，其权威性和重载转换必须另行设计。
 - 含 Data 的 XMILE 导出继续明确拒绝或按已审核的信息丢失协议处理；不得把外部来源静默导成普通 aux。

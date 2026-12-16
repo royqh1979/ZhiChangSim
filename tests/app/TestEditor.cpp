@@ -447,6 +447,7 @@ private slots:
     void pngExportAndClipboard();
     void workspaceRestore();
     void simulationControls();
+    void externalDataReloadAction();
     void mdlStyleUiSimulation();
     void lockAndModelParameterSlider();
     void wfinvModelParameterSliderDrag();
@@ -5433,6 +5434,63 @@ void TestEditor::simulationControls()
     QVERIFY(scene->item(invalidStock)->isSelected());
 }
 
+void TestEditor::externalDataReloadAction()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QString path = directory.filePath(QStringLiteral("input.csv"));
+    QFile file(path);
+    QByteArray content("Time,0,1\nData,3,5\n");
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(content), content.size());
+    file.close();
+    path = QDir::fromNativeSeparators(path);
+
+    Document model;
+    const EntityId input = model.createVariable(kDefaultViewId, ElementKind::Data);
+    model.rename(input, "input");
+    model.setEquation(input, QStringLiteral("GET_DIRECT_DATA('%1', '', '1', 'B2')").arg(path));
+    model.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
+    MainWindow window;
+    auto *documents = window.findChild<DocumentController *>();
+    auto *simulation = window.findChild<SimulationController *>();
+    auto *runAction = window.findChild<QAction *>(QStringLiteral("runAction"));
+    auto *reloadAction = window.findChild<QAction *>(QStringLiteral("reloadExternalDataAction"));
+    auto *runName = window.findChild<QComboBox *>(QStringLiteral("runNameCombo"));
+    QVERIFY(documents && simulation && runAction && reloadAction && runName);
+    documents->replaceDocument(std::move(model));
+    QVERIFY(reloadAction->isEnabled());
+    runAction->trigger();
+    QTRY_COMPARE(simulation->status(), SimulationSessionStatus::Completed);
+    QTRY_VERIFY(!simulation->isBusy());
+    QCOMPARE(simulation->lastRun()->series("input"), (QVector<double> {3.0, 5.0}));
+    const SimulationRun original = *simulation->lastRun();
+
+    content = "Time,0,1\nData,30,50\n";
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QCOMPARE(file.write(content), content.size());
+    file.close();
+    reloadAction->trigger();
+    QCOMPARE(simulation->status(), SimulationSessionStatus::Idle);
+    QCOMPARE(simulation->compilationCount(), quint64(1));
+    QCOMPARE(simulation->dataPreparationCount(), quint64(2));
+    runName->setCurrentText(QStringLiteral("reloaded"));
+    runAction->trigger();
+    QTRY_COMPARE(simulation->status(), SimulationSessionStatus::Completed);
+    QTRY_VERIFY(!simulation->isBusy());
+    QCOMPARE(simulation->lastRun()->series("input"), (QVector<double> {30.0, 50.0}));
+    QCOMPARE(original.series("input"), (QVector<double> {3.0, 5.0}));
+
+    auto *liveAction = window.findChild<QAction *>(QStringLiteral("liveSimulationAction"));
+    QVERIFY(liveAction);
+    liveAction->trigger();
+    QTRY_VERIFY(simulation->liveSimulationEnabled() && !simulation->isBusy());
+    QVERIFY(!reloadAction->isEnabled());
+    liveAction->trigger();
+    QTRY_VERIFY(!simulation->liveSimulationEnabled());
+    QVERIFY(reloadAction->isEnabled());
+}
+
 void TestEditor::mdlStyleUiSimulation()
 {
     MainWindow window;
@@ -7394,7 +7452,7 @@ void TestEditor::menuOrganization()
     QStringList simulationTitles;
     for (QAction *action : simulationMenu->actions())
         simulationTitles.push_back(action->text());
-    QCOMPARE(simulationTitles, QStringList({QStringLiteral("Run"), QStringLiteral("Cancel"),
+    QCOMPARE(simulationTitles, QStringList({QStringLiteral("Run"), QStringLiteral("Reload External Data"), QStringLiteral("Cancel"),
         QStringLiteral("Live simulation"), QStringLiteral("Take snapshot"), QStringLiteral("Interactive simulation"),
         QStringLiteral("Assertion Checking"), QStringLiteral("Sensitivity to all..."),
         QStringLiteral("Monte Carlo..."), QStringLiteral("Graph"), QStringLiteral("Table"), QStringLiteral("Causes Strip"), QStringLiteral("Runs Compare"),

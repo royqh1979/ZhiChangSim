@@ -352,6 +352,85 @@ bool SimulationController::startSensitivity(const QVector<EntityId> &targets,
     return startInternal(QStringLiteral("Sensitivity"), true, externalDataBaseDirectory, names);
 }
 
+bool SimulationController::reloadExternalData(const QString &externalDataBaseDirectory)
+{
+    if (!m_documentController) {
+        setStatus(SimulationSessionStatus::Failed);
+        emit errorOccurred(tr("The document is no longer available."));
+        return false;
+    }
+    if (interactiveSimulationEnabled()) {
+        emit errorOccurred(tr("Interactive simulation is active."));
+        return false;
+    }
+    if (m_liveSimulationEnabled) {
+        emit errorOccurred(tr("Stop Live simulation before reloading external Data."));
+        return false;
+    }
+    if (isBusy()) {
+        emit errorOccurred(tr("A simulation is already running."));
+        return false;
+    }
+
+    const SimulationPlanCacheKey cacheKey {m_documentController->planRevision(), m_assertionCheckingEnabled};
+    const bool validCache = m_cachedPlan && m_cachedDataSnapshot && m_cachedDataOptions && m_cachedLookupValues
+        && m_cachedPlanKey && *m_cachedPlanKey == cacheKey;
+    if (!validCache) {
+        if (!prepareSimulationPlan(externalDataBaseDirectory))
+            return false;
+        setStatus(SimulationSessionStatus::Idle);
+        return true;
+    }
+
+    setStatus(SimulationSessionStatus::Compiling);
+    qds::io::ExternalDataLoadContext externalContext;
+    externalContext.baseDirectory = externalDataBaseDirectory;
+    qds::io::ExternalDataLoadResult loaded = qds::io::loadExternalData(m_documentController->document(), externalContext);
+    if (loaded.cancelled) {
+        setStatus(SimulationSessionStatus::Cancelled);
+        return false;
+    }
+    if (!loaded.issues.isEmpty()) {
+        setStatus(SimulationSessionStatus::Failed);
+        emit compilationFailed(loaded.issues);
+        return false;
+    }
+    if (loaded.series.isEmpty()) {
+        setStatus(SimulationSessionStatus::Idle);
+        return true;
+    }
+
+    auto dataOptions = prepareSimulationDataOptions(*m_cachedPlan, m_documentController->document());
+    auto lookupValues = prepareSimulationLookupValues(*m_cachedPlan, m_documentController->document());
+    if (!dataOptions || !lookupValues) {
+        setStatus(SimulationSessionStatus::Failed);
+        emit errorOccurred(tr("Data or Lookup values do not match the simulation plan."));
+        return false;
+    }
+    const SimulationLiteralValues literalValues = currentLiteralValues(m_documentController->document());
+    const SimulationDataPreparationBaseline baseline {m_cachedDataSnapshot.get(), m_cachedDataOptions.get(),
+        m_cachedLookupValues.get(), &m_cachedDataLiteralValues};
+    const SimulationDataPreparationContext context {&loaded.series, dataOptions.get(), lookupValues.get(),
+        &literalValues, &baseline};
+    const SimulationDataPreparationResult prepared = prepareSimulationDataSnapshot(*m_cachedPlan,
+        m_documentController->document(), context);
+    if (!prepared.dataSnapshot) {
+        setStatus(SimulationSessionStatus::Failed);
+        emit compilationFailed(prepared.issues);
+        return false;
+    }
+
+    m_cachedExternalSeries = std::move(loaded.series);
+    m_cachedDataSnapshot = prepared.dataSnapshot;
+    m_cachedDataOptions = std::move(dataOptions);
+    m_cachedLookupValues = std::move(lookupValues);
+    m_cachedDataLiteralValues = literalValues;
+    m_cachedDataDefinitionRevision = m_documentController->definitionRevision();
+    ++m_dataPreparationCount;
+    setStatus(SimulationSessionStatus::Idle);
+    return true;
+}
+
 bool SimulationController::prepareSimulationPlan(const QString &externalDataBaseDirectory)
 {
     if (interactiveSimulationEnabled()) {

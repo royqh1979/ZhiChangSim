@@ -80,6 +80,7 @@ public:
         const QString &externalDataBaseDirectory = {});
     void cancel();
     void reset();
+    bool reloadExternalData(const QString &externalDataBaseDirectory = {});
 
     bool setAssertionCheckingEnabled(bool enabled);
     bool assertionCheckingEnabled() const { return m_assertionCheckingEnabled; }

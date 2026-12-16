@@ -2,7 +2,7 @@
 
 创建时间：2026-12-16 09:49:07 +08:00
 
-状态：顶层计划已评审；阶段 0 已提交为 `eda744d Unify simulation plan invalidation`，阶段 1 已提交为 `3522d13 Separate simulation data snapshots from plans`，阶段 2 已提交为 `be4c149 Move lookup values into simulation requests`。阶段 3 已完成专项测试、交错 Profile、自我审核及 Release/Debug 各 60/60 全量回归，全部 Profile 目标构建通过，当前未提交并等待用户审核。其余后续阶段未授权实施。目标语义见 [仿真执行结构、运行值与数据快照顶层设计](../design/simulation-value-inputs.md)。
+状态：顶层计划已评审；阶段 0 已提交为 `eda744d Unify simulation plan invalidation`，阶段 1 已提交为 `3522d13 Separate simulation data snapshots from plans`，阶段 2 已提交为 `be4c149 Move lookup values into simulation requests`。阶段 3 已提交为 `8825dc3 Move data values and options into simulation requests`。阶段 4 已完成专项测试、交错 Profile、自我审核及 Release/Debug 各 60/60 全量回归，全部 Profile 目标构建通过，当前未提交并等待用户审核。阶段 5 未授权实施。目标语义见 [仿真执行结构、运行值与数据快照顶层设计](../design/simulation-value-inputs.md)。
 
 ## 1. 背景与目标
 
@@ -127,3 +127,11 @@
 - Release all-test-targets 与 all-profile-targets 构建通过。首轮 Release CTest 仅 lognormal 随机分布统计偏差 0.0217769 超过 0.02 阈值，原样专项重跑通过；随后完整 Release CTest 60/60 通过，未修改随机代码、阈值或无关测试。
 - Debug all-test-targets 构建及完整 CTest 60/60 通过。新增 Data/Lookup 诊断的中文 TS 已同步，Release 与 Debug 均生成 845 条已完成翻译，Release simplifiedChineseTranslation 和 Debug 全量中的对应场景通过。
 - 最终自审确认 DataLayout/ExpandedVariable 旧 mode、Plan 内 DataSeries/LookupDefinition 和旧执行入口无残留；DataOptions/DataSnapshot 不可变，准备基线仅在同步调用栈使用，Request/Interactive/Worker 寿命由 shared_ptr 保证。临时 Profile worktree/build/结果目录已清理，标准 Release/Debug 构建保留。阶段 3 未提交、未合并、未推送，停止等待用户审核。
+- 用户审核后阶段 3 提交为 `8825dc3 Move data values and options into simulation requests`，并明确授权继续阶段 4；未合并、未推送。
+- 阶段 4 详细设计确定为 Simulation 菜单显式 Reload External Data + Controller 原子重载。仅普通空闲状态可用；缓存有效时 IO load + Core prepare，不编译 Plan，无缓存/结构变化委托统一完整准备且同次只加载一次。
+- Reload 成功不推进 revision、不写 Document、不自动建 Run，后续请求使用新快照；失败/取消保留旧缓存。旧历史结果不变，纯文件内容不进入 Current/Outdated 或 `.qdsrun` 归档。本阶段不做自动监听、活动 Live 自动重载或外部内容 Compare。
+- 阶段 4 已实现 Controller 原子 Reload 和 Simulation 菜单动作。有效缓存只执行 IO load + Core prepare；无缓存/结构变化走完整准备。成功/相同内容/无来源、无缓存、结构重编、非法值、文件删除后旧缓存恢复、Busy/Live/Interactive 守卫均有正式断言。
+- 真实 MainWindow 端到端 Run → 修改 CSV → Reload → Run 通过，菜单顺序和 Live 禁用状态通过。TestSimulationController 25 项、TestExternalData 9 项及相关 Core/Live/Interactive/Sensitivity/Experiment 回归通过。
+- 阶段 4 以 `8825dc3` 临时 worktree 完成 A→B→B→A Profile：普通积分、Data、既有外部 Run 与基线重合，checksum 和分配不变。Reload unchanged 两轮为 0/2 派生/复用、准备约 3.8 μs/次；changed 为 1/1、准备约 30 μs/次，每次均只读取/解析一次，结果见 Profile 第 13 节。
+- Release all-test-targets/all-profile-targets 构建和 CTest 60/60 通过；Debug all-test-targets 构建和 CTest 60/60 通过。848 条中文翻译全部完成。
+- 最终自审确认 Reload 只在局部加载/准备成功后提交缓存，失败及取消不修改旧输入；没有自动文件监听、mtime 判断、活动 Live 重载、外部内容 Run 归档或 Compare 扩张。临时 Profile 目录已清理。阶段 4 未提交、未合并、未推送，停止等待用户审核。

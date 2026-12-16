@@ -29,6 +29,7 @@
 | Action | 默认快捷键 | 作用 |
 | --- | --- | --- |
 | Run | Ctrl+R | 编译当前 Document 并开始一次新 Run |
+| Reload External Data | — | 普通空闲状态下显式重读外部文件并准备新 DataSnapshot，不重编有效 Plan、不自动创建 Run；Live/Interactive 需先停止 |
 | Cancel | — | 结束 Live/Interactive 会话并请求当前 Worker 协作取消；不注册单键 Action 快捷键，编辑器与画布局部 Esc 操作不被抢占 |
 | Sensitivity to all... | — | 全参数敏感性分析；中文统一使用“敏感性”，不使用“敏感度” |
 | Graph | — | 在结果区显示 Workbench Variable 的全部已加载 Run 折线 |
