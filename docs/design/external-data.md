@@ -23,7 +23,7 @@
 
 这些函数在当前 PLE 版本中不可用，也没有相应数值输出文件。语法和场景说明不能凭空充当数值黄金结果。MEDIAN 页面正文误写为 “mean”，其实现必须以中位数语义为准，并用独立序列验证；不能照抄该正文。
 
-## 2. 编译期一次性加载，不做运行期 I/O
+## 2. 准备期一次性加载，不做运行期 I/O
 
 ### 2.1 流水线位置
 
@@ -99,7 +99,7 @@ DataSeries 转换             LookupDefinition 转换
 
 - 格式 Reader 不认识 DataVariable、Lookup、DocumentController 或 SimulationPlan。
 - DATA 与 LOOKUPS 只在目标转换和语义校验上分叉，不复制文件解码和区域定位。Lookup/Data 编辑器的 Save/Load、Data 文件表格预览和编译期 DIRECT 读取也复用同一分隔文本 Reader；预览不再维护 `QString::split()` 或第二套 CSV 解析。
-- UI 导入是一次明确的模型编辑：调用同一 Reader/转换器，成功后通过 DocumentController 写回 LookupDefinition 或 DataSeries，参与撤销/重做、modelDefinitionRevision/planRevision 和 QDS 持久化。之后编译与运行不再访问来源文件。Data 文件来源页则只保存 GET DIRECT DATA 用户公式，文件内容仍由编译期 Loader 读取，两种操作不得混淆。
+- UI 导入是一次明确的模型编辑：调用同一 Reader/转换器，成功后通过 DocumentController 写回 LookupDefinition 或 DataSeries，参与撤销/重做、按现行分类推进相应 revision 和 QDS 持久化。之后编译与运行不再访问来源文件。Data 文件来源页则只保存 GET DIRECT DATA 用户公式，文件内容由编译或显式 Reload 的 Loader 读取，两种操作不得混淆。
 - 编译期/Reload GET 函数调用同一 Reader/转换器，但结果只进入执行 DataSnapshot，不写回 Document。
 - Reader 不拥有全局缓存；UI 导入只读一次，编译或 Reload 加载在同次操作内去重。
 - 读取复用不自动带来写入支持。外部格式 writer 按实际需求单独评审，尤其不能假定 VDFX 写出天然可用。

@@ -2,7 +2,7 @@
 
 创建时间：2026-12-16 09:49:07 +08:00
 
-状态：顶层计划已评审；阶段 0 已提交为 `eda744d Unify simulation plan invalidation`，阶段 1 已提交为 `3522d13 Separate simulation data snapshots from plans`，阶段 2 已提交为 `be4c149 Move lookup values into simulation requests`。阶段 3 已提交为 `8825dc3 Move data values and options into simulation requests`。阶段 4 已完成专项测试、交错 Profile、自我审核及 Release/Debug 各 60/60 全量回归，全部 Profile 目标构建通过，当前未提交并等待用户审核。阶段 5 未授权实施。目标语义见 [仿真执行结构、运行值与数据快照顶层设计](../design/simulation-value-inputs.md)。
+状态：顶层计划已评审；阶段 0 已提交为 `eda744d Unify simulation plan invalidation`，阶段 1 已提交为 `3522d13 Separate simulation data snapshots from plans`，阶段 2 已提交为 `be4c149 Move lookup values into simulation requests`。阶段 3 已提交为 `8825dc3 Move data values and options into simulation requests`，阶段 4 已提交为 `68e7506 Add explicit external data reloads`。阶段 5 整体收口已完成，全部专项测试、Profile、自我审核和 Release/Debug 各 60/60 全量门禁通过；用户已最终审核并明确授权阶段 5 提交、合并到 master 和推送，计划完成。目标语义见 [仿真执行结构、运行值与数据快照顶层设计](../design/simulation-value-inputs.md)。
 
 ## 1. 背景与目标
 
@@ -135,3 +135,10 @@
 - 阶段 4 以 `8825dc3` 临时 worktree 完成 A→B→B→A Profile：普通积分、Data、既有外部 Run 与基线重合，checksum 和分配不变。Reload unchanged 两轮为 0/2 派生/复用、准备约 3.8 μs/次；changed 为 1/1、准备约 30 μs/次，每次均只读取/解析一次，结果见 Profile 第 13 节。
 - Release all-test-targets/all-profile-targets 构建和 CTest 60/60 通过；Debug all-test-targets 构建和 CTest 60/60 通过。848 条中文翻译全部完成。
 - 最终自审确认 Reload 只在局部加载/准备成功后提交缓存，失败及取消不修改旧输入；没有自动文件监听、mtime 判断、活动 Live 重载、外部内容 Run 归档或 Compare 扩张。临时 Profile 目录已清理。阶段 4 未提交、未合并、未推送，停止等待用户审核。
+- 用户审核后阶段 4 提交为 `68e7506 Add explicit external data reloads`，并明确授权继续阶段 5；未合并、未推送。
+- 阶段 5 收口范围固定为：审计并删除已证实无用的旧声明/字段/旁路，修正仍描述 Plan 内 Lookup/Data 值或仅编译加载的旧文档，复核 Request/Worker/Interactive 寿命、QDS/QDSRun、undo/redo、取消和全部执行类型；不新增 UI、格式、参数角色或实验能力。没有证据时不做生产改写。
+- 审计未发现 DataPlan、Plan 内 DataSeries/LookupDefinition、旧 Runner 或第二套值权威；仅删除 Binding.h/ExecutionPlans.h 两份无用 LookupDefinition 前置声明。call-resolution、lookup、simulation、simulation-ui、random-functions、sfd-item-architecture、data-and-na、external-data 和 architecture 的旧描述已同步为固定下标 + Request 值及显式 Reload。
+- 最终两轮 Profile 覆盖普通积分、Data、外部加载/Run、Reload 和 Live；所有 checksum、分配、编译、派生/复用、文件及图表计数保持。结果见 Profile 第 14 节，没有新增性能优化。
+- 最终 Release all-test-targets/all-profile-targets 构建通过。首轮 Release CTest 仅既有 connectorAnnotationTools 的异步 executed 状态未置位，原样专项重跑通过，随后完整 Release CTest 60/60 通过；未修改无关连接工具或测试。Debug all-test-targets 构建及完整 CTest 60/60 通过。
+- 整体自审确认 Plan 只拥有执行结构，Document 是当前定义唯一可写权威，Request 固定 DataSnapshot/DataOptions/Lookup/Literal，手工/外部/派生 Data 共用同一准备与布局校验；普通 Run、Live、Interactive、Sensitivity、Experiment、QDS 重开、undo/redo、取消和销毁路径均经全量回归。没有新增命名备选表、Data 参数角色、自动文件监听、完整 Runs Compare 或新格式。
+- 用户最终审核后明确授权阶段 5 提交、合并到 master 并推送；计划文件按规则标记为 `-done` 并同步全部引用，实际提交与合并标识由 git log 记录。

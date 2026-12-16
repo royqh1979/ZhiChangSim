@@ -76,7 +76,7 @@ CompiledFormula 保存其内部 CachedValueNode 的 Initial/Previous const 指�
 
 - 所有 Reference 的 FormulaNodeKind 都是 Reference；BoundReferenceNode 绑定全局变量 StateSlot、Dimension、DimensionElement、TIME/DT/STARTTIME/STOPTIME/PI/INF 等语义。宏参数和宏局部不再拥有单独 ReferenceTargetKind。
 - 所有 Call 的 FormulaNodeKind 都是 Call；CallTargetKind 只区分 Unresolved/Builtin/Lookup，FunctionStateKind 独立表示 None/Delay/CachedValue/IntegratedState。
-- BuiltinCallNode 保存 FunctionSignature；LookupCallNode 指向 Plan 内 LookupDefinition；DelayNode、CachedValueNode 和 IntegratedStateNode 分别保存自己的状态计划下标。
+- BuiltinCallNode 保存 FunctionSignature；LookupCallNode 保存 LookupLayout 固定下标，并在求值时读取 Request 的 SimulationLookupValues；DelayNode、CachedValueNode 和 IntegratedStateNode 分别保存自己的状态计划下标。
 - BoundOutputTarget 只用于内建 DELAYP 的模型变量 StateSlot。宏输出在展开阶段已经成为目标变量公式，不再经过运行时输出引用栈。
 
 编译分四个明确阶段：

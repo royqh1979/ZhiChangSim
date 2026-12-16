@@ -92,6 +92,6 @@ value = exp(N(mu,sqrt(sigma²)))
 
 ### RANDOM LOOKUP
 
-`RANDOM LOOKUP(look,m,x,h,r,s)` 的首参绑定 Plan 内不可变 LookupDefinition，不作为普通数值参数求值。映射求值跳过首参，其余五个数值参数仍只求值一次。
+`RANDOM LOOKUP(look,m,x,h,r,s)` 的首参绑定 LookupLayout 固定下标，并在求值时读取 Request 的 SimulationLookupValues，不作为普通数值参数求值。映射求值跳过首参，其余五个数值参数仍只求值一次。
 
 每个公式求值点先以 Lookup 分段面积生成非负 PDF 的累计分布，零/负面积、负密度和非有限定义明确失败。每个数组元素可复用该次调用的 CDF，不写回 Plan 或定义。抽样对均匀值执行分段反演：密度随 x 线性变化时使用二次面积方程，而不是对 x 做普通线性插值。抽样后再执行 stretch/shift/truncate，2000 次后返回 NA。

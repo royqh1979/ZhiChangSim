@@ -1,6 +1,6 @@
 # Data 与 NA 目标设计
 
-运行值输入重构已有[顶层方案](simulation-value-inputs.md)；阶段 0、1、2 已完成，Plan 中的 DataSeries 已迁移到编译结果共享发布的不可变 DataSnapshot，Lookup 纯值复用已实施。阶段 3 已完成手工 Data 纯值复用、Request DataOptions 和派生分支增量准备，并通过完整门禁，等待用户审核。
+运行值输入重构已有[顶层方案](simulation-value-inputs.md)；阶段 0–4 均已完成。Plan 中的 DataSeries、DataInterpolationMode 和 LookupDefinition 已分别迁移到 Request 固定的不可变 DataSnapshot、SimulationDataOptions 和 SimulationLookupValues；手工值、派生分支增量准备及外部显式 Reload 均已实施。
 
 状态：阶段 A（NA 基础）、B（原始 DataSeries/DataLayout）、C（DataCompiler 与派生序列）和 D（NA 相关函数）已完成；阶段 E 已完成 GET DATA 查询、DIRECT 文本加载、DAT 导入 API、DIRECT 多维数组映射及数组 AT TIME/BETWEEN TIMES 查询。DAT 暂无 UI，其它数组统计查询、VDF/VDFX 和 Excel 仍未实施。性能见 [NA Profile](../profile/na.md)、[Data Profile](../profile/data.md) 和 [外部数据 Profile](../profile/external-data.md)。
 
@@ -276,6 +276,6 @@ Data 在模型/视图中映射为 aux。原始序列、Data 类型和取数策�
 
 ### 阶段 E：外部数据
 
-按 [外部数据与 GET DATA 协议设计](external-data.md) 分阶段推进。外部文件在 DataCompiler 之前一次性加载，同次编译按来源去重，运行期只读取不可变 DataSnapshot，不在 INITIAL 或 lazy 路径执行文件 I/O。当前 Plan 可跨执行复用，但外部文件内容仍只在编译时加载；显式 Reload 与 mtime/size 元数据不在当前范围。
+按 [外部数据与 GET DATA 协议设计](external-data.md) 分阶段推进。外部文件在 DataCompiler 之前一次性加载，同次编译或显式 Reload 按来源去重，运行期只读取不可变 DataSnapshot，不在 INITIAL 或 lazy 路径执行文件 I/O。当前 Plan 可跨执行复用；普通缓存命中不读取文件，用户显式 Reload 只建立新 DataSnapshot 并重算必要派生分支，不使用 mtime/size 自动判断或监听。
 
 每个阶段独立完成专项测试、可重复 profile、Release 后 Debug 全量回归和自我审核，再等待评审。任何阶段都不提前创建后续空壳节点或兼容旁路。

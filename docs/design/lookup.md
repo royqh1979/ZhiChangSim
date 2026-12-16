@@ -24,7 +24,7 @@ LookupDefinition
 - x/y 等长且至少两个点，全部数值有限；
 - x 严格递增，不允许重复或逆序；
 - Discrete 最后两个 y 必须相同，符合 XMILE 对阶梯函数末段的约束；
-- 非法定义不能进入 Document 或发布到 SimulationPlan。
+- 非法定义不能进入 Document 或发布到 SimulationLookupValues。
 
 `evaluate(x)` 规则：
 
@@ -50,7 +50,7 @@ LookupDefinition 以值存入 ElementSnapshot 和 ModelElement。编译时 Plan 
 ## 4. 编译与求值
 
 - Analysis 将独立 Lookup 调用记录为调用方到该 Lookup 的依赖；无参数个数错误、未知名称和类型误用继续使用既有诊断通道。
-- 独立 Lookup 调用在编译时转换为 BoundLookupCall，直接绑定运行副本中的 LookupDefinition；运行时不重复规范化名称、查询 Macro 或查找 Document。
+- 独立 Lookup 调用在编译时转换为 LookupCallNode，保存 LookupLayout 固定下标；求值时从 Request 的 SimulationLookupValues 取得不可变定义，运行时不重复规范化名称、查询 Macro 或查找 Document。
 - 通用无 Plan 求值仍使用 LookupReader；Plan 和通用路径都支持标量和数组逐元素输入，且参数只求值一次。
 - 内联 Variable/Flow 的求值顺序为 equation → LookupDefinition；数组对输出 values 逐元素应用。
 - 独立 Lookup 不进入输出变量列表；调用它的 Variable/Flow 正常输出。
@@ -63,7 +63,7 @@ LookupDefinition 以值存入 ElementSnapshot 和 ModelElement。编译时 Plan 
 
 ### 4.1 Revision 与 Run 级 Lookup 边界
 
-阶段 2 采用 Run 级不可变 SimulationLookupValues：Plan 只保存 LookupLayout 身份、固定下标和调用结构，ExpandedModel 不保存 LookupDefinition；Request 同时固定 Plan、LookupValues 和 DataSnapshot。LookupCallNode、内联求值、Lookup 运算、RANDOM LOOKUP、Conveyor 和 Queue profile 都按固定下标读取同一次 Request 的表值，运行期不按名称查找。
+阶段 2 采用 Run 级不可变 SimulationLookupValues：Plan 只保存 LookupLayout 身份、固定下标和调用结构，ExpandedModel 不保存 LookupDefinition；Request 同时固定 Plan、LookupValues、DataOptions 和 DataSnapshot。LookupCallNode、内联求值、Lookup 运算、RANDOM LOOKUP、Conveyor 和 Queue profile 都按固定下标读取同一次 Request 的表值，运行期不按名称查找。
 
 Lookup 编辑统一通过 ElementSnapshot 的 before/after 分类。已有独立或内联 LookupDefinition 的表内容或 LookupKind 实际变化推进 definitionRevision、发出 evaluationRequired，但不推进 planRevision；旧 Run 变为 Outdated，下一次求值复用 Plan 并固定新值，Live 通过 evaluationRequired 刷新。内联定义的添加/移除改变求值结构，仍推进双 revision 并重编 Plan。相同定义不推进 revision，也不请求重新求值；普通编辑和 undo/redo 使用同一规则。验收必须覆盖实际数值变化和 Plan 编译计数，不得只修改计数器而保留旧绑定。
 

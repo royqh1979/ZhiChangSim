@@ -121,7 +121,6 @@ struct DelayPlan {
 };
 
 class ConveyorStateNode;
-class LookupDefinition;
 class QueueStateNode;
 
 struct ConveyorStatePlan {

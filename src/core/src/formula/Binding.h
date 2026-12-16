@@ -14,8 +14,6 @@
 
 namespace qds::core {
 
-class LookupDefinition;
-
 class BoundReferenceNode final : public ReferenceNode
 {
 public:

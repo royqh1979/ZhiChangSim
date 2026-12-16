@@ -1,6 +1,6 @@
 # 仿真执行结构、运行值与数据快照顶层设计
 
-状态：顶层方案已评审，阶段 0、1、2、3、4 已完成；阶段 4 已通过专项测试、Profile 和 Release/Debug 全量回归，等待用户审核，阶段 5 尚未实施。当前版本已将 DataSeries、DataInterpolationMode 和 LookupDefinition 移出 SimulationPlan，分别由 DataSnapshot、SimulationDataOptions、SimulationLookupValues 固定到 Request；外部文件可通过显式 Reload 形成新快照，普通缓存命中不读取文件。现阶段行为见 [Lookup 设计](lookup.md)、[Data 与 NA 设计](data-and-na.md) 和 [外部数据设计](external-data.md)。实施计划见 [仿真执行结构与运行值重构计划](../history/2026-12-16-simulation-value-inputs.md)。
+状态：顶层方案已评审，阶段 0–5 均已完成；全部专项测试、Profile、自我审核和 Release/Debug 全量门禁通过，计划已通过最终用户审核。当前版本已将 DataSeries、DataInterpolationMode 和 LookupDefinition 移出 SimulationPlan，分别由 DataSnapshot、SimulationDataOptions、SimulationLookupValues 固定到 Request；外部文件可通过显式 Reload 形成新快照，普通缓存命中不读取文件。现阶段行为见 [Lookup 设计](lookup.md)、[Data 与 NA 设计](data-and-na.md) 和 [外部数据设计](external-data.md)。实施记录见 [仿真执行结构与运行值重构完成记录](../history/2026-12-16-simulation-value-inputs-done.md)。
 
 ## 1. 目标与原则
 
