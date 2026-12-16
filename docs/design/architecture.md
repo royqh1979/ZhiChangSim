@@ -33,7 +33,7 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [仿真引擎设计](simulation.md)：仿真设置、编译与执行顺序、Euler/RK4、运行结果、状态函数边界及正确性验证。
 - [状态函数分类与节点设计](stateful-functions.md)：CachedValue、Delay、IntegratedState、ArrayShift、ActiveInitial、DataSeries、QueueState 及独立随机流。
 - [Data 与 NA 目标设计](data-and-na.md)：独立 DataVariable、Vensim NA 哨兵、原始/派生 DataSeries、DataLayout/DataSnapshot 和分阶段实施边界。
-- [仿真执行结构、运行值与数据快照顶层设计](simulation-value-inputs.md)：SimulationPlanCacheKey、统一结构失效政策、DataSnapshot/DataLayout、Lookup/原始 Data 值通道和外部显式 Reload；阶段 0、1 已完成，其余阶段未实施。
+- [仿真执行结构、运行值与数据快照顶层设计](simulation-value-inputs.md)：SimulationPlanCacheKey、统一结构失效政策、DataSnapshot/DataLayout、SimulationLookupValues/LookupLayout、原始 Data 值通道和外部显式 Reload；阶段 0、1、2 已完成，阶段 3 已获授权、尚未实施，其余阶段未实施。
 - [外部数据与 GET DATA 协议设计](external-data.md)：编译期一次性加载、来源与路径、Data 查询、字符串字面量、DIRECT 文本、DAT 导入及 Plan 复用边界；标量查询、数组 AT/BETWEEN、DIRECT 多维文本和 DAT API 已实现。
 - [状态函数依赖审计与静态执行图设计](stateful-dependencies.md)：全状态函数参数/输出审计、统一静态依赖规格、状态输出与输入采样任务及反馈断环边界。
 - [内置函数统一实施计划](builtin-function-roadmap.md)：当前能力基线、剩余函数的可实施性/信息阻塞分类、子系统前置条件和统一验收门禁。
@@ -44,7 +44,7 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [NPV / NPVE 离散状态协议](npv.md)：现金流与折现因子的完整 DT 递推、当前输出和分阶段验证。
 - [DEPRECIATE 财期折旧设计](depreciation.md)：年龄层资产、schedule 归一化、财期投资归并、边界滚动和完整 DT 提交。
 - [INTERNAL RATE OF RETURN 财期现金流设计](internal-rate-of-return.md)：财期归并、NPV 求根、NA、TIME STEP 输出缓存和独立历史。
-- [Lookup 模型与求解器设计](lookup.md)：不可变 X–Y 定义、独立/内联 Lookup、插值/外推、编译求值与持久化；命名备选表、Lookup Model Parameter 与 Run 级值通道为已确认方向、未实施。
+- [Lookup 模型与求解器设计](lookup.md)：不可变 X–Y 定义、独立/内联 Lookup、插值/外推、编译求值与持久化；Run 级值通道已实现，命名备选表与 Lookup Model Parameter 为已确认方向、未实施。
 - [分配函数设计](allocation.md)：ALLOCATE BY PRIORITY 的批维映射、优先级分段分配和只读执行协议。
 - [纯时间输入函数设计](time-functions.md)：STEP/PULSE/PULSE TRAIN/RAMP、测试输入冻结、数组广播及参考验证。
 - [随机函数与 Run 随机流设计](random-functions.md)：RANDOM/NORMAL/LOGNORMAL/POISSON/EXPRND、种子、独立 Stream ID 和 Euler/RK4 取样。

@@ -38,7 +38,7 @@ SimulationRun runAssertions(const Document &document, bool enabled = true)
             messages.push_back(issue.code + ':' + issue.message);
         qFatal("Unexpected assertion compilation failure: %s", qPrintable(messages.join(',')));
     }
-    return SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
+    return SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
 }
 
 bool hasIssue(const QVector<ModelIssue> &issues, const QString &code)
@@ -254,12 +254,12 @@ void TestSimulationAssertions::emptyPlansAndRepeatedRuns()
     SimulationCompileResult disabled = compileAssertions(document, false);
     QVERIFY(disabled.plan);
     QVERIFY(!disabled.plan->hasAssertions());
-    const SimulationRun ordinary = SimulationRunner(*disabled.plan, *disabled.dataSnapshot).run();
+    const SimulationRun ordinary = SimulationRunner(*disabled.plan, *disabled.dataSnapshot, *disabled.lookupValues).run();
 
     SimulationCompileResult empty = compileAssertions(document);
     QVERIFY(empty.plan);
     QVERIFY(!empty.plan->hasAssertions());
-    const SimulationRun checked = SimulationRunner(*empty.plan, *empty.dataSnapshot).run();
+    const SimulationRun checked = SimulationRunner(*empty.plan, *empty.dataSnapshot, *empty.lookupValues).run();
     QCOMPARE(checked.status(), SimulationRunStatus::Completed);
     QCOMPARE(checked.times(), ordinary.times());
     QCOMPARE(checked.series("stock"), ordinary.series("stock"));
@@ -271,8 +271,8 @@ void TestSimulationAssertions::emptyPlansAndRepeatedRuns()
     SimulationCompileResult active = compileAssertions(document);
     QVERIFY(active.plan);
     QVERIFY(active.plan->hasAssertions());
-    const SimulationRun first = SimulationRunner(*active.plan, *active.dataSnapshot).run();
-    const SimulationRun second = SimulationRunner(*active.plan, *active.dataSnapshot).run();
+    const SimulationRun first = SimulationRunner(*active.plan, *active.dataSnapshot, *active.lookupValues).run();
+    const SimulationRun second = SimulationRunner(*active.plan, *active.dataSnapshot, *active.lookupValues).run();
     QCOMPARE(first.status(), SimulationRunStatus::Completed);
     QCOMPARE(second.status(), SimulationRunStatus::Completed);
     QCOMPARE(first.series("stock"), second.series("stock"));

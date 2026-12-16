@@ -61,7 +61,7 @@ void profile(const QString &name, Document document, double expected, int iterat
     timer.restart();
     double checksum = 0.0;
     for (int iteration = 0; iteration < iterations; ++iteration) {
-        const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
+        const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
         if (run.status() != SimulationRunStatus::Completed || !run.issues().isEmpty())
             std::abort();
         if (run.arraySeries("irr").isEmpty()) {

@@ -2,7 +2,7 @@
 
 创建时间：2026-12-16 09:49:07 +08:00
 
-状态：顶层计划已评审；阶段 0 已完成并提交为 `eda744d Unify simulation plan invalidation`。阶段 1 已完成实现、专项测试、profile、Release 后 Debug 全量回归和自我审核，等待用户审核；后续阶段未授权自动连续实施。目标语义见 [仿真执行结构、运行值与数据快照顶层设计](../design/simulation-value-inputs.md)。
+状态：顶层计划已评审；阶段 0 已提交为 `eda744d Unify simulation plan invalidation`，阶段 1 已提交为 `3522d13 Separate simulation data snapshots from plans`。阶段 2 已完成专项测试、交错 Profile 及 Release/Debug 各 60/60 全量回归，用户已明确批准提交并继续阶段 3。阶段 3 已获授权、尚未实施，其余后续阶段未授权实施。目标语义见 [仿真执行结构、运行值与数据快照顶层设计](../design/simulation-value-inputs.md)。
 
 ## 1. 背景与目标
 
@@ -108,3 +108,13 @@
 - 阶段 1 最终 Release 与 Debug 均重新构建 all-test-targets 并通过完整 CTest 60/60；Release 的所有 profile 目标也已构建。自审确认 DataPlan/dataPlans、Plan-only Runner 和 ExpandedModel rawSeries 均已删除，没有新增 Data 参数角色、Lookup 值通道、外部 Reload、自动监听或新 UI。当前改动未提交、未合并、未推送。
 - 用户要求重新 profile 后，在未改代码的情况下追加第 6–8 轮。直接 Data 第 7 轮回到基线附近，但普通积分异常在不同场景和同一轮不同阶段间跳变；冷却单独复测仍未消除。全部原始主结果及 Live 复核已追加到 Profile 第 9 节，checksum 和结构计数保持，不作选择性性能结论。
 - 继续按用户要求建立 `eda744d` 临时 Release worktree，以 A→B→B→A 顺序交错运行阶段 0 与当前版本。主要积分、Data bound Run、外部 Run 和 Live 均与基线重合；derived_compile 因统一校验约高 1.7–3.2%，分配不变。Lookup/时间输入保留 3–5% 小幅观察项，不做无热点证据的优化。完整结果见 Profile 第 10 节；临时 worktree/build 在记录后清理。
+- 用户审核后阶段 1 提交为 `3522d13 Separate simulation data snapshots from plans`，并明确授权继续阶段 2；未合并、未推送。
+- 阶段 2 详细设计确定为 Plan LookupLayout + Request SimulationLookupValues，所有独立/内联/运算/Random/Conveyor/Queue 路径统一下标读取。已有表值和类型变化不推进 planRevision，内联添加/移除仍重编；旧 Run 过期规则不变。
+- 阶段 2 数据准备以当前 Document 的 Lookup/Literal 值和缓存外部原始序列重建完整 DataSnapshot，仅输入变化时执行，不重读文件。IO 单一详细编排保留原始外部序列，Request 同时固定 Lookup/Data；不提前实现命名表、参数角色、逐 case Lookup 扰动或增量派生。
+- 阶段 2 首轮 Controller 回归发现 QDS 编译副本与当前 Document 的 EntityId 不保证一致，按 ID 重取 Lookup 失败。设计补充为 LookupLayout/DataLayout 同时保存 nameKey，跨 Document 准备只按 nameKey 对齐；EntityId 限同一 Plan 内部，名称变化仍重编 Plan。该边界先于对应修复写入设计。
+- 阶段 2 已实现 SimulationLookupValues、LookupLayout 和全部固定下标求值路径；ExpandedModel 不再保存 LookupDefinition。已有表值/类型变化只推进 definitionRevision，内联添加/移除仍推进双 revision；Request、Interactive、Sensitivity、Experiment 均显式共享 LookupValues。
+- SimulationController 以 Lookup/Literal 输入相等性控制完整 DataSnapshot 重准备，IO 详细编译结果缓存原始 externalSeries。端到端测试证明同时修改 CSV 与 Lookup 时新 Run 使用旧 CSV + 新 Lookup，Plan 编译数保持 1，无输入变化不重复准备。
+- 专项覆盖同一 Plan 换值的独立/内联数组、Lookup 运算、固定种子 Random Lookup、Conveyor、Queue、派生 Data 和旧输入隔离；TestSimulationController 24 项、TestLiveSimulation 16 项、TestDataCompiler 8 项、Interactive 97 项及外部/敏感性/实验专项全部通过。
+- 阶段 2 以 `3522d13` 临时 worktree 完成 A→B→B→A 交错 Profile：普通积分、Lookup、Data/外部 Run 与基线重合；Live 混合编辑编译数 31→16，总耗时约降低 22–27%，checksum 不变。结果见 Profile 第 11 节，临时目录随后清理。
+- Debug all-test-targets 构建并通过完整 CTest 60/60。Release 首轮 CTest 58/60；editor-commands 的 PNG/文本复制及 editor-sensitivity-dialog 报告复制均因系统 `OpenClipboard` COM 0x800401d0 失败，原样短重试仍失败，未修改无关测试或生产代码。
+- 剪贴板释放后，原样运行四项失败场景全部通过，随后完整 Release CTest 60/60 通过；确认首轮失败仅为 Windows 剪贴板临时占用。阶段 2 门禁全部完成，用户明确批准提交并继续阶段 3；未合并、未推送。

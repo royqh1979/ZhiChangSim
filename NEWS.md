@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 已有独立/内联 Lookup 的表值与 Continuous/Extrapolate/Discrete 类型编辑现在复用 SimulationPlan，不再触发完整重编；普通公式、Lookup 运算、Random Lookup、Conveyor/Queue profile 和派生 Data 统一使用本次 Request 的不可变表值。Live 与 undo/redo 继续即时刷新，外部原始 Data 在 Lookup 变化时重新准备派生结果但不重读文件；内联 Lookup 添加/移除仍按结构变化重编。
 - 统一模型编辑的 Core 结构影响分类与 SimulationPlanCacheKey；修复仅修改 Boundary Check 时旧 Run 不过期、Checking 开启后仍复用旧 Plan 的问题，undo/redo 和 Assertion Checking ON/OFF 变体现在具有一致的重编语义。
 - 修复独立/内联 Lookup 表以及 Data 原始序列、取数方式编辑未使旧 Run 过期、未重编 Plan 或不刷新 Live 的问题；实际定义变化统一推进双 revision 并重新求值，相同定义不触发冗余编译或 Worker，undo/redo 使用同一规则。
 - 形成 13 个带业务背景、操作步骤和预期结果的正式 QDS 示例（新增 12 个并补充既有 Assertions 示例说明），覆盖参数控制、Live/Interactive、Run 管理、Assertions、Lookup、外部数据、状态函数、Monte Carlo/敏感性、宏、数组、市场分配、财务和代数求解；提供可重复生成器、全示例运行/QDS 重开测试、真实 MainWindow 验收和 profile-examples。

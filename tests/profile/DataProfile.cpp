@@ -231,7 +231,7 @@ void profileBoundQueries(int iterations, QTextStream &out)
         timer.start();
         double actualChecksum = 0.0;
         for (int iteration = 0; iteration < iterations; ++iteration) {
-            const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
+            const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
             if (run.status() != SimulationRunStatus::Completed || run.series("result").size() != 64)
                 std::abort();
             actualChecksum += run.series("result").back();

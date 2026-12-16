@@ -32,7 +32,7 @@ SimulationRun runModel(Document &document)
             messages.push_back(issue.code + ':' + issue.message);
         qFatal("Unexpected compilation failure: %s", qPrintable(messages.join(',')));
     }
-    return SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
+    return SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
 }
 
 } // namespace
@@ -70,6 +70,21 @@ void TestQueueState::fifoAndAgeQueries()
     QCOMPARE(run.series("oldest50"), (QVector<double> {3.5, 2.5}));
     QCOMPARE(run.series("oldest"), (QVector<double> {4.0, 3.0}));
     QCOMPARE(run.series("older2"), (QVector<double> {75.0, 50.0}));
+
+    const SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY(compiled.plan && compiled.lookupValues);
+    const ModelElement *profile = document.findByName("profile");
+    QVERIFY(profile);
+    QVERIFY(document.setLookup(profile->id(),
+        LookupDefinition::create({0.0, 1.0}, {0.0, 1.0}, LookupKind::Continuous)));
+    const auto changedValues = prepareSimulationLookupValues(*compiled.plan, document);
+    QVERIFY(changedValues);
+    const SimulationRun changed = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *changedValues).run();
+    const SimulationRun fresh = runModel(document);
+    QCOMPARE(changed.status(), fresh.status());
+    for (const RunVariableInfo &variable : fresh.variables())
+        QCOMPARE(changed.series(variable.nameKey()), fresh.series(variable.nameKey()));
+    QVERIFY(changed.series("average") != run.series("average"));
 }
 
 void TestQueueState::negativeFlowsAndEmptyQueue()

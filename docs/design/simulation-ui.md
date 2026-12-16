@@ -145,7 +145,7 @@ SimulationRunRequest（不可变、共享所有权）
 ```
 
 - 需要完整编译时仍通过 QDS `document.xml` 的内存 XML 读写通道创建独立 Document：DocumentFile 直接序列化为 UTF-8 XML 再在内存解析，不写文件、不经过 ZIP，也不依赖 Scene。命中 planRevision 缓存时不再复制或编译，只建立新 Request 和 Literal 值表。
-- 编译完成后，ExpandedModel、LookupDefinition、Dimension、绑定 AST、普通 Literal 及其标量子集和 modelPlanRevision 全部进入 Plan；源 Document 副本不进入 Request，Worker 不再依赖其寿命。同步和异步 Run 元数据都读取该集合，不再分别解析 source。
+- 编译完成后，ExpandedModel、LookupLayout、Dimension、绑定 AST、普通 Literal 及其标量子集和 modelPlanRevision 全部进入 Plan；LookupDefinition 由独立的 SimulationLookupValues 发布，源 Document 副本不进入 Request。Request 共享持有 Plan、LookupValues 和 DataSnapshot，Worker 不再依赖 Document 寿命。同步和异步 Run 元数据都读取该集合，不再分别解析 source。
 - Plan 保存 modelPlanRevision；Run 保存创建时的 modelDefinitionRevision 并用于过期判断。RunVariableInfo 完全基于 Plan 的展开变量建立，固定当时的 displayName/nameKey 和单位；历史 Run 不保存原模型对象或双重 ID 映射。若界面需要定位当前模型，只能在相同定义修订下按 nameKey 做辅助导航。
 - 宏在编译期静态展开，Lookup 绑定只指向 Plan 内定义。Request 共享持有 Plan，覆盖 Worker 的整个执行期间及内部绑定图；Plan 不能用于后续已改变编译结构的 Document，纯标量 Literal 数值变化通过新值表输入。
 - 副本建立或编译失败时不启动线程，不产生半成品 Run。
@@ -192,7 +192,7 @@ QDS 只保存当前 Document，不包含 SimulationRun。当前 Run 只存在于
 - 首批采用保守失效规则：公式结构、变量类型、数值对象和 Flow 增删、Flow 端点、数组、宏、Lookup/Data/随机输入、仿真设置、影响结果解释的名称/单位变化、非参数 Literal 数值和 Model Parameter 角色变化都推进 modelDefinitionRevision。Model Parameter 纯数值变化不推进任何 revision，也不使历史 Run 过期。
 - 元素位置、Route、字体、选择/悬停、画布缩放滚动、窗口布局、Parameter range 和不影响计算的 Comment/Connector 展示变化不推进任何 revision。undo 后即使内容碰巧恢复，首批也允许保守地保持 Outdated。
 - Controller 以 planRevision 决定 Plan 是否重新编译，以 modelDefinitionRevision 判断历史 Run 是否过期。任意 Literal 实际数值变化都发出 evaluationRequired；Model Parameter 角色-only 只更新定义与 Run 状态，不触发 Live。非参数 Literal 数值变化可使旧 Run 过期但继续复用 Plan；其它 Plan 内容变化、Document reset 和设置变化仍重新编译。已有 Run 不隐式重载。
-- LookupDefinition、Data 原始序列和取数方式均通过同一 ChangeSet before/after 分类推进双 revision；实际内容不变时不推进，也不触发 Live。当前 Plan 内嵌 LookupDefinition，Data 则由 DataLayout 与编译结果共享发布的 DataSnapshot 分离承载；现阶段这些定义变化仍必须重新编译。未来 Run 级 Lookup 值快照和 Data 纯值复用是后续结构改造，详见 [Lookup 模型与求解器设计](lookup.md#41-revision-与-run-级-lookup-边界)及[运行值顶层设计](simulation-value-inputs.md)。
+- LookupDefinition、Data 原始序列和取数方式均通过同一 ChangeSet before/after 分类；实际内容不变时不推进 revision，也不触发 Live。已有 Lookup 表值或类型变化只推进 definitionRevision 并重新求值，复用 Plan；内联添加/移除仍推进双 revision。Data 原始序列和取数方式在本阶段仍推进双 revision。Request 固定 SimulationLookupValues 与 DataSnapshot，派生 Data 在 Lookup/Literal 输入变化时重新准备，详见 [Lookup 模型与求解器设计](lookup.md#41-revision-与-run-级-lookup-边界)及[运行值顶层设计](simulation-value-inputs.md)。
 - 运行后的普通模型编辑不修改旧 Run；界面标记 `Results are from an older model`，并提供 Run 按钮刷新。
 - 新名称生成新的 SimulationRun，并置于已加载列表首部；相同名称经确认后也只在新 Run 成功时替换旧记录。失败 Run 可以显示自身诊断，任何失败/取消都不得静默删除旧结果。
 - SimulationRun 的 RunId 在会话内单调递增；runName 用于显示与覆盖判断，RunId 用于信号、加载列表和界面索引，避免改名或同名覆盖时引用错位。

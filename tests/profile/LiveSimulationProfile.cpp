@@ -271,7 +271,7 @@ Measurement measureDefinitions(DocumentController &document, SimulationControlle
 bool verifyDefinitions(const Measurement &measurement, int changes)
 {
     return measurement.counters.started == changes && measurement.counters.published == changes
-        && measurement.compilations == static_cast<quint64>(changes + 1)
+        && measurement.compilations == static_cast<quint64>(1 + changes / 2)
         && measurement.latenciesNs.size() == changes && std::isfinite(measurement.checksum);
 }
 

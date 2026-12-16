@@ -29,7 +29,7 @@ SimulationRun runModel(const Document &document, const SimulationRunner::Cancell
             messages.push_back(issue.code + ':' + issue.message);
         qFatal("Unexpected compilation failure: %s", qPrintable(messages.join(',')));
     }
-    return SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run(cancelled);
+    return SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run(cancelled);
 }
 
 bool hasIssue(const SimulationCompileResult &result, const QString &code)
@@ -1328,14 +1328,14 @@ void TestSimulation::scalarLiteralRunInputs()
         document.setSimulationSettings({0.0, 2.0, 1.0, 1.0, method});
         const SimulationCompileResult methodCompiled = compileSimulation(document);
         QVERIFY(methodCompiled.plan);
-        const SimulationRun original = SimulationRunner(*methodCompiled.plan, *methodCompiled.dataSnapshot).run();
+        const SimulationRun original = SimulationRunner(*methodCompiled.plan, *methodCompiled.dataSnapshot, *methodCompiled.lookupValues).run();
         QCOMPARE(original.status(), SimulationRunStatus::Completed);
         QCOMPARE(original.series("stock"), (QVector<double> {2.0, 5.0, 8.0}));
         QCOMPARE(original.series("initial_rate"), (QVector<double> {3.0, 3.0, 3.0}));
         QCOMPARE(original.literalValue("rate").value_or(0.0), 3.0);
 
         const SimulationLiteralValues updated {{QStringLiteral("start_value"), -1.0}, {QStringLiteral("rate"), 0.5}};
-        const SimulationRun changed = SimulationRunner(*methodCompiled.plan, *methodCompiled.dataSnapshot, updated).run();
+        const SimulationRun changed = SimulationRunner(*methodCompiled.plan, *methodCompiled.dataSnapshot, *methodCompiled.lookupValues, updated).run();
         QCOMPARE(changed.status(), SimulationRunStatus::Completed);
         QCOMPARE(changed.series("stock"), (QVector<double> {-1.0, -0.5, 0.0}));
         QCOMPARE(changed.series("initial_rate"), (QVector<double> {0.5, 0.5, 0.5}));
@@ -1345,13 +1345,13 @@ void TestSimulation::scalarLiteralRunInputs()
         QCOMPARE(original.series("stock"), (QVector<double> {2.0, 5.0, 8.0}));
         QCOMPARE(original.literalValue("rate").value_or(0.0), 3.0);
 
-        const SimulationRun missing = SimulationRunner(*methodCompiled.plan, *methodCompiled.dataSnapshot, {{QStringLiteral("rate"), 1.0}}).run();
+        const SimulationRun missing = SimulationRunner(*methodCompiled.plan, *methodCompiled.dataSnapshot, *methodCompiled.lookupValues, {{QStringLiteral("rate"), 1.0}}).run();
         QCOMPARE(missing.status(), SimulationRunStatus::Failed);
         QVERIFY(!missing.issues().isEmpty());
         QCOMPARE(missing.issues().front().code, QStringLiteral("invalid-scalar-literal"));
         SimulationLiteralValues nonFinite = updated;
         nonFinite[QStringLiteral("rate")] = std::numeric_limits<double>::infinity();
-        const SimulationRun invalid = SimulationRunner(*methodCompiled.plan, *methodCompiled.dataSnapshot, nonFinite).run();
+        const SimulationRun invalid = SimulationRunner(*methodCompiled.plan, *methodCompiled.dataSnapshot, *methodCompiled.lookupValues, nonFinite).run();
         QCOMPARE(invalid.status(), SimulationRunStatus::Failed);
         QCOMPARE(invalid.issues().front().code, QStringLiteral("invalid-scalar-literal"));
     }
@@ -1375,14 +1375,14 @@ void TestSimulation::scalarStockAndFlowRunInputs()
             == ScalarLiteralTargetKind::StockInitialValue);
         QVERIFY(compiled.plan->scalarLiteralTargetKind(QStringLiteral("supply"))
             == ScalarLiteralTargetKind::ConstantFlow);
-        const SimulationRun original = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
+        const SimulationRun original = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
         QVERIFY2(original.status() == SimulationRunStatus::Completed,
             qPrintable(original.issues().isEmpty() ? QString() : original.issues().front().message));
         QCOMPARE(original.series("stock"), (QVector<double> {10.0, 12.0, 14.0}));
         QCOMPARE(original.series("supply"), (QVector<double> {2.0, 2.0, 2.0}));
 
         const SimulationLiteralValues updated {{QStringLiteral("stock"), 20.0}, {QStringLiteral("supply"), 3.0}};
-        const SimulationRun changed = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, updated).run();
+        const SimulationRun changed = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues, updated).run();
         QCOMPARE(changed.status(), SimulationRunStatus::Completed);
         QCOMPARE(changed.series("stock"), (QVector<double> {20.0, 23.0, 26.0}));
         QCOMPARE(changed.series("supply"), (QVector<double> {3.0, 3.0, 3.0}));
@@ -1495,7 +1495,7 @@ void TestSimulation::boundAstOwnershipAndMacroRecursion()
     QCOMPARE(sourceMacro->equations().front().formula().source(), twice.equations.front().equation);
 
     SimulationPlan moved = std::move(*compiled.plan);
-    const SimulationRun run = SimulationRunner(moved, *compiled.dataSnapshot).run();
+    const SimulationRun run = SimulationRunner(moved, *compiled.dataSnapshot, *compiled.lookupValues).run();
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     QCOMPARE(run.series("output"), QVector<double> {10.0});
     QCOMPARE(model->formula().root(), sourceRoot);
@@ -1631,6 +1631,22 @@ void TestSimulation::lookupSimulation()
     QCOMPARE(arrayRun.arraySeries("called").front().values(), (QVector<double> {2.0, 2.0}));
     QCOMPARE(arrayRun.arraySeries("inlined").front().values(), (QVector<double> {3.0, 3.0}));
     QCOMPARE(arrayRun.arraySeries("input").front().values(), (QVector<double> {1.0, 1.0}));
+
+    const SimulationCompileResult compiled = compileSimulation(arrayDocument);
+    QVERIFY(compiled.plan && compiled.lookupValues);
+    QVERIFY(arrayDocument.setLookup(arrayLookup,
+        LookupDefinition::create({0.0, 1.0}, {0.0, 4.0}, LookupKind::Continuous)));
+    QVERIFY(arrayDocument.setLookup(inlined,
+        LookupDefinition::create({0.0, 1.0}, {0.0, 5.0}, LookupKind::Continuous)));
+    const auto changedValues = prepareSimulationLookupValues(*compiled.plan, arrayDocument);
+    QVERIFY(changedValues);
+    const SimulationRun changed = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *changedValues).run();
+    QCOMPARE(changed.status(), SimulationRunStatus::Completed);
+    QCOMPARE(changed.arraySeries("called").front().values(), (QVector<double> {4.0, 4.0}));
+    QCOMPARE(changed.arraySeries("inlined").front().values(), (QVector<double> {5.0, 5.0}));
+    const SimulationRun retained = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
+    QCOMPARE(retained.arraySeries("called").front().values(), arrayRun.arraySeries("called").front().values());
+    QCOMPARE(retained.arraySeries("inlined").front().values(), arrayRun.arraySeries("inlined").front().values());
 }
 
 void TestSimulation::lookupOperations()
@@ -1669,6 +1685,18 @@ void TestSimulation::lookupOperations()
     QCOMPARE(run.series("slope_vertex"), QVector<double> {0.5});
     QCOMPARE(run.series("slope_outside"), QVector<double> {1.0});
     QVERIFY(isMissingValue(run.series("slope_missing").front()));
+
+    const SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY(compiled.plan && compiled.lookupValues);
+    QVERIFY(document.setLookup(lookup,
+        LookupDefinition::create({0.0, 1.0, 2.0}, {2.0, 3.0, 6.0}, LookupKind::Continuous)));
+    const auto changedValues = prepareSimulationLookupValues(*compiled.plan, document);
+    QVERIFY(changedValues);
+    const SimulationRun changed = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *changedValues).run();
+    const SimulationRun fresh = runModel(document);
+    QCOMPARE(changed.status(), fresh.status());
+    for (const RunVariableInfo &variable : fresh.variables())
+        QCOMPARE(changed.series(variable.nameKey()), fresh.series(variable.nameKey()));
 
     Document array;
     array.defineDimension("N", 2);
@@ -1728,7 +1756,7 @@ void TestSimulation::stateNaBoundaries()
         document.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
         const SimulationCompileResult compiled = compileSimulation(document);
         QVERIFY2(compiled.plan, qPrintable(equation));
-        QCOMPARE(SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run().status(), SimulationRunStatus::Failed);
+        QCOMPARE(SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run().status(), SimulationRunStatus::Failed);
     }
 
     Document order;
@@ -1741,7 +1769,7 @@ void TestSimulation::stateNaBoundaries()
     order.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
     const SimulationCompileResult orderCompiled = compileSimulation(order);
     QVERIFY(orderCompiled.plan);
-    QCOMPARE(SimulationRunner(*orderCompiled.plan, *orderCompiled.dataSnapshot).run().status(), SimulationRunStatus::Failed);
+    QCOMPARE(SimulationRunner(*orderCompiled.plan, *orderCompiled.dataSnapshot, *orderCompiled.lookupValues).run().status(), SimulationRunStatus::Failed);
 
     Document array;
     array.defineDimension("N", 2);
@@ -1756,7 +1784,7 @@ void TestSimulation::stateNaBoundaries()
     array.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
     const SimulationCompileResult arrayCompiled = compileSimulation(array);
     QVERIFY(arrayCompiled.plan);
-    QCOMPARE(SimulationRunner(*arrayCompiled.plan, *arrayCompiled.dataSnapshot).run().status(), SimulationRunStatus::Failed);
+    QCOMPARE(SimulationRunner(*arrayCompiled.plan, *arrayCompiled.dataSnapshot, *arrayCompiled.lookupValues).run().status(), SimulationRunStatus::Failed);
 
     Document cached;
     const EntityId initial = cached.createVariable(kDefaultViewId, ElementKind::Variable);
@@ -2065,7 +2093,7 @@ void TestSimulation::randomFunctionDistributionsAndErrors()
         document.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
         SimulationCompileResult compiled = compileSimulation(document);
         if (compiled.plan) {
-            const SimulationRun failed = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
+            const SimulationRun failed = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
             QCOMPARE(failed.status(), SimulationRunStatus::Failed);
         } else {
             QVERIFY(!compiled.issues.isEmpty());
@@ -2315,6 +2343,17 @@ void TestSimulation::randomLookupFunction()
             return 1.0;
         return value <= 1.0 ? value * value / 2.0 : 1.0 - (2.0 - value) * (2.0 - value) / 2.0;
     }) < 0.02);
+
+    const SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY(compiled.plan && compiled.lookupValues);
+    QVERIFY(document.setLookup(pdf,
+        LookupDefinition::create({0.0, 1.0, 2.0}, {1.0, 1.0, 1.0}, LookupKind::Continuous)));
+    const auto changedValues = prepareSimulationLookupValues(*compiled.plan, document);
+    QVERIFY(changedValues);
+    const SimulationRun changed = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *changedValues).run();
+    QCOMPARE(changed.status(), SimulationRunStatus::Completed);
+    QCOMPARE(changed.series("output"), runModel(document).series("output"));
+    QVERIFY(changed.series("output") != run.series("output"));
 
     Document edges;
     const EntityId edgePdf = edges.createLookup(kDefaultViewId);
@@ -2908,7 +2947,7 @@ void TestSimulation::dataVariables()
             const SimulationCompileResult compiled = compileSimulation(document);
             QVERIFY(compiled.plan);
             QCOMPARE(compiled.plan->references(QStringLiteral("output")), QVector<QString> {QStringLiteral("input")});
-            const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
+            const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
             if (run.status() != SimulationRunStatus::Completed) {
                 for (const ModelIssue &issue : run.issues())
                     qWarning() << issue.code << issue.message;
@@ -2945,7 +2984,7 @@ void TestSimulation::dataVariables()
     QVERIFY(invalid.setEquation(derived, "1"));
     const SimulationCompileResult derivedCompile = compileSimulation(invalid);
     QVERIFY(derivedCompile.plan);
-    const SimulationRun derivedRun = SimulationRunner(*derivedCompile.plan, *derivedCompile.dataSnapshot).run();
+    const SimulationRun derivedRun = SimulationRunner(*derivedCompile.plan, *derivedCompile.dataSnapshot, *derivedCompile.lookupValues).run();
     QCOMPARE(derivedRun.status(), SimulationRunStatus::Completed);
     const QVector<double> derivedValues = derivedRun.series("derived");
     QVERIFY(!derivedValues.isEmpty());
@@ -3171,7 +3210,7 @@ void TestSimulation::delayFunctionBoundaries()
     SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
     SimulationPlan moved = std::move(*compiled.plan);
-    const SimulationRun initial = SimulationRunner(moved, *compiled.dataSnapshot).run();
+    const SimulationRun initial = SimulationRunner(moved, *compiled.dataSnapshot, *compiled.lookupValues).run();
     QCOMPARE(initial.status(), SimulationRunStatus::Completed);
     QCOMPARE(initial.series("output"), (QVector<double> {5.0, 5.0}));
 
@@ -3398,7 +3437,7 @@ void TestSimulation::cancellationAndRuntimeFailure()
     QCOMPARE(cancelled.status(), SimulationRunStatus::Cancelled);
     QVERIFY(!cancelled.times().isEmpty());
     QVERIFY(cancelled.times().size() < 2);
-    QVERIFY(hasIssue(SimulationCompileResult {{}, {}, cancelled.issues()}, "simulation-cancelled"));
+    QVERIFY(hasIssue(SimulationCompileResult {{}, {}, {}, cancelled.issues()}, "simulation-cancelled"));
 
     Document failure;
     const EntityId stock = failure.createVariable(kDefaultViewId, ElementKind::Stock);

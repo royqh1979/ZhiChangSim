@@ -48,7 +48,7 @@ bool runScenario(const QString &name, bool array, IntegrationMethod method, int 
     double checksum = 0.0;
     double completedBatches = 0.0;
     for (int index = 0; index < runs; ++index) {
-        const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
+        const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
         if (run.status() != SimulationRunStatus::Completed || run.times().size() != 2) {
             QTextStream(stderr) << "DELAY BATCH run failed: " << name << '\n';
             return false;

@@ -2,6 +2,7 @@
 
 #include <core/ArrayStorage.h>
 #include <core/Data.h>
+#include <core/Lookup.h>
 #include <core/Dimension.h>
 #include <core/Element.h>
 #include <core/Value.h>
@@ -163,6 +164,7 @@ struct EvaluationContext {
     mutable RandomStreamState randomStreams;
     const QVector<DataLayout> *dataLayouts = nullptr;
     const DataSnapshot *dataSnapshot = nullptr;
+    const SimulationLookupValues *lookupValues = nullptr;
     QVector<DelayPlan> *delayPlans = nullptr;
     QVector<double> *delayLevels = nullptr;
     QVector<double> *delayInputs = nullptr;

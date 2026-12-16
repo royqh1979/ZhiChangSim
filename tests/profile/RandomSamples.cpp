@@ -41,7 +41,7 @@ int main(int argc, char **argv)
     const SimulationCompileResult compiled = compileSimulation(document);
     if (!compiled.plan)
         return 3;
-    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
+    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
     if (run.status() != SimulationRunStatus::Completed || run.times().size() != count)
         return 4;
 

@@ -130,7 +130,7 @@ struct ConveyorStatePlan {
     EntityId owner = 0;
     const ConveyorStateNode *call = nullptr;
     StateSlot ownerSlot = 0;
-    const LookupDefinition *profile = nullptr;
+    std::size_t profileLookup = 0;
     std::size_t count = 1;
     std::size_t base = 0;
     QVector<QString> dimensions;
@@ -145,7 +145,7 @@ struct QueueStatePlan {
     EntityId owner = 0;
     const QueueStateNode *call = nullptr;
     StateSlot ownerSlot = 0;
-    const LookupDefinition *profile = nullptr;
+    std::optional<std::size_t> profileLookup;
     std::size_t count = 1;
     std::size_t base = 0;
     QVector<QString> dimensions;
@@ -162,6 +162,7 @@ struct DelayBatchState {
 struct DataLayout {
     EntityId owner = 0;
     StateSlot ownerSlot = 0;
+    QString nameKey;
     QVector<QString> dimensions;
     QVector<std::size_t> shape;
     DataInterpolationMode interpolationMode = DataInterpolationMode::Interpolate;

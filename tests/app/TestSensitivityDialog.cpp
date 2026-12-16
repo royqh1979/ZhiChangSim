@@ -196,7 +196,7 @@ void TestSensitivityDialog::resultMetricsAndReport()
     document.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    const SensitivityResult value = evaluateSensitivity(*compiled.plan, *compiled.dataSnapshot, {QStringLiteral("output"), QStringLiteral("stock")},
+    const SensitivityResult value = evaluateSensitivity(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues, {QStringLiteral("output"), QStringLiteral("stock")},
         {{QStringLiteral("rate"), 2.0}, {QStringLiteral("unused"), 3.0}, {QStringLiteral("stock"), 10.0}}, {});
     QCOMPARE(value.status, SimulationRunStatus::Completed);
     QCOMPARE(value.runCount, 5);

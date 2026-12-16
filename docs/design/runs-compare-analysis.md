@@ -16,7 +16,7 @@ Compare Parameters 只服务于勾选 Run 中 Current 条目的 Model Parameters
 
 当前 SimulationRun 只保存 modelDefinitionRevision，没有保存 modelPlanRevision。实施完整比较前必须先把 Plan 身份加入不可变 Run 元数据并在普通 Run、Snapshot、Live/Interactive 和元数据复制路径中保持一致。内存 revision 只在同一 Document 会话内有意义；External/Unknown 不得因磁盘中的数字碰巧相等而视为同 Plan，跨会话比较需要另行设计稳定的 Plan 内容身份，当前不承诺。
 
-Lookup 虽可作为表数据而非模型拓扑来比较，但当前 LookupDefinition 内嵌于 Plan，修改后 planRevision 会变化。完整 Runs Compare 要展示不同 Lookup 表，必须先完成 docs/design/lookup.md §4.1 的 Run 级不可变 Lookup 值通道，使表值变化不再改变 Plan；在此之前不得绕过同 Plan 门禁比较不同 Lookup。
+Lookup 表值和类型已通过 SimulationLookupValues 成为 Request 输入，修改后 planRevision 不再变化，满足不同 Lookup Run 的同 Plan 结构前提。但 `.qdsrun` 尚未归档 LookupValues，完整 Runs Compare 也尚未实现表内容差异展示；在这些后续功能完成前，不得仅凭同 planRevision 宣称已经支持 Lookup 差异分析。
 
 ## 2. Vensim 参考能力
 

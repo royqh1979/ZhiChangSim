@@ -109,13 +109,13 @@ void TestAssertionFiles::assertionExample()
             messages.push_back(issue.code + ':' + issue.message);
         QFAIL(qPrintable(messages.join(',')));
     }
-    QCOMPARE(SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run().status(), SimulationRunStatus::Completed);
+    QCOMPARE(SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run().status(), SimulationRunStatus::Completed);
 
     const ModelElement *demand = document.findByName("Demand");
     QVERIFY(document.setEquation(demand->id(), "20"));
     compiled = compileSimulation(document, 0, nullptr, true);
     QVERIFY(compiled.plan);
-    const SimulationRun violated = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
+    const SimulationRun violated = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
     QCOMPARE(violated.status(), SimulationRunStatus::Failed);
     QVERIFY(!violated.issues().isEmpty());
     QCOMPARE(violated.issues().front().code, QStringLiteral("assertion-violation"));

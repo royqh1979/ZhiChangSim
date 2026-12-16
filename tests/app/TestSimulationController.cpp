@@ -687,32 +687,42 @@ void TestSimulationController::lookupDefinitionRevisionRules()
 
     QVERIFY(document.setLookup(table, changed));
     QCOMPARE(document.definitionRevision(), ++definitionRevision);
-    QCOMPARE(document.planRevision(), ++planRevision);
+    QCOMPARE(document.planRevision(), planRevision);
     QVERIFY(notifications.back().modelDefinitionChanged);
     QVERIFY(notifications.back().evaluationRequired);
     QVERIFY(simulation.isOutdated(baseline));
     QVERIFY(simulation.start(QStringLiteral("Changed")));
     waitCompleted(simulation);
-    QCOMPARE(simulation.compilationCount(), quint64(2));
+    QCOMPARE(simulation.compilationCount(), quint64(1));
     QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")), (QVector<double> {0.0, 3.0, 6.0}));
 
     document.undoStack().undo();
     QCOMPARE(document.definitionRevision(), ++definitionRevision);
-    QCOMPARE(document.planRevision(), ++planRevision);
+    QCOMPARE(document.planRevision(), planRevision);
     QVERIFY(notifications.back().modelDefinitionChanged);
     QVERIFY(notifications.back().evaluationRequired);
     QVERIFY(simulation.start(QStringLiteral("Undone")));
     waitCompleted(simulation);
-    QCOMPARE(simulation.compilationCount(), quint64(3));
+    QCOMPARE(simulation.compilationCount(), quint64(1));
     QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")), baseline.series(QStringLiteral("output")));
 
     document.undoStack().redo();
     QCOMPARE(document.definitionRevision(), ++definitionRevision);
-    QCOMPARE(document.planRevision(), ++planRevision);
+    QCOMPARE(document.planRevision(), planRevision);
     QVERIFY(simulation.start(QStringLiteral("Redone")));
     waitCompleted(simulation);
-    QCOMPARE(simulation.compilationCount(), quint64(4));
+    QCOMPARE(simulation.compilationCount(), quint64(1));
     QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")), (QVector<double> {0.0, 3.0, 6.0}));
+
+    const auto discrete = LookupDefinition::create({0.0, 1.0, 2.0}, {0.0, 3.0, 3.0}, LookupKind::Discrete);
+    QVERIFY(discrete);
+    QVERIFY(document.setLookup(table, *discrete));
+    QCOMPARE(document.definitionRevision(), ++definitionRevision);
+    QCOMPARE(document.planRevision(), planRevision);
+    QVERIFY(simulation.start(QStringLiteral("Discrete")));
+    waitCompleted(simulation);
+    QCOMPARE(simulation.compilationCount(), quint64(1));
+    QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")), (QVector<double> {0.0, 3.0, 3.0}));
 
     DocumentController inlineDocument;
     const EntityId inlined = inlineDocument.createVariable(ElementKind::Variable, QPointF());
@@ -738,11 +748,11 @@ void TestSimulationController::lookupDefinitionRevisionRules()
 
     QVERIFY(inlineDocument.setLookup(inlined, inlineChanged));
     QCOMPARE(inlineDocument.definitionRevision(), ++inlineDefinitionRevision);
-    QCOMPARE(inlineDocument.planRevision(), ++inlinePlanRevision);
+    QCOMPARE(inlineDocument.planRevision(), inlinePlanRevision);
     QVERIFY(inlineSimulation.isOutdated(inlineBaseline));
     QVERIFY(inlineSimulation.start(QStringLiteral("Changed")));
     waitCompleted(inlineSimulation);
-    QCOMPARE(inlineSimulation.compilationCount(), quint64(2));
+    QCOMPARE(inlineSimulation.compilationCount(), quint64(1));
     QCOMPARE(inlineSimulation.lastRun()->series(QStringLiteral("output")), (QVector<double> {0.0, 4.0, 8.0}));
 
     QVERIFY(inlineDocument.setLookup(inlined, std::nullopt));
@@ -750,7 +760,7 @@ void TestSimulationController::lookupDefinitionRevisionRules()
     QCOMPARE(inlineDocument.planRevision(), ++inlinePlanRevision);
     QVERIFY(inlineSimulation.start(QStringLiteral("Removed")));
     waitCompleted(inlineSimulation);
-    QCOMPARE(inlineSimulation.compilationCount(), quint64(3));
+    QCOMPARE(inlineSimulation.compilationCount(), quint64(2));
     QCOMPARE(inlineSimulation.lastRun()->series(QStringLiteral("output")), (QVector<double> {0.0, 1.0, 2.0}));
 }
 
@@ -928,6 +938,15 @@ void TestSimulationController::externalData()
     const EntityId input = model.createVariable(kDefaultViewId, ElementKind::Data);
     model.rename(input, "input");
     model.setEquation(input, "GET_DIRECT_DATA('input.csv', '', '1', 'B2')");
+    const EntityId table = model.createLookup(kDefaultViewId);
+    model.rename(table, "scale");
+    const auto initial = LookupDefinition::create({0.0, 5.0}, {2.0, 2.0}, LookupKind::Continuous);
+    const auto changed = LookupDefinition::create({0.0, 5.0}, {3.0, 3.0}, LookupKind::Continuous);
+    QVERIFY(initial && changed);
+    model.setLookup(table, *initial);
+    const EntityId scaled = model.createVariable(kDefaultViewId, ElementKind::Data);
+    model.rename(scaled, "scaled");
+    model.setEquation(scaled, "scale(input)");
     model.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
     DocumentController document;
     document.replaceDocument(std::move(model));
@@ -935,6 +954,24 @@ void TestSimulationController::externalData()
     QVERIFY(controller.start("external", false, directory.path()));
     waitCompleted(controller);
     QCOMPARE(controller.lastRun()->series("input"), (QVector<double> {3.0, 5.0}));
+    QCOMPARE(controller.lastRun()->series("scaled"), (QVector<double> {2.0, 2.0}));
+    QCOMPARE(controller.compilationCount(), quint64(1));
+    QCOMPARE(controller.dataPreparationCount(), quint64(1));
+
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    const QByteArray changedContent("Time,0,1\nData,100,200\n");
+    QCOMPARE(file.write(changedContent), changedContent.size());
+    file.close();
+    QVERIFY(document.setLookup(table, *changed));
+    QVERIFY(controller.start("changed lookup", false, directory.path()));
+    waitCompleted(controller);
+    QCOMPARE(controller.lastRun()->series("input"), (QVector<double> {3.0, 5.0}));
+    QCOMPARE(controller.lastRun()->series("scaled"), (QVector<double> {3.0, 3.0}));
+    QCOMPARE(controller.compilationCount(), quint64(1));
+    QCOMPARE(controller.dataPreparationCount(), quint64(2));
+    QVERIFY(controller.start("unchanged", false, directory.path()));
+    waitCompleted(controller);
+    QCOMPARE(controller.dataPreparationCount(), quint64(2));
 }
 
 void TestSimulationController::cancellation()
@@ -1019,7 +1056,7 @@ void TestSimulationController::missingValuePresentation()
     document.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
+    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
 
     SimulationTableModel table;
@@ -1037,7 +1074,7 @@ void TestSimulationController::missingValuePresentation()
     document.setEquation(variable, ":NA:");
     const SimulationCompileResult allMissingCompile = compileSimulation(document);
     QVERIFY(allMissingCompile.plan);
-    const SimulationRun allMissing = SimulationRunner(*allMissingCompile.plan, *allMissingCompile.dataSnapshot).run();
+    const SimulationRun allMissing = SimulationRunner(*allMissingCompile.plan, *allMissingCompile.dataSnapshot, *allMissingCompile.lookupValues).run();
     QCOMPARE(allMissing.status(), SimulationRunStatus::Completed);
     chart.setRuns({allMissing}, QStringLiteral("variable"));
     QCOMPARE(chart.chart()->series().size(), 0);

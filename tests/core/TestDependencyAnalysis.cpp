@@ -301,7 +301,7 @@ void TestDependencyAnalysis::cachedValueFeedbackModels()
             document.setSimulationSettings({0.0, 3.0, 1.0, 1.0, method});
             const SimulationCompileResult methodCompiled = compileSimulation(document);
             QVERIFY(methodCompiled.plan);
-            const SimulationRun run = SimulationRunner(*methodCompiled.plan, *methodCompiled.dataSnapshot).run();
+            const SimulationRun run = SimulationRunner(*methodCompiled.plan, *methodCompiled.dataSnapshot, *methodCompiled.lookupValues).run();
             QCOMPARE(run.status(), SimulationRunStatus::Completed);
             QCOMPARE(run.series("a"), (QVector<double> {0.0, 1.0, 2.0, 3.0}));
             QCOMPARE(run.series("b"), (QVector<double> {1.0, 2.0, 3.0, 4.0}));
@@ -316,7 +316,7 @@ void TestDependencyAnalysis::cachedValueFeedbackModels()
     initial.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
     const SimulationCompileResult initialCompiled = compileSimulation(initial);
     QVERIFY(initialCompiled.plan);
-    const SimulationRun initialRun = SimulationRunner(*initialCompiled.plan, *initialCompiled.dataSnapshot).run();
+    const SimulationRun initialRun = SimulationRunner(*initialCompiled.plan, *initialCompiled.dataSnapshot, *initialCompiled.lookupValues).run();
     QCOMPARE(initialRun.status(), SimulationRunStatus::Completed);
     QCOMPARE(initialRun.series("a"), (QVector<double> {0.0, 0.0}));
     QCOMPARE(initialRun.series("b"), (QVector<double> {1.0, 1.0}));
@@ -330,7 +330,7 @@ void TestDependencyAnalysis::cachedValueFeedbackModels()
     const SimulationCompileResult sampleCompiled = compileSimulation(sample);
     QVERIFY2(sampleCompiled.plan.has_value(),
         qPrintable(sampleCompiled.issues.isEmpty() ? QStringLiteral("unknown") : sampleCompiled.issues.first().code));
-    const SimulationRun sampleRun = SimulationRunner(*sampleCompiled.plan, *sampleCompiled.dataSnapshot).run();
+    const SimulationRun sampleRun = SimulationRunner(*sampleCompiled.plan, *sampleCompiled.dataSnapshot, *sampleCompiled.lookupValues).run();
     QCOMPARE(sampleRun.status(), SimulationRunStatus::Completed);
     QCOMPARE(sampleRun.series("a"), (QVector<double> {5.0, 5.0}));
     QCOMPARE(sampleRun.series("b"), (QVector<double> {6.0, 6.0}));
@@ -344,7 +344,7 @@ void TestDependencyAnalysis::cachedValueFeedbackModels()
     arrays.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
     const SimulationCompileResult arrayCompiled = compileSimulation(arrays);
     QVERIFY(arrayCompiled.plan);
-    const SimulationRun arrayRun = SimulationRunner(*arrayCompiled.plan, *arrayCompiled.dataSnapshot).run();
+    const SimulationRun arrayRun = SimulationRunner(*arrayCompiled.plan, *arrayCompiled.dataSnapshot, *arrayCompiled.lookupValues).run();
     QCOMPARE(arrayRun.status(), SimulationRunStatus::Completed);
     QCOMPARE(arrayRun.arraySeries("a").at(0).values(), (QVector<double> {0.0, 0.0}));
     QCOMPARE(arrayRun.arraySeries("a").at(1).values(), (QVector<double> {1.0, 1.0}));
@@ -437,7 +437,7 @@ void TestDependencyAnalysis::delayFeedbackModels()
     const SimulationCompileResult smoothCompiled = compileSimulation(smooth);
     QVERIFY2(smoothCompiled.plan.has_value(), qPrintable(smoothCompiled.issues.isEmpty()
         ? QStringLiteral("unknown") : smoothCompiled.issues.first().code));
-    const SimulationRun smoothRun = SimulationRunner(*smoothCompiled.plan, *smoothCompiled.dataSnapshot).run();
+    const SimulationRun smoothRun = SimulationRunner(*smoothCompiled.plan, *smoothCompiled.dataSnapshot, *smoothCompiled.lookupValues).run();
     QCOMPARE(smoothRun.status(), SimulationRunStatus::Completed);
     const QVector<double> smoothTimes = smoothRun.times();
     const QVector<double> smoothValues = smoothRun.series("s");
@@ -456,7 +456,7 @@ void TestDependencyAnalysis::delayFeedbackModels()
     material.setSimulationSettings({0.0, 2.0, 0.25, 0.25, IntegrationMethod::RungeKutta4});
     const SimulationCompileResult materialCompiled = compileSimulation(material);
     QVERIFY(materialCompiled.plan);
-    const SimulationRun materialRun = SimulationRunner(*materialCompiled.plan, *materialCompiled.dataSnapshot).run();
+    const SimulationRun materialRun = SimulationRunner(*materialCompiled.plan, *materialCompiled.dataSnapshot, *materialCompiled.lookupValues).run();
     QCOMPARE(materialRun.status(), SimulationRunStatus::Completed);
     const QVector<double> materialTimes = materialRun.times();
     for (int index = 0; index < materialTimes.size(); ++index) {
@@ -487,14 +487,14 @@ void TestDependencyAnalysis::delayFeedbackModels()
     multiple.setSimulationSettings({0.0, 1.0, 0.25, 0.25, IntegrationMethod::RungeKutta4});
     const SimulationCompileResult multipleCompiled = compileSimulation(multiple);
     QVERIFY(multipleCompiled.plan);
-    QCOMPARE(SimulationRunner(*multipleCompiled.plan, *multipleCompiled.dataSnapshot).run().status(), SimulationRunStatus::Completed);
+    QCOMPARE(SimulationRunner(*multipleCompiled.plan, *multipleCompiled.dataSnapshot, *multipleCompiled.lookupValues).run().status(), SimulationRunStatus::Completed);
 
     Document initialOnly;
     add(initialOnly, "a", "INITIAL(SMOOTH(TIME, 1))");
     initialOnly.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
     const SimulationCompileResult initialCompiled = compileSimulation(initialOnly);
     QVERIFY(initialCompiled.plan);
-    const SimulationRun initialRun = SimulationRunner(*initialCompiled.plan, *initialCompiled.dataSnapshot).run();
+    const SimulationRun initialRun = SimulationRunner(*initialCompiled.plan, *initialCompiled.dataSnapshot, *initialCompiled.lookupValues).run();
     QCOMPARE(initialRun.status(), SimulationRunStatus::Completed);
     QCOMPARE(initialRun.series("a"), (QVector<double> {0.0, 0.0, 0.0}));
 
@@ -506,7 +506,7 @@ void TestDependencyAnalysis::delayFeedbackModels()
     pipeline.setSimulationSettings({0.0, 1.0, 0.25, 0.25});
     const SimulationCompileResult pipelineCompiled = compileSimulation(pipeline);
     QVERIFY(pipelineCompiled.plan);
-    const SimulationRun pipelineRun = SimulationRunner(*pipelineCompiled.plan, *pipelineCompiled.dataSnapshot).run();
+    const SimulationRun pipelineRun = SimulationRunner(*pipelineCompiled.plan, *pipelineCompiled.dataSnapshot, *pipelineCompiled.lookupValues).run();
     QCOMPARE(pipelineRun.status(), SimulationRunStatus::Completed);
     QCOMPARE(pipelineRun.series("d").front(), 1.0);
     QCOMPARE(pipelineRun.series("p").front(), 1.0);

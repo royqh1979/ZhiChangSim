@@ -1,6 +1,6 @@
 # 仿真执行结构、运行值与数据快照顶层设计
 
-状态：顶层方案已评审，阶段 0 和阶段 1 已完成，其余阶段尚未实施。当前版本已将 DataSeries 移出 SimulationPlan，由编译结果共享发布 DataSnapshot；LookupDefinition 仍固定在 SimulationPlan 中，外部文件内容也仍随编译形成新快照，尚无独立 Reload 入口。现阶段行为见 [Lookup 设计](lookup.md)、[Data 与 NA 设计](data-and-na.md) 和 [外部数据设计](external-data.md)。实施计划见 [仿真执行结构与运行值重构计划](../history/2026-12-16-simulation-value-inputs.md)。
+状态：顶层方案已评审，阶段 0、1、2 已完成；阶段 3 已获授权，尚未实施，其余阶段尚未实施。当前版本已将 DataSeries 和 LookupDefinition 移出 SimulationPlan，分别由 DataSnapshot、SimulationLookupValues 固定到 Request；外部文件内容仍随编译形成新快照，尚无独立 Reload 入口。现阶段行为见 [Lookup 设计](lookup.md)、[Data 与 NA 设计](data-and-na.md) 和 [外部数据设计](external-data.md)。实施计划见 [仿真执行结构与运行值重构计划](../history/2026-12-16-simulation-value-inputs.md)。
 
 ## 1. 目标与原则
 
@@ -134,3 +134,39 @@ Runner 初始化 → 按固定下标/指针一次绑定
 6. QDS 重开、undo/redo、取消和既有诊断保持原语义。
 
 同场景 profile 必须复核普通积分、Data bound Run、派生准备、外部加载/数组 Run 和 Live，比较 checksum、编译/读取次数、分配及共享快照下的多 Run 成本。
+
+## 9. 阶段 2 实施约定
+
+### 9.1 LookupLayout 与 SimulationLookupValues
+
+- Plan 按 ExpandedModel 顺序为每个独立 Lookup 和每个已存在的内联 Lookup 分配稳定下标，只保存 owner EntityId、nameKey 及 EntityId → 下标映射，不保存 LookupDefinition。ExpandedVariable 只保留是否存在内联定义的结构标记，不再携带表值。EntityId 只用于同一 Plan/编译 Document 内部；Controller 的 QDS 编译副本与当前 Document 不保证 EntityId 一致，跨 Document 准备一律按 nameKey 对齐。名称或引用关系变化会推进 planRevision，因此同一缓存 Plan 的 nameKey 是稳定身份。
+- `SimulationLookupValues` 是与 LookupLayout 同下标的不可变 LookupDefinition 列表。编译成功时发布默认值；`prepareSimulationLookupValues(plan, currentDocument)` 可在同一 Plan 上固定当前 Document 的表值和类型。公开读取只返回 const 指针，列表支持值相等比较，不提供修改通道。
+- LookupCallNode 保存固定下标而不是 Plan 内定义指针。普通独立调用、LOOKUP EXTRAPOLATE/FORWARD/BACKWARD/AREA/INVERT/SLOPE 和 RANDOM LOOKUP 均通过 EvaluationContext 的当前 SimulationLookupValues 解析。
+- 内联 Variable/Flow 的 CompiledElementFormula 保存固定下标，四个标量/数组输出分支统一使用该次 Request 的表值；ConveyorStatePlan 和 QueueStatePlan 同样保存 profile 下标，不在 Run 拷贝中保存 Plan 内指针。
+- VECTOR LOOKUP 从数值参数临时构造表，不属于模型 LookupLayout；通用无 Plan 求值继续使用 LookupReader。二者不建立平行 Request 通道。
+
+### 9.2 编辑与 Plan 失效
+
+- 独立或内联 Lookup 已有定义的 X/Y 表值及 LookupKind 变化：推进 definitionRevision、发出 evaluationRequired，但不推进 planRevision。旧 Run 仍 Outdated，新 Run/Live 使用新值，Plan 编译计数不变。
+- 内联 Lookup 添加或移除改变求值结构，推进双 revision 并重编 Plan；独立 Lookup 元素创建、删除、名称或引用关系变化也仍按结构编辑处理。
+- 相同 Lookup 快照不推进 revision、不请求重新求值。普通编辑和 undo/redo 使用同一规则。
+- 本阶段不实现命名备选表、Lookup Model Parameter、下拉框、Apply/Compare Lookup 或 Sensitivity/Monte Carlo Lookup 扰动。LookupDefinition 仍不进入 `.qdsrun` 输入归档。
+
+### 9.3 Request 与派生 Data 准备
+
+- SimulationCompileResult 同时发布 Plan、DataSnapshot 和 SimulationLookupValues。Runner、Interactive、Sensitivity、Experiment 和 App Request 显式传递/共享 LookupValues，删除依赖 Plan 内默认表的执行入口。
+- Core 提供 `prepareSimulationDataSnapshot(plan, currentDocument, externalSeries)`：调用同一 DataCompiler 和 DataLayout 校验，以当前 Document 的 Lookup/Literal 值重新计算原始/派生序列，并按 DataLayout nameKey 找到当前序列后排入既有 Plan 下标。DataLayout 同样保存 nameKey，不能拿编译副本 EntityId 直接索引当前 Document。数据结构不兼容或名称缺失时返回诊断，不发布半成品。
+- IO 详细编译结果保留同次加载的原始 externalSeries；既有 `compileSimulationWithExternalData` 作为该单一编排入口的轻量包装，不复制加载逻辑。App 缓存原始外部序列，仅供后续数据准备复用，运行期仍零文件 I/O。
+- SimulationController 在 Plan 准备后固定当前 LookupValues 和 LiteralValues。二者与上次数据准备相同则复用 DataSnapshot；不同则用当前 Document 和缓存外部原始序列重新准备完整 DataSnapshot。阶段 2 不做依赖子集增量准备。
+- Request 同时持有 LookupValues 与 DataSnapshot，确保派生 Data 和普通公式看到同一份 Lookup 当前值。Sensitivity/Experiment 的 Lookup 值在同次 Request 的所有 case 中固定；本阶段不扩大为逐 case Lookup 扰动或重设计 Literal 派生实验。
+- Interactive Session 的 LookupValues 与 Plan/DataSnapshot 使用同一寿命规则；旧 Worker、历史 Run 和已发布 Request 不受后续编辑影响。
+
+### 9.4 验收矩阵
+
+1. 独立/内联 Lookup 的值、类型、添加/移除、no-op、undo/redo，分别验证双 revision、实际编译计数、Run Outdated 和 Live 刷新。
+2. 同一 Plan 的两份 LookupValues 隔离普通调用、内联标量/数组、Lookup 运算、固定种子 RANDOM LOOKUP、Conveyor 和 Queue profile；旧输入结果不变。
+3. 派生 Data 引用 Lookup 时，新 Request 同时更新 LookupValues/DataSnapshot，普通公式与 GET DATA 一致；Literal 输入变化重新准备，无变化不重复准备。
+4. 外部 Data 与派生 Lookup 组合在值更新时不重读文件；缓存重编、reset、取消和 Worker/Interactive 销毁保持所有权。
+5. 原始/派生/外部 Data、NA、数组、Euler/RK4、QDS 重开和既有黄金结果不回归。
+
+Profile 使用阶段 1 交错基线方法，重点记录 Lookup 编译/求解、派生准备次数、外部文件读取、普通积分、Data bound Run 和 Live。纯 Lookup 值编辑应保持 Plan 编译数不变；不为消除必要的数据准备而引入内容哈希或可变 Plan。

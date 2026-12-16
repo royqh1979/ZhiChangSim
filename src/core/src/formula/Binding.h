@@ -112,20 +112,20 @@ private:
 class LookupCallNode final : public BoundCallNode
 {
 public:
-    LookupCallNode(QString nameKey, const LookupDefinition *lookup,
+    LookupCallNode(QString nameKey, std::size_t lookupIndex,
         std::vector<std::unique_ptr<FormulaNode>> arguments, SourceSpan span,
         FunctionId operation = FunctionId::Lookup)
         : BoundCallNode(CallTargetKind::Lookup, FunctionStateKind::None, std::move(nameKey), std::move(arguments), span)
-        , m_lookup(lookup)
+        , m_lookupIndex(lookupIndex)
         , m_operation(operation)
     {
     }
 
-    const LookupDefinition *lookup() const { return m_lookup; }
+    std::size_t lookupIndex() const { return m_lookupIndex; }
     FunctionId operation() const { return m_operation; }
 
 private:
-    const LookupDefinition *m_lookup;
+    std::size_t m_lookupIndex = 0;
     FunctionId m_operation = FunctionId::Lookup;
 };
 
@@ -387,6 +387,7 @@ struct CompiledArrayElementFormula {
 struct CompiledElementFormula {
     CompiledFormula formula;
     std::vector<CompiledArrayElementFormula> elements;
+    std::optional<std::size_t> inlineLookup;
 };
 
 } // namespace qds::core

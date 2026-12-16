@@ -35,7 +35,7 @@ SimulationRun runDocument(Document &document)
             qWarning() << issue.code << issue.message;
         qFatal("Unexpected FIND ZERO compilation failure");
     }
-    return SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
+    return SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
 }
 
 bool hasIssue(const SimulationCompileResult &result, const QString &code)
@@ -186,8 +186,8 @@ void TestFindZero::methodsAndIntegration()
             qds_find_zero_profile::reset();
             const SimulationCompileResult compiled = compileSimulation(document);
             QVERIFY(compiled.plan);
-            const SimulationRun first = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
-            const SimulationRun second = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
+            const SimulationRun first = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
+            const SimulationRun second = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
             QCOMPARE(first.status(), SimulationRunStatus::Completed);
             QCOMPARE(second.status(), SimulationRunStatus::Completed);
             QCOMPARE(first.series("x"), second.series("x"));
@@ -238,7 +238,7 @@ void TestFindZero::failuresAndCancellation()
     addVariable(cancelled, "z", "x*x-4");
     const SimulationCompileResult compiled = compile(cancelled);
     QVERIFY(compiled.plan);
-    const SimulationRun cancelledRun = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run([] { return true; });
+    const SimulationRun cancelledRun = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run([] { return true; });
     QCOMPARE(cancelledRun.status(), SimulationRunStatus::Cancelled);
 }
 
@@ -261,7 +261,7 @@ void TestFindZero::scalingAndIndependentGroups()
     shortStep.setSimulationSettings({0.0, 2.5, 1.0, 1.0});
     const SimulationCompileResult shortCompiled = compileSimulation(shortStep);
     QVERIFY(shortCompiled.plan);
-    const SimulationRun shortRun = SimulationRunner(*shortCompiled.plan, *shortCompiled.dataSnapshot).run();
+    const SimulationRun shortRun = SimulationRunner(*shortCompiled.plan, *shortCompiled.dataSnapshot, *shortCompiled.lookupValues).run();
     QCOMPARE(shortRun.status(), SimulationRunStatus::Completed);
     QCOMPARE(shortRun.series("x").size(), 4);
     QVERIFY(std::abs(shortRun.series("x").back() - 3.5) < 1e-8);

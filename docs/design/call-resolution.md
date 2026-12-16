@@ -68,7 +68,7 @@ SimulationRunRequest
 
 UI 每次运行仍通过现有 QDS 内存通道创建 Document 副本并完成编译，但副本不进入 Request。Runner 只接收 Plan；Run 只保存不可变结果和元数据，不持有 Document、Plan 或 AST 指针。Plan 的 modelPlanRevision 与 Document 的 planRevision 一致；完整 Literal Values 只进入每次请求的独立值表。
 
-CompiledFormula 保存其内部 CachedValueNode 的 Initial/Previous const 指针列表，分别供初始化补齐和完整 DT 推进。节点由 CompiledFormula 自持有的 unique_ptr 独立分配，移动 Plan 不改变节点地址。LookupCallNode 的 const 指针只指向同一 Plan 的 ExpandedModel 内 LookupDefinition；Plan 发布后不可变，移动 vector 不改变其堆缓冲区地址。上述内部指针均不进入历史 SimulationRun。
+CompiledFormula 保存其内部 CachedValueNode 的 Initial/Previous const 指针列表，分别供初始化补齐和完整 DT 推进。节点由 CompiledFormula 自持有的 unique_ptr 独立分配，移动 Plan 不改变节点地址。LookupCallNode 只保存 LookupLayout 固定下标，实际 LookupDefinition 由 Request 共享持有的 SimulationLookupValues 提供；EvaluationContext 的非拥有指针只在同次执行内使用。上述内部指针均不进入历史 SimulationRun。
 
 ## 5. 绑定节点与编译阶段
 

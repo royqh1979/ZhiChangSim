@@ -48,7 +48,7 @@ SimulationRun runDocument(Document &document, double stop = 2.0, double timeStep
             qWarning() << issue.code << issue.message;
         qFatal("Unexpected IRR compilation failure");
     }
-    return SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
+    return SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
 }
 
 bool hasIssue(const SimulationCompileResult &result, const QString &code)
@@ -180,8 +180,8 @@ void TestIrr::diagnosticsAndPersistence()
     document.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
     const SimulationCompileResult compiled = compile(document);
     QVERIFY(compiled.plan);
-    const SimulationRun first = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
-    const SimulationRun second = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
+    const SimulationRun first = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
+    const SimulationRun second = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
     QCOMPARE(first.series("irr"), second.series("irr"));
 
     QString error;
@@ -192,7 +192,7 @@ void TestIrr::diagnosticsAndPersistence()
     QVERIFY2(qds::io::DocumentFile::fromXml(xml, restored, workspace, &error), qPrintable(error));
     const SimulationCompileResult restoredCompiled = compile(restored);
     QVERIFY(restoredCompiled.plan);
-    QCOMPARE(SimulationRunner(*restoredCompiled.plan, *restoredCompiled.dataSnapshot).run().series("irr"), first.series("irr"));
+    QCOMPARE(SimulationRunner(*restoredCompiled.plan, *restoredCompiled.dataSnapshot, *restoredCompiled.lookupValues).run().series("irr"), first.series("irr"));
 
     Document imported;
     QVector<ModelIssue> warnings;
@@ -203,7 +203,7 @@ void TestIrr::diagnosticsAndPersistence()
         imported, &error, &warnings), qPrintable(error));
     const SimulationCompileResult importedCompiled = compile(imported);
     QVERIFY(importedCompiled.plan);
-    const SimulationRun importedRun = SimulationRunner(*importedCompiled.plan, *importedCompiled.dataSnapshot).run();
+    const SimulationRun importedRun = SimulationRunner(*importedCompiled.plan, *importedCompiled.dataSnapshot, *importedCompiled.lookupValues).run();
     QVERIFY(std::abs(importedRun.series("irr").front() - 0.2) < 1e-8);
 }
 

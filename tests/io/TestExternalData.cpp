@@ -82,7 +82,7 @@ void TestExternalData::horizontalVerticalAndUtf8()
             qWarning() << issue.code << issue.message;
     }
     QVERIFY(horizontalCompiled.plan);
-    const SimulationRun horizontalRun = SimulationRunner(*horizontalCompiled.plan, *horizontalCompiled.dataSnapshot).run();
+    const SimulationRun horizontalRun = SimulationRunner(*horizontalCompiled.plan, *horizontalCompiled.dataSnapshot, *horizontalCompiled.lookupValues).run();
     QCOMPARE(horizontalRun.status(), SimulationRunStatus::Completed);
     QCOMPARE(horizontalRun.series("output"), (QVector<double> {1.0, 2.0, missingValue(), missingValue(), 4.0}));
 
@@ -90,7 +90,7 @@ void TestExternalData::horizontalVerticalAndUtf8()
     const SimulationCompileResult verticalCompiled = compileSimulationWithExternalData(verticalDocument,
         {directory.path(), {}});
     QVERIFY(verticalCompiled.plan);
-    QCOMPARE(SimulationRunner(*verticalCompiled.plan, *verticalCompiled.dataSnapshot).run().series("output"), horizontalRun.series("output"));
+    QCOMPARE(SimulationRunner(*verticalCompiled.plan, *verticalCompiled.dataSnapshot, *verticalCompiled.lookupValues).run().series("output"), horizontalRun.series("output"));
 }
 
 void TestExternalData::directArraysAndMissingValues()
@@ -115,7 +115,7 @@ void TestExternalData::directArraysAndMissingValues()
     const SimulationCompileResult horizontalCompiled = compileSimulationWithExternalData(horizontal,
         {directory.path(), {}});
     QVERIFY(horizontalCompiled.plan);
-    const SimulationRun horizontalRun = SimulationRunner(*horizontalCompiled.plan, *horizontalCompiled.dataSnapshot).run();
+    const SimulationRun horizontalRun = SimulationRunner(*horizontalCompiled.plan, *horizontalCompiled.dataSnapshot, *horizontalCompiled.lookupValues).run();
     QCOMPARE(horizontalRun.status(), SimulationRunStatus::Completed);
     const QVector<ArrayValue> horizontalValues = horizontalRun.arraySeries("input");
     QCOMPARE(horizontalValues.size(), 2);
@@ -137,7 +137,7 @@ void TestExternalData::directArraysAndMissingValues()
     const SimulationCompileResult verticalCompiled = compileSimulationWithExternalData(vertical,
         {directory.path(), {}});
     QVERIFY(verticalCompiled.plan);
-    const SimulationRun verticalRun = SimulationRunner(*verticalCompiled.plan, *verticalCompiled.dataSnapshot).run();
+    const SimulationRun verticalRun = SimulationRunner(*verticalCompiled.plan, *verticalCompiled.dataSnapshot, *verticalCompiled.lookupValues).run();
     QCOMPARE(verticalRun.status(), SimulationRunStatus::Completed);
     const QVector<ArrayValue> verticalValues = verticalRun.arraySeries("input");
     QCOMPARE(verticalValues.size(), 5);
@@ -170,15 +170,15 @@ void TestExternalData::cacheAndPlanIsolation()
 
     const SimulationCompileResult compiled = compileSimulationWithExternalData(document, {directory.path(), {}});
     QVERIFY(compiled.plan);
-    const SimulationRun oldRun = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
+    const SimulationRun oldRun = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
     QCOMPARE(oldRun.series("first"), (QVector<double> {3.0, 5.0}));
     writeFile(path, "Time,0,1\nData,30,50\n");
-    QCOMPARE(SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run().series("first"), oldRun.series("first"));
-    QCOMPARE(SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run().series("second"), oldRun.series("first"));
+    QCOMPARE(SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run().series("first"), oldRun.series("first"));
+    QCOMPARE(SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run().series("second"), oldRun.series("first"));
 
     const SimulationCompileResult reloaded = compileSimulationWithExternalData(document, {directory.path(), {}});
     QVERIFY(reloaded.plan);
-    const SimulationRun newRun = SimulationRunner(*reloaded.plan, *reloaded.dataSnapshot).run();
+    const SimulationRun newRun = SimulationRunner(*reloaded.plan, *reloaded.dataSnapshot, *reloaded.lookupValues).run();
     QCOMPARE(newRun.series("first"), (QVector<double> {30.0, 50.0}));
     QCOMPARE(oldRun.series("first"), (QVector<double> {3.0, 5.0}));
 }
@@ -191,7 +191,7 @@ void TestExternalData::stringsAndPersistence()
     Document document = queryDocument("GET_DIRECT_DATA('quoted\\'name.csv', '', '1', 'B2')");
     const SimulationCompileResult compiled = compileSimulationWithExternalData(document, {directory.path(), {}});
     QVERIFY(compiled.plan);
-    const QVector<double> actual = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run().series("output");
+    const QVector<double> actual = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run().series("output");
     QCOMPARE(actual, (QVector<double> {7.0, 9.0, missingValue(), missingValue(), missingValue()}));
 
     const Formula &formula = document.findByName("input")->formula();
@@ -210,7 +210,7 @@ void TestExternalData::stringsAndPersistence()
     QCOMPARE(restored.findByName("input")->equation(), document.findByName("input")->equation());
     const SimulationCompileResult restoredCompiled = compileSimulationWithExternalData(restored, {directory.path(), {}});
     QVERIFY(restoredCompiled.plan);
-    QCOMPARE(SimulationRunner(*restoredCompiled.plan, *restoredCompiled.dataSnapshot).run().series("output"),
+    QCOMPARE(SimulationRunner(*restoredCompiled.plan, *restoredCompiled.dataSnapshot, *restoredCompiled.lookupValues).run().series("output"),
         (QVector<double> {7.0, 9.0, missingValue(), missingValue(), missingValue()}));
 }
 

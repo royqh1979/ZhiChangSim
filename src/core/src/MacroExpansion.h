@@ -27,7 +27,7 @@ public:
     const Formula &formula() const { return m_formula; }
     const Formula &initialFormula() const { return m_initialFormula; }
     const std::vector<ArrayElementFormula> &elementEquations() const { return m_elementEquations; }
-    const std::optional<LookupDefinition> &lookup() const { return m_lookup; }
+    bool hasLookup() const { return m_hasLookup; }
     const FlowEndpoints &flowEndpoints() const { return m_flowEndpoints; }
     DataInterpolationMode interpolationMode() const { return m_interpolationMode; }
 
@@ -43,7 +43,7 @@ private:
     Formula m_formula;
     Formula m_initialFormula;
     std::vector<ArrayElementFormula> m_elementEquations;
-    std::optional<LookupDefinition> m_lookup;
+    bool m_hasLookup = false;
     FlowEndpoints m_flowEndpoints;
     DataInterpolationMode m_interpolationMode = DataInterpolationMode::Interpolate;
 };

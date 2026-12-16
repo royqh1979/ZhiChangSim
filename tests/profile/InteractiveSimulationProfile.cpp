@@ -170,14 +170,14 @@ int main(int argc, char **argv)
         allocationCount.store(0);
         allocationBytes.store(0);
         timer.start();
-        InteractiveSimulationSession cached(*compiled.plan, *compiled.dataSnapshot, SimulationLiteralValues {}, seed, InteractiveSimulationSettings(4));
+        InteractiveSimulationSession cached(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues, SimulationLiteralValues {}, seed, InteractiveSimulationSettings(4));
         SimulationRun middle = cached.currentResult();
         prepare(cached, middle);
         originalNs += timer.nsecsElapsed();
         originalAllocations += allocationCount.load();
         originalBytes += allocationBytes.load();
 
-        InteractiveSimulationSession uncached(*compiled.plan, *compiled.dataSnapshot, SimulationLiteralValues {}, seed, InteractiveSimulationSettings(0));
+        InteractiveSimulationSession uncached(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues, SimulationLiteralValues {}, seed, InteractiveSimulationSettings(0));
         SimulationRun uncachedMiddle = uncached.currentResult();
         prepare(uncached, uncachedMiddle);
         if (!sameRun(middle, uncachedMiddle) || middle.times().isEmpty()

@@ -11,7 +11,9 @@
 namespace qds::core {
 
 class Document;
+class SimulationPlan;
 struct SimulationCompileResult;
+struct SimulationDataPreparationResult;
 
 enum class DataInterpolationMode {
     Interpolate,
@@ -61,6 +63,8 @@ public:
 private:
     friend SimulationCompileResult compileSimulationInternal(const Document &document, quint64 modelPlanRevision,
         const QHash<QString, DataSeries> *externalSeries, bool assertionsEnabled, bool includeDisabledAssertions);
+    friend SimulationDataPreparationResult prepareSimulationDataSnapshot(const SimulationPlan &plan,
+        const Document &document, const QHash<QString, DataSeries> *externalSeries);
     explicit DataSnapshot(QVector<DataSeries> series)
         : m_series(std::move(series))
     {
