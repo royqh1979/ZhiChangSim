@@ -85,7 +85,8 @@ private slots:
     void compilationFailure();
     void stockDiagnosticSourceMapping();
     void externalData();
-    void externalDataReloadFailureAndSessionGuards();
+    void externalDataFailure();
+    void externalDataAnalysisScopes();
     void cancellation();
     void sensitivityWorkerLifecycle();
     void missingValuePresentation();
@@ -949,8 +950,8 @@ void TestSimulationController::externalData()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QFile file(directory.filePath("input.csv"));
+    QByteArray content("Time,0,1\nData,3,5\n");
     QVERIFY(file.open(QIODevice::WriteOnly));
-    const QByteArray content("Time,0,1\nData,3,5\n");
     QCOMPARE(file.write(content), content.size());
     file.close();
 
@@ -983,67 +984,50 @@ void TestSimulationController::externalData()
     QVERIFY(controller.start("external", false, directory.path()));
     waitCompleted(controller);
     QCOMPARE(controller.lastRun()->series("input"), (QVector<double> {3.0, 5.0}));
-    QCOMPARE(controller.lastRun()->series("scaled"), (QVector<double> {2.0, 2.0}));
     QCOMPARE(controller.lastRun()->series("combined"), (QVector<double> {4.0, 7.0}));
     QCOMPARE(controller.compilationCount(), quint64(1));
     QCOMPARE(controller.dataPreparationCount(), quint64(1));
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(1));
+    QCOMPARE(controller.externalFileReadCount(), quint64(1));
 
+    content = "Time,0,1\nData,100,200\n";
     QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
-    const QByteArray changedContent("Time,0,1\nData,100,200\n");
-    QCOMPARE(file.write(changedContent), changedContent.size());
+    QCOMPARE(file.write(content), content.size());
     file.close();
     QVERIFY(document.setLookup(table, *changed));
     QVERIFY(controller.start("changed lookup", false, directory.path()));
     waitCompleted(controller);
-    QCOMPARE(controller.lastRun()->series("input"), (QVector<double> {3.0, 5.0}));
-    QCOMPARE(controller.lastRun()->series("scaled"), (QVector<double> {3.0, 3.0}));
+    QCOMPARE(controller.lastRun()->series("input"), (QVector<double> {100.0, 200.0}));
+    QCOMPARE(controller.lastRun()->series("combined"), (QVector<double> {101.0, 202.0}));
     QCOMPARE(controller.compilationCount(), quint64(1));
     QCOMPARE(controller.dataPreparationCount(), quint64(2));
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(2));
+    QCOMPARE(controller.externalFileReadCount(), quint64(2));
+    const SimulationRun previous = *controller.lastRun();
+
     QVERIFY(controller.start("unchanged", false, directory.path()));
     waitCompleted(controller);
-    QCOMPARE(controller.dataPreparationCount(), quint64(2));
+    QCOMPARE(controller.lastRun()->series("input"), previous.series("input"));
+    QCOMPARE(controller.dataPreparationCount(), quint64(3));
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(3));
 
     QVERIFY(document.setDataDefinition(manual, QString(), DataInterpolationMode::Interpolate, *changedManual));
     QVERIFY(controller.start("changed manual", false, directory.path()));
     waitCompleted(controller);
-    QCOMPARE(controller.lastRun()->series("input"), (QVector<double> {3.0, 5.0}));
-    QCOMPARE(controller.lastRun()->series("scaled"), (QVector<double> {3.0, 3.0}));
-    QCOMPARE(controller.lastRun()->series("combined"), (QVector<double> {13.0, 25.0}));
-    QCOMPARE(controller.compilationCount(), quint64(1));
-    QCOMPARE(controller.dataPreparationCount(), quint64(3));
-
-    const SimulationRun beforeReload = *controller.lastRun();
-    const quint64 definitionRevision = document.definitionRevision();
-    const quint64 planRevision = document.planRevision();
-    const int undoCount = document.undoStack().count();
-    QVERIFY(controller.reloadExternalData(directory.path()));
-    QCOMPARE(controller.compilationCount(), quint64(1));
-    QCOMPARE(controller.dataPreparationCount(), quint64(4));
-    QCOMPARE(document.definitionRevision(), definitionRevision);
-    QCOMPARE(document.planRevision(), planRevision);
-    QCOMPARE(document.undoStack().count(), undoCount);
-    QVERIFY(!controller.isOutdated(beforeReload));
-    QCOMPARE(controller.lastRun()->series("input"), beforeReload.series("input"));
-    QVERIFY(controller.start("reloaded", false, directory.path()));
-    waitCompleted(controller);
     QCOMPARE(controller.lastRun()->series("input"), (QVector<double> {100.0, 200.0}));
     QCOMPARE(controller.lastRun()->series("combined"), (QVector<double> {110.0, 220.0}));
-    QCOMPARE(controller.compilationCount(), quint64(1));
     QCOMPARE(controller.dataPreparationCount(), quint64(4));
-    QCOMPARE(beforeReload.series("input"), (QVector<double> {3.0, 5.0}));
-    QCOMPARE(beforeReload.series("combined"), (QVector<double> {13.0, 25.0}));
+    QCOMPARE(previous.series("combined"), (QVector<double> {101.0, 202.0}));
 
-    QVERIFY(controller.reloadExternalData(directory.path()));
-    QCOMPARE(controller.compilationCount(), quint64(1));
-    QCOMPARE(controller.dataPreparationCount(), quint64(5));
     QVERIFY(document.setDataDefinition(input, QStringLiteral("GET_DIRECT_DATA('input.csv', ',', '1', 'B2')"),
         DataInterpolationMode::Interpolate, {}));
-    QVERIFY(controller.reloadExternalData(directory.path()));
-    QCOMPARE(controller.compilationCount(), quint64(2));
-    QCOMPARE(controller.dataPreparationCount(), quint64(6));
     QVERIFY(controller.start("structural source", false, directory.path()));
     waitCompleted(controller);
     QCOMPARE(controller.lastRun()->series("input"), (QVector<double> {100.0, 200.0}));
+    QCOMPARE(controller.compilationCount(), quint64(2));
+    QCOMPARE(controller.dataPreparationCount(), quint64(5));
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(5));
+    QCOMPARE(controller.externalFileReadCount(), quint64(5));
 
     DocumentController noExternalDocument;
     createModel(noExternalDocument);
@@ -1051,22 +1035,16 @@ void TestSimulationController::externalData()
     QVERIFY(noExternal.start("baseline"));
     waitCompleted(noExternal);
     QCOMPARE(noExternal.dataPreparationCount(), quint64(1));
-    QVERIFY(noExternal.reloadExternalData());
-    QCOMPARE(noExternal.compilationCount(), quint64(1));
+    QCOMPARE(noExternal.externalDataAnalysisCount(), quint64(1));
+    QCOMPARE(noExternal.externalFileReadCount(), quint64(0));
+    QVERIFY(noExternal.start("second"));
+    waitCompleted(noExternal);
     QCOMPARE(noExternal.dataPreparationCount(), quint64(1));
-
-    SimulationController fresh(&document);
-    QVERIFY(fresh.reloadExternalData(directory.path()));
-    QVERIFY(fresh.runs().isEmpty());
-    QCOMPARE(fresh.compilationCount(), quint64(1));
-    QCOMPARE(fresh.dataPreparationCount(), quint64(1));
-    QVERIFY(fresh.start("after fresh reload", false, directory.path()));
-    waitCompleted(fresh);
-    QCOMPARE(fresh.lastRun()->series("input"), (QVector<double> {100.0, 200.0}));
-    QCOMPARE(fresh.compilationCount(), quint64(1));
+    QCOMPARE(noExternal.externalDataAnalysisCount(), quint64(2));
+    QCOMPARE(noExternal.externalFileReadCount(), quint64(0));
 }
 
-void TestSimulationController::externalDataReloadFailureAndSessionGuards()
+void TestSimulationController::externalDataFailure()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -1094,52 +1072,145 @@ void TestSimulationController::externalDataReloadFailureAndSessionGuards()
     QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
     QCOMPARE(file.write(content), content.size());
     file.close();
-    QVERIFY(!controller.reloadExternalData(directory.path()));
+    QVERIFY(!controller.start("bad", false, directory.path()));
     QCOMPARE(failures.count(), 1);
     QCOMPARE(controller.compilationCount(), quint64(1));
     QCOMPARE(controller.dataPreparationCount(), quint64(1));
-    QVERIFY(controller.start("old cache", false, directory.path()));
-    waitCompleted(controller);
-    QCOMPARE(controller.lastRun()->series("input"), (QVector<double> {3.0, 5.0}));
-    QCOMPARE(controller.dataPreparationCount(), quint64(1));
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(2));
+    QCOMPARE(controller.externalFileReadCount(), quint64(2));
 
     content = "Time,0,1\nData,30,50\n";
     QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
     QCOMPARE(file.write(content), content.size());
     file.close();
-    QVERIFY(controller.reloadExternalData(directory.path()));
     QVERIFY(controller.start("recovered", false, directory.path()));
     waitCompleted(controller);
     QCOMPARE(controller.lastRun()->series("input"), (QVector<double> {30.0, 50.0}));
-    QCOMPARE(controller.compilationCount(), quint64(1));
-    QCOMPARE(controller.dataPreparationCount(), quint64(2));
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(3));
+    QCOMPARE(controller.externalFileReadCount(), quint64(3));
 
     QVERIFY(QFile::remove(path));
-    QVERIFY(!controller.reloadExternalData(directory.path()));
+    QVERIFY(!controller.start("missing", false, directory.path()));
     QCOMPARE(failures.count(), 2);
-    QVERIFY(controller.start("cached after missing", false, directory.path()));
-    waitCompleted(controller);
     QCOMPARE(controller.lastRun()->series("input"), (QVector<double> {30.0, 50.0}));
-    QCOMPARE(controller.dataPreparationCount(), quint64(2));
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(4));
+    QCOMPARE(controller.externalFileReadCount(), quint64(4));
+}
 
-    DocumentController sessionDocument;
-    createModel(sessionDocument);
-    SimulationController sessions(&sessionDocument);
-    QVERIFY(sessions.setLiveSimulationEnabled(true));
-    QTRY_VERIFY(!sessions.isBusy());
-    QVERIFY(!sessions.reloadExternalData());
-    QVERIFY(sessions.setLiveSimulationEnabled(false));
-    QVERIFY(sessions.setInteractiveSimulationEnabled(true));
-    QVERIFY(!sessions.reloadExternalData());
-    QVERIFY(sessions.setInteractiveSimulationEnabled(false));
+void TestSimulationController::externalDataAnalysisScopes()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath("input.csv");
+    QFile file(path);
+    QByteArray content("Time,0,1\nData,3,5\n");
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(content), content.size());
+    file.close();
 
-    DocumentController busyDocument;
-    createModel(busyDocument, 100000.0);
-    SimulationController busy(&busyDocument);
-    QVERIFY(busy.start("long"));
-    QVERIFY(!busy.reloadExternalData());
-    busy.cancel();
-    QTRY_VERIFY(!busy.isBusy());
+    Document model;
+    const EntityId input = model.createVariable(kDefaultViewId, ElementKind::Data);
+    model.rename(input, "input");
+    const QString sourcePath = QDir::fromNativeSeparators(path);
+    model.setEquation(input, QStringLiteral("GET_DIRECT_DATA('%1', '', '1', 'B2')").arg(sourcePath));
+    const EntityId rate = model.createVariable(kDefaultViewId, ElementKind::Variable);
+    model.rename(rate, "rate");
+    model.setEquation(rate, "2");
+    model.setModelParameter(rate, true);
+    model.setParameterRange(rate, SimulationRange {0.0, 10.0, 1.0});
+    const EntityId output = model.createVariable(kDefaultViewId, ElementKind::Variable);
+    model.rename(output, "output");
+    model.setEquation(output, "input * rate");
+    model.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
+    DocumentController document;
+    document.replaceDocument(std::move(model));
+    SimulationController controller(&document);
+
+    QVERIFY(controller.setLiveSimulationEnabled(true));
+    QTRY_VERIFY(!controller.isBusy());
+    QCOMPARE(controller.liveRun()->series("output"), (QVector<double> {6.0, 10.0}));
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(1));
+    QCOMPARE(controller.externalFileReadCount(), quint64(1));
+
+    content = "Time,0,1\nData,100,200\n";
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QCOMPARE(file.write(content), content.size());
+    file.close();
+    QVERIFY(document.setModelParameterValue(rate, 3.0));
+    QTRY_VERIFY(!controller.isBusy());
+    QTRY_VERIFY(controller.liveRun()->literalValue(QStringLiteral("rate")).value_or(0.0) == 3.0);
+    QCOMPARE(controller.liveRun()->series("output"), (QVector<double> {9.0, 15.0}));
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(1));
+    QCOMPARE(controller.externalFileReadCount(), quint64(1));
+
+    QVERIFY(controller.setLiveSimulationEnabled(false));
+    QVERIFY(controller.setLiveSimulationEnabled(true));
+    QTRY_VERIFY(!controller.isBusy());
+    QCOMPARE(controller.liveRun()->series("output"), (QVector<double> {300.0, 600.0}));
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(2));
+    QCOMPARE(controller.externalFileReadCount(), quint64(2));
+    QVERIFY(controller.setLiveSimulationEnabled(false));
+
+    content = "Time,0,1\nData,30,50\n";
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QCOMPARE(file.write(content), content.size());
+    file.close();
+    QVERIFY(controller.setInteractiveSimulationEnabled(true));
+    QCOMPARE(controller.interactiveRun()->series("output"), (QVector<double> {90.0}));
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(3));
+    content = "Time,0,1\nData,300,500\n";
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QCOMPARE(file.write(content), content.size());
+    file.close();
+    QVERIFY(controller.advanceInteractive(1));
+    QCOMPARE(controller.interactiveRun()->series("output"), (QVector<double> {90.0, 150.0}));
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(3));
+    QCOMPARE(controller.externalFileReadCount(), quint64(3));
+    QVERIFY(controller.setInteractiveSimulationEnabled(false));
+    QVERIFY(controller.setInteractiveSimulationEnabled(true));
+    QCOMPARE(controller.interactiveRun()->series("output"), (QVector<double> {900.0}));
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(4));
+    QCOMPARE(controller.externalFileReadCount(), quint64(4));
+    QVERIFY(controller.setInteractiveSimulationEnabled(false));
+
+    QVERIFY(controller.startSensitivity({output}, directory.path()));
+    QTRY_VERIFY(!controller.isBusy());
+    QCOMPARE(controller.status(), SimulationSessionStatus::Completed);
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(5));
+    QCOMPARE(controller.externalFileReadCount(), quint64(5));
+
+    ExperimentSpec spec;
+    spec.mode = ExperimentMode::Independent;
+    spec.parameters = {{QStringLiteral("rate"), QStringLiteral("rate"), ParameterValues {1.0, 2.0}}};
+    spec.targets = QStringList {QStringLiteral("output")};
+    const auto result = controller.runExperimentSync(spec, directory.path());
+    QVERIFY(result);
+    QCOMPARE(result->status, SimulationRunStatus::Completed);
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(6));
+    QCOMPARE(controller.externalFileReadCount(), quint64(6));
+
+    SimulationController recovery(&document);
+    QVERIFY(recovery.setLiveSimulationEnabled(true));
+    QTRY_VERIFY(!recovery.isBusy());
+    QCOMPARE(recovery.liveRun()->series("output"), (QVector<double> {900.0, 1500.0}));
+    QVERIFY(recovery.setLiveSimulationEnabled(false));
+    content = "Time,0,1\nData,3,bad\n";
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QCOMPARE(file.write(content), content.size());
+    file.close();
+    QVERIFY(!recovery.setLiveSimulationEnabled(true));
+    QVERIFY(recovery.liveSimulationEnabled());
+    QCOMPARE(recovery.externalDataAnalysisCount(), quint64(2));
+    content = "Time,0,1\nData,30,50\n";
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QCOMPARE(file.write(content), content.size());
+    file.close();
+    QVERIFY(recovery.requestLiveRun());
+    QTRY_VERIFY(!recovery.isBusy());
+    QCOMPARE(recovery.liveRun()->series("output"), (QVector<double> {90.0, 150.0}));
+    QCOMPARE(recovery.externalDataAnalysisCount(), quint64(3));
+    QCOMPARE(recovery.externalFileReadCount(), quint64(3));
+    QVERIFY(recovery.setLiveSimulationEnabled(false));
 }
 
 void TestSimulationController::cancellation()

@@ -4,7 +4,7 @@
 
 - 已有独立/内联 Lookup 的表值与 Continuous/Extrapolate/Discrete 类型编辑现在复用 SimulationPlan，不再触发完整重编；普通公式、Lookup 运算、Random Lookup、Conveyor/Queue profile 和派生 Data 统一使用本次 Request 的不可变表值。Live 与 undo/redo 继续即时刷新，外部原始 Data 在 Lookup 变化时重新准备派生结果但不重读文件；内联 Lookup 添加/移除仍按结构变化重编。
 - 手工 Data 原始序列与 Interpolate/HoldBackward/LookForward/Raw 取数方式编辑现在复用 SimulationPlan，新 Request 固定不可变 DataOptions 与 DataSnapshot；派生 Data 仅重算输入实际变化的分支，未变化序列共享。普通 Run、Live、Interactive、Sensitivity 和 Experiment 使用同一输入通道，旧 Run/Worker 不受影响，外部文件不因手工 Data 编辑重读。
-- Simulation 菜单新增 Reload External Data：普通空闲状态下可显式重读外部文件，有效 Plan 保持不变，仅更新 DataSnapshot 和受影响派生分支；后续 Run/Sensitivity/Experiment 使用新值，历史 Run 不变。加载或布局失败保留旧缓存，无外部来源为 no-op；Live/Interactive 需先停止，不自动监听文件或改写模型。
+- 外部数据改为按分析自动加载：每次普通 Run、每次开启 Live/Interactive、每次启动 Sensitivity/Experiment 都重新读取外部来源；同一 Live/Interactive 会话及同一实验的所有 Run/Case 共享分析级数据，不因参数重算、步进或回放重读文件。文件变化在下一分析生效，加载失败不启动新分析，历史 Run 不变；手动 Reload External Data 入口已移除。
 - 统一模型编辑的 Core 结构影响分类与 SimulationPlanCacheKey；修复仅修改 Boundary Check 时旧 Run 不过期、Checking 开启后仍复用旧 Plan 的问题，undo/redo 和 Assertion Checking ON/OFF 变体现在具有一致的重编语义。
 - 修复独立/内联 Lookup 表以及 Data 原始序列、取数方式编辑未使旧 Run 过期或不刷新 Live 的问题；实际定义变化统一推进 definitionRevision 并重新求值，Plan 是否重编按各自结构边界判断，相同定义不触发冗余准备或 Worker，undo/redo 使用同一规则。
 - 形成 13 个带业务背景、操作步骤和预期结果的正式 QDS 示例（新增 12 个并补充既有 Assertions 示例说明），覆盖参数控制、Live/Interactive、Run 管理、Assertions、Lookup、外部数据、状态函数、Monte Carlo/敏感性、宏、数组、市场分配、财务和代数求解；提供可重复生成器、全示例运行/QDS 重开测试、真实 MainWindow 验收和 profile-examples。

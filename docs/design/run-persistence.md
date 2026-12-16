@@ -21,7 +21,7 @@ Vensim 语义：每个命名 Run 一个文件，Run 完成即写盘，跨会话�
 - 每个命名 Run 一个 `.qdsrun` 文件，采用**未压缩 ZIP 容器**，恰好包含 `metadata.xml` 和 `series.csv`。普通 CSV 导出是后续独立功能，本阶段不再把裸 CSV 当完整历史 Run。
 - `metadata.xml` 保存格式版本、SimulationSettings、原 modelDefinitionRevision（外部文件仅作 provenance）、状态、endTime/issues、变量 displayName/nameKey/unit/kind/Literal、Causes、完整 Literal Values、Interactive Snapshot 的有序编辑日志和数组 dimensions/shape/列映射。RunId 不写盘；显示名由目录文件名持有，加载/改名时通过不可变元数据副本绑定当前名称。
 - `series.csv` 为 UTF-8 宽表，首列 `Time`。标量每变量一列；数组每逻辑元素一列，表头为 `nameKey[1-based-indices]`，实际恢复严格使用 metadata 列映射而不猜测 nameKey 语法。double 使用 17 位有效数字，NA 使用 `:NA:`。I/O 通过受控 Core 值 DTO/工厂恢复不可变 SimulationRun，不访问 StateSlot 内部布局，不重新编译模型或修改数值。
-- 文件仍是历史结果而非完整可重现实验：首版不内嵌模型 Document，加载后按 §3 标记 External/Unknown。
+- 文件仍是历史结果而非完整可重现实验：首版不内嵌模型 Document，也不内嵌外部原始 Data、文件内容、ODBC 结果集或完整派生 DataSeries。`series.csv` 只保存已经输出的历史样本；即使其中包含某个 Data 变量的输出，也不是外部数据源归档。来源公式等轻量元数据只作 provenance，不保证文件、数据库或其它外部来源在重新运行时返回相同内容。加载后按 §3 标记 External/Unknown。
 - 默认目录为 `<model-file-base>.runs/`；自定义目录在 Simulation Settings → Results 设置，保存于 `qds::io::Workspace`，不进入 Document undo、SimulationSettings 数值语义或 XMILE。QDS 始终显式保存 `run-directory-mode`（default/custom）和 `run-directory`（默认模式为空字符串），读取旧文件缺省时采用默认目录；保存不比较默认值。
 - 默认目录且文档未保存时，Run 仅保留内存。保存文档后补写内存 Run；自定义目录按明确配置工作，相对路径以已保存模型目录为基准。
 - Run 显示名 trim 后非空，并在目录内大小写不敏感唯一。文件名使用可逆 UTF-8 百分号转义，`%`、路径分隔符、Windows 保留字符和末尾空格/点必须转义；不得用简单替换造成 `a/b` 与 `a\b` 碰撞。目录内大小写不敏感文件冲突必须拒绝。

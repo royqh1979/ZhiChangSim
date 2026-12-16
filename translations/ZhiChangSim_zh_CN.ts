@@ -1887,16 +1887,6 @@ Use the existing model element?</source>
         <translation>运行</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1080"/>
-        <source>Reload External Data</source>
-        <translation>重新加载外部数据</translation>
-    </message>
-    <message>
-        <location filename="../src/app/MainWindow.cpp" line="1170"/>
-        <source>External Data reload completed.</source>
-        <translation>外部数据重新加载完成。</translation>
-    </message>
-    <message>
         <location filename="../src/app/MainWindow.cpp" line="1082"/>
         <source>Cancel</source>
         <translation>取消</translation>
@@ -4486,11 +4476,6 @@ Count: %2</source>
         <location filename="../src/app/SimulationController.cpp" line="339"/>
         <source>Interactive simulation is active.</source>
         <translation>交互式仿真正在运行。</translation>
-    </message>
-    <message>
-        <location filename="../src/app/SimulationController.cpp" line="365"/>
-        <source>Stop Live simulation before reloading external Data.</source>
-        <translation>重新加载外部数据前，请停止实时仿真。</translation>
     </message>
     <message>
         <location filename="../src/app/SimulationController.cpp" line="423"/>

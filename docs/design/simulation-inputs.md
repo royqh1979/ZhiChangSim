@@ -39,7 +39,7 @@
 
 Model Parameter 的长期语义不限于数值 Literal：具有多组命名备选表的 Lookup 也可声明为 Model Parameter，其输入值是当前选中的表，用户通过下拉框切换。这样数值参数使用 Slider、Lookup 参数使用命名表选择，公式和逻辑 Lookup 身份均不改变。
 
-该扩展依赖 [Lookup 的 Run 级值通道与命名备选表设计](lookup.md#42-命名备选表与-lookup-model-parameter方向已确认未实施)。当前版本仍只支持上述三类标量 Literal；Parameter range、Sensitivity/Monte Carlo 数值扰动及现有 Apply/Compare 实现不因该方向而自动扩张。
+该扩展依赖 [Lookup 参数与交互选择顶层设计](lookup-parameters.md)。当前版本仍只支持上述三类标量 Literal；Parameter range、Sensitivity/Monte Carlo 数值扰动及现有 Apply/Compare 实现不因该待评审目标而自动扩张。
 
 ## 2. 核心不变量
 

@@ -1,6 +1,6 @@
 # 仿真执行结构、运行值与数据快照顶层设计
 
-状态：顶层方案已评审，阶段 0–5 均已完成；全部专项测试、Profile、自我审核和 Release/Debug 全量门禁通过，计划已通过最终用户审核。当前版本已将 DataSeries、DataInterpolationMode 和 LookupDefinition 移出 SimulationPlan，分别由 DataSnapshot、SimulationDataOptions、SimulationLookupValues 固定到 Request；外部文件可通过显式 Reload 形成新快照，普通缓存命中不读取文件。现阶段行为见 [Lookup 设计](lookup.md)、[Data 与 NA 设计](data-and-na.md) 和 [外部数据设计](external-data.md)。实施记录见 [仿真执行结构与运行值重构完成记录](../history/2026-12-16-simulation-value-inputs-done.md)。
+状态：顶层方案已评审，阶段 0–5 均已完成；全部专项测试、Profile、自我审核和 Release/Debug 全量门禁通过，计划已通过最终用户审核。当前版本已将 DataSeries、DataInterpolationMode 和 LookupDefinition 移出 SimulationPlan，分别由 DataSnapshot、SimulationDataOptions、SimulationLookupValues 固定到 Request；后续生命周期阶段 A 已把外部文件改为按分析自动加载并移除手动 Reload，当前规则见 [分析数据生命周期设计](analysis-data-lifecycle.md)；Run DataInitializer 和 [Lookup 参数目标](lookup-parameters.md) 尚未实施。本文阶段 4 的显式 Reload 描述保留为已完成重构的历史设计，不再代表现行入口。现阶段行为见 [Lookup 设计](lookup.md)、[Data 与 NA 设计](data-and-na.md) 和 [外部数据设计](external-data.md)。实施记录见 [仿真执行结构与运行值重构完成记录](../history/2026-12-16-simulation-value-inputs-done.md)。
 
 ## 1. 目标与原则
 
@@ -40,7 +40,7 @@ SimulationPlanCacheKey 的依赖分类应由 Core 的编译使用语义提供权
 | Lookup Continuous/Extrapolate/Discrete | Request 选项 | 否 |
 | 手工原始 DataSeries，包括空序列和 NA | DataSnapshot 内容 | 否 |
 | Data Interpolate/HoldBackward/LookForward/Raw | Request 选项 | 否 |
-| 外部文件实际内容 | DataSnapshot 内容 | 否；显式 Reload 建立新快照 |
+| 外部文件实际内容 | DataSnapshot 内容 | 否；每次新分析建立新快照 |
 | 派生 DataSeries | DataSnapshot 中的准备结果 | 否；相关输入变化时重新准备 |
 | Literal Values、Interactive 当前值等既有运行值 | 各自既有通道 | 否 |
 | 布局、View、Layer、Parameter range、实验界面配置 | 非执行结构 | 否 |
@@ -62,7 +62,7 @@ Data-only 派生计算 ─────────┘
 - 快照形状不兼容时，数据准备失败并给出诊断，不静默改变 Plan，也不以普通 Reload 修改 Document。
 - 文件推导维度、修改数组形状或重新映射模型属于显式结构导入/编辑，必须推进双 revision。
 - 时间样本数量、时间位置和数值变化只产生新快照；现有 DIRECT 固定区域映射协议不因统一接口而自动改成形状推断。
-- 显式 Reload 只替换后续 Request 使用的快照；已发布 Request 和历史 Run 不变。首版不做自动文件监听或仅凭 mtime 宣称内容一致。
+- 新分析只替换后续 Request 使用的快照；已发布 Request 和历史 Run 不变。同一分析内多 Run 共享，不做自动文件监听或仅凭 mtime 宣称内容一致。
 
 ## 5. 统一执行准备与 Plan 重建
 
@@ -70,7 +70,7 @@ Data-only 派生计算 ─────────┘
 
 ```text
 SimulationPlanCacheKey 变化 → 编译新 SimulationPlan
-数据来源变化/显式 Reload/相关输入变化 → 准备新 DataSnapshot
+新分析/数据来源变化/相关输入变化 → 准备新 DataSnapshot
 建立 Request → 固定 Plan + DataSnapshot + DataOptions + Lookup/Literal/选项
 Runner 初始化 → 按固定下标/指针一次绑定
 ```

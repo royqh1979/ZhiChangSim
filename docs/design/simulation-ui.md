@@ -29,7 +29,6 @@
 | Action | 默认快捷键 | 作用 |
 | --- | --- | --- |
 | Run | Ctrl+R | 编译当前 Document 并开始一次新 Run |
-| Reload External Data | — | 普通空闲状态下显式重读外部文件并准备新 DataSnapshot，不重编有效 Plan、不自动创建 Run；Live/Interactive 需先停止 |
 | Cancel | — | 结束 Live/Interactive 会话并请求当前 Worker 协作取消；不注册单键 Action 快捷键，编辑器与画布局部 Esc 操作不被抢占 |
 | Sensitivity to all... | — | 全参数敏感性分析；中文统一使用“敏感性”，不使用“敏感度” |
 | Graph | — | 在结果区显示 Workbench Variable 的全部已加载 Run 折线 |
@@ -40,7 +39,7 @@
 | Simulation settings | — | 打开设置对话框 |
 | Lock model | — | 锁定/解锁普通模型编辑 |
 
-菜单严格按表内顺序排列；Canvas Chart 是绘图工具，不进入 Simulation 菜单。
+菜单严格按表内顺序排列；Canvas Chart 是绘图工具，不进入 Simulation 菜单。外部数据没有手动 Reload 菜单：每次新分析自动读取，同一 Live/Interactive 会话或实验内所有 Run 共享，详见 [分析数据生命周期设计](analysis-data-lifecycle.md)。
 
 - 菜单与工具栏不得分别创建行为对象；图标使用统一彩色 SVG 资源，几何和配色规则见应用设置设计。
 - Run 在已有运行进行中禁用；Cancel 在没有在途 Worker 且 Live 未开启时禁用。工具栏顺序为 Run、Live simulation、Cancel、Take snapshot，菜单仍保持 Run、Cancel、Live simulation、Take snapshot。

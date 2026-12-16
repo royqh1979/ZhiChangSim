@@ -1075,8 +1075,6 @@ void MainWindow::createActions()
     m_runAction = new QAction(actionIcon("run"), tr("Run"), this);
     m_runAction->setObjectName(QStringLiteral("runAction"));
     m_runAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_R));
-    m_reloadExternalDataAction = new QAction(tr("Reload External Data"), this);
-    m_reloadExternalDataAction->setObjectName(QStringLiteral("reloadExternalDataAction"));
     m_cancelAction = new QAction(actionIcon("cancel"), tr("Cancel"), this);
     m_cancelAction->setObjectName(QStringLiteral("cancelAction"));
     m_liveSimulationAction = new QAction(actionIcon("live-simulation"), tr("Live simulation"), this);
@@ -1125,7 +1123,7 @@ void MainWindow::createActions()
         RunManagerDialog dialog(m_simulation, this);
         dialog.exec();
     });
-    for (QAction *action : {m_runAction, m_reloadExternalDataAction, m_cancelAction, m_liveSimulationAction, m_snapshotAction,
+    for (QAction *action : {m_runAction, m_cancelAction, m_liveSimulationAction, m_snapshotAction,
              m_interactiveSimulationAction, m_assertionCheckingAction, m_sensitivityAction, m_monteCarloAction, graphAction, tableAction, causesStripAction, runsCompareAction,
              m_manageRunsAction, m_simulationSettingsAction, m_lockAction})
         simulationMenu->addAction(action);
@@ -1165,11 +1163,6 @@ void MainWindow::createActions()
         m_simulation->advanceInteractive(m_simulation->interactiveTotalSteps() - m_simulation->interactiveCurrentStep());
     });
     connect(m_runAction, &QAction::triggered, this, &MainWindow::runSimulation);
-    connect(m_reloadExternalDataAction, &QAction::triggered, this, [this]() {
-        const QString baseDirectory = m_fileName.isEmpty() ? QString() : QFileInfo(m_fileName).absolutePath();
-        if (m_simulation->reloadExternalData(baseDirectory))
-            statusBar()->showMessage(tr("External Data reload completed."), 5000);
-    });
     connect(m_runName->lineEdit(), &QLineEdit::returnPressed, this, &MainWindow::runSimulation);
     connect(m_cancelAction, &QAction::triggered, this, [this]() {
         if (m_simulation->liveSimulationEnabled())
@@ -2055,8 +2048,6 @@ void MainWindow::updateSimulationControls()
     const bool interactive = m_simulation->interactiveSimulationEnabled();
     if (m_runAction)
         m_runAction->setEnabled(!busy && !interactive);
-    if (m_reloadExternalDataAction)
-        m_reloadExternalDataAction->setEnabled(!busy && !interactive && !m_simulation->liveSimulationEnabled());
     if (m_cancelAction)
         m_cancelAction->setEnabled(busy || m_simulation->liveSimulationEnabled() || interactive);
     if (m_liveSimulationAction)

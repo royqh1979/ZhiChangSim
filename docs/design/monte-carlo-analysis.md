@@ -1,6 +1,6 @@
 # Monte Carlo 分布计算设计
 
-状态：已定稿，实施中。本功能属于 [参数扫描、分布计算与优化设计](parameter-experiments.md) 的分布计算族，复用 [参数实验执行器](parameter-experiment-executor.md)，不复用逐 Case 扫描摘要视图。
+状态：已定稿，实施中。本功能属于 [参数扫描、分布计算与优化设计](parameter-experiments.md) 的分布计算族，复用 [参数实验执行器](parameter-experiment-executor.md)，不复用逐 Case 扫描摘要视图。Lookup 加权分类选择及每分析外部数据共享见待评审的 [Lookup 参数设计](lookup-parameters.md) 和 [分析数据生命周期设计](analysis-data-lifecycle.md)，不改变当前数值参数实现。
 
 ## 1. 定位与范围
 

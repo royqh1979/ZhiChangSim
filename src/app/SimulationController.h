@@ -80,7 +80,6 @@ public:
         const QString &externalDataBaseDirectory = {});
     void cancel();
     void reset();
-    bool reloadExternalData(const QString &externalDataBaseDirectory = {});
 
     bool setAssertionCheckingEnabled(bool enabled);
     bool assertionCheckingEnabled() const { return m_assertionCheckingEnabled; }
@@ -111,6 +110,8 @@ public:
     bool isBusy() const;
     quint64 compilationCount() const { return m_compilationCount; }
     quint64 dataPreparationCount() const { return m_dataPreparationCount; }
+    quint64 externalDataAnalysisCount() const { return m_externalDataAnalysisCount; }
+    quint64 externalFileReadCount() const { return m_externalFileReadCount; }
     QVector<SimulationRun> runs() const;
     const QVector<RunCatalogEntry> &runEntries() const { return m_entries; }
     RunPresentation runPresentation(RunId id) const;
@@ -157,9 +158,14 @@ signals:
 
 private:
     void setStatus(SimulationSessionStatus status);
+    enum class AnalysisPreparation {
+        New,
+        Existing
+    };
+
     bool startInternal(const QString &runName, bool overwrite, const QString &externalDataBaseDirectory,
         const QStringList &sensitivityTargets);
-    bool prepareSimulationPlan(const QString &externalDataBaseDirectory);
+    bool prepareSimulationPlan(const QString &externalDataBaseDirectory, AnalysisPreparation preparation);
     void launchWorker(QObject *worker, QThread *thread, quint64 generation);
     void workerFinished(std::shared_ptr<const qds::core::SimulationRun> run, quint64 generation);
     void liveWorkerFinished(std::shared_ptr<const qds::core::SimulationRun> run, quint64 generation);
@@ -227,8 +233,11 @@ private:
     bool m_customResultsDirectory = false;
     quint64 m_compilationCount = 0;
     quint64 m_dataPreparationCount = 0;
+    quint64 m_externalDataAnalysisCount = 0;
+    quint64 m_externalFileReadCount = 0;
     quint64 m_cachedDataDefinitionRevision = 0;
     TaskKind m_taskKind = TaskKind::None;
+    bool m_analysisDataValid = false;
     bool m_assertionCheckingEnabled = false;
     bool m_liveSimulationEnabled = false;
     quint32 m_liveSessionSeed = 0;

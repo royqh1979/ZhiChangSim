@@ -10,7 +10,7 @@ profile-external-data.exe 10000
 
 输入为 QTemporaryDir 中一份 UTF-8 CSV，含 64 个时间点。每轮 10000 次完整加载；`shared_8_load` 每次有 8 个 DataVariable 读取同一来源。输出总耗时、归一化耗时、checksum、实际文件读取数和解析数。`plan_run` 在同一 Plan 上执行 10000 个 64 步 Run。
 
-运行值阶段 4 增加 `reload_unchanged/reload_changed`，并把输出拆为 total/load/prepare 三段时间及每次派生/复用节点数。Reload 使用同一 Plan 和真实文件读取，changed 的文件写入在计时前完成；每轮另以全量准备校验增量快照 checksum。正式 1000 次结果见 [仿真执行结构与运行值 Profile](simulation-value-inputs.md) 第 13 节。
+运行值阶段 4 的 `reload_*` 已随手动入口退役更名为 `analysis_unchanged/analysis_changed`，输出拆为 total/load/prepare 三段时间及每次派生/复用节点数。changed 的文件写入在计时前完成；每轮另以全量准备校验增量快照 checksum。生命周期阶段 A 新增 `analysis_30_shared_runs`：每次分析加载一次并执行 30 个共享 Run，文件读取/解析必须仍各为每分析一次。当前结果见 [分析数据生命周期 Profile](analysis-data-lifecycle.md)，旧 Reload 数值保留在 [仿真执行结构与运行值 Profile](simulation-value-inputs.md) 第 13–14 节。
 
 三轮原始输出为 `/r/profile-external-data-r1.txt` 至 `r3.txt`。
 

@@ -187,7 +187,6 @@ private:
     QTimer *m_autoSaveTimer = nullptr;
     QToolButton *m_zoomIndicator = nullptr;
     QAction *m_runAction = nullptr;
-    QAction *m_reloadExternalDataAction = nullptr;
     QAction *m_manageRunsAction = nullptr;
     QAction *m_cancelAction = nullptr;
     QAction *m_liveSimulationAction = nullptr;

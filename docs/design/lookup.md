@@ -71,17 +71,9 @@ Lookup 编辑统一通过 ElementSnapshot 的 before/after 分类。已有独立
 
 Lookup 值通道不自动等于 Model Parameter，也不扩大 Apply Model Parameters、Compare Parameters 或实验扰动类型。完整 Runs 差异分析继续要求同 planRevision；表值变化后的 Run 现在满足该结构前提，但实际表内容归档、展示和比较仍属独立后续功能。
 
-### 4.2 命名备选表与 Lookup Model Parameter（方向已确认，未实施）
+### 4.2 命名备选表与 Lookup Model Parameter（目标待评审，未实施）
 
-一个逻辑 Lookup 可以拥有多组命名备选表，例如 Demand Curve 下的 Low、Base、High。备选表属于同一个 Lookup，不拆成多个独立 Lookup 元素，也不在切换时改写调用方公式。公式始终保持 `"Demand Curve"(TIME)`，变化的是该逻辑 Lookup 本次使用的表值。
-
-Lookup 可以显式声明为 Model Parameter。此时其参数值是“选中的命名表”，而不是数值 Literal；用户通过下拉框切换，数值 Literal 参数继续使用 Slider。选择变化只更换运行输入：Live 从 initialTime 完整重算，Lookup 身份、调用关系和 Plan 保持不变，旧 Run 不因此过期。每个 Request/Run 必须固定选中表的不可变内容以及用于显示的选择身份，不能只保存一个以后可能指向其它内容的可写引用。
-
-该能力可以表示预定税率政策、需求路径等随时间变化的外部输入；Discrete 表表示阶跃，Continuous 表表示插值路径。它描述的是预先定义的整套情景，不替代用户在交互过程中临时施加冲击的 External Shock Timeline。
-
-Lookup Model Parameter 的目标语义应与 Apply/Compare Parameters 一致：Apply 可以恢复选中的表，Compare Parameters 可以并列选择结果，完整 Runs 差异分析则在同 Plan 门禁下比较实际表内容。上述 Apply/Compare 扩展均属于该后续功能的设计与验收，不表示当前已完成的三类标量 Apply 已支持 Lookup，也不自动扩大当前 Compare Parameters 的实施批次。
-
-实施前仍需定稿备选表的稳定身份、默认选择、编辑/重命名/删除与 undo/redo、QDS/XMILE 映射、画布下拉框及面板承载、Sensitivity/Monte Carlo 是否适用，以及完整测试和 profile。当前 Document/Plan/Run 均尚未实现该能力。
+独立 Lookup 的命名备选表、稳定选择身份、Model Parameter、Live、Interactive LookupShock、Sensitivity/Monte Carlo 和 Apply/Compare 统一见 [Lookup 参数与交互选择顶层设计](lookup-parameters.md)。该目标以 [分析数据生命周期设计](analysis-data-lifecycle.md) 为前置语义，当前 Document/Plan/Run 均尚未实现这些扩展；本文其余章节继续描述单一 LookupDefinition 的当前行为。
 
 ## 5. 持久化与 XMILE
 

@@ -448,6 +448,8 @@ ExternalDataCompileResult compileExternalDataSimulation(const Document &document
 {
     ExternalDataCompileResult result;
     ExternalDataLoadResult loaded = loadExternalData(document, context);
+    result.fileReads = loaded.fileReads;
+    result.fileParses = loaded.fileParses;
     if (loaded.cancelled) {
         result.compiled.cancelled = true;
         return result;

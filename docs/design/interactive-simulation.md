@@ -29,7 +29,7 @@ Model Parameter 只决定普通画布/Live Slider 和参数分析资格，与当
 - 手动输入只属于当前交互会话，不写入 Document、公式或 QDS。
 - 数组、非 Stock/Variable/Flow、非有限值和不匹配类型拒绝编辑，不改变执行状态。合法标量不需要其它权限标记。
 
-普通公式始终是唯一模型定义，手动输入只是本轮会话状态，不形成第二套模型或持续 Override 机制。日志重放必须在相同实际步应用相同输入，并复用上述“本轮保持→重算下游→积分→下一步释放”路径。Model Parameter Slider 属于普通画布/Live 的运行前参数编辑，与本章当前值输入分离；后续扩展见 [Model Parameters](simulation-inputs.md)。
+普通公式始终是唯一模型定义，手动输入只是本轮会话状态，不形成第二套模型或持续 Override 机制。日志重放必须在相同实际步应用相同输入，并复用上述“本轮保持→重算下游→积分→下一步释放”路径。Model Parameter Slider 属于普通画布/Live 的运行前参数编辑，与本章当前值输入分离；后续扩展见 [Model Parameters](simulation-inputs.md)。类型化 LookupShock、当前派生 Data 直接覆盖及 Checkpoint/日志恢复边界见待评审的 [Lookup 参数与交互选择设计](lookup-parameters.md)，当前版本尚未实现。
 
 例如 Euler、`DT=0.25`、`growth=stock`，设值前 `stock=growth=1`。手动设 `stock=10` 后，当前 Stock 立即为 10，但 Flow 暂不重算；Forward 时本轮 `growth` 必须根据 Stock 重算为 10，再积分得到下一时刻 `stock=12.5`，不得使用设值前的旧 `growth=1`。
 
@@ -171,7 +171,7 @@ InteractiveSimulationSession
 - 到达 final time 不等于推演结束；不会自动创建 Snapshot，仍可 Backward 并继续新分支。停止会话也不自动创建结果，但需执行下述未保存提示。
 - 创建 Snapshot 时保存当前步序号、净修改日志和全部标量当前值；停止前将当前会话与最近一次 Snapshot 的这些状态直接比较，不只比较日志条数。日志、步序号或当前值任何不同都视为未保存，避免把中间轨迹不同但终点相同的分支误认为已保存；修改后又回到同一 Snapshot 的日志和值仍视为已保存。停止会话时，如果已到 stopTime 且当前分支尚未创建 Snapshot，提示“停止前是否创建 Snapshot？”：Yes 创建后停止，No 明确放弃结果后停止，Cancel 继续会话。当前分支已 Snapshot 则不提示，Snapshot 创建失败时不得停止会话。
 - Snapshot 作为最新普通 Run 进入 RunCatalog，可参与 Graph、Data、Causes Strip 和 Compare Parameters，保存输出历史、初始 Literal、随机种子、模型修订和 InteractiveEditLog，普通 Run 的附加日志为空。
-- Snapshot 是不可变分析结果，不保存可恢复的内部检查点，**不能用于恢复仿真过程**；编辑日志只用于分析和查看，不通过 Snapshot 重放。
+- Snapshot 是不可变分析结果，不保存可恢复的内部检查点，**不能用于恢复仿真过程或保证重新计算得到同一分析**；编辑日志只用于分析和查看，不通过 Snapshot 重放。Snapshot 不内嵌外部原始 Data、文件内容、ODBC 结果集或完整派生 DataSeries，只保存既有输出历史和轻量元数据；Data 变量的输出样本不等于外部数据源归档。
 
 ## 7. 生命周期与错误处理
 
