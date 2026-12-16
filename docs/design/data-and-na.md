@@ -45,8 +45,8 @@ DataVariable 拥有：
 1. 原始 Data 的公式为空；派生 Data 的公式非空且不保存原始序列。不能同时存在两个可写数据源。
 2. 派生序列不存回 Document，避免原始定义与派生结果双写；它由 DataCompiler 生成并由 Plan 持有。
 3. 数据类型、取数方式、原始序列和方程都经过 Document 编辑接口，参与 Capture/Apply/Restore、撤销/重做、复制粘贴和 QDS 持久化。
-4. Data 类型及其内容变化推进 modelDefinitionRevision/planRevision；仅不影响数据或仿真的布局变化不推进。
-5. DataVariable 的公式、维度和原始序列变更后旧 Plan 不可继续使用。
+4. Data 类型及其内容变化推进 modelDefinitionRevision/planRevision；方程不变而仅取数方式或原始序列变化也属于内容变化。相同定义不推进 revision，也不请求重新求值；仅不影响数据或仿真的布局变化不推进。
+5. DataVariable 的公式、维度、取数方式和原始序列变更后旧 Plan 不可继续使用；普通编辑和 undo/redo 都必须实际重建 Plan，使后续 Run 与 Live 使用新序列和取数方式。
 
 ## 3. NA：明确的数值哨兵，不是普通 NaN
 
