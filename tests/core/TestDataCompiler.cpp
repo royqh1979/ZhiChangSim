@@ -40,7 +40,7 @@ SimulationRun runDocument(const Document &document)
     }
     if (!compiled.plan)
         qFatal("Unexpected Data compilation failure");
-    return SimulationRunner(*compiled.plan).run();
+    return SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
 }
 
 class TestDataCompiler : public QObject
@@ -51,6 +51,7 @@ private slots:
     void ordinaryAndDependencies();
     void missingAndSpecialFunctions();
     void arrays();
+    void snapshotLifetimeAndLayout();
     void diagnostics();
 };
 
@@ -134,6 +135,56 @@ void TestDataCompiler::arrays()
     QCOMPARE(run.arraySeries("elements")[1].values(), (QVector<double> {13.0, 24.0}));
 }
 
+void TestDataCompiler::snapshotLifetimeAndLayout()
+{
+    Document empty;
+    SimulationCompileResult emptyCompiled = compileSimulation(empty);
+    QVERIFY(emptyCompiled.plan);
+    QVERIFY(emptyCompiled.dataSnapshot);
+    QCOMPARE(emptyCompiled.dataSnapshot->size(), 0);
+    QCOMPARE(emptyCompiled.dataSnapshot->series(0), nullptr);
+
+    Document document;
+    const EntityId input = addRaw(document, "input", {0.0, 1.0}, {2.0, 4.0});
+    QVERIFY(input != 0);
+    document.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
+    SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY(compiled.plan);
+    QVERIFY(compiled.dataSnapshot);
+    QCOMPARE(compiled.dataSnapshot->size(), 1);
+    const DataSeries *published = compiled.dataSnapshot->series(0);
+    QVERIFY(published);
+    QCOMPARE(published->values(), (QVector<Value> {2.0, 4.0}));
+    QCOMPARE(compiled.dataSnapshot->series(1), nullptr);
+
+    const std::shared_ptr<const DataSnapshot> retained = compiled.dataSnapshot;
+    const SimulationRun before = SimulationRunner(*compiled.plan, *retained).run();
+    QCOMPARE(before.series("input"), (QVector<double> {2.0, 4.0}));
+    const auto changed = DataSeries::create({0.0, 1.0}, {10.0, 20.0});
+    QVERIFY(changed);
+    QVERIFY(document.setRawSeries(input, *changed));
+    const SimulationRun retainedRun = SimulationRunner(*compiled.plan, *retained).run();
+    QCOMPARE(retainedRun.series("input"), before.series("input"));
+
+    compiled = compileSimulation(document);
+    QVERIFY(compiled.plan && compiled.dataSnapshot);
+    QVERIFY(compiled.dataSnapshot != retained);
+    const SimulationRun after = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
+    QCOMPARE(after.series("input"), (QVector<double> {10.0, 20.0}));
+    QCOMPARE(retained->series(0)->values(), (QVector<Value> {2.0, 4.0}));
+
+    const auto scalar = DataSeries::create({0.0}, {1.0});
+    const auto missing = DataSeries::create({0.0}, {missingValue()});
+    const auto array = DataSeries::create({0.0}, {Value(ArrayValue {{"n"}, {2}, {1.0, 2.0}})});
+    QVERIFY(scalar && missing && array);
+    QVERIFY(dataSeriesMatchesLayout(*scalar, {}, {}));
+    QVERIFY(!dataSeriesMatchesLayout(*scalar, {"n"}, {2}));
+    QVERIFY(dataSeriesMatchesLayout(*missing, {"n"}, {2}));
+    QVERIFY(dataSeriesMatchesLayout(*array, {"n"}, {2}));
+    QVERIFY(!dataSeriesMatchesLayout(*array, {"n"}, {3}));
+    QVERIFY(!dataSeriesMatchesLayout(*array, {"m"}, {2}));
+}
+
 void TestDataCompiler::diagnostics()
 {
     Document cycle;
@@ -201,7 +252,7 @@ void TestDataCompiler::diagnostics()
     externalSeries.insert(QStringLiteral("input"), *validLayout);
     result = compileSimulation(external, 0, &externalSeries);
     QVERIFY(result.plan);
-    const SimulationRun externalRun = SimulationRunner(*result.plan).run();
+    const SimulationRun externalRun = SimulationRunner(*result.plan, *result.dataSnapshot).run();
     QCOMPARE(externalRun.status(), SimulationRunStatus::Completed);
     QCOMPARE(externalRun.arraySeries("input").at(0).values(), (QVector<double> {1.0, 2.0}));
 }

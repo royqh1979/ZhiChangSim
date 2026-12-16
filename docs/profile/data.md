@@ -28,7 +28,7 @@ profile-data.exe 10000
 
 ## 结论
 
-首版采用二分定位和局部缺失跳过，没有证据需要增加运行期游标、名称查找或额外缓存。原始输出保留为 `/r/profile-data-r1.txt` 至 `r10.txt`；DataPlan、Euler/RK4、Run 隔离、派生 DAG 和 QDS/MDL 正确性由正式测试覆盖。
+首版采用二分定位和局部缺失跳过，没有证据需要增加运行期游标、名称查找或额外缓存。原始输出保留为 `/r/profile-data-r1.txt` 至 `r10.txt`；DataLayout/DataSnapshot、Euler/RK4、Run 隔离、派生 DAG 和 QDS/MDL 正确性由正式测试覆盖。
 
 ## GET DATA 查询
 

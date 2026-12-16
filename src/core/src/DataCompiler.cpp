@@ -245,24 +245,6 @@ private:
         return true;
     }
 
-    bool validExternalSeries(const DataVariable &owner, const DataSeries &series) const
-    {
-        const QVector<std::size_t> shape = shapeFor(owner);
-        for (const Value &value : series.values()) {
-            if (const auto *scalar = std::get_if<double>(&value)) {
-                if (isMissingValue(*scalar))
-                    continue;
-                if (!owner.dimensions().isEmpty())
-                    return false;
-                continue;
-            }
-            const ArrayValue &array = std::get<ArrayValue>(value);
-            if (owner.dimensions().isEmpty() || array.dimensions() != owner.dimensions() || array.shape() != shape)
-                return false;
-        }
-        return true;
-    }
-
     bool visit(EntityId id)
     {
         const int mark = m_marks.value(id, 0);
@@ -278,26 +260,30 @@ private:
             if (!visit(dependency))
                 return false;
         }
-        if (isExternalDataFormula(data->formula())) {
+        const bool external = isExternalDataFormula(data->formula());
+        DataSeries series;
+        if (external) {
             if (!m_externalSeries || !m_externalSeries->contains(data->nameKey())) {
                 addIssue(id, "External Data was not loaded", "missing-external-data", data->formula().root()->span());
                 return false;
             }
-            const DataSeries series = m_externalSeries->value(data->nameKey());
-            if (!validExternalSeries(*data, series)) {
-                addIssue(id, "External Data layout does not match the Data variable", "invalid-external-data-layout",
-                    data->formula().root()->span());
-                return false;
-            }
-            m_result.series.insert(id, series);
+            series = m_externalSeries->value(data->nameKey());
         } else if (!data->formula().root() && data->elementEquations().empty()) {
-            m_result.series.insert(id, data->rawSeries());
+            series = data->rawSeries();
         } else {
-            const auto series = derive(*data);
-            if (!series)
+            auto derived = derive(*data);
+            if (!derived)
                 return false;
-            m_result.series.insert(id, *series);
+            series = std::move(*derived);
         }
+        if (!dataSeriesMatchesLayout(series, data->dimensions(), shapeFor(*data))) {
+            addIssue(id, external ? "External Data layout does not match the Data variable"
+                : "Data series layout does not match the Data variable",
+                external ? "invalid-external-data-layout" : "invalid-data-layout",
+                data->formula().root() ? data->formula().root()->span() : SourceSpan {});
+            return false;
+        }
+        m_result.series.insert(id, std::move(series));
         m_marks.insert(id, 2);
         return true;
     }

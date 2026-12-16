@@ -53,7 +53,7 @@ bool runScenario(const QString &name, bool outerArray, IntegrationMethod method,
     timer.restart();
     double checksum = 0.0;
     for (int index = 0; index < runs; ++index) {
-        const SimulationRun run = SimulationRunner(*compiled.plan).run();
+        const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
         if (run.status() != SimulationRunStatus::Completed || run.times().size() != 2) {
             QTextStream(stderr) << "SHIFT IF TRUE run failed: " << name << '\n';
             return false;

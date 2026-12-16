@@ -26,7 +26,7 @@ SimulationRun runModel(Document &document)
             messages.push_back(issue.code + ':' + issue.message);
         qFatal("Unexpected compilation failure: %s", qPrintable(messages.join(',')));
     }
-    return SimulationRunner(*compiled.plan).run();
+    return SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
 }
 
 } // namespace

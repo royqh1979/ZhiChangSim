@@ -3,10 +3,15 @@
 #include <core/MissingValue.h>
 #include <core/Value.h>
 
+#include <cstddef>
 #include <optional>
+#include <QHash>
 #include <QVector>
 
 namespace qds::core {
+
+class Document;
+struct SimulationCompileResult;
 
 enum class DataInterpolationMode {
     Interpolate,
@@ -44,6 +49,28 @@ private:
     bool m_hasMissingArrayElements = false;
 };
 
+class DataSnapshot
+{
+public:
+    int size() const { return m_series.size(); }
+    const DataSeries *series(std::size_t index) const
+    {
+        return index < static_cast<std::size_t>(m_series.size()) ? &m_series[static_cast<int>(index)] : nullptr;
+    }
+
+private:
+    friend SimulationCompileResult compileSimulationInternal(const Document &document, quint64 modelPlanRevision,
+        const QHash<QString, DataSeries> *externalSeries, bool assertionsEnabled, bool includeDisabledAssertions);
+    explicit DataSnapshot(QVector<DataSeries> series)
+        : m_series(std::move(series))
+    {
+    }
+
+    QVector<DataSeries> m_series;
+};
+
+bool dataSeriesMatchesLayout(const DataSeries &series, const QVector<QString> &dimensions,
+    const QVector<std::size_t> &shape);
 bool isAvailableData(const Value &value);
 Value sampleData(const DataSeries &series, DataInterpolationMode mode, double time);
 Value dataAtTime(const DataSeries &series, double time);

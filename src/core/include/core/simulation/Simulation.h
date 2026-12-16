@@ -1,6 +1,7 @@
 #pragma once
 
 #include <core/SimulationSettings.h>
+#include <core/Data.h>
 #include <core/Lookup.h>
 #include <core/Macro.h>
 #include <core/Validation.h>
@@ -138,6 +139,7 @@ private:
 
 struct SimulationCompileResult {
     std::optional<SimulationPlan> plan;
+    std::shared_ptr<const DataSnapshot> dataSnapshot;
     QVector<ModelIssue> issues;
     bool cancelled = false;
 };
@@ -253,13 +255,14 @@ class SimulationRunner
 public:
     using Cancellation = std::function<bool()>;
 
-    explicit SimulationRunner(const SimulationPlan &plan);
-    SimulationRunner(const SimulationPlan &plan, SimulationLiteralValues literalValues,
-        std::optional<quint32> randomSeedOverride = std::nullopt);
+    SimulationRunner(const SimulationPlan &plan, const DataSnapshot &dataSnapshot);
+    SimulationRunner(const SimulationPlan &plan, const DataSnapshot &dataSnapshot,
+        SimulationLiteralValues literalValues, std::optional<quint32> randomSeedOverride = std::nullopt);
     SimulationRun run(const Cancellation &cancelled = {});
 
 private:
     const SimulationPlan &m_plan;
+    const DataSnapshot &m_dataSnapshot;
     SimulationLiteralValues m_literalValues;
     std::optional<quint32> m_randomSeedOverride;
 };
@@ -285,8 +288,9 @@ class InteractiveSimulationSession
 public:
     using Cancellation = SimulationRunner::Cancellation;
 
-    InteractiveSimulationSession(const SimulationPlan &plan, SimulationLiteralValues literalValues,
-        std::optional<quint32> randomSeedOverride = std::nullopt, InteractiveSimulationSettings settings = {});
+    InteractiveSimulationSession(const SimulationPlan &plan, const DataSnapshot &dataSnapshot,
+        SimulationLiteralValues literalValues, std::optional<quint32> randomSeedOverride = std::nullopt,
+        InteractiveSimulationSettings settings = {});
     ~InteractiveSimulationSession();
     InteractiveSimulationSession(const InteractiveSimulationSession &) = delete;
     InteractiveSimulationSession &operator=(const InteractiveSimulationSession &) = delete;

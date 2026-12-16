@@ -57,8 +57,8 @@ struct SensitivityResult {
     }
 };
 
-SensitivityResult evaluateSensitivity(const SimulationPlan &plan, const QStringList &targets,
-    SimulationLiteralValues baseValues, const SensitivityRanges &ranges,
+SensitivityResult evaluateSensitivity(const SimulationPlan &plan, const DataSnapshot &dataSnapshot,
+    const QStringList &targets, SimulationLiteralValues baseValues, const SensitivityRanges &ranges,
     const SimulationRunner::Cancellation &cancelled = {},
     std::optional<QSet<QString>> modelParameters = std::nullopt);
 

@@ -1867,10 +1867,10 @@ std::optional<SimulationIssue> solveFindZeroGroup(const SimulationFormulaEnviron
 
 std::optional<SimulationIssue> sampleDataValues(const EvaluationContext &context, VariableState &target)
 {
-    if (!context.dataPlans)
+    if (!context.dataLayouts)
         return std::nullopt;
-    for (std::size_t index = 0; index < context.dataPlans->size(); ++index) {
-        const DataPlan &plan = context.dataPlans->at(index);
+    for (std::size_t index = 0; index < context.dataLayouts->size(); ++index) {
+        const DataLayout &plan = context.dataLayouts->at(index);
         auto value = context.readData ? context.readData(index, context.time) : std::nullopt;
         if (!value)
             return SimulationIssue {plan.owner, IssueSeverity::Error, "Cannot read Data variable: " + QString::number(index),
@@ -2496,8 +2496,8 @@ public:
         : m_model(model)
         , m_plan(plan)
     {
-        for (int index = 0; index < planData(m_plan).m_data.size(); ++index)
-            m_dataIndices.insert(planData(m_plan).m_data[index].owner, static_cast<std::size_t>(index));
+        for (int index = 0; index < planData(m_plan).m_dataLayouts.size(); ++index)
+            m_dataIndices.insert(planData(m_plan).m_dataLayouts[index].owner, static_cast<std::size_t>(index));
         for (const ExpandedVariable &element : m_model.variables()) {
             const Formula &definition = element.kind() == ElementKind::Stock ? element.initialFormula() : element.formula();
             if (hasCallNamed(definition.root(), QStringLiteral("queue_fifo")))
@@ -3850,10 +3850,20 @@ SimulationCompileResult compileSimulationInternal(const Document &document, quin
     planData(plan).m_outputOrder = outputs;
     for (int index = 0; index < outputs.size(); ++index)
         planData(plan).m_stateSlots.insert(outputs[index], static_cast<StateSlot>(index));
+    QVector<DataSeries> dataSeries;
     for (const ExpandedVariable &element : model.variables()) {
-        if (element.kind() == ElementKind::Data)
-            planData(plan).m_data.push_back({element.id(), planData(plan).m_stateSlots.value(element.id()),
-                data.series.value(element.id(), element.rawSeries()), element.interpolationMode()});
+        if (element.kind() != ElementKind::Data)
+            continue;
+        const auto *source = static_cast<const ModelElement *>(document.find(element.id()));
+        const QVector<QString> dimensions = source ? source->dimensions() : QVector<QString> {};
+        QVector<std::size_t> shape;
+        for (const QString &name : dimensions) {
+            const Dimension *dimension = model.findDimension(name);
+            shape.push_back(dimension ? dimension->elements.size() : 0);
+        }
+        planData(plan).m_dataLayouts.push_back({element.id(), planData(plan).m_stateSlots.value(element.id()),
+            dimensions, std::move(shape), element.interpolationMode()});
+        dataSeries.push_back(data.series.value(element.id()));
     }
     for (const ModelElement &element : document.model().elements()) {
         planData(plan).m_assignmentTargets.insert(element.id());
@@ -4029,8 +4039,10 @@ SimulationCompileResult compileSimulationInternal(const Document &document, quin
             appendFlowRatePlan(binding, flow, true, planData(plan).m_stateSlots, planData(plan).m_arrayLayouts);
         planData(plan).m_stockFlows.push_back(std::move(binding));
     }
-    if (result.issues.empty())
+    if (result.issues.empty()) {
+        result.dataSnapshot = std::shared_ptr<const DataSnapshot>(new DataSnapshot(std::move(dataSeries)));
         result.plan = std::move(plan);
+    }
     return result;
 }
 
@@ -4282,9 +4294,10 @@ struct SimulationCheckpoint {
 class SimulationExecution
 {
 public:
-    SimulationExecution(const SimulationPlan &plan, SimulationLiteralValues literalValues,
-        std::optional<quint32> randomSeedOverride)
+    SimulationExecution(const SimulationPlan &plan, const DataSnapshot &dataSnapshot,
+        SimulationLiteralValues literalValues, std::optional<quint32> randomSeedOverride)
         : m_plan(plan)
+        , m_dataSnapshot(dataSnapshot)
         , m_literalValues(std::move(literalValues))
         , m_randomSeedOverride(randomSeedOverride)
         , values {&context.valueArena, 0}
@@ -4329,6 +4342,7 @@ private:
     };
 
     const SimulationPlan &m_plan;
+    const DataSnapshot &m_dataSnapshot;
     SimulationLiteralValues m_literalValues;
     std::optional<quint32> m_randomSeedOverride;
     SimulationRunner::Cancellation cancelled;
@@ -4370,14 +4384,15 @@ private:
     bool hasIntegratedValues = false;
 };
 
-SimulationRunner::SimulationRunner(const SimulationPlan &plan)
-    : SimulationRunner(plan, plan.defaultLiteralValues())
+SimulationRunner::SimulationRunner(const SimulationPlan &plan, const DataSnapshot &dataSnapshot)
+    : SimulationRunner(plan, dataSnapshot, plan.defaultLiteralValues())
 {
 }
 
-SimulationRunner::SimulationRunner(const SimulationPlan &plan, SimulationLiteralValues literalValues,
-    std::optional<quint32> randomSeedOverride)
+SimulationRunner::SimulationRunner(const SimulationPlan &plan, const DataSnapshot &dataSnapshot,
+    SimulationLiteralValues literalValues, std::optional<quint32> randomSeedOverride)
     : m_plan(plan)
+    , m_dataSnapshot(dataSnapshot)
     , m_literalValues(std::move(literalValues))
     , m_randomSeedOverride(randomSeedOverride)
 {
@@ -4504,7 +4519,7 @@ bool SimulationExecution::checkCurrentAssertions()
 
 SimulationRun SimulationRunner::run(const Cancellation &cancelled)
 {
-    SimulationExecution execution(m_plan, m_literalValues, m_randomSeedOverride);
+    SimulationExecution execution(m_plan, m_dataSnapshot, m_literalValues, m_randomSeedOverride);
     return execution.execute(cancelled);
 }
 
@@ -4699,12 +4714,16 @@ bool SimulationExecution::initialize(const SimulationRunner::Cancellation &input
     context.readDimension = [this](const QString &name) {
         return resolved.document.findDimension(name);
     };
-    context.dataPlans = &planData(m_plan).m_data;
+    context.dataLayouts = &planData(m_plan).m_dataLayouts;
+    context.dataSnapshot = &m_dataSnapshot;
     context.readData = [this](std::size_t index, double time) -> std::optional<Value> {
-        if (index >= planData(m_plan).m_data.size())
+        if (index >= static_cast<std::size_t>(planData(m_plan).m_dataLayouts.size()))
             return std::nullopt;
-        const DataPlan &plan = planData(m_plan).m_data[index];
-        return sampleData(plan.series, plan.interpolationMode, time);
+        const DataSeries *series = m_dataSnapshot.series(index);
+        if (!series)
+            return std::nullopt;
+        const DataLayout &layout = planData(m_plan).m_dataLayouts[static_cast<int>(index)];
+        return sampleData(*series, layout.interpolationMode, time);
     };
     context.cancelled = &cancelled;
     context.readState = [this](StateSlot slot) -> std::optional<Value> {
@@ -5346,9 +5365,10 @@ bool SimulationExecution::setCurrentScalarValue(const QString &nameKey, double v
 class InteractiveSimulationSession::Impl
 {
 public:
-    Impl(const SimulationPlan &plan, SimulationLiteralValues literalValues,
+    Impl(const SimulationPlan &plan, const DataSnapshot &dataSnapshot, SimulationLiteralValues literalValues,
         std::optional<quint32> randomSeedOverride, InteractiveSimulationSettings settings)
         : plan(plan)
+        , dataSnapshot(dataSnapshot)
         , literalValues(std::move(literalValues))
         , checkpointInterval(settings.checkpointIntervalSteps())
     {
@@ -5360,7 +5380,7 @@ public:
 
     std::unique_ptr<SimulationExecution> makeExecution() const
     {
-        return std::make_unique<SimulationExecution>(plan, literalValues, randomSeed);
+        return std::make_unique<SimulationExecution>(plan, dataSnapshot, literalValues, randomSeed);
     }
 
     SimulationStepInputs inputsAtStep(const QVector<InteractiveEditEntry> &entries, quint64 step,
@@ -5522,6 +5542,7 @@ public:
     static constexpr quint64 maximumCheckpointBytes = 64 * 1024 * 1024;
 
     const SimulationPlan &plan;
+    const DataSnapshot &dataSnapshot;
     SimulationLiteralValues literalValues;
     quint32 randomSeed = 0;
     quint64 checkpointInterval = 1024;
@@ -5534,8 +5555,9 @@ public:
 };
 
 InteractiveSimulationSession::InteractiveSimulationSession(const SimulationPlan &plan,
-    SimulationLiteralValues literalValues, std::optional<quint32> randomSeedOverride, InteractiveSimulationSettings settings)
-    : m_impl(std::make_unique<Impl>(plan, std::move(literalValues), randomSeedOverride, settings))
+    const DataSnapshot &dataSnapshot, SimulationLiteralValues literalValues,
+    std::optional<quint32> randomSeedOverride, InteractiveSimulationSettings settings)
+    : m_impl(std::make_unique<Impl>(plan, dataSnapshot, std::move(literalValues), randomSeedOverride, settings))
 {
 }
 

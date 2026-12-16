@@ -50,7 +50,7 @@ void profile(bool indirect, IntegrationMethod method, int iterations, int steps,
     timer.restart();
     double checksum = 0.0;
     for (int iteration = 0; iteration < iterations; ++iteration) {
-        const SimulationRun run = SimulationRunner(*compiled.plan).run();
+        const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
         if (run.status() != SimulationRunStatus::Completed || !run.issues().isEmpty())
             std::abort();
         checksum += run.series("x").back();

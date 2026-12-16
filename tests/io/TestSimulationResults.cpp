@@ -147,7 +147,7 @@ void verifyReferenceModel(const QString &modelPath, const QString &referencePath
         QVERIFY(compiled.plan.has_value());
         return;
     }
-    const SimulationRun run = SimulationRunner(*compiled.plan).run();
+    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
     compareReference(document, run, reference);
 }
 
@@ -166,7 +166,7 @@ void verifyMdlReferenceModel(const QString &modelPath, const QString &referenceP
         QVERIFY(compiled.plan.has_value());
         return;
     }
-    const SimulationRun run = SimulationRunner(*compiled.plan).run();
+    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
     compareReference(document, run, reference, toleranceFloor, relativeTolerance);
 }
 
@@ -252,7 +252,7 @@ void TestSimulationResults::sirModel()
     QVERIFY(XmileFile::importFile(QStringLiteral(QDS_SIR_MODEL_XMILE_PATH), document, &error));
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    const SimulationRun run = SimulationRunner(*compiled.plan).run();
+    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
     const QVector<double> susceptible = run.series("susceptible");
     const QVector<double> infectious = run.series("infectious");
     const QVector<double> recovered = run.series("recovered");
@@ -292,7 +292,7 @@ void TestSimulationResults::naModel()
     QVERIFY(reference.omittedColumns.contains("variable"));
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    const SimulationRun run = SimulationRunner(*compiled.plan).run();
+    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     QCOMPARE(run.times(), reference.times);
     QCOMPARE(run.series("variable").size(), reference.times.size());
@@ -309,7 +309,7 @@ void TestSimulationResults::naModel()
     QVERIFY2(DocumentFile::fromXml(xml, restored, workspace, &error), qPrintable(error));
     const SimulationCompileResult restoredCompile = compileSimulation(restored);
     QVERIFY(restoredCompile.plan);
-    const SimulationRun restoredRun = SimulationRunner(*restoredCompile.plan).run();
+    const SimulationRun restoredRun = SimulationRunner(*restoredCompile.plan, *restoredCompile.dataSnapshot).run();
     QCOMPARE(restoredRun.status(), SimulationRunStatus::Completed);
     QCOMPARE(restoredRun.series("variable"), run.series("variable"));
 
@@ -376,7 +376,7 @@ void TestSimulationResults::dataModel()
     QCOMPARE(restoredScalar->interpolationMode(), DataInterpolationMode::Raw);
     const SimulationCompileResult compiled = compileSimulation(restored);
     QVERIFY(compiled.plan);
-    const SimulationRun run = SimulationRunner(*compiled.plan).run();
+    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     QCOMPARE(run.arraySeries("array_data")[0].values(), (QVector<double> {1.0, 2.0}));
     QCOMPARE(run.arraySeries("array_data")[1].values(), (QVector<double> {3.0, 4.0}));
@@ -452,7 +452,7 @@ void TestSimulationResults::supplyAtPriceModel()
     QVERIFY2(DocumentFile::fromXml(xml, restored, workspace, &error), qPrintable(error));
     const SimulationCompileResult compiled = compileSimulation(restored);
     QVERIFY(compiled.plan);
-    const SimulationRun run = SimulationRunner(*compiled.plan).run();
+    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     const QVector<double> actual = run.arraySeries("supply").front().values();
     const QVector<double> expected {62.5, 37.5, 93.75};
@@ -488,7 +488,7 @@ void TestSimulationResults::npvModel()
         QVERIFY2(DocumentFile::fromXml(xml, restored, workspace, &error), qPrintable(error));
         const SimulationCompileResult compiled = compileSimulation(restored);
         QVERIFY(compiled.plan);
-        const SimulationRun run = SimulationRunner(*compiled.plan).run();
+        const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
         QCOMPARE(run.status(), SimulationRunStatus::Completed);
         for (int element = 0; element < 2; ++element) {
             const double n = element + 1.0;
@@ -675,7 +675,7 @@ void TestSimulationResults::macroOutputsModel()
     QCOMPARE(macro->equations()[2].formula().source(), QStringLiteral("MAX(val1, MAX(val2, val3))"));
     const SimulationCompileResult compiled = compileSimulation(loaded);
     QVERIFY(compiled.plan);
-    const SimulationRun run = SimulationRunner(*compiled.plan).run();
+    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     QCOMPARE(run.series("main_output"), QVector<double> {6.0});
     QCOMPARE(run.series("minimum"), QVector<double> {1.0});

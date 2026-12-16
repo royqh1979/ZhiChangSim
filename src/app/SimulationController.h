@@ -201,6 +201,7 @@ private:
     QVector<RunCatalogEntry> m_entries;
     std::shared_ptr<const SimulationRunRequest> m_activeRequest;
     std::shared_ptr<const qds::core::SimulationPlan> m_cachedPlan;
+    std::shared_ptr<const qds::core::DataSnapshot> m_cachedDataSnapshot;
     QVector<qds::core::RunVariableInfo> m_cachedVariables;
     QHash<QString, QVector<QString>> m_cachedCauses;
     std::optional<SimulationPlanCacheKey> m_cachedPlanKey;
@@ -227,6 +228,7 @@ private:
     int m_nextSnapshotNumber = 1;
     std::shared_ptr<const SimulationRun> m_liveRun;
     std::shared_ptr<const qds::core::SimulationPlan> m_interactivePlan;
+    std::shared_ptr<const qds::core::DataSnapshot> m_interactiveDataSnapshot;
     std::unique_ptr<qds::core::InteractiveSimulationSession> m_interactiveSession;
     std::shared_ptr<const SimulationRun> m_interactiveRun;
     quint64 m_interactiveSnapshotStep = 0;

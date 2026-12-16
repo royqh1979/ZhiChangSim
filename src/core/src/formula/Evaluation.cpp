@@ -254,7 +254,8 @@ EvaluationContext &EvaluationContext::operator=(EvaluationContext &&other) noexc
     valueArena = std::move(other.valueArena);
     stateBase = other.stateBase;
     randomStreams = std::move(other.randomStreams);
-    dataPlans = other.dataPlans;
+    dataLayouts = other.dataLayouts;
+    dataSnapshot = other.dataSnapshot;
     delayPlans = other.delayPlans;
     delayLevels = other.delayLevels;
     delayInputs = other.delayInputs;
@@ -313,7 +314,8 @@ EvaluationContext EvaluationContext::derive() const
     result.cancelled = cancelled;
     result.combinedDelayState = combinedDelayState;
     result.stateBase = stateBase;
-    result.dataPlans = dataPlans;
+    result.dataLayouts = dataLayouts;
+    result.dataSnapshot = dataSnapshot;
     result.readVariable = readVariable;
     result.readState = readState;
     result.readData = readData;
@@ -2019,36 +2021,38 @@ private:
         }
         if (!node.data())
             return success(missingValue());
-        if (!node.dataIndex() || !m_context.dataPlans || *node.dataIndex() >= m_context.dataPlans->size())
+        if (!node.dataIndex() || !m_context.dataSnapshot)
             return failure(&node, "Invalid GET DATA plan binding");
-        const DataSeries &series = m_context.dataPlans->at(*node.dataIndex()).series;
+        const DataSeries *series = m_context.dataSnapshot->series(*node.dataIndex());
+        if (!series)
+            return failure(&node, "Invalid GET DATA plan binding");
         switch (node.operation()) {
         case FunctionId::GetDataAtTime:
-            return success(dataQueryResult(dataAtTime(series, arguments[0]), node));
+            return success(dataQueryResult(dataAtTime(*series, arguments[0]), node));
         case FunctionId::GetDataBetweenTimes: {
             const double modeValue = arguments[1];
             if (modeValue != -1.0 && modeValue != 0.0 && modeValue != 1.0)
                 return failure(&node, "GET DATA BETWEEN TIMES mode must be -1, 0 or 1");
             const DataInterpolationMode mode = modeValue < 0.0 ? DataInterpolationMode::HoldBackward
                 : modeValue > 0.0 ? DataInterpolationMode::LookForward : DataInterpolationMode::Interpolate;
-            return success(dataQueryResult(dataBetweenTimes(series, arguments[0], mode), node));
+            return success(dataQueryResult(dataBetweenTimes(*series, arguments[0], mode), node));
         }
         case FunctionId::GetDataFirstTime:
-            return success(dataFirstTime(series));
+            return success(dataFirstTime(*series));
         case FunctionId::GetDataLastTime:
-            return success(dataLastTime(series));
+            return success(dataLastTime(*series));
         case FunctionId::GetDataTotalPoints:
-            return success(static_cast<double>(dataTotalPoints(series)));
+            return success(static_cast<double>(dataTotalPoints(*series)));
         case FunctionId::GetDataMin:
-            return success(dataMin(series, arguments[0], arguments[1]));
+            return success(dataMin(*series, arguments[0], arguments[1]));
         case FunctionId::GetDataMax:
-            return success(dataMax(series, arguments[0], arguments[1]));
+            return success(dataMax(*series, arguments[0], arguments[1]));
         case FunctionId::GetDataMean:
-            return success(dataMean(series, arguments[0], arguments[1]));
+            return success(dataMean(*series, arguments[0], arguments[1]));
         case FunctionId::GetDataMedian:
-            return success(dataMedian(series, arguments[0], arguments[1]));
+            return success(dataMedian(*series, arguments[0], arguments[1]));
         case FunctionId::GetDataStdv:
-            return success(dataStdv(series, arguments[0], arguments[1]));
+            return success(dataStdv(*series, arguments[0], arguments[1]));
         default:
             return failure(&node, "Unknown GET DATA operation");
         }

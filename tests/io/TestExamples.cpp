@@ -40,7 +40,7 @@ std::optional<SimulationRun> runExample(const QString &fileName, Document &docum
             qWarning() << fileName << issue.code << issue.message;
         return std::nullopt;
     }
-    SimulationRun run = SimulationRunner(*compiled.plan).run();
+    SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
     if (run.status() != SimulationRunStatus::Completed) {
         for (const ModelIssue &issue : run.issues())
             qWarning() << fileName << issue.code << issue.message;

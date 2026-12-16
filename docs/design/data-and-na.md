@@ -1,8 +1,8 @@
 # Data 与 NA 目标设计
 
-运行值输入重构已有[顶层待评审方案](simulation-value-inputs.md)，尚未实施；本文当前 Plan/DataCompiler 规则不因该方案提前改变。
+运行值输入重构已有[顶层方案](simulation-value-inputs.md)；阶段 0、1 已完成，Plan 中的 DataSeries 已迁移到编译结果共享发布的不可变 DataSnapshot。Lookup 和手工 Data 纯值复用仍属后续阶段。
 
-状态：阶段 A（NA 基础）、B（原始 DataSeries/DataPlan）、C（DataCompiler 与派生序列）和 D（NA 相关函数）已完成；阶段 E 已完成 GET DATA 查询、DIRECT 文本加载、DAT 导入 API、DIRECT 多维数组映射及数组 AT TIME/BETWEEN TIMES 查询。DAT 暂无 UI，其它数组统计查询、VDF/VDFX 和 Excel 仍未实施。性能见 [NA Profile](../profile/na.md)、[Data Profile](../profile/data.md) 和 [外部数据 Profile](../profile/external-data.md)。
+状态：阶段 A（NA 基础）、B（原始 DataSeries/DataLayout）、C（DataCompiler 与派生序列）和 D（NA 相关函数）已完成；阶段 E 已完成 GET DATA 查询、DIRECT 文本加载、DAT 导入 API、DIRECT 多维数组映射及数组 AT TIME/BETWEEN TIMES 查询。DAT 暂无 UI，其它数组统计查询、VDF/VDFX 和 Excel 仍未实施。性能见 [NA Profile](../profile/na.md)、[Data Profile](../profile/data.md) 和 [外部数据 Profile](../profile/external-data.md)。
 
 ## 1. 范围与依据
 
@@ -45,7 +45,7 @@ DataVariable 拥有：
 约束：
 
 1. 原始 Data 的公式为空；派生 Data 的公式非空且不保存原始序列。不能同时存在两个可写数据源。
-2. 派生序列不存回 Document，避免原始定义与派生结果双写；它由 DataCompiler 生成并由 Plan 持有。
+2. 派生序列不存回 Document，避免原始定义与派生结果双写；它由 DataCompiler 生成并由编译结果发布的 DataSnapshot 持有。
 3. 数据类型、取数方式、原始序列和方程都经过 Document 编辑接口，参与 Capture/Apply/Restore、撤销/重做、复制粘贴和 QDS 持久化。
 4. Data 类型及其内容变化推进 modelDefinitionRevision/planRevision；方程不变而仅取数方式或原始序列变化也属于内容变化。相同定义不推进 revision，也不请求重新求值；仅不影响数据或仿真的布局变化不推进。
 5. DataVariable 的公式、维度、取数方式和原始序列变更后旧 Plan 不可继续使用；普通编辑和 undo/redo 都必须实际重建 Plan，使后续 Run 与 Live 使用新序列和取数方式。
@@ -102,7 +102,7 @@ DataSeries
 - 每个序列对应一个 DataVariable；数组样本的维度和形状必须与变量定义一致。数组样本中的单个元素可以为 missingValue；标量 missingValue 表示整个样本不可用。
 - 时间不得重复或无序；空序列合法；所有时间使用模型 Time 的时间轴。
 - 没有样本表示该时间没有数据；显式 missingValue 样本同样表示不可用数据。插值锚点只能使用有效数值样本；数组按元素独立判断有效性，不把 NA 元素送入插值算术。
-- DataSeries 发布后不可变。Plan 可以通过 COW 共享原始序列，Document 编辑必须替换值而不是修改旧 Plan 可见的内容。
+- DataSeries 发布后不可变。DataSnapshot 可以通过 COW 共享原始序列，Document 编辑必须替换值而不是修改旧快照可见的内容。
 - DataSeries 创建时同时确定并保存 `hasMissingArrayElements` 元数据；它只表示序列是否包含数组元素 NA，与数值一起不可变，不是另一份样本或掩码数组。无缺失序列不需要在每次取数时逐元素检查。
 - 为让 Document 使用 Value/ArrayValue 而不依赖整个求值器，可将现有值定义提取到独立的 core 值头文件；不得复制另一套数组或 NA 表示。
 
@@ -110,7 +110,7 @@ DataSeries 不是 SimulationRun 历史：前者是模型输入，后者是运行
 
 ## 5. 模型取数协议
 
-Plan 中的 DataDefinition 保存不可变 DataSeries 和取数策略。模型公式在任意初始化、Euler/RK 阶段时间 `t` 读取 Data 时：
+Plan 中的 DataLayout 保存固定槽位、维度、形状和取数策略，DataSnapshot 按同一下标保存不可变 DataSeries。模型公式在任意初始化、Euler/RK 阶段时间 `t` 读取 Data 时：
 
 | 模式 | 两个有效样本之间 | 数据范围外 |
 | --- | --- | --- |
@@ -139,9 +139,11 @@ DataCompiler
   ↓
 MacroExpander → Optimizer（普通仿真公式，不改变 Data 语义）
   ↓
-DataPlan 登记：保存 series、取数策略、owner 和 ownerSlot，分配稳定索引
+DataLayout 登记：保存形状、取数策略、owner 和 ownerSlot，分配稳定索引
   ↓
-Simulation Binder：把 Data 引用绑定到 DataPlan 索引
+DataSnapshot 发布：按 DataLayout 下标排列原始或派生 series
+  ↓
+Simulation Binder：把 Data 引用绑定到 DataLayout 索引
   ↓
 DependencyAnalyzer：Data 只进入外生 Causes，不进入普通求值拓扑
   ↓
@@ -153,7 +155,7 @@ ExecutionScheduler：只调度普通初始化/运行期任务
 - 派生 Data 只能引用 Data 和编译期常量；普通 Auxiliary、Stock、Flow、TIME、随机函数和状态函数不得进入，除非官方协议明确允许并另行审计。
 - Data-only 图与 Simulation 初始化/运行期图分离，不通过把 Data 塞进普通变量拓扑来伪造执行顺序。
 - DataCompiler 只负责数据 DAG、派生序列和诊断，不读取外部文件，不做宏展开，也不创建运行期状态。
-- DataCompiler 的输出先由 Plan 取得所有权，再进入绑定；Binder 不再次计算派生序列。
+- DataCompiler 的输出由编译入口排列成 DataSnapshot，再与 Plan 一起发布；Binder 不再次计算派生序列，ExpandedModel 也不保留原始序列副本。
 
 ### 6.2 时间轴与可用性
 
@@ -190,22 +192,25 @@ Document
 └─ Formula                      派生 Data 定义，不保存派生结果
 
 DataCompiler 输出
-└─ 派生 DataSeries               只在编译期存在，完成后转移给 Plan
+└─ 原始/派生 DataSeries           由编译入口校验并排列成 DataSnapshot
 
-SimulationPlan::DataPlan
-├─ series                       原始或派生的不可变序列
-├─ interpolationMode            模型取数策略
+SimulationPlan::DataLayout
+├─ dimensions / shape           Data 样本布局契约
+├─ interpolationMode            本阶段仍随 Plan 编译的取数策略
 ├─ owner                        原 DataVariable EntityId
 └─ ownerSlot                    输出变量在 ValueArena 中的固定下标
+
+DataSnapshot
+└─ series                       与 DataLayout 同下标的不可变序列
 
 SimulationRun / Runner
 ├─ ValueArena                   当前阶段各变量的 Value，包括 Data 当前采样值
 └─ Run history                  按 SAVEPER 保存的输出历史，不是 DataSeries 的可写副本
 ```
 
-- Plan 可以 COW 共享原始 DataSeries；Document 后续编辑不得修改旧 Plan 可见内容。
+- DataSnapshot 可以 COW 共享原始 DataSeries；Document 后续编辑不得修改旧快照可见内容。Plan 和 ExpandedModel 不保存 DataSeries。
 - DataSeries 不存入可变 Run 状态。每个 Run 有自己的 ValueArena，Data 当前值在该 Arena 的 ownerSlot 中。
-- 每次初始化或 Euler/RK 阶段先选择当前状态，再按该阶段 time 采样 Data 并写入 ownerSlot，然后才执行普通任务。普通公式因此不会读到上一个阶段或未初始化的 Data。
+- 每次初始化或 Euler/RK 阶段先选择当前状态，再按该阶段 time 从 Request 固定的 DataSnapshot 采样 Data 并写入 ownerSlot，然后才执行普通任务。普通公式因此不会读到上一个阶段或未初始化的 Data。
 - Run 历史在输出点记录采样结果，发布后不可变；多个 Run 只读共享 Plan，不共享游标、插值临时结果或可变 DataSeries。
 - Euler/RK4 各阶段按各自时间取数，取消和短末步不改变原始序列。
 
@@ -215,12 +220,12 @@ SimulationRun / Runner
 
 ```text
 ReferenceTargetKind::DataVariable
-BoundReferenceNode::element()   现有目标载荷字段保存编译期 DataPlan 索引
+BoundReferenceNode::element()   现有目标载荷字段保存编译期 DataLayout 索引
 EvaluationContext::readData(index, time)
 ```
 
-- DataPlan 索引在编译期分配并同时建立 EntityId → 索引映射；运行期不再查名称或哈希。
-- `readData` 直接按索引取得 DataPlan 并调用取数函数；EvaluationContext 复用当前阶段 time，返回 Value，数组共享不可变数据。
+- DataLayout 索引在编译期分配并同时建立 EntityId → 索引映射；运行期不再查名称或哈希。
+- `readData` 直接按索引取得 DataSnapshot 序列，并从对应 DataLayout 读取取数策略；EvaluationContext 复用当前阶段 time，返回 Value，数组共享不可变数据。
 - Data 是普通公式中的外生输入，不需要逐阶段 Data 公式任务；DependencyAnalyzer 把引用放入外生 Causes，不进入普通求值拓扑。
 - 调用方仍使用普通变量名、`series()` 和 `arraySeries()` 读取 Data 结果，不需要另一套展示或历史接口。
 
@@ -252,7 +257,7 @@ Data 在模型/视图中映射为 aux。原始序列、Data 类型和取数策�
 
 ### 阶段 B：DataVariable 与原始序列
 
-- 完成核心类型、Document 编辑、QDS/MDL、DataPlan 和四种取数方式。
+- 完成核心类型、Document 编辑、QDS/MDL、DataLayout 和四种取数方式。
 - 覆盖空/单点/多点、精确点/区间/范围外、显式 NA、数组、Euler/RK4、多 Run、撤销/重做、复制粘贴和 modelDefinitionRevision/planRevision。
 - Profile 编译、二分取数、数组 COW、Run 分配和无 Data 模型对照。
 
@@ -270,6 +275,6 @@ Data 在模型/视图中映射为 aux。原始序列、Data 类型和取数策�
 
 ### 阶段 E：外部数据
 
-按 [外部数据与 GET DATA 协议设计](external-data.md) 分阶段推进。外部文件在 DataCompiler 之前一次性加载，同次编译按来源去重，运行期只读取不可变 DataPlan，不在 INITIAL 或 lazy 路径执行文件 I/O。首版不引入跨编译 Plan 缓存或 mtime/size 元数据；后续与常量数值字面量编辑后的 Plan 复用共同设计。
+按 [外部数据与 GET DATA 协议设计](external-data.md) 分阶段推进。外部文件在 DataCompiler 之前一次性加载，同次编译按来源去重，运行期只读取不可变 DataSnapshot，不在 INITIAL 或 lazy 路径执行文件 I/O。当前 Plan 可跨执行复用，但外部文件内容仍只在编译时加载；显式 Reload 与 mtime/size 元数据不在当前范围。
 
 每个阶段独立完成专项测试、可重复 profile、Release 后 Debug 全量回归和自我审核，再等待评审。任何阶段都不提前创建后续空壳节点或兼容旁路。

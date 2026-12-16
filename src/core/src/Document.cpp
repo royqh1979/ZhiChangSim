@@ -185,19 +185,7 @@ bool validDataSeries(const Document &document, const DataSeries &series, const Q
         normalizedDimensions.push_back(normalized);
         shape.push_back(dimension->elements.size());
     }
-    for (const Value &value : series.values()) {
-        if (const auto *scalar = std::get_if<double>(&value)) {
-            if (isMissingValue(*scalar))
-                continue;
-            if (!normalizedDimensions.isEmpty())
-                return false;
-            continue;
-        }
-        const ArrayValue &array = std::get<ArrayValue>(value);
-        if (normalizedDimensions.isEmpty() || array.dimensions() != normalizedDimensions || array.shape() != shape)
-            return false;
-    }
-    return true;
+    return dataSeriesMatchesLayout(series, normalizedDimensions, shape);
 }
 
 bool validDataDefinition(const Document &document, ElementKind kind, const QString &equation,

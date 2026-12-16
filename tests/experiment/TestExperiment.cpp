@@ -100,6 +100,7 @@ class TestExperiment : public QObject
 
 private slots:
     void independentMatrixAndExecution();
+    void dataSnapshotSharedAcrossCases();
     void stockAndConstantFlowParameters();
     void cartesianMatrixOrder();
     void rangeEndpoints();
@@ -132,7 +133,7 @@ void TestExperiment::independentMatrixAndExecution()
         QCOMPARE(matrix.matrix.cases[index].value("b"), b[index]);
     }
     spec.targets = QStringList {QStringLiteral("stock"), QStringLiteral("output")};
-    const ExperimentResult result = evaluateExperiment(*fixture.compiled.plan, spec, fixture.values);
+    const ExperimentResult result = evaluateExperiment(*fixture.compiled.plan, *fixture.compiled.dataSnapshot, spec, fixture.values);
     QCOMPARE(result.status, SimulationRunStatus::Completed);
     QCOMPARE(result.runCount, 7);
     QCOMPARE(result.cases.size(), 6);
@@ -140,6 +141,38 @@ void TestExperiment::independentMatrixAndExecution()
     QCOMPARE(result.baseline->series("stock"), (QVector<double> {10.0, 13.0, 16.0}));
     QCOMPARE(result.cases[1].run->series("stock"), (QVector<double> {10.0, 15.0, 20.0}));
     QCOMPARE(result.cases[1].values.value("a"), 3.0);
+}
+
+void TestExperiment::dataSnapshotSharedAcrossCases()
+{
+    Document document;
+    const EntityId input = document.createVariable(kDefaultViewId, ElementKind::Data);
+    document.rename(input, "input");
+    const auto series = DataSeries::create({0.0, 1.0}, {2.0, 4.0});
+    QVERIFY(series);
+    QVERIFY(document.setRawSeries(input, *series));
+    const EntityId factor = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    document.rename(factor, "factor");
+    document.setEquation(factor, "1");
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    document.rename(output, "output");
+    document.setEquation(output, "input * factor");
+    document.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
+    const SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY(compiled.plan && compiled.dataSnapshot);
+
+    ExperimentSpec spec;
+    spec.targets = QStringList {QStringLiteral("output")};
+    spec.parameters = {listParameter("factor", {1.0, 2.0})};
+    const ExperimentResult result = evaluateExperiment(*compiled.plan, *compiled.dataSnapshot, spec,
+        {{QStringLiteral("factor"), 1.0}});
+    QCOMPARE(result.status, SimulationRunStatus::Completed);
+    QCOMPARE(result.runCount, 3);
+    QVERIFY(result.baseline);
+    QCOMPARE(result.baseline->series("output"), (QVector<double> {2.0, 4.0}));
+    QCOMPARE(result.cases.size(), 2);
+    QCOMPARE(result.cases[0].run->series("output"), (QVector<double> {2.0, 4.0}));
+    QCOMPARE(result.cases[1].run->series("output"), (QVector<double> {4.0, 8.0}));
 }
 
 void TestExperiment::stockAndConstantFlowParameters()
@@ -160,7 +193,7 @@ void TestExperiment::stockAndConstantFlowParameters()
     spec.parameters = {listParameter("stock", {10.0, 20.0}), listParameter("supply", {2.0, 3.0})};
     spec.targets = QStringList {QStringLiteral("stock")};
     const SimulationLiteralValues base {{QStringLiteral("stock"), 10.0}, {QStringLiteral("supply"), 2.0}};
-    const ExperimentResult result = evaluateExperiment(*compiled.plan, spec, base);
+    const ExperimentResult result = evaluateExperiment(*compiled.plan, *compiled.dataSnapshot, spec, base);
     QCOMPARE(result.status, SimulationRunStatus::Completed);
     QCOMPARE(result.runCount, 5);
     QCOMPARE(result.cases.size(), 4);
@@ -322,7 +355,7 @@ void TestExperiment::summariesAndResultIndependence()
         ExperimentSpec spec;
         spec.parameters = {listParameter("a", {1.0, 2.0})};
         spec.targets = QStringList {QStringLiteral("stock")};
-        result = evaluateExperiment(*fixture.compiled.plan, spec, fixture.values);
+        result = evaluateExperiment(*fixture.compiled.plan, *fixture.compiled.dataSnapshot, spec, fixture.values);
     }
     QCOMPARE(result.status, SimulationRunStatus::Completed);
     QCOMPARE(result.runCount, 3);
@@ -352,7 +385,7 @@ void TestExperiment::caseFailureIsolationAndBaselineFailure()
     ExperimentSpec spec;
     spec.parameters = {listParameter("a", {-1.0, 0.0, 1.0})};
     spec.targets = QStringList {QStringLiteral("output")};
-    const ExperimentResult result = evaluateExperiment(*compiled.plan, spec, {{QStringLiteral("a"), 1.0}});
+    const ExperimentResult result = evaluateExperiment(*compiled.plan, *compiled.dataSnapshot, spec, {{QStringLiteral("a"), 1.0}});
     QCOMPARE(result.status, SimulationRunStatus::Failed);
     QCOMPARE(result.runCount, 4);
     QCOMPARE(result.cases.size(), 3);
@@ -363,7 +396,7 @@ void TestExperiment::caseFailureIsolationAndBaselineFailure()
     QVERIFY(result.cases[1].summaries.isEmpty());
     QVERIFY(!result.cases[2].summaries.isEmpty());
 
-    const ExperimentResult baseline = evaluateExperiment(*compiled.plan, spec, {{QStringLiteral("a"), 0.0}});
+    const ExperimentResult baseline = evaluateExperiment(*compiled.plan, *compiled.dataSnapshot, spec, {{QStringLiteral("a"), 0.0}});
     QCOMPARE(baseline.status, SimulationRunStatus::Failed);
     QCOMPARE(baseline.runCount, 1);
     QVERIFY(baseline.cases.isEmpty());
@@ -372,7 +405,7 @@ void TestExperiment::caseFailureIsolationAndBaselineFailure()
     spec.sampleCount = 4;
     spec.designSeed = 42;
     spec.parameters = {{"a", "A", DistributionSpec {DistributionKind::Fixed, {0.0}}}};
-    const ExperimentResult monteCarlo = evaluateExperiment(*compiled.plan, spec, {{QStringLiteral("a"), 1.0}});
+    const ExperimentResult monteCarlo = evaluateExperiment(*compiled.plan, *compiled.dataSnapshot, spec, {{QStringLiteral("a"), 1.0}});
     QCOMPARE(monteCarlo.status, SimulationRunStatus::Failed);
     QCOMPARE(monteCarlo.runCount, 4);
     QCOMPARE(monteCarlo.cases.size(), 4);
@@ -411,7 +444,7 @@ void TestExperiment::zeroParameterMonteCarlo()
     spec.designSeed = 789;
     spec.runSeed = 123456;
     spec.targets = QStringList {QStringLiteral("output"), QStringLiteral("stock")};
-    const ExperimentResult result = evaluateExperiment(*compiled.plan, spec, {});
+    const ExperimentResult result = evaluateExperiment(*compiled.plan, *compiled.dataSnapshot, spec, {});
     QCOMPARE(result.status, SimulationRunStatus::Completed);
     QCOMPARE(result.runCount, 4);
     QCOMPARE(result.cases.size(), 4);
@@ -425,7 +458,7 @@ void TestExperiment::zeroParameterMonteCarlo()
         QCOMPARE(item.caseRunSeed, expectedSeeds[index]);
         QCOMPARE(item.values, compiled.plan->defaultLiteralValues());
         QCOMPARE(item.run->series("stock"), (QVector<double> {10.0, 13.0}));
-        const SimulationRun expected = SimulationRunner(*compiled.plan, item.values, item.caseRunSeed).run();
+        const SimulationRun expected = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, item.values, item.caseRunSeed).run();
         QCOMPARE(item.run->series("output"), expected.series("output"));
         finalValues.insert(item.summaries.value("output").finalValue);
     }
@@ -435,7 +468,7 @@ void TestExperiment::zeroParameterMonteCarlo()
     QCOMPARE(distribution.targets.front().finalStatistics.count, 4);
     QVERIFY(distribution.targets.front().finalStatistics.standardDeviation > 0.0);
 
-    const ExperimentResult repeated = evaluateExperiment(*compiled.plan, spec, {});
+    const ExperimentResult repeated = evaluateExperiment(*compiled.plan, *compiled.dataSnapshot, spec, {});
     QCOMPARE(repeated.runSeed, result.runSeed);
     for (int index = 0; index < result.cases.size(); ++index) {
         QCOMPARE(repeated.cases[index].caseRunSeed, result.cases[index].caseRunSeed);
@@ -447,7 +480,7 @@ void TestExperiment::zeroParameterMonteCarlo()
     const SimulationCompileResult deterministic = compileSimulation(document);
     QVERIFY(deterministic.plan);
     spec.runSeed.reset();
-    const ExperimentResult fixed = evaluateExperiment(*deterministic.plan, spec, {});
+    const ExperimentResult fixed = evaluateExperiment(*deterministic.plan, *deterministic.dataSnapshot, spec, {});
     QCOMPARE(fixed.status, SimulationRunStatus::Completed);
     QCOMPARE(fixed.cases.size(), 4);
     const DistributionResult same = analyzeDistribution(fixed, {QStringLiteral("output")});
@@ -477,7 +510,7 @@ void TestExperiment::randomRunBatchSeed()
     spec.runSeed = 123456;
     spec.parameters = {rangeParameter("a", 0.0, 2.0)};
     spec.targets = QStringList {QStringLiteral("output")};
-    const ExperimentResult result = evaluateExperiment(*compiled.plan, spec, {{QStringLiteral("a"), 2.0}});
+    const ExperimentResult result = evaluateExperiment(*compiled.plan, *compiled.dataSnapshot, spec, {{QStringLiteral("a"), 2.0}});
     QCOMPARE(result.status, SimulationRunStatus::Completed);
     QCOMPARE(result.runCount, 4);
     QCOMPARE(result.runSeed, quint32(123456));
@@ -485,13 +518,13 @@ void TestExperiment::randomRunBatchSeed()
     const quint32 expectedSeeds[] {545331265, 2211535594, 4152021490, 3857419313};
     for (const ExperimentCase &item : result.cases) {
         QCOMPARE(item.caseRunSeed, expectedSeeds[item.caseIndex]);
-        const SimulationRun expected = SimulationRunner(*compiled.plan, item.values, item.caseRunSeed).run();
+        const SimulationRun expected = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, item.values, item.caseRunSeed).run();
         QCOMPARE(item.run->series("output"), expected.series("output"));
     }
     QCOMPARE(document.noiseSeed(), std::optional<quint32>(999));
 
     spec.runSeed.reset();
-    const ExperimentResult automatic = evaluateExperiment(*compiled.plan, spec, {{QStringLiteral("a"), 2.0}});
+    const ExperimentResult automatic = evaluateExperiment(*compiled.plan, *compiled.dataSnapshot, spec, {{QStringLiteral("a"), 2.0}});
     QCOMPARE(automatic.status, SimulationRunStatus::Completed);
     QSet<double> automaticValues;
     for (const ExperimentCase &item : automatic.cases)
@@ -504,19 +537,19 @@ void TestExperiment::cancellationAndTargetValidation()
     Fixture fixture = makeFixture();
     ExperimentSpec spec;
     spec.parameters = {listParameter("a", {1.0})};
-    ExperimentResult result = evaluateExperiment(*fixture.compiled.plan, spec, fixture.values);
+    ExperimentResult result = evaluateExperiment(*fixture.compiled.plan, *fixture.compiled.dataSnapshot, spec, fixture.values);
     QCOMPARE(result.status, SimulationRunStatus::Failed);
     QCOMPARE(result.runCount, 0);
     QVERIFY(!result.issues.isEmpty());
 
     spec.targets = QStringList {QStringLiteral("stock"), QStringLiteral("stock")};
-    result = evaluateExperiment(*fixture.compiled.plan, spec, fixture.values);
+    result = evaluateExperiment(*fixture.compiled.plan, *fixture.compiled.dataSnapshot, spec, fixture.values);
     QCOMPARE(result.status, SimulationRunStatus::Completed);
     QCOMPARE(result.runCount, 2);
     QCOMPARE(result.cases.front().summaries.size(), 1);
 
     spec.targets = QStringList {QStringLiteral("missing")};
-    result = evaluateExperiment(*fixture.compiled.plan, spec, fixture.values);
+    result = evaluateExperiment(*fixture.compiled.plan, *fixture.compiled.dataSnapshot, spec, fixture.values);
     QCOMPARE(result.status, SimulationRunStatus::Failed);
     QVERIFY(!result.issues.isEmpty());
 
@@ -535,7 +568,7 @@ void TestExperiment::cancellationAndTargetValidation()
     QVERIFY(longCompiled.plan);
     spec.targets = QStringList {QStringLiteral("stock")};
     int checks = 0;
-    result = evaluateExperiment(*longCompiled.plan, spec, {{QStringLiteral("a"), 1.0}, {QStringLiteral("stock"), 0.0}},
+    result = evaluateExperiment(*longCompiled.plan, *longCompiled.dataSnapshot, spec, {{QStringLiteral("a"), 1.0}, {QStringLiteral("stock"), 0.0}},
         [&checks]() { return ++checks > 100; });
     QCOMPARE(result.status, SimulationRunStatus::Cancelled);
     QVERIFY(result.cases.isEmpty());

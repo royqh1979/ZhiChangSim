@@ -30,7 +30,6 @@ public:
     const std::optional<LookupDefinition> &lookup() const { return m_lookup; }
     const FlowEndpoints &flowEndpoints() const { return m_flowEndpoints; }
     DataInterpolationMode interpolationMode() const { return m_interpolationMode; }
-    const DataSeries &rawSeries() const { return m_rawSeries; }
 
 private:
     friend class MacroExpander;
@@ -47,7 +46,6 @@ private:
     std::optional<LookupDefinition> m_lookup;
     FlowEndpoints m_flowEndpoints;
     DataInterpolationMode m_interpolationMode = DataInterpolationMode::Interpolate;
-    DataSeries m_rawSeries;
 };
 
 class ExpandedModel

@@ -223,7 +223,7 @@ void TestMdlFile::absModel()
     QCOMPARE(document.simulationSettings().timeUnit(), QString("Month"));
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    const SimulationRun run = SimulationRunner(*compiled.plan).run();
+    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     QCOMPARE(run.series("test_abs").front(), 10.0);
 }
@@ -262,7 +262,7 @@ void TestMdlFile::teacupModel()
             qWarning() << issue.code << issue.message;
     }
     QVERIFY(compiled.plan);
-    const SimulationRun run = SimulationRunner(*compiled.plan).run();
+    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     const QVector<double> temperature = run.series("teacup_temperature");
     QVERIFY(!temperature.isEmpty());
@@ -313,7 +313,7 @@ void TestMdlFile::rabbitModel()
     QCOMPARE(comments, 1);
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    const SimulationRun run = SimulationRunner(*compiled.plan).run();
+    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     QCOMPARE(run.series("population").front(), 100.0);
 }
@@ -583,7 +583,7 @@ void TestMdlFile::macroModel()
     QVERIFY(output->formula().issues().isEmpty());
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    const SimulationRun run = SimulationRunner(*compiled.plan).run();
+    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     QCOMPARE(run.series(output->nameKey()).front(), 5.5);
 
@@ -595,7 +595,7 @@ void TestMdlFile::macroModel()
     QVERIFY(evaluated);
     const SimulationCompileResult localCompiled = compileSimulation(multi);
     QVERIFY(localCompiled.plan);
-    const SimulationRun localRun = SimulationRunner(*localCompiled.plan).run();
+    const SimulationRun localRun = SimulationRunner(*localCompiled.plan, *localCompiled.dataSnapshot).run();
     QCOMPARE(localRun.status(), SimulationRunStatus::Completed);
     QCOMPARE(localRun.series(evaluated->nameKey()).front(), 5.0);
 }
@@ -630,7 +630,7 @@ void TestMdlFile::complexNetRate()
     QCOMPARE(document.find(net->endpoints().to)->id(), stock->id());
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    const SimulationRun run = SimulationRunner(*compiled.plan).run();
+    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     QCOMPARE(run.series("stock").front(), 10.0);
 }
@@ -794,7 +794,9 @@ void TestMdlFile::lookupDefinitionsAndWithLookup()
     QCOMPARE(document.findByName("table")->kind(), ElementKind::Lookup);
     const ModelElement *inlineLookup = document.findByName("#inline lookup inline output");
     QVERIFY(inlineLookup && inlineLookup->kind() == ElementKind::Lookup);
-    const SimulationRun run = SimulationRunner(*compileSimulation(document).plan).run();
+    const SimulationCompileResult imported = compileSimulation(document);
+    QVERIFY(imported.plan && imported.dataSnapshot);
+    const SimulationRun run = SimulationRunner(*imported.plan, *imported.dataSnapshot).run();
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     QCOMPARE(run.series("direct_output"), QVector<double> {1.5});
     QCOMPARE(run.series("forward_output"), QVector<double> {2.0});
@@ -843,7 +845,7 @@ void TestMdlFile::getDataFunctionModels()
             qWarning() << issue.code << issue.message;
     }
     QVERIFY(compiled.plan);
-    const SimulationRun run = SimulationRunner(*compiled.plan).run();
+    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     QCOMPARE(run.series("total_value").first(), 0.0);
     for (const QString &name : {"at value", "between value", "first value", "last value", "minimum value",
@@ -886,7 +888,7 @@ void TestMdlFile::extendedRandomFunctions()
     document.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    const SimulationRun run = SimulationRunner(*compiled.plan).run();
+    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     for (const QString &name : {QStringLiteral("zero"), QStringLiteral("uniform"), QStringLiteral("exponential"),
              QStringLiteral("gamma"), QStringLiteral("weibull"), QStringLiteral("binomial"), QStringLiteral("negative"),
@@ -1020,7 +1022,7 @@ void TestMdlFile::gameFunction()
 
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    const SimulationRun direct = SimulationRunner(*compiled.plan).run();
+    const SimulationRun direct = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
     QCOMPARE(direct.status(), SimulationRunStatus::Completed);
     QCOMPARE(direct.series("gamed_variable").back(), 12.0);
     QCOMPARE(direct.series("stock").back(), 1200.0);
@@ -1031,7 +1033,7 @@ void TestMdlFile::gameFunction()
         if (variable.inputKind())
             literals.insert(variable.nameKey(), *direct.literalValue(variable.nameKey()));
     }
-    InteractiveSimulationSession session(*compiled.plan, literals, 1234);
+    InteractiveSimulationSession session(*compiled.plan, *compiled.dataSnapshot, literals, 1234);
     session.initialize();
     QVERIFY(!session.setCurrentValue(QStringLiteral("gamed_variable"), 20.0));
     session.advance(1);
@@ -1052,7 +1054,7 @@ void TestMdlFile::gameFunction()
     QVERIFY(stockDocument.findByName("level")->kind() == ElementKind::Stock);
     const SimulationCompileResult stockCompiled = compileSimulation(stockDocument);
     QVERIFY(stockCompiled.plan);
-    QCOMPARE(SimulationRunner(*stockCompiled.plan).run().series("level").back(), 3.0);
+    QCOMPARE(SimulationRunner(*stockCompiled.plan, *stockCompiled.dataSnapshot).run().series("level").back(), 3.0);
 }
 
 void TestMdlFile::documentFileRoundTrip()

@@ -24,12 +24,14 @@ using namespace qds::core;
 class SimulationRunRequest
 {
 public:
-    SimulationRunRequest(std::shared_ptr<const SimulationPlan> plan, SimulationLiteralValues literalValues,
+    SimulationRunRequest(std::shared_ptr<const SimulationPlan> plan,
+        std::shared_ptr<const DataSnapshot> dataSnapshot, SimulationLiteralValues literalValues,
         QString runName, quint64 modelDefinitionRevision, QVector<RunVariableInfo> variables,
         QHash<QString, QVector<QString>> causes, QStringList sensitivityTargets = {},
         SensitivityRanges sensitivityRanges = {}, std::optional<quint32> randomSeedOverride = std::nullopt,
         QSet<QString> modelParameters = {})
         : plan(std::move(plan))
+        , dataSnapshot(std::move(dataSnapshot))
         , literalValues(std::move(literalValues))
         , runName(std::move(runName))
         , modelDefinitionRevision(modelDefinitionRevision)
@@ -43,6 +45,7 @@ public:
     }
 
     std::shared_ptr<const SimulationPlan> plan;
+    std::shared_ptr<const DataSnapshot> dataSnapshot;
     SimulationLiteralValues literalValues;
     QString runName;
     quint64 modelDefinitionRevision = 0;
@@ -57,15 +60,18 @@ public:
 class ExperimentRunRequest
 {
 public:
-    ExperimentRunRequest(std::shared_ptr<const SimulationPlan> plan, ExperimentSpec spec,
+    ExperimentRunRequest(std::shared_ptr<const SimulationPlan> plan,
+        std::shared_ptr<const DataSnapshot> dataSnapshot, ExperimentSpec spec,
         SimulationLiteralValues literalValues)
         : plan(std::move(plan))
+        , dataSnapshot(std::move(dataSnapshot))
         , spec(std::move(spec))
         , literalValues(std::move(literalValues))
     {
     }
 
     std::shared_ptr<const SimulationPlan> plan;
+    std::shared_ptr<const DataSnapshot> dataSnapshot;
     ExperimentSpec spec;
     SimulationLiteralValues literalValues;
 };
@@ -180,14 +186,14 @@ public:
     void execute()
     {
         if (!m_request->sensitivityTargets.isEmpty()) {
-            const SensitivityResult result = evaluateSensitivity(*m_request->plan, m_request->sensitivityTargets,
-                m_request->literalValues, m_request->sensitivityRanges, [this]() { return m_cancelRequested->load(); },
-                m_request->modelParameters);
+            const SensitivityResult result = evaluateSensitivity(*m_request->plan, *m_request->dataSnapshot,
+                m_request->sensitivityTargets, m_request->literalValues, m_request->sensitivityRanges,
+                [this]() { return m_cancelRequested->load(); }, m_request->modelParameters);
             emit sensitivityFinished(std::make_shared<const SensitivityResult>(result), m_generation);
             return;
         }
-        const SimulationRun result = SimulationRunner(*m_request->plan, m_request->literalValues,
-            m_request->randomSeedOverride).run([this]() {
+        const SimulationRun result = SimulationRunner(*m_request->plan, *m_request->dataSnapshot,
+            m_request->literalValues, m_request->randomSeedOverride).run([this]() {
             return m_cancelRequested->load();
         });
         emit finished(std::make_shared<const SimulationRun>(result), m_generation);
@@ -225,8 +231,8 @@ public:
             if (total > 0)
                 emit experimentProgress(completed, total);
         };
-        const ExperimentResult result = evaluateExperiment(*m_request->plan, m_request->spec,
-            m_request->literalValues, [this]() { return m_cancelRequested->load(); }, progress);
+        const ExperimentResult result = evaluateExperiment(*m_request->plan, *m_request->dataSnapshot,
+            m_request->spec, m_request->literalValues, [this]() { return m_cancelRequested->load(); }, progress);
         emit finished(std::make_shared<const ExperimentResult>(result), m_generation);
     }
 
@@ -351,8 +357,9 @@ bool SimulationController::prepareSimulationPlan(const QString &externalDataBase
     }
     setStatus(SimulationSessionStatus::Compiling);
     const SimulationPlanCacheKey cacheKey {m_documentController->planRevision(), m_assertionCheckingEnabled};
-    if (!m_cachedPlan || !m_cachedPlanKey || *m_cachedPlanKey != cacheKey) {
+    if (!m_cachedPlan || !m_cachedDataSnapshot || !m_cachedPlanKey || *m_cachedPlanKey != cacheKey) {
         m_cachedPlan.reset();
+        m_cachedDataSnapshot.reset();
         m_cachedVariables.clear();
         m_cachedCauses.clear();
         QString error;
@@ -375,7 +382,7 @@ bool SimulationController::prepareSimulationPlan(const QString &externalDataBase
             setStatus(SimulationSessionStatus::Cancelled);
             return false;
         }
-        if (!compiled.plan) {
+        if (!compiled.plan || !compiled.dataSnapshot) {
             setStatus(SimulationSessionStatus::Failed);
             emit compilationFailed(compiled.issues);
             return false;
@@ -383,6 +390,7 @@ bool SimulationController::prepareSimulationPlan(const QString &externalDataBase
         m_cachedVariables = planVariables(*compiled.plan);
         m_cachedCauses = planCauses(*compiled.plan);
         m_cachedPlan = std::make_shared<const SimulationPlan>(std::move(*compiled.plan));
+        m_cachedDataSnapshot = std::move(compiled.dataSnapshot);
         m_cachedPlanKey = cacheKey;
     }
     return true;
@@ -408,7 +416,7 @@ bool SimulationController::startInternal(const QString &runName, bool overwrite,
     if (sensitivityTargets.isEmpty())
         m_lastRunName = name;
 
-    m_activeRequest = std::make_shared<SimulationRunRequest>(m_cachedPlan,
+    m_activeRequest = std::make_shared<SimulationRunRequest>(m_cachedPlan, m_cachedDataSnapshot,
         currentLiteralValues(m_documentController->document()), name,
         m_documentController->definitionRevision(), m_cachedVariables, m_cachedCauses, sensitivityTargets,
         !sensitivityTargets.isEmpty() ? currentSensitivityRanges(m_documentController->document())
@@ -442,7 +450,7 @@ bool SimulationController::startExperiment(const ExperimentSpec &spec, const QSt
     if (!prepareSimulationPlan(externalDataBaseDirectory))
         return false;
     m_taskKind = TaskKind::Experiment;
-    auto request = std::make_shared<ExperimentRunRequest>(m_cachedPlan, spec,
+    auto request = std::make_shared<ExperimentRunRequest>(m_cachedPlan, m_cachedDataSnapshot, spec,
         currentLiteralValues(m_documentController->document()));
     m_cancelRequested = std::make_shared<std::atomic_bool>(false);
     const quint64 generation = ++m_generation;
@@ -470,7 +478,7 @@ std::shared_ptr<const ExperimentResult> SimulationController::runExperimentSync(
     if (!prepareSimulationPlan(externalDataBaseDirectory))
         return {};
     m_taskKind = TaskKind::Experiment;
-    const auto request = std::make_shared<ExperimentRunRequest>(m_cachedPlan, spec,
+    const auto request = std::make_shared<ExperimentRunRequest>(m_cachedPlan, m_cachedDataSnapshot, spec,
         currentLiteralValues(m_documentController->document()));
     m_cancelRequested = std::make_shared<std::atomic_bool>(false);
     const quint64 generation = ++m_generation;
@@ -488,7 +496,7 @@ std::shared_ptr<const ExperimentResult> SimulationController::runExperimentSync(
         emit experimentProgress(completed, total);
         QCoreApplication::processEvents();
     };
-    const ExperimentResult result = evaluateExperiment(*request->plan, spec,
+    const ExperimentResult result = evaluateExperiment(*request->plan, *request->dataSnapshot, spec,
         request->literalValues, cancelled, progress);
     if (guard.isNull() || generation != m_generation)
         return {};
@@ -577,7 +585,7 @@ bool SimulationController::requestLiveRun()
         return false;
     }
     m_taskKind = TaskKind::Live;
-    m_activeRequest = std::make_shared<SimulationRunRequest>(m_cachedPlan,
+    m_activeRequest = std::make_shared<SimulationRunRequest>(m_cachedPlan, m_cachedDataSnapshot,
         currentLiteralValues(m_documentController->document()), QStringLiteral("Live"),
         m_documentController->definitionRevision(), m_cachedVariables, m_cachedCauses, QStringList(), SensitivityRanges {}, m_liveSessionSeed);
     m_cancelRequested = std::make_shared<std::atomic_bool>(false);
@@ -602,6 +610,7 @@ bool SimulationController::setInteractiveSimulationEnabled(bool enabled)
     if (!enabled) {
         m_interactiveSession.reset();
         m_interactivePlan.reset();
+        m_interactiveDataSnapshot.reset();
         m_interactiveRun.reset();
         m_interactiveSnapshotLog.clear();
         m_interactiveSnapshotValues.reset();
@@ -617,7 +626,7 @@ bool SimulationController::setInteractiveSimulationEnabled(bool enabled)
         return false;
     const quint64 clock = static_cast<quint64>(QDateTime::currentMSecsSinceEpoch());
     const quint32 seed = static_cast<quint32>(clock ^ (clock >> 32)) ^ (++m_liveSessionSerial * quint32(0x9e3779b9));
-    auto session = std::make_unique<InteractiveSimulationSession>(*m_cachedPlan,
+    auto session = std::make_unique<InteractiveSimulationSession>(*m_cachedPlan, *m_cachedDataSnapshot,
         currentLiteralValues(m_documentController->document()), seed,
         m_documentController->document().interactiveSimulationSettings());
     const SimulationRun initial = session->initialize();
@@ -628,6 +637,7 @@ bool SimulationController::setInteractiveSimulationEnabled(bool enabled)
         return false;
     }
     m_interactivePlan = m_cachedPlan;
+    m_interactiveDataSnapshot = m_cachedDataSnapshot;
     m_interactiveSession = std::move(session);
     m_interactiveSnapshotLog.clear();
     m_interactiveSnapshotValues.reset();
@@ -820,6 +830,7 @@ void SimulationController::reset()
     m_activeRequest.reset();
     m_taskKind = TaskKind::None;
     m_cachedPlan.reset();
+    m_cachedDataSnapshot.reset();
     m_cachedVariables.clear();
     m_cachedCauses.clear();
     m_cachedPlanKey.reset();
@@ -840,6 +851,7 @@ void SimulationController::reset()
     m_liveRun.reset();
     m_interactiveSession.reset();
     m_interactivePlan.reset();
+    m_interactiveDataSnapshot.reset();
     m_interactiveRun.reset();
     m_interactiveSnapshotLog.clear();
     m_interactiveSnapshotValues.reset();

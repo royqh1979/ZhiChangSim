@@ -39,7 +39,7 @@ void verifyMacro(const Document &document)
     QVERIFY(output);
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    const SimulationRun run = SimulationRunner(*compiled.plan).run();
+    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     QCOMPARE(run.series(output->nameKey()).front(), 10.0);
 }
@@ -89,7 +89,7 @@ void TestMacroFiles::macroRoundTrips()
     QVERIFY(multipleOutput);
     const SimulationCompileResult multipleCompiled = compileSimulation(multiple);
     QVERIFY(multipleCompiled.plan);
-    const SimulationRun multipleRun = SimulationRunner(*multipleCompiled.plan).run();
+    const SimulationRun multipleRun = SimulationRunner(*multipleCompiled.plan, *multipleCompiled.dataSnapshot).run();
     QCOMPARE(multipleRun.status(), SimulationRunStatus::Completed);
     QCOMPARE(multipleRun.series(multipleOutput->nameKey()).front(), 11.0);
     QVERIFY(!qds::io::XmileFile::exportFile(xmilePath, multiple, kDefaultViewId, &error));

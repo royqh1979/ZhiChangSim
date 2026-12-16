@@ -1,6 +1,6 @@
 # 仿真执行结构、运行值与数据快照顶层设计
 
-状态：顶层方案已评审，阶段 0 已完成并等待审核，其余阶段尚未实施。当前版本仍将 LookupDefinition 和 DataSeries 固定在 SimulationPlan 中，外部文件内容也未形成独立缓存身份；现阶段行为见 [Lookup 设计](lookup.md)、[Data 与 NA 设计](data-and-na.md) 和 [外部数据设计](external-data.md)。实施计划见 [仿真执行结构与运行值重构计划](../history/2026-12-16-simulation-value-inputs.md)。
+状态：顶层方案已评审，阶段 0 和阶段 1 已完成，其余阶段尚未实施。当前版本已将 DataSeries 移出 SimulationPlan，由编译结果共享发布 DataSnapshot；LookupDefinition 仍固定在 SimulationPlan 中，外部文件内容也仍随编译形成新快照，尚无独立 Reload 入口。现阶段行为见 [Lookup 设计](lookup.md)、[Data 与 NA 设计](data-and-na.md) 和 [外部数据设计](external-data.md)。实施计划见 [仿真执行结构与运行值重构计划](../history/2026-12-16-simulation-value-inputs.md)。
 
 ## 1. 目标与原则
 
@@ -97,3 +97,40 @@ Runner 初始化 → 按固定下标/指针一次绑定
 - `SimulationPlanCacheKey` 是 SimulationController 私有缓存值，只包含 `modelPlanRevision` 和 `assertionCheckingEnabled`。缓存保存一个键和一个 Plan；开关来回切换仍按当前行为重编，不建立双变体缓存或独立 AssertionPlan。
 - CacheKey 替换分散的 cached revision/Checking 字段。无缓存、reset 和编译失败仍由缓存对象状态处理；Request/Runner 不读取 CacheKey，QDS/QDSRun 不保存它。
 - 阶段 0 不改变 Lookup/Data 值仍推进 planRevision、外部文件不在缓存键中、Run Current/Outdated 和 Worker 生命周期等其它现有语义；这些问题由对应后续阶段处理。
+
+## 8. 阶段 1 实施约定
+
+### 8.1 发布对象与固定槽位
+
+- `SimulationPlan` 以 `DataLayout` 列表保存每个 Data 的稳定下标、owner、ownerSlot、维度、形状和本阶段仍固定编译的取数方式，不再保存任何 DataSeries。既有 ArrayLayout 继续服务普通变量；DataLayout 是 Data 样本校验的直接契约，Document 仍是形状的来源权威。
+- `DataSnapshot` 是编译成功后发布的不可变值对象，只保存与 DataLayout 同下标对齐的 DataSeries 列表。公开查询只返回 const 序列或空指针，不提供替换、追加或非 const 容器；空模型也发布空快照，不用 null 区分“无 Data”和“准备失败”。
+- `SimulationCompileResult` 在成功时同时给出 Plan 和 `shared_ptr<const DataSnapshot>`，失败或取消时不发布半成品。DataCompiler 仍按 Document EntityId 组织来源和派生工作，最终由统一编译入口依 ExpandedModel 顺序登记布局并排列快照，避免 Binder、Runner 各自建立索引。
+- Snapshot 不保存另一份形状权威，也不提供绕过准备校验的公共构造。阶段 1 只允许同一编译结果中的 Plan/Snapshot 组合；后续值通道必须通过正式准备入口建立同布局的新快照，不能由调用方拼装未校验序列。
+
+### 8.2 统一形状校验
+
+- Core 提供单一的 `dataSeriesMatchesLayout(series, dimensions, shape)`，Document 编辑和 DataCompiler 都调用它。标量、数组、空序列、标量 NA、数组元素 NA 的既有规则不变。
+- 手工原始、外部加载和派生序列都在进入快照前通过同一校验；外部布局错误继续报告 `invalid-external-data-layout`，非法派生结果使用 Data 编译诊断，不回写 Document 或改变形状。
+- DataCompiler 不再保留外部专用校验副本。Loader 仍只负责文件和区域映射；Runner 不判断来源、不重新推导形状，也不在每次采样时重复校验整个序列。
+
+### 8.3 执行与所有权
+
+- SimulationRunner、SimulationExecution 和 InteractiveSimulationSession 必须显式接收 DataSnapshot；删除只传 Plan 的 Runner 构造入口。Sensitivity 和 Experiment 在同次计算的所有 Run 中只读共享同一快照，不为每个 case 复制序列。
+- App 的 Plan 缓存同时保存对应快照；SimulationRunRequest 和 ExperimentRunRequest 以 shared_ptr 固定二者。缓存键不变时二者一起复用，重编或 reset 时一起失效，不能出现新 Plan 配旧快照。
+- Interactive Session 的非拥有 Plan/Snapshot 引用由 Controller 中同寿命的 shared_ptr 保证；普通 Runner 和同步实验只要求在调用栈内由 Request/编译结果拥有。已发布 Worker、活动 Interactive 和后续 Document 编辑互不修改对方数据。
+- EvaluationContext 分别持有 Plan 的 DataLayout 和当前 Request 的 DataSnapshot。普通 Data 引用、阶段采样和 GET DATA 查询都按同一下标读取快照；运行期保持零文件 I/O，也不新增名称查找。
+
+### 8.4 阶段边界与验收矩阵
+
+本阶段仍因 Lookup/Data 内容或取数方式编辑推进双 revision 并重新编译；不提前实现纯值复用、外部显式 Reload、Request Lookup 或 Data 参数角色。
+
+测试矩阵必须覆盖：
+
+1. 无 Data、手工标量/数组、空序列、标量/元素 NA、派生 DAG 和特殊 Data 函数；
+2. 外部标量/数组及错误布局，手工和派生序列使用同一布局契约；
+3. 普通引用、GET DATA、Interpolate/HoldBackward/LookForward/Raw、Euler/RK4；
+4. 同一快照的多个 Runner、Sensitivity/Experiment 多 case、Live 和 Interactive 初始化/推进/回放；
+5. 编译后修改 Document 不影响旧 Plan/Snapshot，新编译使用新内容；缓存命中、重编、reset 和 Worker 发布后所有权一致；
+6. QDS 重开、undo/redo、取消和既有诊断保持原语义。
+
+同场景 profile 必须复核普通积分、Data bound Run、派生准备、外部加载/数组 Run 和 Live，比较 checksum、编译/读取次数、分配及共享快照下的多 Run 成本。

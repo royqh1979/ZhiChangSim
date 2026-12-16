@@ -160,7 +160,7 @@ int main(int argc, char **argv)
     timer.start();
     double runChecksum = 0.0;
     for (int iteration = 0; iteration < iterations; ++iteration) {
-        const SimulationRun run = SimulationRunner(*compiled.plan).run();
+        const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
         if (run.status() != SimulationRunStatus::Completed || run.series("input1").size() != 64)
             return 5;
         runChecksum += run.series("input1").back();
@@ -182,7 +182,7 @@ int main(int argc, char **argv)
     timer.restart();
     double arrayRunChecksum = 0.0;
     for (int iteration = 0; iteration < iterations; ++iteration) {
-        const SimulationRun run = SimulationRunner(*arrayCompiled.plan).run();
+        const SimulationRun run = SimulationRunner(*arrayCompiled.plan, *arrayCompiled.dataSnapshot).run();
         if (run.status() != SimulationRunStatus::Completed || run.arraySeries("input").size() != 64)
             return 8;
         const QVector<double> values = run.arraySeries("input").back().values();

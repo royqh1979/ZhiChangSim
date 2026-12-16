@@ -159,10 +159,11 @@ struct DelayBatchState {
     double outputAmount = 0.0;
 };
 
-struct DataPlan {
+struct DataLayout {
     EntityId owner = 0;
     StateSlot ownerSlot = 0;
-    DataSeries series;
+    QVector<QString> dimensions;
+    QVector<std::size_t> shape;
     DataInterpolationMode interpolationMode = DataInterpolationMode::Interpolate;
 };
 

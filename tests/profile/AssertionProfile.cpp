@@ -87,7 +87,7 @@ int main(int argc, char **argv)
             timer.start();
             double checksum = 0.0;
             for (int runIndex = 0; runIndex < runs; ++runIndex) {
-                const SimulationRun run = SimulationRunner(*compiled.plan).run();
+                const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
                 const SimulationRunStatus expected = scenario == Scenario::Violation
                     ? SimulationRunStatus::Failed : SimulationRunStatus::Completed;
                 if (run.status() != expected)

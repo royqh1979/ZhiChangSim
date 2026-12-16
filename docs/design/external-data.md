@@ -44,18 +44,18 @@ DataCompiler
   ↓
 MacroExpander → ExpandedFormulaOptimizer
   ↓
-DataPlan 登记 → Simulation Binder → DependencyAnalyzer → ExecutionScheduler
+DataLayout 登记 → DataSnapshot 发布 → Simulation Binder → DependencyAnalyzer → ExecutionScheduler
   ↓
-不可变 SimulationPlan
+不可变 SimulationPlan + 同次编译的 DataSnapshot
   ↓
-Run 初始化及 Euler/RK4：只读取 DataPlan，不访问外部文件
+Run 初始化及 Euler/RK4：只读取 DataSnapshot，不访问外部文件
 ```
 
 外部加载位于 DataCompiler 之前，因为派生 Data 必须消费已经确定的原始序列。它不在 `INITIAL` 中求值，也不 lazy load：
 
 - `INITIAL` 是普通仿真初始化协议，无法向之前的 DataCompiler 提供输入。
 - lazy load 会让不同变量、时间点或 RK 阶段触发 I/O，可能重复读取，甚至让同一 Run 读到不同文件版本。
-- `GET DATA ...` 只查询 Plan 中已经存在的不可变序列，不是文件加载入口。
+- `GET DATA ...` 只查询本次执行 DataSnapshot 中已经存在的不可变序列，不是文件加载入口。
 - 文件 Reader 属于 `qds-io`，Core 不得反向依赖 IO。IO 编排入口先得到以 Data nameKey 为键的 `QHash<QString, DataSeries>`，再以只读参数调用 Core `compileSimulation`；公开编译边界不携带 Document EntityId。没有外部序列供应时，外部 Data 方程必须诊断，不能按普通派生公式执行。
 - 当前编译在 SimulationController 调用线程同步完成，Worker 只执行 Run。首版保持该生命周期，不虚构编译 Worker 或另一套异步资源任务。
 
@@ -68,8 +68,8 @@ Document
 ExternalDataLoader 编译工作集
 └─ 来源 → LoadResult           仅本次编译去重，编译结束即释放
 
-DataCompiler / SimulationPlan
-└─ 最终不可变 DataSeries       外部原始序列或派生结果的唯一执行事实
+DataCompiler / DataSnapshot
+└─ 最终不可变 DataSeries       外部原始序列或派生结果的唯一执行事实；Plan 只保存 DataLayout
 
 SimulationRun
 ├─ ValueArena 中当前采样值
@@ -78,7 +78,7 @@ SimulationRun
 
 外部 Data 的公式是来源定义，加载结果不是 Document 中第二个可写数据源。不得同时保留“生效的外部公式”和“可独立编辑的 rawSeries”而形成双写状态。普通手工原始 Data 仍只使用 rawSeries；未来若提供“导入为快照”操作，应明确转换为普通原始 Data，外部公式不再生效。
 
-Plan 取得最终序列后，加载器和文件句柄即可释放。多个 Run 只读共享同一 Plan 的序列；当前编辑 Document 的后续变化不影响旧 Plan 或历史 Run。
+编译结果发布 DataSnapshot 后，加载器和文件句柄即可释放。多个 Run 只读共享同一快照的序列；当前编辑 Document 的后续变化不影响旧 Plan、旧快照或历史 Run。
 
 ### 2.3 与 Lookup 和 UI 导入共享格式读取
 
@@ -106,18 +106,11 @@ DataSeries 转换             LookupDefinition 转换
 
 ## 3. 编译、重载与 Plan 复用边界
 
-首版保持当前行为：**每次执行 Simulation 都重新编译，因此每次编译加载一次外部文件，不跨编译缓存，不保存 mtime/size，也不做 Plan 复用判断。**
+当前 SimulationController 按 SimulationPlanCacheKey 一起复用 Plan 与 DataSnapshot；每次实际编译加载一次外部文件，缓存命中时不重新读取。外部内容没有独立 Reload 入口，也不保存 mtime/size 或自动判断文件变化。结构变化、编译选项变化或 reset 后的新编译会建立新快照，不修改 Document、不伪造 revision，也不改变历史 Run。
 
-“重新加载外部数据”就是显式发起一次新编译，不修改 Document、不推进或伪造 `modelDefinitionRevision/planRevision`，也不改变历史 Run。同一编译内，同一规范化来源只读取和解析一次；相同文件的不同选择器可以共享文件字节/解析文档，但分别生成 DataSeries。
+同一编译内，同一规范化来源只读取和解析一次；相同文件的不同选择器可以共享文件字节/解析文档，但分别生成 DataSeries。已经发布的 Request 固定自己的快照，后续新编译不影响活动或历史 Run。
 
-后续若引入 Plan 复用，外部依赖失效检查与“仅修改常数字面量公式时复用 Plan”作为一个独立功能共同设计，不在首版提前保存半套元数据。届时至少需要：
-
-- Document modelDefinitionRevision/planRevision 与编译选项；
-- 规范化来源路径及上次存在性；
-- size、mtime 或经评审的内容哈希；
-- 字符串参数、相对路径基准和其它影响来源解析的输入。
-
-mtime + size 只是快速启发式判断，不能发现所有同大小且保留时间的修改。若要求严格自动发现变化，就必须重新读取内容并计算哈希；不能用元数据宣称绝对正确。正在执行或已完成的 Run 永远不因这些检查而隐式重载。
+外部显式 Reload 属于运行值重构阶段 4：届时只准备新 DataSnapshot 并重算必要派生数据，来源公式和映射参数变化仍重建 Plan。自动文件监听和自动改模不在范围内。若未来需要自动发现文件变化，必须另行评审规范化路径、存在性、相对路径基准以及 size、mtime 或内容哈希；mtime + size 不能发现所有同大小且保留时间的修改，不能据此宣称绝对一致。
 
 ## 4. 来源、路径与取消
 
@@ -184,13 +177,13 @@ StringLiteralNode
 ```text
 DataQueryNode
 ├─ operation: FunctionId
-├─ dataIndex: 可选 DataPlan 下标
+├─ dataIndex: 可选 DataLayout/DataSnapshot 下标
 ├─ dataDimensions/dataShape：输入 Data 布局，标量均为空
 └─ numericArguments: 除 datavar 外的普通绑定数值参数
 ```
 
 - 首参必须是语法上的变量引用；任意表达式不作为“Data 变量”接受。
-- 引用 Data 时绑定 DataPlan 下标；引用非 Data 时保留“无有效 Data”结果，运行返回 NA，不读取其当前 Value。
+- 引用 Data 时绑定 DataLayout 下标，并按同一下标读取 DataSnapshot；引用非 Data 时保留“无有效 Data”结果，运行返回 NA，不读取其当前 Value。
 - 其它参数只求值一次，继续走普通标量求值和 NA 检查。
 - DataQueryNode 无状态、无文件 I/O，不进入 Delay/CachedValue/IntegratedState 分类，也不标记为可随意内联的纯数值公式。
 - FunctionSignature 只保留所有内置函数共有的签名信息；按 FunctionId 建立 Data 查询绑定/执行分派，不把首参专用字段塞进所有函数共享的签名。

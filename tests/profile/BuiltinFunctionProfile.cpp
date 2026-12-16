@@ -494,7 +494,7 @@ int main(int argc, char **argv)
         timer.start();
         double checksum = 0.0;
         for (int iteration = 0; iteration < iterations; ++iteration) {
-            const SimulationRun run = SimulationRunner(*lookupCompiled.plan).run();
+            const SimulationRun run = SimulationRunner(*lookupCompiled.plan, *lookupCompiled.dataSnapshot).run();
             if (run.status() != SimulationRunStatus::Completed)
                 return 57;
             checksum += run.series("output").back();
@@ -526,7 +526,7 @@ int main(int argc, char **argv)
         timer.start();
         double checksum = 0.0;
         for (int iteration = 0; iteration < iterations; ++iteration) {
-            const SimulationRun run = SimulationRunner(*lookupNaCompiled.plan).run();
+            const SimulationRun run = SimulationRunner(*lookupNaCompiled.plan, *lookupNaCompiled.dataSnapshot).run();
             if (run.status() != SimulationRunStatus::Completed)
                 return 60;
             checksum += run.series("output").front();

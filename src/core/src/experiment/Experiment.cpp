@@ -355,15 +355,16 @@ QStringList validateTargets(const SimulationPlan &plan, const QStringList &reque
     return targets;
 }
 
-SimulationRun runExperiment(const SimulationPlan &plan, const SimulationLiteralValues &values, quint32 seed,
-    ExperimentProfilePhase phase, const SimulationRunner::Cancellation &cancelled)
+SimulationRun runExperiment(const SimulationPlan &plan, const DataSnapshot &dataSnapshot,
+    const SimulationLiteralValues &values, quint32 seed, ExperimentProfilePhase phase,
+    const SimulationRunner::Cancellation &cancelled)
 {
 #ifdef QDS_PROFILE_EXPERIMENT_TIMING
     ExperimentProfileTimer timer(phase);
 #else
     Q_UNUSED(phase);
 #endif
-    return SimulationRunner(plan, values, seed).run(cancelled);
+    return SimulationRunner(plan, dataSnapshot, values, seed).run(cancelled);
 }
 
 bool targetSummaries(const SimulationRun &run, const QStringList &targets,
@@ -436,8 +437,8 @@ ExperimentMatrixResult buildExperimentMatrix(const ExperimentSpec &spec,
     return result;
 }
 
-ExperimentResult evaluateExperiment(const SimulationPlan &plan, const ExperimentSpec &spec,
-    SimulationLiteralValues baseValues, const SimulationRunner::Cancellation &cancelled,
+ExperimentResult evaluateExperiment(const SimulationPlan &plan, const DataSnapshot &dataSnapshot,
+    const ExperimentSpec &spec, SimulationLiteralValues baseValues, const SimulationRunner::Cancellation &cancelled,
     const ExperimentProgressCallback &progress)
 {
     ExperimentResult result;
@@ -473,7 +474,7 @@ ExperimentResult evaluateExperiment(const SimulationPlan &plan, const Experiment
     QHash<QString, TargetSummary> baselineSummaries;
     ModelIssue summaryIssue;
     if (spec.mode == ExperimentMode::Independent || spec.mode == ExperimentMode::Cartesian) {
-        auto baseline = std::make_shared<const SimulationRun>(runExperiment(plan, baseValues, result.runSeed,
+        auto baseline = std::make_shared<const SimulationRun>(runExperiment(plan, dataSnapshot, baseValues, result.runSeed,
             ExperimentProfilePhase::Baseline, cancelled));
         result.baseline = baseline;
         ++result.runCount;
@@ -505,7 +506,7 @@ ExperimentResult evaluateExperiment(const SimulationPlan &plan, const Experiment
         item.caseRunSeed = spec.mode == ExperimentMode::MonteCarlo
             ? (spec.runSeed ? caseSeedEngine() : QRandomGenerator::system()->generate()) : result.runSeed;
         item.values = matrix.matrix.cases[index];
-        item.run = std::make_shared<const SimulationRun>(runExperiment(plan, item.values, item.caseRunSeed, ExperimentProfilePhase::Cases, cancelled));
+        item.run = std::make_shared<const SimulationRun>(runExperiment(plan, dataSnapshot, item.values, item.caseRunSeed, ExperimentProfilePhase::Cases, cancelled));
         ++result.runCount;
         if (progress)
             progress(result.runCount);

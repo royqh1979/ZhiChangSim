@@ -1019,7 +1019,7 @@ void TestSimulationController::missingValuePresentation()
     document.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    const SimulationRun run = SimulationRunner(*compiled.plan).run();
+    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot).run();
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
 
     SimulationTableModel table;
@@ -1037,7 +1037,7 @@ void TestSimulationController::missingValuePresentation()
     document.setEquation(variable, ":NA:");
     const SimulationCompileResult allMissingCompile = compileSimulation(document);
     QVERIFY(allMissingCompile.plan);
-    const SimulationRun allMissing = SimulationRunner(*allMissingCompile.plan).run();
+    const SimulationRun allMissing = SimulationRunner(*allMissingCompile.plan, *allMissingCompile.dataSnapshot).run();
     QCOMPARE(allMissing.status(), SimulationRunStatus::Completed);
     chart.setRuns({allMissing}, QStringLiteral("variable"));
     QCOMPARE(chart.chart()->series().size(), 0);

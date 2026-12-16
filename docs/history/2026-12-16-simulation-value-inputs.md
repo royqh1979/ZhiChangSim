@@ -2,7 +2,7 @@
 
 创建时间：2026-12-16 09:49:07 +08:00
 
-状态：顶层计划已评审；阶段 0 已完成实现、测试、profile 和双配置回归，等待用户审核。后续阶段尚未授权自动连续实施。目标语义见 [仿真执行结构、运行值与数据快照顶层设计](../design/simulation-value-inputs.md)。
+状态：顶层计划已评审；阶段 0 已完成并提交为 `eda744d Unify simulation plan invalidation`。阶段 1 已完成实现、专项测试、profile、Release 后 Debug 全量回归和自我审核，等待用户审核；后续阶段未授权自动连续实施。目标语义见 [仿真执行结构、运行值与数据快照顶层设计](../design/simulation-value-inputs.md)。
 
 ## 1. 背景与目标
 
@@ -96,4 +96,15 @@
 - 阶段 0 已新增 Core `SimulationEditEffects`，普通 ChangeSet 与专用定义/设置/reset 统一经 DocumentController 应用效果；SimulationController 以一个 optional `SimulationPlanCacheKey` 取代分散缓存字段，没有新增独立 PlanCache 或 AssertionPlan。
 - BoundaryCheck 新回归在旧实现上确认失败，修复后普通编辑、Checking 开启、undo/redo 均实际重编并恢复正确检查结果；断言缓存变体、Lookup/Data revision 和 Live 专项全部通过。
 - 修改后执行两轮 `profile-simulation 1000` 和一轮 Live 同场景复核。所有确定性 checksum、样本数、Worker/发布/编译计数保持不变；随机 breakdown 未固定种子，其跨轮 checksum 不作相等要求。原始逐场景结果及固定种子随机场景约 2.5% 的耗时差异已保留，不宣称优化收益，不修改积分 hot loop。
-- 阶段 0 最终 Release 与 Debug 均构建 all-test-targets 并通过完整 CTest 60/60。自审确认旧缓存字段和 App 本地分类已删除，未提前引入 DataSnapshot/DataLayout，未提交、合并或进入阶段 1。
+- 阶段 0 最终 Release 与 Debug 均构建 all-test-targets 并通过完整 CTest 60/60。自审确认旧缓存字段和 App 本地分类已删除，未提前引入 DataSnapshot/DataLayout。
+- 用户审核后阶段 0 提交为 `eda744d Unify simulation plan invalidation`，并明确授权继续阶段 1；未合并、未推送。
+- 阶段 1 生产修改前已补充 `profile-data 10000` 与 `profile-external-data 1000` 基线，记录原始/数组采样、bound Run、派生准备、真实文件加载和数组外部 Run 的时间、checksum、分配及文件计数，详见 Profile 文档第 7 节。
+- 阶段 1 详细设计确定为 Plan 内固定 DataLayout + 编译结果共享发布不可变 DataSnapshot；所有执行类型显式传递快照，不保留 Plan-only Runner。Document 与 DataCompiler 共用 Core 形状校验，手工、外部和派生序列进入快照前均受同一契约约束。
+- 阶段 1 保持现有编辑重编和外部加载频率，不提前实现阶段 2–4 的值通道或 Reload；测试覆盖来源类型 × 布局/NA × 查询/积分 × Run 类型 × 所有权/缓存场景。
+- 阶段 1 已实现 Core `DataSnapshot`、Plan `DataLayout` 和统一 `dataSeriesMatchesLayout`；普通 Data 引用、阶段采样与 GET DATA 查询均按固定下标读取快照。Runner、Interactive、Sensitivity、Experiment 及 App Request 全部显式传递/共享快照，Plan-only Runner 已删除。
+- 自审发现 ExpandedModel 仍复制 rawSeries，虽已不被执行读取但违反单一事实约束；随后删除该字段、访问器及 MacroExpander 赋值，不保留兼容旁路。现行设计文档和 architecture/simulation-ui/stateful-functions/vensim-xmile-mapping 的相关旧 DataPlan 描述已同步更新。
+- 新增快照空状态、越界只读查询、Document 编辑后旧快照保持、不同编译快照独立、标量/数组/NA 布局契约，以及含 Data 的 Sensitivity 三次扰动 Run 和 Experiment baseline + 两 case 的真实数值回归；既有 Data/外部、Live/Interactive、Worker 取消/reset/销毁和 QDS 场景全部保留。
+- 阶段 1 所有确定性 checksum、分配次数、文件读取/解析、Plan 编译和 Live 发布计数保持不变，运行期零文件 I/O。墙钟时间出现全场景同步大幅波动，冷却复测仍未形成稳定环境；全部五轮主结果和异常结论已记录在 Profile 第 8 节，不宣称优化收益或局部稳定回退。
+- 阶段 1 最终 Release 与 Debug 均重新构建 all-test-targets 并通过完整 CTest 60/60；Release 的所有 profile 目标也已构建。自审确认 DataPlan/dataPlans、Plan-only Runner 和 ExpandedModel rawSeries 均已删除，没有新增 Data 参数角色、Lookup 值通道、外部 Reload、自动监听或新 UI。当前改动未提交、未合并、未推送。
+- 用户要求重新 profile 后，在未改代码的情况下追加第 6–8 轮。直接 Data 第 7 轮回到基线附近，但普通积分异常在不同场景和同一轮不同阶段间跳变；冷却单独复测仍未消除。全部原始主结果及 Live 复核已追加到 Profile 第 9 节，checksum 和结构计数保持，不作选择性性能结论。
+- 继续按用户要求建立 `eda744d` 临时 Release worktree，以 A→B→B→A 顺序交错运行阶段 0 与当前版本。主要积分、Data bound Run、外部 Run 和 Live 均与基线重合；derived_compile 因统一校验约高 1.7–3.2%，分配不变。Lookup/时间输入保留 3–5% 小幅观察项，不做无热点证据的优化。完整结果见 Profile 第 10 节；临时 worktree/build 在记录后清理。
