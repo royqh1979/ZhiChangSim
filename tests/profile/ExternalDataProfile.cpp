@@ -1,10 +1,12 @@
 #include <io/ExternalData.h>
 
+#include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QTemporaryDir>
 #include <QTextStream>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 
@@ -15,9 +17,13 @@ namespace {
 
 struct Metrics {
     qint64 elapsedNs = 0;
+    qint64 loadNs = 0;
+    qint64 prepareNs = 0;
     double checksum = 0.0;
     int reads = 0;
     int parses = 0;
+    int preparedDerived = 0;
+    int reusedDerived = 0;
 };
 
 EntityId addExternal(Document &document, const QString &name)
@@ -37,7 +43,7 @@ Document makeDocument(int sources)
     return document;
 }
 
-void writeInput(const QString &path)
+void writeInput(const QString &path, int offset = 0)
 {
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly))
@@ -48,7 +54,7 @@ void writeInput(const QString &path)
         out << ',' << index;
     out << "\nData";
     for (int index = 0; index < 64; ++index)
-        out << ',' << index + 1;
+        out << ',' << index + 1 + offset;
     out << "\n";
     if (file.error() != QFileDevice::NoError)
         std::abort();
@@ -122,6 +128,7 @@ Metrics profileLoad(const Document &document, int expectedSources, const QString
             result.checksum += checksum(*it);
     }
     result.elapsedNs = timer.nsecsElapsed();
+    result.loadNs = result.elapsedNs;
     return result;
 }
 
@@ -129,9 +136,90 @@ void print(const char *name, int iterations, const Metrics &metrics, QTextStream
 {
     out << name << ',' << iterations << ','
         << QString::number(metrics.elapsedNs / 1e6, 'f', 6) << ','
+        << QString::number(metrics.loadNs / 1e6, 'f', 6) << ','
+        << QString::number(metrics.prepareNs / 1e6, 'f', 6) << ','
         << QString::number(metrics.elapsedNs / double(iterations), 'f', 3) << ','
         << QString::number(metrics.checksum / iterations, 'g', 17) << ','
-        << metrics.reads << ',' << metrics.parses << '\n';
+        << metrics.reads << ',' << metrics.parses << ','
+        << metrics.preparedDerived << ',' << metrics.reusedDerived << '\n';
+}
+
+double snapshotChecksum(const DataSnapshot &snapshot)
+{
+    double result = 0.0;
+    for (int index = 0; index < snapshot.size(); ++index) {
+        const DataSeries *series = snapshot.series(static_cast<std::size_t>(index));
+        if (!series)
+            std::abort();
+        for (const double time : series->times())
+            result += time;
+        result += checksum(*series);
+    }
+    return result;
+}
+
+Document makeReloadDocument()
+{
+    Document document = makeDocument(1);
+    const EntityId scaled = document.createVariable(kDefaultViewId, ElementKind::Data);
+    document.rename(scaled, "scaled");
+    document.setEquation(scaled, "input1 * 2");
+    const EntityId manual = document.createVariable(kDefaultViewId, ElementKind::Data);
+    document.rename(manual, "manual");
+    const auto series = DataSeries::create({0.0, 63.0}, {5.0, 10.0});
+    if (!series || !document.setRawSeries(manual, *series))
+        std::abort();
+    const EntityId independent = document.createVariable(kDefaultViewId, ElementKind::Data);
+    document.rename(independent, "independent");
+    document.setEquation(independent, "manual * 3");
+    return document;
+}
+
+Metrics profileReload(const Document &document, const ExternalDataCompileResult &compiled,
+    const QString &baseDirectory, int iterations, bool changed)
+{
+    Metrics result;
+    std::shared_ptr<const DataSnapshot> previous = compiled.compiled.dataSnapshot;
+    const SimulationLiteralValues literals;
+    QElapsedTimer timer;
+    for (int iteration = 0; iteration < iterations; ++iteration) {
+        if (changed)
+            writeInput(QDir(baseDirectory).filePath(QStringLiteral("input.csv")), iteration % 2 == 0 ? 100 : 0);
+        timer.start();
+        const ExternalDataLoadResult loaded = loadExternalData(document, {baseDirectory, {}});
+        result.loadNs += timer.nsecsElapsed();
+        if (loaded.cancelled || !loaded.issues.isEmpty())
+            std::abort();
+        const SimulationDataPreparationBaseline baseline {previous.get(), compiled.compiled.dataOptions.get(),
+            compiled.compiled.lookupValues.get(), &literals};
+        const SimulationDataPreparationContext context {&loaded.series, compiled.compiled.dataOptions.get(),
+            compiled.compiled.lookupValues.get(), &literals, &baseline};
+        timer.restart();
+        const SimulationDataPreparationResult prepared = prepareSimulationDataSnapshot(*compiled.compiled.plan,
+            document, context);
+        result.prepareNs += timer.nsecsElapsed();
+        const int expectedPrepared = changed ? 1 : 0;
+        const int expectedReused = changed ? 1 : 2;
+        if (!prepared.dataSnapshot || prepared.preparedDerivedCount != expectedPrepared
+            || prepared.reusedDerivedCount != expectedReused)
+            std::abort();
+        const SimulationDataPreparationContext fullContext {&loaded.series, compiled.compiled.dataOptions.get(),
+            compiled.compiled.lookupValues.get(), &literals};
+        const SimulationDataPreparationResult expected = prepareSimulationDataSnapshot(*compiled.compiled.plan,
+            document, fullContext);
+        const double actualChecksum = snapshotChecksum(*prepared.dataSnapshot);
+        if (!expected.dataSnapshot
+            || std::abs(actualChecksum - snapshotChecksum(*expected.dataSnapshot)) > 1e-9 * std::max(1.0, std::abs(actualChecksum)))
+            std::abort();
+        result.checksum += actualChecksum;
+        result.reads += loaded.fileReads;
+        result.parses += loaded.fileParses;
+        result.preparedDerived = expectedPrepared;
+        result.reusedDerived = expectedReused;
+        previous = prepared.dataSnapshot;
+    }
+    result.elapsedNs = result.loadNs + result.prepareNs;
+    return result;
 }
 
 } // namespace
@@ -146,7 +234,7 @@ int main(int argc, char **argv)
         return 3;
     writeInput(directory.filePath("input.csv"));
     QTextStream out(stdout);
-    out << "scenario,iterations,total_ms,ns_per_iteration,checksum,file_reads,file_parses\n";
+    out << "scenario,iterations,total_ms,load_ms,prepare_ms,ns_per_iteration,checksum,file_reads,file_parses,prepared_derived_per_iteration,reused_derived_per_iteration\n";
     const Document single = makeDocument(1);
     print("direct_load", iterations, profileLoad(single, 1, directory.path(), iterations, false), out);
     print("direct_load_cancel_checks", iterations, profileLoad(single, 1, directory.path(), iterations, true), out);
@@ -160,7 +248,7 @@ int main(int argc, char **argv)
     timer.start();
     double runChecksum = 0.0;
     for (int iteration = 0; iteration < iterations; ++iteration) {
-        const SimulationRun run = SimulationRunner(*compiled.plan).run();
+        const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues).run();
         if (run.status() != SimulationRunStatus::Completed || run.series("input1").size() != 64)
             return 5;
         runChecksum += run.series("input1").back();
@@ -182,7 +270,7 @@ int main(int argc, char **argv)
     timer.restart();
     double arrayRunChecksum = 0.0;
     for (int iteration = 0; iteration < iterations; ++iteration) {
-        const SimulationRun run = SimulationRunner(*arrayCompiled.plan).run();
+        const SimulationRun run = SimulationRunner(*arrayCompiled.plan, *arrayCompiled.dataSnapshot, *arrayCompiled.dataOptions, *arrayCompiled.lookupValues).run();
         if (run.status() != SimulationRunStatus::Completed || run.arraySeries("input").size() != 64)
             return 8;
         const QVector<double> values = run.arraySeries("input").back().values();
@@ -195,5 +283,13 @@ int main(int argc, char **argv)
     arrayRunMetrics.elapsedNs = timer.nsecsElapsed();
     arrayRunMetrics.checksum = arrayRunChecksum;
     print("array_16_plan_run", iterations, arrayRunMetrics, out);
+
+    writeInput(directory.filePath("input.csv"));
+    const Document reload = makeReloadDocument();
+    const ExternalDataCompileResult reloadCompiled = compileExternalDataSimulation(reload, {directory.path(), {}});
+    if (!reloadCompiled.compiled.plan)
+        return 10;
+    print("reload_unchanged", iterations, profileReload(reload, reloadCompiled, directory.path(), iterations, false), out);
+    print("reload_changed", iterations, profileReload(reload, reloadCompiled, directory.path(), iterations, true), out);
     return 0;
 }

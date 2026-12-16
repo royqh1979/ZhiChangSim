@@ -164,7 +164,7 @@ void TestMacroExpansion::generatedAliasChainsAreForwarded()
     const auto *reference = static_cast<const ReferenceNode *>(target->formula().root());
     QCOMPARE(reference->nameKey(), QStringLiteral("input"));
 
-    const SimulationRun run = SimulationRunner(*compiled.plan).run();
+    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues).run();
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     QCOMPARE(run.series("output"), QVector<double> {5.0});
 }
@@ -199,7 +199,7 @@ void TestMacroExpansion::originalModelElementsAreRetained()
     QVERIFY(model.find(alias) && model.find(alias)->kind() == ElementKind::Variable);
     QVERIFY(model.find(alias)->formula().root());
 
-    const SimulationRun run = SimulationRunner(*compiled.plan).run();
+    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues).run();
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     QCOMPARE(run.series("stock"), (QVector<double> {7.0, 14.0}));
     QCOMPARE(run.series("flow"), (QVector<double> {7.0, 7.0}));
@@ -227,7 +227,7 @@ void TestMacroExpansion::singleUsePureFormulasAreInlined()
     const ExpandedVariable *target = model.find(output);
     QVERIFY(target && target->formula().root());
     QCOMPARE(target->formula().root()->kind(), FormulaNodeKind::Binary);
-    const SimulationRun run = SimulationRunner(*compiled.plan).run();
+    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues).run();
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     QCOMPARE(run.series("output"), QVector<double> {6.0});
 }
@@ -244,7 +244,7 @@ void TestMacroExpansion::singleUsePureCallsAreInlined()
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
     QCOMPARE(planData(*compiled.plan).m_model.variables().size(), std::size_t(1));
-    QCOMPARE(SimulationRunner(*compiled.plan).run().series("output"), QVector<double> {6.0});
+    QCOMPARE(SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues).run().series("output"), QVector<double> {6.0});
 }
 
 void TestMacroExpansion::singleUseRandomCallsAreRetained()
@@ -265,7 +265,7 @@ void TestMacroExpansion::singleUseRandomCallsAreRetained()
     }
     QVERIFY(parameter && parameter->formula().root());
     QCOMPARE(parameter->formula().root()->kind(), FormulaNodeKind::Call);
-    QCOMPARE(SimulationRunner(*compiled.plan).run().status(), SimulationRunStatus::Completed);
+    QCOMPARE(SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues).run().status(), SimulationRunStatus::Completed);
 }
 
 void TestMacroExpansion::conditionalAndSharedArgumentsAreRetained()
@@ -286,7 +286,7 @@ void TestMacroExpansion::conditionalAndSharedArgumentsAreRetained()
     }
     QVERIFY(sharedParameter && sharedParameter->formula().root());
     QCOMPARE(sharedParameter->formula().root()->kind(), FormulaNodeKind::Binary);
-    QCOMPARE(SimulationRunner(*sharedCompiled.plan).run().series("output"), QVector<double> {9.0});
+    QCOMPARE(SimulationRunner(*sharedCompiled.plan, *sharedCompiled.dataSnapshot, *sharedCompiled.dataOptions, *sharedCompiled.lookupValues).run().series("output"), QVector<double> {9.0});
 
     Document conditional;
     MacroDefinitionData choice {"Choice", {{"x", {}}, {"condition", {}}},
@@ -366,7 +366,7 @@ void TestMacroExpansion::constantMetadataUsesOnlySourceLiterals()
             QVERIFY(!compiled.plan->isLiteralVariable(nameKey));
     }
 
-    const SimulationRun run = SimulationRunner(*compiled.plan).run();
+    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues).run();
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     for (const RunVariableInfo &variable : run.variables()) {
         const bool expected = variable.nameKey() == QStringLiteral("literal");

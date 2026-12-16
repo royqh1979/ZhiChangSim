@@ -72,7 +72,7 @@ int main(int argc, char **argv)
     }
     QElapsedTimer timer;
     timer.start();
-    const ExperimentResult result = evaluateExperiment(*compiled.plan, spec, baseValues);
+    const ExperimentResult result = evaluateExperiment(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, spec, baseValues);
     const qint64 runNs = timer.nsecsElapsed();
     if (result.status != SimulationRunStatus::Completed || result.runCount != sampleCount || result.baseline)
         return 6;

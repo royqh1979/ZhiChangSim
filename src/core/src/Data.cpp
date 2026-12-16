@@ -151,6 +151,24 @@ bool isAvailableData(const Value &value)
     return !scalar || !isMissingValue(*scalar);
 }
 
+bool dataSeriesMatchesLayout(const DataSeries &series, const QVector<QString> &dimensions,
+    const QVector<std::size_t> &shape)
+{
+    for (const Value &value : series.values()) {
+        if (const auto *scalar = std::get_if<double>(&value)) {
+            if (isMissingValue(*scalar))
+                continue;
+            if (!dimensions.isEmpty())
+                return false;
+            continue;
+        }
+        const ArrayValue &array = std::get<ArrayValue>(value);
+        if (dimensions.isEmpty() || array.dimensions() != dimensions || array.shape() != shape)
+            return false;
+    }
+    return true;
+}
+
 std::optional<DataSeries> DataSeries::create(QVector<double> times, QVector<Value> values)
 {
     if (times.size() != values.size())

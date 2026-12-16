@@ -2,6 +2,7 @@
 
 #include <core/ArrayStorage.h>
 #include <core/Data.h>
+#include <core/Lookup.h>
 #include <core/Dimension.h>
 #include <core/Element.h>
 #include <core/Value.h>
@@ -21,6 +22,8 @@
 #include <utility>
 
 namespace qds::core {
+
+struct DataLayout;
 
 using VariableReader = std::function<std::optional<Value>(const QString &nameKey)>;
 using StateReader = std::function<std::optional<Value>(StateSlot slot)>;
@@ -113,7 +116,6 @@ struct DelayPlan;
 struct ConveyorStatePlan;
 struct QueueStatePlan;
 struct DelayBatchState;
-struct DataPlan;
 
 void processDelayBatchBoundary(DelayBatchState &state, double time, double size, double duration);
 
@@ -160,7 +162,9 @@ struct EvaluationContext {
     mutable ExecutionStack executionStack;
     StateSlot stateBase = 0;
     mutable RandomStreamState randomStreams;
-    const QVector<DataPlan> *dataPlans = nullptr;
+    const QVector<DataLayout> *dataLayouts = nullptr;
+    const DataSnapshot *dataSnapshot = nullptr;
+    const SimulationLookupValues *lookupValues = nullptr;
     QVector<DelayPlan> *delayPlans = nullptr;
     QVector<double> *delayLevels = nullptr;
     QVector<double> *delayInputs = nullptr;

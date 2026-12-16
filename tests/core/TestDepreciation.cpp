@@ -36,7 +36,7 @@ SimulationRun runDocument(Document &document, double stop = 72.0, double timeSte
             qWarning() << issue.code << issue.message;
         qFatal("Unexpected DEPRECIATE compilation failure");
     }
-    return SimulationRunner(*compiled.plan).run();
+    return SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues).run();
 }
 
 bool hasIssue(const SimulationCompileResult &result, const QString &code)
@@ -199,8 +199,8 @@ void TestDepreciation::arraysMacroAndIntegration()
     multi.setSimulationSettings({0.0, 24.0, 12.0, 12.0});
     const SimulationCompileResult compiled = compile(multi);
     QVERIFY(compiled.plan);
-    const SimulationRun first = SimulationRunner(*compiled.plan).run();
-    const SimulationRun second = SimulationRunner(*compiled.plan).run();
+    const SimulationRun first = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues).run();
+    const SimulationRun second = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues).run();
     QCOMPARE(first.series("depr"), second.series("depr"));
 
     Document crossing = straightlineDocument();
@@ -261,7 +261,7 @@ void TestDepreciation::mdlImport()
         document, &error, &warnings), qPrintable(error));
     const SimulationCompileResult compiled = compile(document);
     QVERIFY(compiled.plan);
-    const SimulationRun run = SimulationRunner(*compiled.plan).run();
+    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues).run();
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     const QVector<double> expected {0.2, 0.4, 0.6};
     for (int index = 0; index < expected.size(); ++index)
@@ -274,7 +274,7 @@ void TestDepreciation::mdlImport()
     QVERIFY2(qds::io::DocumentFile::fromXml(xml, restored, workspace, &error), qPrintable(error));
     const SimulationCompileResult restoredCompiled = compile(restored);
     QVERIFY(restoredCompiled.plan);
-    const SimulationRun restoredRun = SimulationRunner(*restoredCompiled.plan).run();
+    const SimulationRun restoredRun = SimulationRunner(*restoredCompiled.plan, *restoredCompiled.dataSnapshot, *restoredCompiled.dataOptions, *restoredCompiled.lookupValues).run();
     QCOMPARE(restoredRun.series("depr"), run.series("depr"));
 
     Document scheduled;
@@ -292,7 +292,7 @@ void TestDepreciation::mdlImport()
             qWarning() << issue.code << issue.message;
     }
     QVERIFY(scheduledCompiled.plan);
-    const SimulationRun scheduledRun = SimulationRunner(*scheduledCompiled.plan).run();
+    const SimulationRun scheduledRun = SimulationRunner(*scheduledCompiled.plan, *scheduledCompiled.dataSnapshot, *scheduledCompiled.dataOptions, *scheduledCompiled.lookupValues).run();
     QCOMPARE(scheduledRun.status(), SimulationRunStatus::Completed);
     QVERIFY(std::abs(scheduledRun.series("depr")[0] - 0.4) < 1e-9);
     QVERIFY(std::abs(scheduledRun.series("depr")[1] - 0.55) < 1e-9);

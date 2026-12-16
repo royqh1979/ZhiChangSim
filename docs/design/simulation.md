@@ -162,7 +162,7 @@ SimulationRun                     一次运行的完整不可变记录
 
 固定布局与无分配遍历、普通公式引用预绑定、Stock/Flow 布局对齐及单次运行 Context 复用均已实现。对象结构与基线见 [仿真执行计划性能重构方案](../history/2026-11-28-simulation-execution-plan-done.md)：
 
-- SimulationPlan 包含 ExpandedModel、CompiledFormula、ArrayLayout 和 Stock/Flow 对齐的完整执行描述；全部执行数据由 Plan 自持有并在编译发布后不可变。宏调用已在展开期消除，Lookup 绑定只指向 Plan 内 LookupDefinition。
+- SimulationPlan 包含 ExpandedModel、CompiledFormula、ArrayLayout、LookupLayout/DataLayout 和 Stock/Flow 对齐的完整执行结构；Plan 自持有这些结构并在编译发布后不可变，不保存 LookupDefinition 或 DataSeries。宏调用已在展开期消除，Lookup/Data 求值按固定下标读取 Request 的 SimulationLookupValues、DataOptions 和 DataSnapshot。
 - ArrayLayout 固定逻辑 dimensions/shape、行主序 strides 和元素数；FlowRatePlan 固定 Flow 方向、兼容性及异序局部映射。它们是编译结果，不是运行期可变缓存。
 - 全局变量、Dimension、DimensionElement、TIME/DT/STARTTIME/STOPTIME/PI/INF 和调用在编译时转换为显式绑定节点，取代 ReferenceBinding；SELF 仿真仍明确拒绝。宏参数、内部变量和输出在展开后同样按 StateSlot 读取，不再存在宏局部 Frame 或运行时名称查找。
 - 内置函数注册项直接提供 FunctionId、FunctionStateKind、simulationSupported 和 inlineSafe。运行期按 FunctionId 执行具体操作，按 CallTargetKind/FunctionStateKind 选择调用与状态协议；Optimizer 按 inlineSafe 判断函数级内联资格，不再维护 FunctionId 排除表。

@@ -26,6 +26,13 @@ struct ExternalDataLoadResult {
 ExternalDataLoadResult loadExternalData(const qds::core::Document &document,
     const ExternalDataLoadContext &context = {});
 
+struct ExternalDataCompileResult {
+    qds::core::SimulationCompileResult compiled;
+    QHash<QString, qds::core::DataSeries> externalSeries;
+};
+
+ExternalDataCompileResult compileExternalDataSimulation(const qds::core::Document &document,
+    const ExternalDataLoadContext &context = {}, quint64 modelPlanRevision = 0, bool assertionsEnabled = false);
 qds::core::SimulationCompileResult compileSimulationWithExternalData(const qds::core::Document &document,
     const ExternalDataLoadContext &context = {}, quint64 modelPlanRevision = 0, bool assertionsEnabled = false);
 

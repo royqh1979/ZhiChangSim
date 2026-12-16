@@ -80,6 +80,7 @@ public:
         const QString &externalDataBaseDirectory = {});
     void cancel();
     void reset();
+    bool reloadExternalData(const QString &externalDataBaseDirectory = {});
 
     bool setAssertionCheckingEnabled(bool enabled);
     bool assertionCheckingEnabled() const { return m_assertionCheckingEnabled; }
@@ -109,6 +110,7 @@ public:
     SimulationSessionStatus status() const { return m_status; }
     bool isBusy() const;
     quint64 compilationCount() const { return m_compilationCount; }
+    quint64 dataPreparationCount() const { return m_dataPreparationCount; }
     QVector<SimulationRun> runs() const;
     const QVector<RunCatalogEntry> &runEntries() const { return m_entries; }
     RunPresentation runPresentation(RunId id) const;
@@ -185,13 +187,30 @@ private:
         Live
     };
 
+    struct SimulationPlanCacheKey {
+        quint64 modelPlanRevision = 0;
+        bool assertionCheckingEnabled = false;
+
+        bool operator==(const SimulationPlanCacheKey &other) const
+        {
+            return modelPlanRevision == other.modelPlanRevision
+                && assertionCheckingEnabled == other.assertionCheckingEnabled;
+        }
+        bool operator!=(const SimulationPlanCacheKey &other) const { return !(*this == other); }
+    };
+
     QPointer<DocumentController> m_documentController;
     QVector<RunCatalogEntry> m_entries;
     std::shared_ptr<const SimulationRunRequest> m_activeRequest;
     std::shared_ptr<const qds::core::SimulationPlan> m_cachedPlan;
+    std::shared_ptr<const qds::core::DataSnapshot> m_cachedDataSnapshot;
+    std::shared_ptr<const qds::core::SimulationDataOptions> m_cachedDataOptions;
+    std::shared_ptr<const qds::core::SimulationLookupValues> m_cachedLookupValues;
+    QHash<QString, qds::core::DataSeries> m_cachedExternalSeries;
+    qds::core::SimulationLiteralValues m_cachedDataLiteralValues;
     QVector<qds::core::RunVariableInfo> m_cachedVariables;
     QHash<QString, QVector<QString>> m_cachedCauses;
-    quint64 m_cachedModelPlanRevision = 0;
+    std::optional<SimulationPlanCacheKey> m_cachedPlanKey;
     std::shared_ptr<const qds::core::SimulationRun> m_lastRun;
     QString m_lastRunName;
     RunId m_lastRunId = 0;
@@ -207,15 +226,19 @@ private:
     QString m_configuredResultsDirectory;
     bool m_customResultsDirectory = false;
     quint64 m_compilationCount = 0;
+    quint64 m_dataPreparationCount = 0;
+    quint64 m_cachedDataDefinitionRevision = 0;
     TaskKind m_taskKind = TaskKind::None;
     bool m_assertionCheckingEnabled = false;
-    bool m_cachedAssertionsEnabled = false;
     bool m_liveSimulationEnabled = false;
     quint32 m_liveSessionSeed = 0;
     quint32 m_liveSessionSerial = 0;
     int m_nextSnapshotNumber = 1;
     std::shared_ptr<const SimulationRun> m_liveRun;
     std::shared_ptr<const qds::core::SimulationPlan> m_interactivePlan;
+    std::shared_ptr<const qds::core::DataSnapshot> m_interactiveDataSnapshot;
+    std::shared_ptr<const qds::core::SimulationDataOptions> m_interactiveDataOptions;
+    std::shared_ptr<const qds::core::SimulationLookupValues> m_interactiveLookupValues;
     std::unique_ptr<qds::core::InteractiveSimulationSession> m_interactiveSession;
     std::shared_ptr<const SimulationRun> m_interactiveRun;
     quint64 m_interactiveSnapshotStep = 0;

@@ -443,21 +443,29 @@ ExternalDataLoadResult loadExternalData(const Document &document, const External
     return ExternalLoader(document, context).run();
 }
 
-SimulationCompileResult compileSimulationWithExternalData(const Document &document,
+ExternalDataCompileResult compileExternalDataSimulation(const Document &document,
     const ExternalDataLoadContext &context, quint64 modelPlanRevision, bool assertionsEnabled)
 {
+    ExternalDataCompileResult result;
     ExternalDataLoadResult loaded = loadExternalData(document, context);
     if (loaded.cancelled) {
-        SimulationCompileResult result;
-        result.cancelled = true;
+        result.compiled.cancelled = true;
         return result;
     }
     if (!loaded.issues.isEmpty()) {
-        SimulationCompileResult result;
-        result.issues = std::move(loaded.issues);
+        result.compiled.issues = std::move(loaded.issues);
         return result;
     }
-    return qds::core::compileSimulation(document, modelPlanRevision, &loaded.series, assertionsEnabled);
+    result.compiled = qds::core::compileSimulation(document, modelPlanRevision, &loaded.series, assertionsEnabled);
+    if (result.compiled.plan)
+        result.externalSeries = std::move(loaded.series);
+    return result;
+}
+
+SimulationCompileResult compileSimulationWithExternalData(const Document &document,
+    const ExternalDataLoadContext &context, quint64 modelPlanRevision, bool assertionsEnabled)
+{
+    return compileExternalDataSimulation(document, context, modelPlanRevision, assertionsEnabled).compiled;
 }
 
 } // namespace qds::io

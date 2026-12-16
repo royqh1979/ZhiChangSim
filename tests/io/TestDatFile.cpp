@@ -70,7 +70,7 @@ void TestDatFile::documentAndPersistence()
     document.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    QCOMPARE(SimulationRunner(*compiled.plan).run().series("population"), (QVector<double> {10.0, 20.0, 30.0}));
+    QCOMPARE(SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues).run().series("population"), (QVector<double> {10.0, 20.0, 30.0}));
 
     QString error;
     const QByteArray xml = DocumentFile::toXml(document, {}, &error);

@@ -68,6 +68,11 @@ struct AssertionPlan {
     bool empty() const { return boundaries.isEmpty() && conditionals.empty(); }
 };
 
+struct LookupLayout {
+    EntityId owner = 0;
+    QString nameKey;
+};
+
 struct PlanData {
     ExpandedModel m_model;
     SimulationSettings m_settings;
@@ -88,7 +93,9 @@ struct PlanData {
     QHash<EntityId, QSet<EntityId>> m_sourceReferences;
     QVector<StockFlows> m_stockFlows;
     QHash<EntityId, ArrayLayout> m_arrayLayouts;
-    QVector<DataPlan> m_data;
+    QVector<LookupLayout> m_lookupLayouts;
+    QHash<EntityId, std::size_t> m_lookupIndices;
+    QVector<DataLayout> m_dataLayouts;
     QVector<DelayPlan> m_delays;
     std::size_t m_delaySlots = 0;
     QVector<CachedValuePlan> m_cachedValues;

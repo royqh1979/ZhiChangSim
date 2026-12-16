@@ -1,6 +1,7 @@
 #pragma once
 
 #include <core/ChangeSet.h>
+#include <core/simulation/EditEffects.h>
 #include "ProjectionAdditionPlan.h"
 #include <core/Document.h>
 
@@ -154,6 +155,8 @@ private:
     void applyViewRecord(const qds::core::ViewChangeRecord &record, bool after,
         qds::core::ChangeNotification &notification);
     void applyModelChangeEffects(const qds::core::ChangeSet &changes,
+        qds::core::ChangeNotification &notification);
+    void applyModelChangeEffects(const qds::core::SimulationEditEffects &effects,
         qds::core::ChangeNotification &notification);
     void notifyDefinitionChange();
     void notify(const qds::core::ChangeNotification &notification);

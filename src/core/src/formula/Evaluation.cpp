@@ -254,7 +254,9 @@ EvaluationContext &EvaluationContext::operator=(EvaluationContext &&other) noexc
     valueArena = std::move(other.valueArena);
     stateBase = other.stateBase;
     randomStreams = std::move(other.randomStreams);
-    dataPlans = other.dataPlans;
+    dataLayouts = other.dataLayouts;
+    dataSnapshot = other.dataSnapshot;
+    lookupValues = other.lookupValues;
     delayPlans = other.delayPlans;
     delayLevels = other.delayLevels;
     delayInputs = other.delayInputs;
@@ -313,7 +315,9 @@ EvaluationContext EvaluationContext::derive() const
     result.cancelled = cancelled;
     result.combinedDelayState = combinedDelayState;
     result.stateBase = stateBase;
-    result.dataPlans = dataPlans;
+    result.dataLayouts = dataLayouts;
+    result.dataSnapshot = dataSnapshot;
+    result.lookupValues = lookupValues;
     result.readVariable = readVariable;
     result.readState = readState;
     result.readData = readData;
@@ -1826,8 +1830,16 @@ private:
         return success(std::move(output));
     }
 
+    const LookupDefinition *lookupDefinition(const LookupCallNode &node) const
+    {
+        return m_context.lookupValues ? m_context.lookupValues->lookup(node.lookupIndex()) : nullptr;
+    }
+
     EvaluationResult lookupArea(const LookupCallNode &node)
     {
+        const LookupDefinition *definition = lookupDefinition(node);
+        if (!definition)
+            return failure(&node, "Invalid Lookup definition");
         EvaluationResult start = evaluate(node.argument(1));
         EvaluationResult end = evaluate(node.argument(2));
         if (!start.value)
@@ -1836,15 +1848,18 @@ private:
             return end;
         if (const auto *left = std::get_if<double>(&*start.value)) {
             if (const auto *right = std::get_if<double>(&*end.value))
-                return success(node.lookup()->area(*left, *right));
+                return success(definition->area(*left, *right));
         }
-        return elementwise(*start.value, *end.value, node, [&node](double left, double right) {
-            return node.lookup()->area(left, right);
+        return elementwise(*start.value, *end.value, node, [definition](double left, double right) {
+            return definition->area(left, right);
         });
     }
 
     EvaluationResult lookupSlope(const LookupCallNode &node)
     {
+        const LookupDefinition *definition = lookupDefinition(node);
+        if (!definition)
+            return failure(&node, "Invalid Lookup definition");
         EvaluationResult input = evaluate(node.argument(1));
         EvaluationResult mode = evaluate(node.argument(2));
         if (!input.value)
@@ -1862,10 +1877,10 @@ private:
             if (!isMissingValue(value) && (!std::isfinite(value) || (value != -1.0 && value != 0.0 && value != 1.0)))
                 return failure(&node, "LOOKUP SLOPE mode must be -1, 0 or 1");
         }
-        return elementwise(*input.value, *mode.value, node, [&node](double value, double modeValue) {
+        return elementwise(*input.value, *mode.value, node, [definition](double value, double modeValue) {
             if (isMissingValue(value) || isMissingValue(modeValue))
                 return missingValue();
-            return node.lookup()->slope(value, static_cast<int>(modeValue));
+            return definition->slope(value, static_cast<int>(modeValue));
         }, true);
     }
 
@@ -2019,36 +2034,38 @@ private:
         }
         if (!node.data())
             return success(missingValue());
-        if (!node.dataIndex() || !m_context.dataPlans || *node.dataIndex() >= m_context.dataPlans->size())
+        if (!node.dataIndex() || !m_context.dataSnapshot)
             return failure(&node, "Invalid GET DATA plan binding");
-        const DataSeries &series = m_context.dataPlans->at(*node.dataIndex()).series;
+        const DataSeries *series = m_context.dataSnapshot->series(*node.dataIndex());
+        if (!series)
+            return failure(&node, "Invalid GET DATA plan binding");
         switch (node.operation()) {
         case FunctionId::GetDataAtTime:
-            return success(dataQueryResult(dataAtTime(series, arguments[0]), node));
+            return success(dataQueryResult(dataAtTime(*series, arguments[0]), node));
         case FunctionId::GetDataBetweenTimes: {
             const double modeValue = arguments[1];
             if (modeValue != -1.0 && modeValue != 0.0 && modeValue != 1.0)
                 return failure(&node, "GET DATA BETWEEN TIMES mode must be -1, 0 or 1");
             const DataInterpolationMode mode = modeValue < 0.0 ? DataInterpolationMode::HoldBackward
                 : modeValue > 0.0 ? DataInterpolationMode::LookForward : DataInterpolationMode::Interpolate;
-            return success(dataQueryResult(dataBetweenTimes(series, arguments[0], mode), node));
+            return success(dataQueryResult(dataBetweenTimes(*series, arguments[0], mode), node));
         }
         case FunctionId::GetDataFirstTime:
-            return success(dataFirstTime(series));
+            return success(dataFirstTime(*series));
         case FunctionId::GetDataLastTime:
-            return success(dataLastTime(series));
+            return success(dataLastTime(*series));
         case FunctionId::GetDataTotalPoints:
-            return success(static_cast<double>(dataTotalPoints(series)));
+            return success(static_cast<double>(dataTotalPoints(*series)));
         case FunctionId::GetDataMin:
-            return success(dataMin(series, arguments[0], arguments[1]));
+            return success(dataMin(*series, arguments[0], arguments[1]));
         case FunctionId::GetDataMax:
-            return success(dataMax(series, arguments[0], arguments[1]));
+            return success(dataMax(*series, arguments[0], arguments[1]));
         case FunctionId::GetDataMean:
-            return success(dataMean(series, arguments[0], arguments[1]));
+            return success(dataMean(*series, arguments[0], arguments[1]));
         case FunctionId::GetDataMedian:
-            return success(dataMedian(series, arguments[0], arguments[1]));
+            return success(dataMedian(*series, arguments[0], arguments[1]));
         case FunctionId::GetDataStdv:
-            return success(dataStdv(series, arguments[0], arguments[1]));
+            return success(dataStdv(*series, arguments[0], arguments[1]));
         default:
             return failure(&node, "Unknown GET DATA operation");
         }
@@ -2105,30 +2122,31 @@ private:
             break;
         case CallTargetKind::Lookup: {
             const auto &lookupCall = static_cast<const LookupCallNode &>(node);
-            if (!lookupCall.lookup())
+            const LookupDefinition *definition = lookupDefinition(lookupCall);
+            if (!definition)
                 return failure(&node, "Invalid Lookup definition");
             switch (lookupCall.operation()) {
             case FunctionId::Lookup:
-                return lookup(lookupCall, [&lookupCall](double value) -> std::optional<double> {
-                    return lookupCall.lookup()->evaluate(value);
+                return lookup(lookupCall, [definition](double value) -> std::optional<double> {
+                    return definition->evaluate(value);
                 });
             case FunctionId::LookupExtrapolate:
-                return lookup(lookupCall, [&lookupCall](double value) -> std::optional<double> {
-                    return lookupCall.lookup()->evaluateExtrapolate(value);
+                return lookup(lookupCall, [definition](double value) -> std::optional<double> {
+                    return definition->evaluateExtrapolate(value);
                 }, 1);
             case FunctionId::LookupForward:
-                return lookup(lookupCall, [&lookupCall](double value) -> std::optional<double> {
-                    return lookupCall.lookup()->evaluateForward(value);
+                return lookup(lookupCall, [definition](double value) -> std::optional<double> {
+                    return definition->evaluateForward(value);
                 }, 1);
             case FunctionId::LookupBackward:
-                return lookup(lookupCall, [&lookupCall](double value) -> std::optional<double> {
-                    return lookupCall.lookup()->evaluateBackward(value);
+                return lookup(lookupCall, [definition](double value) -> std::optional<double> {
+                    return definition->evaluateBackward(value);
                 }, 1);
             case FunctionId::LookupArea:
                 return lookupArea(lookupCall);
             case FunctionId::LookupInvert:
-                return lookup(lookupCall, [&lookupCall](double value) -> std::optional<double> {
-                    return lookupCall.lookup()->invert(value);
+                return lookup(lookupCall, [definition](double value) -> std::optional<double> {
+                    return definition->invert(value);
                 }, 1);
             case FunctionId::LookupSlope:
                 return lookupSlope(lookupCall);
@@ -2821,7 +2839,8 @@ private:
         if (orderValue <= 0.0 || orderValue > ConveyorStatePlan::maximumOrder)
             return failure(&node, "Conveyor order is invalid or too large");
         const int order = static_cast<int>(orderValue);
-        const LookupDefinition *profile = plan.profile;
+        const LookupDefinition *profile = m_context.lookupValues
+            ? m_context.lookupValues->lookup(plan.profileLookup) : nullptr;
         if (!profile)
             return failure(&node, "Invalid conveyor initial profile");
         for (const double value : profile->y()) {
@@ -3083,7 +3102,8 @@ private:
         if (binCountValue <= 0.0 || binCountValue > QueueStatePlan::maximumAgeBins)
             return failure(&node, "Queue age bin count is invalid or too large");
         const int binCount = static_cast<int>(binCountValue);
-        const LookupDefinition *profile = plan.profile;
+        const LookupDefinition *profile = m_context.lookupValues && plan.profileLookup
+            ? m_context.lookupValues->lookup(*plan.profileLookup) : nullptr;
         if (!profile)
             return failure(&node, "Invalid queue age profile");
         for (const double value : profile->y()) {
@@ -3503,13 +3523,14 @@ private:
 
     EvaluationResult randomLookup(const LookupCallNode &node)
     {
-        if (!node.lookup())
+        const LookupDefinition *definition = lookupDefinition(node);
+        if (!definition)
             return failure(&node, "RANDOM LOOKUP requires a Lookup definition");
-        const QVector<double> cumulative = random_functions::lookupCdf(*node.lookup());
+        const QVector<double> cumulative = random_functions::lookupCdf(*definition);
         if (cumulative.isEmpty())
             return failure(&node, "RANDOM LOOKUP requires a finite nonnegative PDF with positive area");
         return mappedFunctionN<7>(node, FunctionId::RandomLookup,
-            [this, &node, &cumulative](const std::array<double, 7> &values) -> std::optional<double> {
+            [this, &node, definition, &cumulative](const std::array<double, 7> &values) -> std::optional<double> {
                 for (int position = 1; position < node.argumentCount(); ++position) {
                     if (!std::isfinite(values[position]))
                         return std::nullopt;
@@ -3518,8 +3539,8 @@ private:
                 if (!stream)
                     return std::nullopt;
                 return random_functions::transformed(values[1], values[2], values[3], values[4],
-                    m_context.randomStreams.stream(*stream), [&node, &cumulative](std::mt19937 &engine) {
-                        return random_functions::sampleLookupPdf(*node.lookup(), cumulative, engine);
+                    m_context.randomStreams.stream(*stream), [definition, &cumulative](std::mt19937 &engine) {
+                        return random_functions::sampleLookupPdf(*definition, cumulative, engine);
                     });
             }, 1);
     }

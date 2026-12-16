@@ -48,7 +48,7 @@ bool runScenario(const QString &name, bool array, IntegrationMethod method, int 
     timer.restart();
     double checksum = 0.0;
     for (int index = 0; index < runs; ++index) {
-        const SimulationRun run = SimulationRunner(*compiled.plan).run();
+        const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues).run();
         if (run.status() != SimulationRunStatus::Completed || run.times().size() != 2) {
             QTextStream(stderr) << "Queue run failed: " << name << '\n';
             return false;

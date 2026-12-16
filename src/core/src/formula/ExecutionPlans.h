@@ -121,7 +121,6 @@ struct DelayPlan {
 };
 
 class ConveyorStateNode;
-class LookupDefinition;
 class QueueStateNode;
 
 struct ConveyorStatePlan {
@@ -130,7 +129,7 @@ struct ConveyorStatePlan {
     EntityId owner = 0;
     const ConveyorStateNode *call = nullptr;
     StateSlot ownerSlot = 0;
-    const LookupDefinition *profile = nullptr;
+    std::size_t profileLookup = 0;
     std::size_t count = 1;
     std::size_t base = 0;
     QVector<QString> dimensions;
@@ -145,7 +144,7 @@ struct QueueStatePlan {
     EntityId owner = 0;
     const QueueStateNode *call = nullptr;
     StateSlot ownerSlot = 0;
-    const LookupDefinition *profile = nullptr;
+    std::optional<std::size_t> profileLookup;
     std::size_t count = 1;
     std::size_t base = 0;
     QVector<QString> dimensions;
@@ -159,11 +158,12 @@ struct DelayBatchState {
     double outputAmount = 0.0;
 };
 
-struct DataPlan {
+struct DataLayout {
     EntityId owner = 0;
     StateSlot ownerSlot = 0;
-    DataSeries series;
-    DataInterpolationMode interpolationMode = DataInterpolationMode::Interpolate;
+    QString nameKey;
+    QVector<QString> dimensions;
+    QVector<std::size_t> shape;
 };
 
 } // namespace qds::core

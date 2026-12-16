@@ -181,7 +181,7 @@ int main(int argc, char **argv)
 #endif
         timer.restart();
         for (int runIndex = 0; runIndex < runs; ++runIndex) {
-            const SimulationRun run = SimulationRunner(*compiled.plan).run();
+            const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues).run();
             if (run.status() != SimulationRunStatus::Completed || run.times().size() != 2) {
                 QTextStream(stderr) << "Run failed for " << scenario.name << '\n';
                 for (const ModelIssue &issue : run.issues())

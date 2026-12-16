@@ -68,7 +68,7 @@ SimulationRunRequest
 
 UI 每次运行仍通过现有 QDS 内存通道创建 Document 副本并完成编译，但副本不进入 Request。Runner 只接收 Plan；Run 只保存不可变结果和元数据，不持有 Document、Plan 或 AST 指针。Plan 的 modelPlanRevision 与 Document 的 planRevision 一致；完整 Literal Values 只进入每次请求的独立值表。
 
-CompiledFormula 保存其内部 CachedValueNode 的 Initial/Previous const 指针列表，分别供初始化补齐和完整 DT 推进。节点由 CompiledFormula 自持有的 unique_ptr 独立分配，移动 Plan 不改变节点地址。LookupCallNode 的 const 指针只指向同一 Plan 的 ExpandedModel 内 LookupDefinition；Plan 发布后不可变，移动 vector 不改变其堆缓冲区地址。上述内部指针均不进入历史 SimulationRun。
+CompiledFormula 保存其内部 CachedValueNode 的 Initial/Previous const 指针列表，分别供初始化补齐和完整 DT 推进。节点由 CompiledFormula 自持有的 unique_ptr 独立分配，移动 Plan 不改变节点地址。LookupCallNode 只保存 LookupLayout 固定下标，实际 LookupDefinition 由 Request 共享持有的 SimulationLookupValues 提供；EvaluationContext 的非拥有指针只在同次执行内使用。上述内部指针均不进入历史 SimulationRun。
 
 ## 5. 绑定节点与编译阶段
 
@@ -76,7 +76,7 @@ CompiledFormula 保存其内部 CachedValueNode 的 Initial/Previous const 指�
 
 - 所有 Reference 的 FormulaNodeKind 都是 Reference；BoundReferenceNode 绑定全局变量 StateSlot、Dimension、DimensionElement、TIME/DT/STARTTIME/STOPTIME/PI/INF 等语义。宏参数和宏局部不再拥有单独 ReferenceTargetKind。
 - 所有 Call 的 FormulaNodeKind 都是 Call；CallTargetKind 只区分 Unresolved/Builtin/Lookup，FunctionStateKind 独立表示 None/Delay/CachedValue/IntegratedState。
-- BuiltinCallNode 保存 FunctionSignature；LookupCallNode 指向 Plan 内 LookupDefinition；DelayNode、CachedValueNode 和 IntegratedStateNode 分别保存自己的状态计划下标。
+- BuiltinCallNode 保存 FunctionSignature；LookupCallNode 保存 LookupLayout 固定下标，并在求值时读取 Request 的 SimulationLookupValues；DelayNode、CachedValueNode 和 IntegratedStateNode 分别保存自己的状态计划下标。
 - BoundOutputTarget 只用于内建 DELAYP 的模型变量 StateSlot。宏输出在展开阶段已经成为目标变量公式，不再经过运行时输出引用栈。
 
 编译分四个明确阶段：

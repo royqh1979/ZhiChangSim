@@ -57,7 +57,7 @@ int main(int argc, char **argv)
     QElapsedTimer timer;
     timer.start();
     for (int iteration = 0; iteration < iterations; ++iteration) {
-        const SensitivityResult result = evaluateSensitivity(*compiled.plan, targets, values, {});
+        const SensitivityResult result = evaluateSensitivity(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, targets, values, {});
         if (result.status != SimulationRunStatus::Completed || result.runCount != expectedRuns
             || result.targets.size() != targetCount) {
             QTextStream(stderr) << "Sensitivity profile execution failed at iteration " << iteration << '\n';

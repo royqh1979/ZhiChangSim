@@ -311,19 +311,21 @@ void TestLiveSimulation::lookupAndDataChangesRefreshLive()
     QTRY_VERIFY(!controller.isBusy());
     QTRY_VERIFY(controller.liveRun()
         && controller.liveRun()->series(QStringLiteral("output")) == (QVector<double> {10.0, 17.0, 24.0}));
-    QCOMPARE(controller.compilationCount(), quint64(2));
+    QCOMPARE(controller.compilationCount(), quint64(1));
 
     QVERIFY(document.setDataDefinition(input, QString(), DataInterpolationMode::Interpolate, *changedData));
     QTRY_VERIFY(!controller.isBusy());
     QTRY_VERIFY(controller.liveRun()
         && controller.liveRun()->series(QStringLiteral("output")) == (QVector<double> {20.0, 32.0, 44.0}));
-    QCOMPARE(controller.compilationCount(), quint64(3));
+    QCOMPARE(controller.compilationCount(), quint64(1));
+    QCOMPARE(controller.dataPreparationCount(), quint64(3));
 
     QVERIFY(document.setDataDefinition(input, QString(), DataInterpolationMode::HoldBackward, *changedData));
     QTRY_VERIFY(!controller.isBusy());
     QTRY_VERIFY(controller.liveRun()
         && controller.liveRun()->series(QStringLiteral("output")) == (QVector<double> {20.0, 22.0, 44.0}));
-    QCOMPARE(controller.compilationCount(), quint64(4));
+    QCOMPARE(controller.compilationCount(), quint64(1));
+    QCOMPARE(controller.dataPreparationCount(), quint64(4));
     QVERIFY(controller.setLiveSimulationEnabled(false));
 }
 

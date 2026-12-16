@@ -71,6 +71,7 @@ python tests/profile/check_random_samples.py random-samples.csv
 - [标量 Literal 输入、Plan 复用与 Lock/Slider](literal-plan-reuse.md)。
 - [Model Parameters 与 Plan/画布 Slider 面板](model-parameters.md)：三类固定输入的 Plan 复用、checksum 和多面板刷新计数。
 - [Model Definition / Plan Revision](model-definition-revisions.md)：双 revision、Literal 值通知、普通积分与 Live latest-wins 的同场景基线和复核。
+- [仿真执行结构与运行值重构](simulation-value-inputs.md)：Euler/RK4、数组、Lookup、宏、随机和状态函数积分主基线，以及 Plan 缓存和 Live 辅助计数。
 - [双向 Flow 箭头](bidirectional-flow.md)：Boundary minimum 驱动的单/双向几何、双端管线裁剪和刷新计数。
 - [应用设置对话框](app-settings.md)。
 - [About 对话框](about-dialog.md)：真实对话框构造、完整版本/Qt/链接校验计数及模态交互测试边界。

@@ -138,7 +138,7 @@ void TestRunFile::completeRoundTrip()
     QVERIFY(document.setSimulationSettings({0.0, 1.0, 1.0, 1.0}));
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    const SimulationRun simulatedRun = SimulationRunner(*compiled.plan).run();
+    const SimulationRun simulatedRun = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues).run();
     QCOMPARE(simulatedRun.status(), SimulationRunStatus::Completed);
     const QString simulatedPath = directory.filePath(qds::io::RunFile::encodedFileName(QStringLiteral("Simulated")));
     QVERIFY(qds::io::RunFile::write(simulatedPath, simulatedRun, &error));

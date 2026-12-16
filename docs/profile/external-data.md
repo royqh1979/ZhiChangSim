@@ -10,6 +10,8 @@ profile-external-data.exe 10000
 
 输入为 QTemporaryDir 中一份 UTF-8 CSV，含 64 个时间点。每轮 10000 次完整加载；`shared_8_load` 每次有 8 个 DataVariable 读取同一来源。输出总耗时、归一化耗时、checksum、实际文件读取数和解析数。`plan_run` 在同一 Plan 上执行 10000 个 64 步 Run。
 
+运行值阶段 4 增加 `reload_unchanged/reload_changed`，并把输出拆为 total/load/prepare 三段时间及每次派生/复用节点数。Reload 使用同一 Plan 和真实文件读取，changed 的文件写入在计时前完成；每轮另以全量准备校验增量快照 checksum。正式 1000 次结果见 [仿真执行结构与运行值 Profile](simulation-value-inputs.md) 第 13 节。
+
 三轮原始输出为 `/r/profile-external-data-r1.txt` 至 `r3.txt`。
 
 | 场景 | 总耗时中位数 ms | μs/次 | 文件读取 | 文件解析 |

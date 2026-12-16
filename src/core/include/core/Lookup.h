@@ -3,9 +3,14 @@
 #include <QVector>
 
 #include <cstddef>
+#include <memory>
 #include <optional>
+#include <utility>
 
 namespace qds::core {
+
+class Document;
+class SimulationPlan;
 
 enum class LookupKind {
     Continuous,
@@ -46,5 +51,31 @@ private:
     QVector<double> m_x;
     QVector<double> m_y;
 };
+
+class SimulationLookupValues
+{
+public:
+    int size() const { return m_values.size(); }
+    const LookupDefinition *lookup(std::size_t index) const
+    {
+        return index < static_cast<std::size_t>(m_values.size()) ? &m_values[static_cast<int>(index)] : nullptr;
+    }
+
+    bool operator==(const SimulationLookupValues &other) const { return m_values == other.m_values; }
+    bool operator!=(const SimulationLookupValues &other) const { return !(*this == other); }
+
+private:
+    friend std::shared_ptr<const SimulationLookupValues> prepareSimulationLookupValues(
+        const SimulationPlan &plan, const Document &document);
+    explicit SimulationLookupValues(QVector<LookupDefinition> values)
+        : m_values(std::move(values))
+    {
+    }
+
+    QVector<LookupDefinition> m_values;
+};
+
+std::shared_ptr<const SimulationLookupValues> prepareSimulationLookupValues(
+    const SimulationPlan &plan, const Document &document);
 
 } // namespace qds::core

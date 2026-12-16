@@ -1,6 +1,7 @@
 #pragma once
 
 #include <core/SimulationSettings.h>
+#include <core/Data.h>
 #include <core/Lookup.h>
 #include <core/Macro.h>
 #include <core/Validation.h>
@@ -138,10 +139,37 @@ private:
 
 struct SimulationCompileResult {
     std::optional<SimulationPlan> plan;
+    std::shared_ptr<const DataSnapshot> dataSnapshot;
+    std::shared_ptr<const SimulationDataOptions> dataOptions;
+    std::shared_ptr<const SimulationLookupValues> lookupValues;
     QVector<ModelIssue> issues;
     bool cancelled = false;
 };
 
+struct SimulationDataPreparationBaseline {
+    const DataSnapshot *dataSnapshot = nullptr;
+    const SimulationDataOptions *dataOptions = nullptr;
+    const SimulationLookupValues *lookupValues = nullptr;
+    const SimulationLiteralValues *literalValues = nullptr;
+};
+
+struct SimulationDataPreparationContext {
+    const QHash<QString, DataSeries> *externalSeries = nullptr;
+    const SimulationDataOptions *dataOptions = nullptr;
+    const SimulationLookupValues *lookupValues = nullptr;
+    const SimulationLiteralValues *literalValues = nullptr;
+    const SimulationDataPreparationBaseline *baseline = nullptr;
+};
+
+struct SimulationDataPreparationResult {
+    std::shared_ptr<const DataSnapshot> dataSnapshot;
+    QVector<ModelIssue> issues;
+    int preparedDerivedCount = 0;
+    int reusedDerivedCount = 0;
+};
+
+SimulationDataPreparationResult prepareSimulationDataSnapshot(const SimulationPlan &plan, const Document &document,
+    const SimulationDataPreparationContext &context);
 SimulationCompileResult compileSimulation(const Document &document, quint64 modelPlanRevision = 0,
     const QHash<QString, DataSeries> *externalSeries = nullptr, bool assertionsEnabled = false);
 QVector<ModelIssue> validateSimulationAssertions(const Document &document);
@@ -253,13 +281,18 @@ class SimulationRunner
 public:
     using Cancellation = std::function<bool()>;
 
-    explicit SimulationRunner(const SimulationPlan &plan);
-    SimulationRunner(const SimulationPlan &plan, SimulationLiteralValues literalValues,
-        std::optional<quint32> randomSeedOverride = std::nullopt);
+    SimulationRunner(const SimulationPlan &plan, const DataSnapshot &dataSnapshot,
+        const SimulationDataOptions &dataOptions, const SimulationLookupValues &lookupValues);
+    SimulationRunner(const SimulationPlan &plan, const DataSnapshot &dataSnapshot,
+        const SimulationDataOptions &dataOptions, const SimulationLookupValues &lookupValues,
+        SimulationLiteralValues literalValues, std::optional<quint32> randomSeedOverride = std::nullopt);
     SimulationRun run(const Cancellation &cancelled = {});
 
 private:
     const SimulationPlan &m_plan;
+    const DataSnapshot &m_dataSnapshot;
+    const SimulationDataOptions &m_dataOptions;
+    const SimulationLookupValues &m_lookupValues;
     SimulationLiteralValues m_literalValues;
     std::optional<quint32> m_randomSeedOverride;
 };
@@ -285,8 +318,10 @@ class InteractiveSimulationSession
 public:
     using Cancellation = SimulationRunner::Cancellation;
 
-    InteractiveSimulationSession(const SimulationPlan &plan, SimulationLiteralValues literalValues,
-        std::optional<quint32> randomSeedOverride = std::nullopt, InteractiveSimulationSettings settings = {});
+    InteractiveSimulationSession(const SimulationPlan &plan, const DataSnapshot &dataSnapshot,
+        const SimulationDataOptions &dataOptions, const SimulationLookupValues &lookupValues,
+        SimulationLiteralValues literalValues, std::optional<quint32> randomSeedOverride = std::nullopt,
+        InteractiveSimulationSettings settings = {});
     ~InteractiveSimulationSession();
     InteractiveSimulationSession(const InteractiveSimulationSession &) = delete;
     InteractiveSimulationSession &operator=(const InteractiveSimulationSession &) = delete;

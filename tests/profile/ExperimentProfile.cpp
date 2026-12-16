@@ -124,7 +124,7 @@ int profileZeroParameterRandom(int iterations, int steps, int sampleCount, QText
 #endif
     timer.restart();
     for (int iteration = 0; iteration < iterations; ++iteration) {
-        const ExperimentResult result = evaluateExperiment(*compiled.plan, spec, SimulationLiteralValues {}, {},
+        const ExperimentResult result = evaluateExperiment(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, spec, SimulationLiteralValues {}, {},
             [&progressNotifications](int) { ++progressNotifications; });
         if (result.status != SimulationRunStatus::Completed || result.runCount != caseCount
             || result.cases.size() != caseCount || result.baseline) {
@@ -210,7 +210,7 @@ int main(int argc, char **argv)
 #endif
         timer.restart();
         for (int iteration = 0; iteration < iterations; ++iteration) {
-            const ExperimentResult result = evaluateExperiment(*fixture.compiled.plan, spec, fixture.values, {},
+            const ExperimentResult result = evaluateExperiment(*fixture.compiled.plan, *fixture.compiled.dataSnapshot, *fixture.compiled.dataOptions, *fixture.compiled.lookupValues, spec, fixture.values, {},
                 [&progressNotifications](int) { ++progressNotifications; });
             if (result.status != SimulationRunStatus::Completed || result.runCount != runCount
                 || result.cases.size() != caseCount || static_cast<bool>(result.baseline) != hasBaseline) {

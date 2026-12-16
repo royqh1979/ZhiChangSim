@@ -203,7 +203,8 @@ double SensitivityBar::scoreFor(SensitivityMetric metric) const
     return directionScore(lowerValue(metric), upperValue(metric));
 }
 
-SensitivityResult evaluateSensitivity(const SimulationPlan &plan, const QStringList &targets,
+SensitivityResult evaluateSensitivity(const SimulationPlan &plan, const DataSnapshot &dataSnapshot,
+    const SimulationDataOptions &dataOptions, const SimulationLookupValues &lookupValues, const QStringList &targets,
     SimulationLiteralValues baseValues, const SensitivityRanges &ranges,
     const SimulationRunner::Cancellation &cancelled, std::optional<QSet<QString>> modelParameters)
 {
@@ -240,7 +241,7 @@ SensitivityResult evaluateSensitivity(const SimulationPlan &plan, const QStringL
     }
     const quint32 batchSeed = plan.noiseSeed().value_or(
         static_cast<quint32>(std::chrono::high_resolution_clock::now().time_since_epoch().count()));
-    const SimulationRun baseRun = SimulationRunner(plan, baseValues, batchSeed).run(cancelled);
+    const SimulationRun baseRun = SimulationRunner(plan, dataSnapshot, dataOptions, lookupValues, baseValues, batchSeed).run(cancelled);
     ++result.runCount;
     if (baseRun.status() == SimulationRunStatus::Cancelled) {
         result.status = SimulationRunStatus::Cancelled;
@@ -304,7 +305,7 @@ SensitivityResult evaluateSensitivity(const SimulationPlan &plan, const QStringL
 
         SimulationLiteralValues lowerValues = baseValues;
         lowerValues[nameKey] = lower;
-        const SimulationRun lowerRun = SimulationRunner(plan, lowerValues, batchSeed).run(cancelled);
+        const SimulationRun lowerRun = SimulationRunner(plan, dataSnapshot, dataOptions, lookupValues, lowerValues, batchSeed).run(cancelled);
         ++result.runCount;
         if (lowerRun.status() == SimulationRunStatus::Cancelled) {
             result.status = SimulationRunStatus::Cancelled;
@@ -317,7 +318,7 @@ SensitivityResult evaluateSensitivity(const SimulationPlan &plan, const QStringL
 
         SimulationLiteralValues upperValues = baseValues;
         upperValues[nameKey] = upper;
-        const SimulationRun upperRun = SimulationRunner(plan, upperValues, batchSeed).run(cancelled);
+        const SimulationRun upperRun = SimulationRunner(plan, dataSnapshot, dataOptions, lookupValues, upperValues, batchSeed).run(cancelled);
         ++result.runCount;
         if (upperRun.status() == SimulationRunStatus::Cancelled) {
             result.status = SimulationRunStatus::Cancelled;

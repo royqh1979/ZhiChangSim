@@ -130,7 +130,8 @@ MainWindow 关闭时可以显式 reset 以完成正常会话收尾，但内存�
 | `DiagramScene::selectedModelElement/selectedComment` | 保留。返回 Document 所有的当前选择对象，仅在当前刷新/提交调用中使用；Controller/Scene 本身的寿命另由 QPointer 保护 |
 | `SimulationRun::variable` | 保留。私有、Run 发布后不可变，只用于当前查询 |
 | `DimensionReader`、ExpandedModel 查找结果 | 保留。同步展开/求值期间所有者保持存活，指针不得逃逸到长期表或异步任务 |
-| SimulationPlan 的 Bound 节点及 LookupDefinition const 指针 | 受控例外。Plan 唯一拥有 ExpandedModel 和执行 AST，内部节点使用稳定堆身份；Lookup 指针只指向同一 Plan 内的不可变定义。SimulationRunRequest 共享持有 Plan，寿命覆盖 Worker。历史 Run 不保留这些指针 |
+| SimulationPlan 的 Bound 节点及 Request 运行值指针 | Bound AST 节点受控例外：Plan 唯一拥有 ExpandedModel 和执行 AST，内部节点使用稳定堆身份。Lookup/Data 节点只存固定下标；EvaluationContext 的 LookupDefinition 指针只在求值栈内即时取得，SimulationRunRequest 共享持有 Plan、DataSnapshot、SimulationDataOptions 与 SimulationLookupValues，寿命覆盖 Worker。历史 Run 不保留这些指针 |
+| SimulationDataPreparationContext/Baseline 指针 | 只在同步准备调用栈内引用当前值和旧不可变输入；DataCompiler 不保存这些指针，结果发布后只保留新的共享 DataSnapshot。Controller 的缓存 shared_ptr 覆盖整个调用，Document 修改或后续 Request 不改变旧基线 |
 | `Evaluation.cpp::arrayOf` | 保留。std::variant 的即时 alternative 访问，Value 在递归求值调用栈中存活 |
 | `XmileFile.cpp::findElementByName/findFlowLayout` | 保留。文件内同步查询，Document/routes 在导入调用栈中存活；不为消除指针而复制完整模型或布局 |
 

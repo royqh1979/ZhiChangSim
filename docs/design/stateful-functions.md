@@ -101,7 +101,7 @@ REINITIAL 不属于此类，仍属于 CachedValue。
 - TIME SHIFT：平移 Data 的时间轴，仅限数据方程和数值/常量 shift；[TIME SHIFT](https://www.vensim.com/documentation/fn_time_shift.html)。
 - CUMULATE/CUMULATEF：数据序列累积。
 
-这类函数产生新的数据时间序列及对应时间点，不是变量历史槽或单步缓存。已实现独立 DataVariable、DataSeries、DataCompiler 和编译期 DataPlan，不新增 DataSeries FormulaNodeKind；外部文件加载尚未实现。详见 [Data 与 NA 设计](data-and-na.md)。
+这类函数产生新的数据时间序列及对应时间点，不是变量历史槽或单步缓存。已实现独立 DataVariable、DataSeries、DataCompiler 和编译期 DataLayout/DataSnapshot，不新增 DataSeries FormulaNodeKind。外部 DIRECT 文本和 DAT 导入已按各自专项实现，其它外部格式仍未实现。详见 [Data 与 NA 设计](data-and-na.md)。
 
 ## 8. QueueState：离散实体和队列
 
