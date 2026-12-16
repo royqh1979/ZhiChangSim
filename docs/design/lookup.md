@@ -63,7 +63,7 @@ LookupDefinition 以值存入 ElementSnapshot 和 ModelElement；编译时复制
 
 在当前所有权结构下，LookupDefinition 内嵌于 Plan 的 ExpandedModel，BoundLookupCall 直接绑定 Plan 内定义，Run 没有独立的 Lookup 表覆盖通道。因此任何独立或内联 Lookup 定义变化都必须同时推进 definitionRevision 和 planRevision：旧 Run 变为 Outdated，下一次求值重新编译 Plan，Live 通过 planRevision 变化触发刷新。不能把它归入可通过 SimulationLiteralValues 替换的纯数值输入。
 
-当前实现存在已确认的分类缺陷：DocumentController::setLookup() 虽产生包含 Lookup before/after 的 ChangeSet，modelChangeEffects() 却未比较 Lookup 定义，导致表内容编辑不推进上述两个 revision。§6 中“修改定义后重新编译生效”是必须具备的行为，不是对当前缺陷已修复的声明。修复时应独立覆盖独立/内联 Lookup、undo/redo、Run Current/Outdated、Plan 实际重建和 Live 刷新，不得只增加计数器而保留旧绑定。
+Lookup 编辑统一通过 ElementSnapshot 的 before/after 分类。独立或内联 LookupDefinition 的任何实际变化，包括表内容、类型以及内联定义的添加/移除，都必须同时推进 definitionRevision 和 planRevision，并发出 evaluationRequired；相同定义不推进 revision，也不请求重新求值。普通编辑和 undo/redo 使用同一规则。验收必须覆盖独立/内联 Lookup、Run Current/Outdated、Plan 实际重建和 Live 刷新，不得只增加计数器而保留旧绑定。
 
 长期若确有需要，可以另行设计 Run 级不可变 Lookup 值快照：Plan 只保存 Lookup 身份、调用结构和值槽，Request/Run 固定本次表内容，从而像 Literal Values 一样在不重编 Plan 的情况下开展对照实验。这会改变 Plan/Request/Run 的所有权、比较与持久化边界，是独立结构重构；在此之前不得通过跳过 planRevision 来冒充该能力，也不混入 Apply Model Parameters 或 Compare Parameters。完整 Runs 差异分析允许跨 definitionRevision、但要求同 planRevision，因此只有完成该值通道后，Lookup 表差异才能成为合法比较内容；当前不同 Lookup 定义的 Run 不得绕过同 Plan 门禁。
 

@@ -141,6 +141,7 @@ private slots:
     void liveSessionAndSnapshot();
     void latestValueWinsWithoutRecompilation();
     void definitionChangesControlLiveRefresh();
+    void lookupAndDataChangesRefreshLive();
     void applyRunParametersRefreshLive();
     void sessionSeedReproducesRandomRuns();
     void explicitRunAndResetIsolation();
@@ -271,6 +272,59 @@ void TestLiveSimulation::definitionChangesControlLiveRefresh()
     document.undoStack().redo();
     QTRY_VERIFY(!controller.isBusy());
     QCOMPARE(controller.compilationCount(), quint64(4));
+}
+
+void TestLiveSimulation::lookupAndDataChangesRefreshLive()
+{
+    DocumentController document;
+    const EntityId table = document.createLookup(QPointF());
+    document.renameElement(table, QStringLiteral("Rate Table"));
+    const auto initialLookup = LookupDefinition::create({0.0, 1.0}, {0.0, 2.0}, LookupKind::Continuous);
+    const auto changedLookup = LookupDefinition::create({0.0, 1.0}, {0.0, 4.0}, LookupKind::Continuous);
+    QVERIFY(initialLookup && changedLookup);
+    QVERIFY(document.setLookup(table, initialLookup));
+    const EntityId input = document.createVariable(ElementKind::Data, QPointF(0.0, 150.0));
+    document.renameElement(input, QStringLiteral("input"));
+    const auto initialData = DataSeries::create({0.0, 1.0}, {10.0, 20.0});
+    const auto changedData = DataSeries::create({0.0, 1.0}, {20.0, 40.0});
+    QVERIFY(initialData && changedData);
+    QVERIFY(document.setDataDefinition(input, QString(), DataInterpolationMode::Interpolate, *initialData));
+    const EntityId output = document.createVariable(ElementKind::Variable, QPointF(250.0, 0.0));
+    document.renameElement(output, QStringLiteral("output"));
+    document.setEquation(output, QStringLiteral("\"Rate Table\"(TIME) + input"));
+    QVERIFY(document.setSimulationSettings({0.0, 1.0, 0.5, 0.5}));
+
+    SimulationController controller(&document);
+    QVERIFY(controller.setLiveSimulationEnabled(true));
+    waitLive(controller);
+    QCOMPARE(controller.compilationCount(), quint64(1));
+    QCOMPARE(controller.liveRun()->series(QStringLiteral("output")), (QVector<double> {10.0, 16.0, 22.0}));
+    QSignalSpy ready(&controller, &SimulationController::liveRunReady);
+
+    QVERIFY(document.setLookup(table, initialLookup));
+    QVERIFY(document.setDataDefinition(input, QString(), DataInterpolationMode::Interpolate, *initialData));
+    QCoreApplication::processEvents();
+    QCOMPARE(ready.count(), 0);
+    QCOMPARE(controller.compilationCount(), quint64(1));
+
+    QVERIFY(document.setLookup(table, changedLookup));
+    QTRY_VERIFY(!controller.isBusy());
+    QTRY_VERIFY(controller.liveRun()
+        && controller.liveRun()->series(QStringLiteral("output")) == (QVector<double> {10.0, 17.0, 24.0}));
+    QCOMPARE(controller.compilationCount(), quint64(2));
+
+    QVERIFY(document.setDataDefinition(input, QString(), DataInterpolationMode::Interpolate, *changedData));
+    QTRY_VERIFY(!controller.isBusy());
+    QTRY_VERIFY(controller.liveRun()
+        && controller.liveRun()->series(QStringLiteral("output")) == (QVector<double> {20.0, 32.0, 44.0}));
+    QCOMPARE(controller.compilationCount(), quint64(3));
+
+    QVERIFY(document.setDataDefinition(input, QString(), DataInterpolationMode::HoldBackward, *changedData));
+    QTRY_VERIFY(!controller.isBusy());
+    QTRY_VERIFY(controller.liveRun()
+        && controller.liveRun()->series(QStringLiteral("output")) == (QVector<double> {20.0, 22.0, 44.0}));
+    QCOMPARE(controller.compilationCount(), quint64(4));
+    QVERIFY(controller.setLiveSimulationEnabled(false));
 }
 
 void TestLiveSimulation::applyRunParametersRefreshLive()

@@ -26,6 +26,13 @@ struct ModelIds {
     EntityId output = 0;
 };
 
+struct DefinitionModelIds {
+    EntityId table = 0;
+    EntityId input = 0;
+    double lookupValue = 2.0;
+    double dataValue = 10.0;
+};
+
 struct Counters {
     int started = 0;
     int published = 0;
@@ -50,6 +57,26 @@ ModelIds createModel(DocumentController &document, int steps)
     ids.output = document.createVariable(ElementKind::Variable, QPointF(200.0, 0.0));
     document.renameElement(ids.output, QStringLiteral("output"));
     document.setEquation(ids.output, QStringLiteral("rate"));
+    document.setSimulationSettings({0.0, static_cast<double>(steps), 1.0, 1.0});
+    return ids;
+}
+
+DefinitionModelIds createDefinitionModel(DocumentController &document, int steps)
+{
+    DefinitionModelIds ids;
+    ids.table = document.createLookup(QPointF());
+    document.renameElement(ids.table, QStringLiteral("Definition Table"));
+    if (!document.setLookup(ids.table,
+            LookupDefinition::create({0.0, 1.0}, {ids.lookupValue, ids.lookupValue}, LookupKind::Continuous)))
+        return {};
+    ids.input = document.createVariable(ElementKind::Data, QPointF(0.0, 150.0));
+    document.renameElement(ids.input, QStringLiteral("input"));
+    const auto series = DataSeries::create({0.0, 1.0}, {ids.dataValue, ids.dataValue});
+    if (!series || !document.setDataDefinition(ids.input, QString(), DataInterpolationMode::Interpolate, *series))
+        return {};
+    const EntityId output = document.createVariable(ElementKind::Variable, QPointF(250.0, 0.0));
+    document.renameElement(output, QStringLiteral("output"));
+    document.setEquation(output, QStringLiteral("\"Definition Table\"(TIME) + input"));
     document.setSimulationSettings({0.0, static_cast<double>(steps), 1.0, 1.0});
     return ids;
 }
@@ -86,6 +113,24 @@ bool waitForValue(SimulationController &controller, double value, CanvasChartWid
     return false;
 }
 
+bool waitForOutputValue(SimulationController &controller, double value, qint64 timeoutMs = 60000)
+{
+    QElapsedTimer timeout;
+    timeout.start();
+    while (timeout.elapsed() < timeoutMs) {
+        QApplication::processEvents(QEventLoop::AllEvents, 1);
+        const std::shared_ptr<const SimulationRun> run = controller.liveRun();
+        const QVector<double> output = run ? run->series(QStringLiteral("output")) : QVector<double>();
+        if (run && run->status() == SimulationRunStatus::Completed && !output.isEmpty()
+            && output.last() == value && !controller.isBusy()) {
+            QApplication::processEvents(QEventLoop::AllEvents, 1);
+            return true;
+        }
+        QThread::yieldCurrentThread();
+    }
+    return false;
+}
+
 void connectCounters(SimulationController &controller, Counters &counters, QObject *context)
 {
     QObject::connect(&controller, &SimulationController::statusChanged, context,
@@ -112,10 +157,27 @@ double runChecksum(const SimulationController &controller)
     return checksum;
 }
 
-double expectedChecksum(double value, int steps)
+double definitionChecksum(const SimulationController &controller)
+{
+    const std::shared_ptr<const SimulationRun> run = controller.liveRun();
+    if (!run)
+        return -1.0;
+    const QVector<double> values = run->series(QStringLiteral("output"));
+    double checksum = 0.0;
+    for (int index = 0; index < values.size(); ++index)
+        checksum += values[index] * (index + 1);
+    return checksum;
+}
+
+double expectedOutputChecksum(double value, int steps)
 {
     const double samples = steps + 1.0;
-    return value * (1.0 + samples * (samples + 1.0) / 2.0);
+    return value * samples * (samples + 1.0) / 2.0;
+}
+
+double expectedChecksum(double value, int steps)
+{
+    return value + expectedOutputChecksum(value, steps);
 }
 
 void report(QTextStream &out, const char *scenario, int changes, const Measurement &measurement)
@@ -165,6 +227,54 @@ Measurement measureSerial(DocumentController &document, SimulationController &co
     return measurement;
 }
 
+Measurement measureDefinitions(DocumentController &document, SimulationController &controller,
+    DefinitionModelIds &ids, int changes)
+{
+    Measurement measurement;
+    Counters counters;
+    QObject counterContext;
+    connectCounters(controller, counters, &counterContext);
+    for (int index = 0; index < changes; ++index) {
+        QElapsedTimer latency;
+        latency.start();
+        const double changedValue = index + 3.0;
+        if (index % 2 == 0) {
+            ids.lookupValue = changedValue;
+            if (!document.setLookup(ids.table, LookupDefinition::create({0.0, 1.0},
+                    {ids.lookupValue, ids.lookupValue}, LookupKind::Continuous)))
+                return {};
+        } else {
+            ids.dataValue = changedValue;
+            const auto changedSeries = DataSeries::create({0.0, 1.0}, {ids.dataValue, ids.dataValue});
+            if (!changedSeries || !document.setDataDefinition(
+                    ids.input, QString(), DataInterpolationMode::Interpolate, *changedSeries))
+                return {};
+        }
+        const auto unchangedLookup = LookupDefinition::create({0.0, 1.0},
+            {ids.lookupValue, ids.lookupValue}, LookupKind::Continuous);
+        const auto unchangedData = DataSeries::create({0.0, 1.0}, {ids.dataValue, ids.dataValue});
+        if (!unchangedLookup || !unchangedData || !document.setLookup(ids.table, unchangedLookup)
+            || !document.setDataDefinition(ids.input, QString(), DataInterpolationMode::Interpolate, *unchangedData)
+            || !waitForOutputValue(controller, ids.lookupValue + ids.dataValue))
+            return {};
+        measurement.latenciesNs.push_back(latency.nsecsElapsed());
+    }
+    QApplication::processEvents(QEventLoop::AllEvents, 1);
+    measurement.totalNs = std::accumulate(measurement.latenciesNs.begin(),
+        measurement.latenciesNs.end(), qint64(0));
+    measurement.counters = counters;
+    measurement.compilations = controller.compilationCount();
+    measurement.checksum = definitionChecksum(controller);
+    return measurement;
+}
+
+bool verifyDefinitions(const Measurement &measurement, int changes)
+{
+    return measurement.counters.started == changes && measurement.counters.published == changes
+        && measurement.compilations == static_cast<quint64>(changes + 1)
+        && measurement.latenciesNs.size() == changes && std::isfinite(measurement.checksum);
+}
+
 bool verifySerial(const Measurement &measurement, int changes, bool chart)
 {
     return measurement.counters.started == changes && measurement.counters.published == changes
@@ -203,6 +313,23 @@ int main(int argc, char **argv)
         return 4;
     report(out, "serial_controller", changes, controllerMeasurement);
     out.flush();
+
+    DocumentController definitionDocument;
+    DefinitionModelIds definitionIds = createDefinitionModel(definitionDocument, steps);
+    SimulationController definitionOnly(&definitionDocument);
+    if (!definitionIds.table || !definitionIds.input || !definitionOnly.setLiveSimulationEnabled(true)
+        || !waitForOutputValue(definitionOnly, 12.0))
+        return 12;
+    const Measurement definitionMeasurement = measureDefinitions(
+        definitionDocument, definitionOnly, definitionIds, changes);
+    if (!verifyDefinitions(definitionMeasurement, changes)
+        || definitionMeasurement.checksum
+            != expectedOutputChecksum(definitionIds.lookupValue + definitionIds.dataValue, steps))
+        return 13;
+    report(out, "definition_controller", changes, definitionMeasurement);
+    out.flush();
+    if (!definitionOnly.setLiveSimulationEnabled(false))
+        return 14;
 
     MainWindow window;
     window.show();

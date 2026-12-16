@@ -79,6 +79,8 @@ private slots:
     void namedRunsAndOverwrite();
     void modelParameterPlanReuse();
     void definitionAndRoleRevisionRules();
+    void lookupDefinitionRevisionRules();
+    void dataDefinitionRevisionRules();
     void revisionsAndReset();
     void compilationFailure();
     void stockDiagnosticSourceMapping();
@@ -648,6 +650,195 @@ void TestSimulationController::definitionAndRoleRevisionRules()
     QCOMPARE(document.planRevision(), ++planRevision);
     QVERIFY(notifications.back().modelDefinitionChanged);
     QVERIFY(notifications.back().evaluationRequired);
+}
+
+void TestSimulationController::lookupDefinitionRevisionRules()
+{
+    DocumentController document;
+    const EntityId table = document.createLookup(QPointF());
+    document.renameElement(table, QStringLiteral("Rate Table"));
+    const auto initial = LookupDefinition::create({0.0, 2.0}, {0.0, 4.0}, LookupKind::Continuous);
+    const auto changed = LookupDefinition::create({0.0, 2.0}, {0.0, 6.0}, LookupKind::Continuous);
+    QVERIFY(initial && changed);
+    QVERIFY(document.setLookup(table, initial));
+    const EntityId output = document.createVariable(ElementKind::Variable, QPointF(200.0, 0.0));
+    document.renameElement(output, QStringLiteral("output"));
+    document.setEquation(output, QStringLiteral("\"Rate Table\"(TIME)"));
+    QVERIFY(document.setSimulationSettings({0.0, 2.0, 1.0, 1.0}));
+
+    SimulationController simulation(&document);
+    QVERIFY(simulation.start(QStringLiteral("Baseline")));
+    waitCompleted(simulation);
+    QCOMPARE(simulation.compilationCount(), quint64(1));
+    QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")), (QVector<double> {0.0, 2.0, 4.0}));
+    const SimulationRun baseline = simulation.runs().front();
+    quint64 definitionRevision = document.definitionRevision();
+    quint64 planRevision = document.planRevision();
+    QVector<ChangeNotification> notifications;
+    connect(&document, &DocumentController::documentChanged, &document,
+        [&notifications](const ChangeNotification &notification) { notifications.push_back(notification); });
+
+    QVERIFY(document.setLookup(table, initial));
+    QCOMPARE(document.definitionRevision(), definitionRevision);
+    QCOMPARE(document.planRevision(), planRevision);
+    QVERIFY(!notifications.back().modelDefinitionChanged);
+    QVERIFY(!notifications.back().evaluationRequired);
+    QVERIFY(!simulation.isOutdated(baseline));
+
+    QVERIFY(document.setLookup(table, changed));
+    QCOMPARE(document.definitionRevision(), ++definitionRevision);
+    QCOMPARE(document.planRevision(), ++planRevision);
+    QVERIFY(notifications.back().modelDefinitionChanged);
+    QVERIFY(notifications.back().evaluationRequired);
+    QVERIFY(simulation.isOutdated(baseline));
+    QVERIFY(simulation.start(QStringLiteral("Changed")));
+    waitCompleted(simulation);
+    QCOMPARE(simulation.compilationCount(), quint64(2));
+    QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")), (QVector<double> {0.0, 3.0, 6.0}));
+
+    document.undoStack().undo();
+    QCOMPARE(document.definitionRevision(), ++definitionRevision);
+    QCOMPARE(document.planRevision(), ++planRevision);
+    QVERIFY(notifications.back().modelDefinitionChanged);
+    QVERIFY(notifications.back().evaluationRequired);
+    QVERIFY(simulation.start(QStringLiteral("Undone")));
+    waitCompleted(simulation);
+    QCOMPARE(simulation.compilationCount(), quint64(3));
+    QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")), baseline.series(QStringLiteral("output")));
+
+    document.undoStack().redo();
+    QCOMPARE(document.definitionRevision(), ++definitionRevision);
+    QCOMPARE(document.planRevision(), ++planRevision);
+    QVERIFY(simulation.start(QStringLiteral("Redone")));
+    waitCompleted(simulation);
+    QCOMPARE(simulation.compilationCount(), quint64(4));
+    QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")), (QVector<double> {0.0, 3.0, 6.0}));
+
+    DocumentController inlineDocument;
+    const EntityId inlined = inlineDocument.createVariable(ElementKind::Variable, QPointF());
+    inlineDocument.renameElement(inlined, QStringLiteral("output"));
+    inlineDocument.setEquation(inlined, QStringLiteral("TIME"));
+    const auto inlineInitial = LookupDefinition::create({0.0, 2.0}, {0.0, 4.0}, LookupKind::Continuous);
+    const auto inlineChanged = LookupDefinition::create({0.0, 2.0}, {0.0, 8.0}, LookupKind::Continuous);
+    QVERIFY(inlineInitial && inlineChanged);
+    quint64 inlineDefinitionRevision = inlineDocument.definitionRevision();
+    quint64 inlinePlanRevision = inlineDocument.planRevision();
+    QVERIFY(inlineDocument.setLookup(inlined, inlineInitial));
+    QCOMPARE(inlineDocument.definitionRevision(), ++inlineDefinitionRevision);
+    QCOMPARE(inlineDocument.planRevision(), ++inlinePlanRevision);
+    QVERIFY(inlineDocument.setSimulationSettings({0.0, 2.0, 1.0, 1.0}));
+    ++inlineDefinitionRevision;
+    ++inlinePlanRevision;
+    SimulationController inlineSimulation(&inlineDocument);
+    QVERIFY(inlineSimulation.start(QStringLiteral("Baseline")));
+    waitCompleted(inlineSimulation);
+    QCOMPARE(inlineSimulation.compilationCount(), quint64(1));
+    const SimulationRun inlineBaseline = inlineSimulation.runs().front();
+    QCOMPARE(inlineBaseline.series(QStringLiteral("output")), (QVector<double> {0.0, 2.0, 4.0}));
+
+    QVERIFY(inlineDocument.setLookup(inlined, inlineChanged));
+    QCOMPARE(inlineDocument.definitionRevision(), ++inlineDefinitionRevision);
+    QCOMPARE(inlineDocument.planRevision(), ++inlinePlanRevision);
+    QVERIFY(inlineSimulation.isOutdated(inlineBaseline));
+    QVERIFY(inlineSimulation.start(QStringLiteral("Changed")));
+    waitCompleted(inlineSimulation);
+    QCOMPARE(inlineSimulation.compilationCount(), quint64(2));
+    QCOMPARE(inlineSimulation.lastRun()->series(QStringLiteral("output")), (QVector<double> {0.0, 4.0, 8.0}));
+
+    QVERIFY(inlineDocument.setLookup(inlined, std::nullopt));
+    QCOMPARE(inlineDocument.definitionRevision(), ++inlineDefinitionRevision);
+    QCOMPARE(inlineDocument.planRevision(), ++inlinePlanRevision);
+    QVERIFY(inlineSimulation.start(QStringLiteral("Removed")));
+    waitCompleted(inlineSimulation);
+    QCOMPARE(inlineSimulation.compilationCount(), quint64(3));
+    QCOMPARE(inlineSimulation.lastRun()->series(QStringLiteral("output")), (QVector<double> {0.0, 1.0, 2.0}));
+}
+
+void TestSimulationController::dataDefinitionRevisionRules()
+{
+    DocumentController document;
+    const EntityId input = document.createVariable(ElementKind::Data, QPointF());
+    document.renameElement(input, QStringLiteral("input"));
+    const auto initial = DataSeries::create({0.0, 1.0, 2.0}, {10.0, 20.0, 40.0});
+    const auto changed = DataSeries::create({0.0, 1.0, 2.0}, {20.0, 40.0, 80.0});
+    QVERIFY(initial && changed);
+    QVERIFY(document.setDataDefinition(input, QString(), DataInterpolationMode::Interpolate, *initial));
+    const EntityId output = document.createVariable(ElementKind::Variable, QPointF(200.0, 0.0));
+    document.renameElement(output, QStringLiteral("output"));
+    document.setEquation(output, QStringLiteral("input"));
+    QVERIFY(document.setSimulationSettings({0.0, 2.0, 0.5, 0.5}));
+
+    SimulationController simulation(&document);
+    QVERIFY(simulation.start(QStringLiteral("Baseline")));
+    waitCompleted(simulation);
+    QCOMPARE(simulation.compilationCount(), quint64(1));
+    QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")),
+        (QVector<double> {10.0, 15.0, 20.0, 30.0, 40.0}));
+    const SimulationRun baseline = simulation.runs().front();
+    quint64 definitionRevision = document.definitionRevision();
+    quint64 planRevision = document.planRevision();
+    QVector<ChangeNotification> notifications;
+    connect(&document, &DocumentController::documentChanged, &document,
+        [&notifications](const ChangeNotification &notification) { notifications.push_back(notification); });
+
+    QVERIFY(document.setDataDefinition(input, QString(), DataInterpolationMode::Interpolate, *initial));
+    QCOMPARE(document.definitionRevision(), definitionRevision);
+    QCOMPARE(document.planRevision(), planRevision);
+    QVERIFY(!notifications.back().modelDefinitionChanged);
+    QVERIFY(!notifications.back().evaluationRequired);
+    QVERIFY(!simulation.isOutdated(baseline));
+
+    QVERIFY(document.setDataDefinition(input, QString(), DataInterpolationMode::Interpolate, *changed));
+    QCOMPARE(document.definitionRevision(), ++definitionRevision);
+    QCOMPARE(document.planRevision(), ++planRevision);
+    QVERIFY(notifications.back().modelDefinitionChanged);
+    QVERIFY(notifications.back().evaluationRequired);
+    QVERIFY(simulation.isOutdated(baseline));
+    QVERIFY(simulation.start(QStringLiteral("Changed series")));
+    waitCompleted(simulation);
+    QCOMPARE(simulation.compilationCount(), quint64(2));
+    QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")),
+        (QVector<double> {20.0, 30.0, 40.0, 60.0, 80.0}));
+
+    document.undoStack().undo();
+    QCOMPARE(document.definitionRevision(), ++definitionRevision);
+    QCOMPARE(document.planRevision(), ++planRevision);
+    QVERIFY(simulation.start(QStringLiteral("Undone series")));
+    waitCompleted(simulation);
+    QCOMPARE(simulation.compilationCount(), quint64(3));
+    QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")), baseline.series(QStringLiteral("output")));
+
+    document.undoStack().redo();
+    QCOMPARE(document.definitionRevision(), ++definitionRevision);
+    QCOMPARE(document.planRevision(), ++planRevision);
+    QVERIFY(simulation.start(QStringLiteral("Redone series")));
+    waitCompleted(simulation);
+    QCOMPARE(simulation.compilationCount(), quint64(4));
+    QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")),
+        (QVector<double> {20.0, 30.0, 40.0, 60.0, 80.0}));
+    const SimulationRun changedSeriesRun = simulation.runs().front();
+
+    ElementSnapshot holdBackward = *document.document().capture(input);
+    holdBackward.dataInterpolation = DataInterpolationMode::HoldBackward;
+    QVERIFY(document.applyDefinition(holdBackward));
+    QCOMPARE(document.definitionRevision(), ++definitionRevision);
+    QCOMPARE(document.planRevision(), ++planRevision);
+    QVERIFY(notifications.back().modelDefinitionChanged);
+    QVERIFY(notifications.back().evaluationRequired);
+    QVERIFY(simulation.isOutdated(changedSeriesRun));
+    QVERIFY(simulation.start(QStringLiteral("Changed interpolation")));
+    waitCompleted(simulation);
+    QCOMPARE(simulation.compilationCount(), quint64(5));
+    QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")),
+        (QVector<double> {20.0, 20.0, 40.0, 40.0, 80.0}));
+
+    document.undoStack().undo();
+    QCOMPARE(document.definitionRevision(), ++definitionRevision);
+    QCOMPARE(document.planRevision(), ++planRevision);
+    QVERIFY(simulation.start(QStringLiteral("Undone interpolation")));
+    waitCompleted(simulation);
+    QCOMPARE(simulation.compilationCount(), quint64(6));
+    QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")), changedSeriesRun.series(QStringLiteral("output")));
 }
 
 void TestSimulationController::revisionsAndReset()

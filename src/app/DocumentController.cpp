@@ -334,7 +334,9 @@ ModelChangeEffects modelChangeEffects(const ElementChangeRecord &record)
     const ElementSnapshot &after = *record.after;
     if (before.kind != after.kind || before.displayName != after.displayName
         || before.dimensions != after.dimensions || before.elementEquations != after.elementEquations
-        || before.unit != after.unit || before.flowEndpoints != after.flowEndpoints)
+        || before.unit != after.unit || before.flowEndpoints != after.flowEndpoints
+        || before.lookup != after.lookup || before.dataInterpolation != after.dataInterpolation
+        || before.rawSeries != after.rawSeries)
         return {true, true, true};
 
     ModelChangeEffects effects;
