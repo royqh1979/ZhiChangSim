@@ -35,7 +35,7 @@ SimulationRun runDocument(Document &document)
             qWarning() << issue.code << issue.message;
         qFatal("Unexpected SIMULTANEOUS compilation failure");
     }
-    return SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
+    return SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues).run();
 }
 
 bool hasIssue(const SimulationCompileResult &result, const QString &code)
@@ -128,7 +128,7 @@ void TestSimultaneous::multipleDriversAndSnapshots()
     qds_simultaneous_profile::reset();
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
+    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues).run();
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     for (int index = 0; index < run.times().size(); ++index) {
         QVERIFY(std::abs(run.series("x")[index] - 2.0) < 1e-8);
@@ -142,7 +142,7 @@ void TestSimultaneous::multipleDriversAndSnapshots()
     qds_simultaneous_profile::reset();
     const SimulationCompileResult eulerCompiled = compileSimulation(document);
     QVERIFY(eulerCompiled.plan);
-    QCOMPARE(SimulationRunner(*eulerCompiled.plan, *eulerCompiled.dataSnapshot, *eulerCompiled.lookupValues).run().status(), SimulationRunStatus::Completed);
+    QCOMPARE(SimulationRunner(*eulerCompiled.plan, *eulerCompiled.dataSnapshot, *eulerCompiled.dataOptions, *eulerCompiled.lookupValues).run().status(), SimulationRunStatus::Completed);
     QCOMPARE(qds_simultaneous_profile::previousTimeRestores, 0);
 
     Document initialOnly;
@@ -155,7 +155,7 @@ void TestSimultaneous::multipleDriversAndSnapshots()
                 qWarning() << issue.code << issue.message;
         }
         QVERIFY(initialCompiled.plan);
-        const SimulationRun initialRun = SimulationRunner(*initialCompiled.plan, *initialCompiled.dataSnapshot, *initialCompiled.lookupValues).run();
+        const SimulationRun initialRun = SimulationRunner(*initialCompiled.plan, *initialCompiled.dataSnapshot, *initialCompiled.dataOptions, *initialCompiled.lookupValues).run();
         QCOMPARE(initialRun.status(), SimulationRunStatus::Completed);
         for (const double value : initialRun.series("x"))
             QVERIFY(std::abs(value) < 1e-8);
@@ -178,7 +178,7 @@ void TestSimultaneous::nonConvergenceAndCancellation()
     int checks = 0;
     const SimulationCompileResult cancelCompiled = compileSimulation(document);
     QVERIFY(cancelCompiled.plan);
-    const SimulationRun cancelled = SimulationRunner(*cancelCompiled.plan, *cancelCompiled.dataSnapshot, *cancelCompiled.lookupValues).run([&checks] {
+    const SimulationRun cancelled = SimulationRunner(*cancelCompiled.plan, *cancelCompiled.dataSnapshot, *cancelCompiled.dataOptions, *cancelCompiled.lookupValues).run([&checks] {
         return ++checks > 50;
     });
     QCOMPARE(cancelled.status(), SimulationRunStatus::Cancelled);
@@ -251,7 +251,7 @@ void TestSimultaneous::vensimExample()
             qWarning() << issue.code << issue.message;
     }
     QVERIFY(compiled.plan);
-    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
+    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues).run();
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     QVERIFY(run.issues().isEmpty());
     const QVector<double> actual = run.series("capacity_utilization");

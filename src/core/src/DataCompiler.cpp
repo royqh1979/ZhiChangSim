@@ -73,9 +73,11 @@ bool addDataValues(const Value &left, const Value &right, Value &output)
 class DataCompiler
 {
 public:
-    DataCompiler(const Document &document, const QHash<QString, DataSeries> *externalSeries)
+    DataCompiler(const Document &document, const QHash<QString, DataSeries> *externalSeries,
+        const DataCompilationInput *input)
         : m_document(document)
         , m_externalSeries(externalSeries)
+        , m_input(input)
     {
     }
 
@@ -245,6 +247,12 @@ private:
         return true;
     }
 
+    DataInterpolationMode interpolationMode(const DataVariable &data) const
+    {
+        return m_input ? m_input->interpolationModes.value(data.id(), data.interpolationMode())
+            : data.interpolationMode();
+    }
+
     bool visit(EntityId id)
     {
         const int mark = m_marks.value(id, 0);
@@ -261,16 +269,29 @@ private:
                 return false;
         }
         const bool external = isExternalDataFormula(data->formula());
+        const bool raw = !external && !data->formula().root() && data->elementEquations().empty();
+        const bool derivedData = !external && !raw;
+        const bool hasPrevious = m_input && m_input->previousSeries.contains(id);
+        bool reused = false;
         DataSeries series;
+        if (derivedData && hasPrevious && m_input->reuseUnchangedDerived) {
+            const QSet<EntityId> dependencies = m_dependencies.value(id);
+            const bool dependenciesUnchanged = std::all_of(dependencies.begin(), dependencies.end(),
+                [this](EntityId dependency) { return m_inputsUnchanged.value(dependency, false); });
+            if (dependenciesUnchanged) {
+                series = m_input->previousSeries.value(id);
+                reused = true;
+            }
+        }
         if (external) {
             if (!m_externalSeries || !m_externalSeries->contains(data->nameKey())) {
                 addIssue(id, "External Data was not loaded", "missing-external-data", data->formula().root()->span());
                 return false;
             }
             series = m_externalSeries->value(data->nameKey());
-        } else if (!data->formula().root() && data->elementEquations().empty()) {
+        } else if (raw) {
             series = data->rawSeries();
-        } else {
+        } else if (!reused) {
             auto derived = derive(*data);
             if (!derived)
                 return false;
@@ -282,6 +303,18 @@ private:
                 external ? "invalid-external-data-layout" : "invalid-data-layout",
                 data->formula().root() ? data->formula().root()->span() : SourceSpan {});
             return false;
+        }
+        if (derivedData) {
+            if (reused)
+                ++m_result.reusedDerivedCount;
+            else
+                ++m_result.preparedDerivedCount;
+        }
+        if (m_input && m_input->reuseUnchangedDerived) {
+            const bool sameSeries = hasPrevious && m_input->previousSeries.value(id) == series;
+            const bool sameMode = m_input->previousInterpolationModes.contains(id)
+                && m_input->previousInterpolationModes.value(id) == interpolationMode(*data);
+            m_inputsUnchanged.insert(id, sameSeries && sameMode);
         }
         m_result.series.insert(id, std::move(series));
         m_marks.insert(id, 2);
@@ -376,7 +409,7 @@ private:
         const auto dependencies = m_dependencies.value(owner);
         for (const EntityId id : dependencies) {
             const auto *data = static_cast<const DataVariable *>(m_document.find(id));
-            const Value value = sampleData(m_result.series.value(id), data->interpolationMode(), time);
+            const Value value = sampleData(m_result.series.value(id), interpolationMode(*data), time);
             m_currentSamples.insert(id, value);
             const bool available = isAvailableData(value);
             allAvailable = allAvailable && available;
@@ -581,9 +614,11 @@ private:
 
     const Document &m_document;
     const QHash<QString, DataSeries> *m_externalSeries = nullptr;
+    const DataCompilationInput *m_input = nullptr;
     DataCompilationResult m_result;
     QHash<EntityId, QSet<EntityId>> m_dependencies;
     QHash<EntityId, int> m_marks;
+    QHash<EntityId, bool> m_inputsUnchanged;
     QHash<EntityId, double> m_constants;
     QHash<EntityId, Value> m_currentSamples;
     double m_replacement = 0.0;
@@ -596,9 +631,9 @@ private:
 } // namespace
 
 DataCompilationResult compileDataSeries(const Document &document,
-    const QHash<QString, DataSeries> *externalSeries)
+    const QHash<QString, DataSeries> *externalSeries, const DataCompilationInput *input)
 {
-    return DataCompiler(document, externalSeries).run();
+    return DataCompiler(document, externalSeries, input).run();
 }
 
 } // namespace qds::core

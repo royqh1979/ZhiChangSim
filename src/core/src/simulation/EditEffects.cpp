@@ -15,14 +15,20 @@ SimulationEditEffects simulationEditEffects(const ElementChangeRecord &record)
     if (before.kind != after.kind || before.displayName != after.displayName
         || before.dimensions != after.dimensions || before.elementEquations != after.elementEquations
         || before.unit != after.unit || before.flowEndpoints != after.flowEndpoints
-        || before.dataInterpolation != after.dataInterpolation
-        || before.rawSeries != after.rawSeries || before.boundaryCheck != after.boundaryCheck)
+        || before.boundaryCheck != after.boundaryCheck)
         return {true, true, true};
 
-    if (before.lookup != after.lookup)
-        return {true, before.lookup.has_value() != after.lookup.has_value(), true};
-
     SimulationEditEffects effects;
+    if (before.kind == ElementKind::Data
+        && (before.dataInterpolation != after.dataInterpolation || before.rawSeries != after.rawSeries)) {
+        effects.definitionChanged = true;
+        effects.evaluationRequired = true;
+    }
+    if (before.lookup != after.lookup) {
+        effects.definitionChanged = true;
+        effects.planChanged = before.lookup.has_value() != after.lookup.has_value();
+        effects.evaluationRequired = true;
+    }
     if (before.modelParameter != after.modelParameter)
         effects.definitionChanged = true;
     const bool equationChanged = before.equation != after.equation;

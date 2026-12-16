@@ -83,7 +83,8 @@ ExperimentMatrixResult buildExperimentMatrix(const ExperimentSpec &spec,
 using ExperimentProgressCallback = std::function<void(int)>;
 
 ExperimentResult evaluateExperiment(const SimulationPlan &plan, const DataSnapshot &dataSnapshot,
-    const SimulationLookupValues &lookupValues, const ExperimentSpec &spec, SimulationLiteralValues baseValues, const SimulationRunner::Cancellation &cancelled = {},
+    const SimulationDataOptions &dataOptions, const SimulationLookupValues &lookupValues, const ExperimentSpec &spec,
+    SimulationLiteralValues baseValues, const SimulationRunner::Cancellation &cancelled = {},
     const ExperimentProgressCallback &progress = {});
 
 enum class ExperimentProfilePhase {

@@ -1,6 +1,6 @@
 # 仿真执行结构、运行值与数据快照顶层设计
 
-状态：顶层方案已评审，阶段 0、1、2 已完成；阶段 3 已获授权，尚未实施，其余阶段尚未实施。当前版本已将 DataSeries 和 LookupDefinition 移出 SimulationPlan，分别由 DataSnapshot、SimulationLookupValues 固定到 Request；外部文件内容仍随编译形成新快照，尚无独立 Reload 入口。现阶段行为见 [Lookup 设计](lookup.md)、[Data 与 NA 设计](data-and-na.md) 和 [外部数据设计](external-data.md)。实施计划见 [仿真执行结构与运行值重构计划](../history/2026-12-16-simulation-value-inputs.md)。
+状态：顶层方案已评审，阶段 0、1、2、3 已完成；阶段 3 已通过专项测试、Profile 和 Release/Debug 全量回归，等待用户审核，其余阶段尚未实施。当前版本已将 DataSeries、DataInterpolationMode 和 LookupDefinition 移出 SimulationPlan，分别由 DataSnapshot、SimulationDataOptions、SimulationLookupValues 固定到 Request；外部文件内容仍随编译形成新快照，尚无独立 Reload 入口。现阶段行为见 [Lookup 设计](lookup.md)、[Data 与 NA 设计](data-and-na.md) 和 [外部数据设计](external-data.md)。实施计划见 [仿真执行结构与运行值重构计划](../history/2026-12-16-simulation-value-inputs.md)。
 
 ## 1. 目标与原则
 
@@ -20,7 +20,7 @@
 | SimulationPlanCacheKey | 判断执行结构是否可复用，包括模型 Plan revision 和真实编译选项 |
 | SimulationPlan | 公式 AST、槽位、DataLayout、依赖图、调度和外部来源结构，不保存可写运行状态 |
 | DataSnapshot | 一次准备后不可变的实际 DataSeries 集合，统一承载手工、外部和派生数据 |
-| SimulationRunRequest | 固定 Plan、DataSnapshot、Lookup/Literal 值和运行选项，保证 Worker 寿命 |
+| SimulationRunRequest | 固定 Plan、DataSnapshot、DataOptions、Lookup/Literal 值和运行选项，保证 Worker 寿命 |
 | Runner | 初始化时一次绑定固定槽位，执行采样、查询和积分 |
 | SimulationRun | 不可变历史结果；本重构不自动扩张为完整输入归档 |
 
@@ -71,7 +71,7 @@ Data-only 派生计算 ─────────┘
 ```text
 SimulationPlanCacheKey 变化 → 编译新 SimulationPlan
 数据来源变化/显式 Reload/相关输入变化 → 准备新 DataSnapshot
-建立 Request → 固定 Plan + DataSnapshot + Lookup/Literal/选项
+建立 Request → 固定 Plan + DataSnapshot + DataOptions + Lookup/Literal/选项
 Runner 初始化 → 按固定下标/指针一次绑定
 ```
 
@@ -170,3 +170,33 @@ Runner 初始化 → 按固定下标/指针一次绑定
 5. 原始/派生/外部 Data、NA、数组、Euler/RK4、QDS 重开和既有黄金结果不回归。
 
 Profile 使用阶段 1 交错基线方法，重点记录 Lookup 编译/求解、派生准备次数、外部文件读取、普通积分、Data bound Run 和 Live。纯 Lookup 值编辑应保持 Plan 编译数不变；不为消除必要的数据准备而引入内容哈希或可变 Plan。
+
+## 10. 阶段 3 实施约定
+
+### 10.1 Request DataOptions 与执行绑定
+
+- 新增与 DataLayout 同下标的不可变 `SimulationDataOptions`，只保存每个 Data 的 `DataInterpolationMode`。`prepareSimulationDataOptions(plan, currentDocument)` 按 nameKey 固定当前 Document 的取数方式；编译成功时同时发布默认 DataOptions。DataLayout 和 ExpandedVariable 不再保存取数方式，Document 仍是其唯一可写权威。
+- SimulationCompileResult 依次发布 Plan、DataSnapshot、DataOptions、LookupValues。SimulationRunRequest、ExperimentRunRequest、Runner、Interactive、Sensitivity 和 Experiment 显式固定/共享同一 DataOptions；普通 Data 引用按 Request 下标取 mode，GET DATA BETWEEN TIMES 继续使用函数参数指定的 mode，不被 DataOptions 覆盖。
+- DataSnapshot 继续按 Plan 下标保存原始、外部和派生 DataSeries，不拆成第二套原始值容器，也不把 mode 混入序列值。旧 Request 的 Snapshot/DataOptions/LookupValues 保持不变；数组形状和 Data 公式仍属 Plan 结构。
+
+### 10.2 编辑分类与准备触发
+
+- 已有原始 DataSeries 或 DataInterpolationMode 实际变化推进 definitionRevision、发出 evaluationRequired，但不推进 planRevision；旧 Run Outdated，新 Run/Live 复用 Plan。Data 公式、元素公式、来源函数、维度、名称、类型及原始/派生来源切换仍推进双 revision。
+- 同一命令同时修改 Data 内容/取数方式和结构字段时按结构编辑处理，不能被纯值规则提前吞掉。相同快照不推进 revision；普通编辑和 undo/redo 共用同一分类。
+- Controller 缓存最近数据准备时的 definitionRevision、DataOptions、LookupValues 和 LiteralValues。definitionRevision 或任一运行输入变化时调用统一准备入口；完全无变化不准备。Plan 重编、reset 或编译失败不携带旧基线。
+
+### 10.3 单入口增量准备
+
+- `prepareSimulationDataSnapshot` 接收当前 DataOptions/LookupValues/LiteralValues，以及可选的只读准备基线。基线只在同一次同步调用中引用旧 DataSnapshot 和旧输入，不进入 Request，不形成新的长期权威；跨 Document 对齐仍只使用 Plan nameKey。
+- DataCompiler 继续负责同一 Data-only DAG、诊断、求值和布局校验。增量准备先取得当前原始/外部序列，再按既有拓扑访问派生节点；不得为复用另建依赖图或另一套派生算法。
+- 原始或外部节点的当前序列与基线相同则共享旧 DataSeries，不同则替换。派生节点只有在全部 Data 依赖的“序列内容和取数方式”均未变化、且 Lookup/Literal 输入未变化时才复用旧结果；否则用同一 derive 路径重算。节点自身 mode 不影响其派生序列，但其变化必须使下游依赖失效。
+- Lookup 或 Literal 任一变化时保守重算全部派生 Data，原始/外部相同序列仍可共享；本阶段不做逐常量精细影响分析、内容哈希或按节点缓存多个历史版本。外部文件仍使用缓存 externalSeries，不因手工 Data 编辑重读文件。
+- 准备结果记录本次实际派生节点数和复用节点数，供正式测试与 Profile 验证“只重算受影响分支”；这些计数不是另一份执行状态。任一诊断失败不发布半成品，旧缓存和旧 Request 不变。
+
+### 10.4 验收矩阵
+
+1. 原始标量/数组、空序列、样本时间变化、标量/元素 NA 和四种 mode：验证数值、双 revision、Plan 编译计数、Run Outdated、Live、undo/redo 和 QDS 重开。
+2. 同一 Plan 的两组 DataSnapshot/DataOptions 隔离普通引用、GET DATA、Euler/RK4、Sensitivity/Experiment 和 Interactive；旧 Worker/Request 结果不受后续编辑影响。
+3. 分支 Data-only DAG 分别修改叶值、叶 mode、中间节点 mode、Lookup 和 Literal，断言实际派生/复用节点数及结果；无关节点共享，受影响下游全部更新，失败诊断保持。
+4. 原始值与公式/维度/来源同时变化、no-op、reset、缓存重编、外部 Data 与手工 Data 混合，验证结构重编优先且文件读取次数不变。
+5. Profile 使用阶段 2 的交错基线，记录普通积分、Data bound Run、全量/增量派生准备、分配、编译/准备/复用计数和 checksum；不得只以 Live 总耗时声称增量准备有效。

@@ -66,7 +66,7 @@ int main(int argc, char **argv)
                 return 4;
             }
             timer.restart();
-            const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
+            const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues).run();
             runNs += timer.nsecsElapsed();
             if (run.status() != SimulationRunStatus::Completed) {
                 QTextStream(stderr) << fileName << ": run failed\n";

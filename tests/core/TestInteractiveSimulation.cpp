@@ -184,9 +184,9 @@ Document makeScenario(int scenario, IntegrationMethod method)
 }
 
 SimulationLiteralValues sourceLiteralValues(const SimulationPlan &plan, const DataSnapshot &dataSnapshot,
-    const SimulationLookupValues &lookupValues)
+    const SimulationDataOptions &dataOptions, const SimulationLookupValues &lookupValues)
 {
-    const SimulationRun source = SimulationRunner(plan, dataSnapshot, lookupValues).run();
+    const SimulationRun source = SimulationRunner(plan, dataSnapshot, dataOptions, lookupValues).run();
     SimulationLiteralValues values;
     for (const RunVariableInfo &variable : plan.outputVariables()) {
         if (!variable.inputKind())
@@ -305,20 +305,20 @@ void TestInteractiveSimulation::steppingMatchesDirectRun()
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY2(compiled.plan, "Scenario must compile");
     constexpr quint32 seed = 748392;
-    const SimulationLiteralValues literals = sourceLiteralValues(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues);
-    const SimulationRun direct = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues, literals, seed).run();
+    const SimulationLiteralValues literals = sourceLiteralValues(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues);
+    const SimulationRun direct = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, literals, seed).run();
 
-    InteractiveSimulationSession multi(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues, literals, seed);
+    InteractiveSimulationSession multi(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, literals, seed);
     multi.initialize();
     expectSameRun(multi.advance(8), direct);
 
-    InteractiveSimulationSession single(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues, literals, seed);
+    InteractiveSimulationSession single(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, literals, seed);
     single.initialize();
     for (int step = 0; step < 8; ++step)
         single.advance(1);
     expectSameRun(single.currentResult(), direct);
 
-    InteractiveSimulationSession grouped(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues, literals, seed);
+    InteractiveSimulationSession grouped(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, literals, seed);
     grouped.initialize();
     for (const quint64 steps : {quint64(1), quint64(3), quint64(2), quint64(2)})
         grouped.advance(steps);
@@ -339,7 +339,7 @@ void TestInteractiveSimulation::logReplayMatchesOriginalPath()
     QVERIFY2(compiled.plan, "Scenario must compile");
     constexpr quint32 seed = 748392;
 
-    InteractiveSimulationSession session(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues, sourceLiteralValues(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues), seed);
+    InteractiveSimulationSession session(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, sourceLiteralValues(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues), seed);
     session.initialize();
     session.advance(4);
     const SimulationRun middle = session.currentResult();
@@ -362,9 +362,9 @@ void TestInteractiveSimulation::checkpointReplayMatchesFullReplay()
     QVERIFY2(compiled.plan, "Scenario must compile");
     qds_checkpoint_profile::reset();
     constexpr quint32 seed = 748392;
-    const SimulationLiteralValues literals = sourceLiteralValues(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues);
-    InteractiveSimulationSession cached(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues, literals, seed, InteractiveSimulationSettings(4));
-    InteractiveSimulationSession uncached(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues, literals, seed, InteractiveSimulationSettings(0));
+    const SimulationLiteralValues literals = sourceLiteralValues(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues);
+    InteractiveSimulationSession cached(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, literals, seed, InteractiveSimulationSettings(4));
+    InteractiveSimulationSession uncached(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, literals, seed, InteractiveSimulationSettings(0));
     cached.initialize();
     uncached.initialize();
     expectSameRun(cached.advance(4), uncached.advance(4));
@@ -390,9 +390,9 @@ void TestInteractiveSimulation::checkpointInputsBranchesAndEviction()
     document.setSimulationSettings({0.0, 8.0, 0.25, 0.5, IntegrationMethod::RungeKutta4});
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    InteractiveSimulationSession cached(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues, {}, 1234,
+    InteractiveSimulationSession cached(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, {}, 1234,
         InteractiveSimulationSettings(4));
-    InteractiveSimulationSession uncached(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues, {}, 1234,
+    InteractiveSimulationSession uncached(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, {}, 1234,
         InteractiveSimulationSettings(0));
     const QVector<InteractiveSimulationSession *> sessions {&cached, &uncached};
     for (InteractiveSimulationSession *session : sessions) {
@@ -415,8 +415,8 @@ void TestInteractiveSimulation::checkpointInputsBranchesAndEviction()
     expectSameRun(cached.rewind(12), uncached.rewind(12));
     QVERIFY(cached.editLog().isEmpty());
 
-    InteractiveSimulationSession evicting(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues, {}, 1234, InteractiveSimulationSettings(2));
-    InteractiveSimulationSession baseline(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues, {}, 1234, InteractiveSimulationSettings(0));
+    InteractiveSimulationSession evicting(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, {}, 1234, InteractiveSimulationSettings(2));
+    InteractiveSimulationSession baseline(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, {}, 1234, InteractiveSimulationSettings(0));
     evicting.initialize();
     baseline.initialize();
     expectSameRun(evicting.advance(20), baseline.advance(20));
@@ -424,7 +424,7 @@ void TestInteractiveSimulation::checkpointInputsBranchesAndEviction()
     expectSameRun(evicting.rewind(18), baseline.rewind(18));
     QCOMPARE(qds_checkpoint_profile::cachedRestores, quint64(0));
     QCOMPARE(qds_checkpoint_profile::fullReplays, quint64(2));
-    InteractiveSimulationSession evictingAgain(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues, {}, 1234, InteractiveSimulationSettings(2));
+    InteractiveSimulationSession evictingAgain(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, {}, 1234, InteractiveSimulationSettings(2));
     evictingAgain.initialize();
     evictingAgain.advance(20);
     QCOMPARE(qds_checkpoint_profile::captures, quint64(10));
@@ -437,14 +437,14 @@ void TestInteractiveSimulation::checkpointDisabledAndReset()
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
     qds_checkpoint_profile::reset();
-    InteractiveSimulationSession disabled(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues, {}, 1234, InteractiveSimulationSettings(0));
+    InteractiveSimulationSession disabled(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, {}, 1234, InteractiveSimulationSettings(0));
     disabled.initialize();
     disabled.advance(8);
     QCOMPARE(qds_checkpoint_profile::captures, quint64(0));
     disabled.rewind(4);
     QCOMPARE(qds_checkpoint_profile::fullReplays, quint64(1));
 
-    InteractiveSimulationSession session(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues, {}, 1234, InteractiveSimulationSettings(2));
+    InteractiveSimulationSession session(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, {}, 1234, InteractiveSimulationSettings(2));
     session.initialize();
     session.advance(6);
     QVERIFY(qds_checkpoint_profile::captures > 0);
@@ -461,7 +461,7 @@ void TestInteractiveSimulation::manualInputAndBranchReplay()
     Document document = exponentialDocument(IntegrationMethod::Euler);
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    InteractiveSimulationSession session(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues, {}, 1234);
+    InteractiveSimulationSession session(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, {}, 1234);
     session.initialize();
     session.advance(2);
     QVERIFY(session.setCurrentValue(QStringLiteral("stock"), 10.0) == std::nullopt);
@@ -492,7 +492,7 @@ void TestInteractiveSimulation::manualInputDefinesCurrentStep()
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
 
-    InteractiveSimulationSession stockSession(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues, {});
+    InteractiveSimulationSession stockSession(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, {});
     stockSession.initialize();
     QVERIFY(stockSession.setCurrentValue(QStringLiteral("stock"), 10.0) == std::nullopt);
     QCOMPARE(stockSession.currentValue(QStringLiteral("stock")), std::optional<double>(10.0));
@@ -504,7 +504,7 @@ void TestInteractiveSimulation::manualInputDefinesCurrentStep()
     QCOMPARE(stockSession.currentValue(QStringLiteral("growth")), std::optional<double>(12.5));
     QCOMPARE(stockSession.currentResult().series("growth"), (QVector<double> {10.0}));
 
-    InteractiveSimulationSession flowSession(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues, {});
+    InteractiveSimulationSession flowSession(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, {});
     flowSession.initialize();
     QVERIFY(flowSession.setCurrentValue(QStringLiteral("growth"), 20.0) == std::nullopt);
     flowSession.advance(1);
@@ -527,7 +527,7 @@ void TestInteractiveSimulation::manualInputDefinesCurrentStep()
     literalDocument.setSimulationSettings({0.0, 1.0, 0.25, 0.25});
     const SimulationCompileResult literalCompiled = compileSimulation(literalDocument);
     QVERIFY(literalCompiled.plan);
-    InteractiveSimulationSession literalSession(*literalCompiled.plan, *literalCompiled.dataSnapshot, *literalCompiled.lookupValues, {{QStringLiteral("input"), 1.0}, {QStringLiteral("stock"), 0.0}});
+    InteractiveSimulationSession literalSession(*literalCompiled.plan, *literalCompiled.dataSnapshot, *literalCompiled.dataOptions, *literalCompiled.lookupValues, {{QStringLiteral("input"), 1.0}, {QStringLiteral("stock"), 0.0}});
     literalSession.initialize();
     QVERIFY(literalSession.setCurrentValue(QStringLiteral("input"), 3.0) == std::nullopt);
     QCOMPARE(literalSession.currentValue(QStringLiteral("twice")), std::optional<double>(2.0));
@@ -542,7 +542,7 @@ void TestInteractiveSimulation::coalescesCurrentStepEdits()
     Document document = exponentialDocument(IntegrationMethod::Euler);
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    InteractiveSimulationSession session(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues, {}, 1234);
+    InteractiveSimulationSession session(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, {}, 1234);
     session.initialize();
 
     QVERIFY(!session.setCurrentValue(QStringLiteral("stock"), 3.0));
@@ -587,7 +587,7 @@ void TestInteractiveSimulation::holdKeepsCurrentValues()
     Document document = exponentialDocument(IntegrationMethod::Euler);
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    InteractiveSimulationSession session(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues, {}, 1234);
+    InteractiveSimulationSession session(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, {}, 1234);
     session.initialize();
 
     QVERIFY(!session.holdCurrentValue(QStringLiteral("stock")));
@@ -635,7 +635,7 @@ void TestInteractiveSimulation::holdValidationAndReset()
     Document document = statefulDocument(IntegrationMethod::Euler);
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    InteractiveSimulationSession session(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues, {}, 1234);
+    InteractiveSimulationSession session(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, {}, 1234);
     session.initialize();
     QVERIFY(session.holdCurrentValue(QStringLiteral("missing")).has_value());
     QVERIFY(!session.holdCurrentValue(QStringLiteral("input")));
@@ -663,7 +663,7 @@ void TestInteractiveSimulation::holdValidationAndReset()
     Document array = arrayDocument();
     const SimulationCompileResult arrayCompiled = compileSimulation(array);
     QVERIFY(arrayCompiled.plan);
-    InteractiveSimulationSession arraySession(*arrayCompiled.plan, *arrayCompiled.dataSnapshot, *arrayCompiled.lookupValues, {});
+    InteractiveSimulationSession arraySession(*arrayCompiled.plan, *arrayCompiled.dataSnapshot, *arrayCompiled.dataOptions, *arrayCompiled.lookupValues, {});
     arraySession.initialize();
     QVERIFY(arraySession.holdCurrentValue(QStringLiteral("stock")).has_value());
     QVERIFY(arraySession.unholdCurrentValue(QStringLiteral("stock")).has_value());
@@ -675,8 +675,8 @@ void TestInteractiveSimulation::holdReplayMatchesFullReplay()
     Document document = exponentialDocument(IntegrationMethod::Euler);
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    InteractiveSimulationSession cached(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues, {}, 1234, InteractiveSimulationSettings(1));
-    InteractiveSimulationSession uncached(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues, {}, 1234, InteractiveSimulationSettings(0));
+    InteractiveSimulationSession cached(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, {}, 1234, InteractiveSimulationSettings(1));
+    InteractiveSimulationSession uncached(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, {}, 1234, InteractiveSimulationSettings(0));
     cached.initialize();
     uncached.initialize();
     expectSameRun(cached.advance(2), uncached.advance(2));
@@ -702,8 +702,8 @@ void TestInteractiveSimulation::holdReplayMatchesFullReplay()
     Document random = randomDocument();
     const SimulationCompileResult randomCompiled = compileSimulation(random);
     QVERIFY(randomCompiled.plan);
-    InteractiveSimulationSession randomCached(*randomCompiled.plan, *randomCompiled.dataSnapshot, *randomCompiled.lookupValues, {}, 9876, InteractiveSimulationSettings(1));
-    InteractiveSimulationSession randomUncached(*randomCompiled.plan, *randomCompiled.dataSnapshot, *randomCompiled.lookupValues, {}, 9876, InteractiveSimulationSettings(0));
+    InteractiveSimulationSession randomCached(*randomCompiled.plan, *randomCompiled.dataSnapshot, *randomCompiled.dataOptions, *randomCompiled.lookupValues, {}, 9876, InteractiveSimulationSettings(1));
+    InteractiveSimulationSession randomUncached(*randomCompiled.plan, *randomCompiled.dataSnapshot, *randomCompiled.dataOptions, *randomCompiled.lookupValues, {}, 9876, InteractiveSimulationSettings(0));
     randomCached.initialize();
     randomUncached.initialize();
     expectSameRun(randomCached.advance(2), randomUncached.advance(2));
@@ -724,8 +724,8 @@ void TestInteractiveSimulation::boundariesFailureAndCancellation()
     zero.setSimulationSettings({0.0, 0.0, 0.25, 0.25});
     const SimulationCompileResult zeroCompiled = compileSimulation(zero);
     QVERIFY(zeroCompiled.plan);
-    const SimulationRun zeroDirect = SimulationRunner(*zeroCompiled.plan, *zeroCompiled.dataSnapshot, *zeroCompiled.lookupValues).run();
-    InteractiveSimulationSession zeroSession(*zeroCompiled.plan, *zeroCompiled.dataSnapshot, *zeroCompiled.lookupValues, {}, {});
+    const SimulationRun zeroDirect = SimulationRunner(*zeroCompiled.plan, *zeroCompiled.dataSnapshot, *zeroCompiled.dataOptions, *zeroCompiled.lookupValues).run();
+    InteractiveSimulationSession zeroSession(*zeroCompiled.plan, *zeroCompiled.dataSnapshot, *zeroCompiled.dataOptions, *zeroCompiled.lookupValues, {}, {});
     zeroSession.initialize();
     expectSameRun(zeroSession.advance(8), zeroDirect);
 
@@ -733,8 +733,8 @@ void TestInteractiveSimulation::boundariesFailureAndCancellation()
     shortStep.setSimulationSettings({0.0, 2.25, 0.25, 0.5, IntegrationMethod::RungeKutta4});
     const SimulationCompileResult shortCompiled = compileSimulation(shortStep);
     QVERIFY(shortCompiled.plan);
-    const SimulationRun shortDirect = SimulationRunner(*shortCompiled.plan, *shortCompiled.dataSnapshot, *shortCompiled.lookupValues).run();
-    InteractiveSimulationSession shortSession(*shortCompiled.plan, *shortCompiled.dataSnapshot, *shortCompiled.lookupValues, {}, {});
+    const SimulationRun shortDirect = SimulationRunner(*shortCompiled.plan, *shortCompiled.dataSnapshot, *shortCompiled.dataOptions, *shortCompiled.lookupValues).run();
+    InteractiveSimulationSession shortSession(*shortCompiled.plan, *shortCompiled.dataSnapshot, *shortCompiled.dataOptions, *shortCompiled.lookupValues, {}, {});
     shortSession.initialize();
     expectSameRun(shortSession.advance(100), shortDirect);
     QCOMPARE(shortSession.currentStepIndex(), quint64(9));
@@ -742,8 +742,8 @@ void TestInteractiveSimulation::boundariesFailureAndCancellation()
     Document document = exponentialDocument(IntegrationMethod::Euler);
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    const SimulationRun direct = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
-    InteractiveSimulationSession cancelled(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues, {}, std::nullopt, InteractiveSimulationSettings(1));
+    const SimulationRun direct = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues).run();
+    InteractiveSimulationSession cancelled(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, {}, std::nullopt, InteractiveSimulationSettings(1));
     cancelled.initialize();
     const SimulationRun cancelledResult = cancelled.advance(2, [] { return true; });
     QCOMPARE(cancelledResult.status(), SimulationRunStatus::Cancelled);
@@ -762,8 +762,8 @@ void TestInteractiveSimulation::boundariesFailureAndCancellation()
     failure.setSimulationSettings({0.0, 1.0, 1.0, 1.0, IntegrationMethod::RungeKutta4});
     const SimulationCompileResult failureCompiled = compileSimulation(failure);
     QVERIFY(failureCompiled.plan);
-    const SimulationRun failedDirect = SimulationRunner(*failureCompiled.plan, *failureCompiled.dataSnapshot, *failureCompiled.lookupValues).run();
-    InteractiveSimulationSession failed(*failureCompiled.plan, *failureCompiled.dataSnapshot, *failureCompiled.lookupValues, {}, std::nullopt, InteractiveSimulationSettings(1));
+    const SimulationRun failedDirect = SimulationRunner(*failureCompiled.plan, *failureCompiled.dataSnapshot, *failureCompiled.dataOptions, *failureCompiled.lookupValues).run();
+    InteractiveSimulationSession failed(*failureCompiled.plan, *failureCompiled.dataSnapshot, *failureCompiled.dataOptions, *failureCompiled.lookupValues, {}, std::nullopt, InteractiveSimulationSettings(1));
     failed.initialize();
     expectSameRun(failed.advance(1), failedDirect);
     QCOMPARE(failed.currentStepIndex(), quint64(0));
@@ -780,8 +780,8 @@ void TestInteractiveSimulation::boundariesFailureAndCancellation()
     postIntegrationFailure.setSimulationSettings({0.0, 2.0, 1.0, 1.0, IntegrationMethod::Euler});
     const SimulationCompileResult postCompiled = compileSimulation(postIntegrationFailure);
     QVERIFY(postCompiled.plan);
-    const SimulationRun postDirect = SimulationRunner(*postCompiled.plan, *postCompiled.dataSnapshot, *postCompiled.lookupValues).run();
-    InteractiveSimulationSession postSession(*postCompiled.plan, *postCompiled.dataSnapshot, *postCompiled.lookupValues, {}, std::nullopt, InteractiveSimulationSettings(1));
+    const SimulationRun postDirect = SimulationRunner(*postCompiled.plan, *postCompiled.dataSnapshot, *postCompiled.dataOptions, *postCompiled.lookupValues).run();
+    InteractiveSimulationSession postSession(*postCompiled.plan, *postCompiled.dataSnapshot, *postCompiled.dataOptions, *postCompiled.lookupValues, {}, std::nullopt, InteractiveSimulationSettings(1));
     postSession.initialize();
     qds_checkpoint_profile::reset();
     expectSameRun(postSession.advance(1), postDirect);
@@ -794,7 +794,7 @@ void TestInteractiveSimulation::resultValueSemantics()
     Document document = exponentialDocument(IntegrationMethod::Euler);
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    InteractiveSimulationSession session(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues, {});
+    InteractiveSimulationSession session(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, {});
     session.initialize();
     const SimulationRun initial = session.currentResult();
     const QVector<double> initialTimes = initial.times();
@@ -817,7 +817,7 @@ void TestInteractiveSimulation::invalidInputAndReset()
     Document document = exponentialDocument(IntegrationMethod::Euler);
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    InteractiveSimulationSession session(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues, {});
+    InteractiveSimulationSession session(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, {});
     QCOMPARE(session.initialize().status(), SimulationRunStatus::Completed);
     QVERIFY(session.isInitialized());
     QVERIFY(!session.setCurrentValue(QStringLiteral("growth"), 2.0).has_value());
@@ -835,7 +835,7 @@ void TestInteractiveSimulation::invalidInputAndReset()
     Document array = arrayDocument();
     const SimulationCompileResult arrayCompiled = compileSimulation(array);
     QVERIFY(arrayCompiled.plan);
-    InteractiveSimulationSession arraySession(*arrayCompiled.plan, *arrayCompiled.dataSnapshot, *arrayCompiled.lookupValues, {});
+    InteractiveSimulationSession arraySession(*arrayCompiled.plan, *arrayCompiled.dataSnapshot, *arrayCompiled.dataOptions, *arrayCompiled.lookupValues, {});
     arraySession.initialize();
     QVERIFY(arraySession.setCurrentValue(QStringLiteral("stock"), 1.0).has_value());
     QVERIFY(arraySession.editLog().isEmpty());

@@ -798,32 +798,36 @@ void TestSimulationController::dataDefinitionRevisionRules()
     QVERIFY(!notifications.back().evaluationRequired);
     QVERIFY(!simulation.isOutdated(baseline));
 
+    QCOMPARE(simulation.dataPreparationCount(), quint64(1));
     QVERIFY(document.setDataDefinition(input, QString(), DataInterpolationMode::Interpolate, *changed));
     QCOMPARE(document.definitionRevision(), ++definitionRevision);
-    QCOMPARE(document.planRevision(), ++planRevision);
+    QCOMPARE(document.planRevision(), planRevision);
     QVERIFY(notifications.back().modelDefinitionChanged);
     QVERIFY(notifications.back().evaluationRequired);
     QVERIFY(simulation.isOutdated(baseline));
     QVERIFY(simulation.start(QStringLiteral("Changed series")));
     waitCompleted(simulation);
-    QCOMPARE(simulation.compilationCount(), quint64(2));
+    QCOMPARE(simulation.compilationCount(), quint64(1));
+    QCOMPARE(simulation.dataPreparationCount(), quint64(2));
     QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")),
         (QVector<double> {20.0, 30.0, 40.0, 60.0, 80.0}));
 
     document.undoStack().undo();
     QCOMPARE(document.definitionRevision(), ++definitionRevision);
-    QCOMPARE(document.planRevision(), ++planRevision);
+    QCOMPARE(document.planRevision(), planRevision);
     QVERIFY(simulation.start(QStringLiteral("Undone series")));
     waitCompleted(simulation);
-    QCOMPARE(simulation.compilationCount(), quint64(3));
+    QCOMPARE(simulation.compilationCount(), quint64(1));
+    QCOMPARE(simulation.dataPreparationCount(), quint64(3));
     QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")), baseline.series(QStringLiteral("output")));
 
     document.undoStack().redo();
     QCOMPARE(document.definitionRevision(), ++definitionRevision);
-    QCOMPARE(document.planRevision(), ++planRevision);
+    QCOMPARE(document.planRevision(), planRevision);
     QVERIFY(simulation.start(QStringLiteral("Redone series")));
     waitCompleted(simulation);
-    QCOMPARE(simulation.compilationCount(), quint64(4));
+    QCOMPARE(simulation.compilationCount(), quint64(1));
+    QCOMPARE(simulation.dataPreparationCount(), quint64(4));
     QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")),
         (QVector<double> {20.0, 30.0, 40.0, 60.0, 80.0}));
     const SimulationRun changedSeriesRun = simulation.runs().front();
@@ -832,23 +836,38 @@ void TestSimulationController::dataDefinitionRevisionRules()
     holdBackward.dataInterpolation = DataInterpolationMode::HoldBackward;
     QVERIFY(document.applyDefinition(holdBackward));
     QCOMPARE(document.definitionRevision(), ++definitionRevision);
-    QCOMPARE(document.planRevision(), ++planRevision);
+    QCOMPARE(document.planRevision(), planRevision);
     QVERIFY(notifications.back().modelDefinitionChanged);
     QVERIFY(notifications.back().evaluationRequired);
     QVERIFY(simulation.isOutdated(changedSeriesRun));
     QVERIFY(simulation.start(QStringLiteral("Changed interpolation")));
     waitCompleted(simulation);
-    QCOMPARE(simulation.compilationCount(), quint64(5));
+    QCOMPARE(simulation.compilationCount(), quint64(1));
+    QCOMPARE(simulation.dataPreparationCount(), quint64(5));
     QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")),
         (QVector<double> {20.0, 20.0, 40.0, 40.0, 80.0}));
 
     document.undoStack().undo();
     QCOMPARE(document.definitionRevision(), ++definitionRevision);
-    QCOMPARE(document.planRevision(), ++planRevision);
+    QCOMPARE(document.planRevision(), planRevision);
     QVERIFY(simulation.start(QStringLiteral("Undone interpolation")));
     waitCompleted(simulation);
-    QCOMPARE(simulation.compilationCount(), quint64(6));
+    QCOMPARE(simulation.compilationCount(), quint64(1));
+    QCOMPARE(simulation.dataPreparationCount(), quint64(6));
     QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")), changedSeriesRun.series(QStringLiteral("output")));
+
+    QVERIFY(simulation.start(QStringLiteral("Unchanged")));
+    waitCompleted(simulation);
+    QCOMPARE(simulation.compilationCount(), quint64(1));
+    QCOMPARE(simulation.dataPreparationCount(), quint64(6));
+
+    QVERIFY(document.setDataDefinition(input, QStringLiteral("1"), DataInterpolationMode::Raw, {}));
+    QCOMPARE(document.definitionRevision(), ++definitionRevision);
+    QCOMPARE(document.planRevision(), ++planRevision);
+    QVERIFY(simulation.start(QStringLiteral("Structural data change")));
+    waitCompleted(simulation);
+    QCOMPARE(simulation.compilationCount(), quint64(2));
+    QCOMPARE(simulation.dataPreparationCount(), quint64(7));
 }
 
 void TestSimulationController::revisionsAndReset()
@@ -947,6 +966,15 @@ void TestSimulationController::externalData()
     const EntityId scaled = model.createVariable(kDefaultViewId, ElementKind::Data);
     model.rename(scaled, "scaled");
     model.setEquation(scaled, "scale(input)");
+    const EntityId manual = model.createVariable(kDefaultViewId, ElementKind::Data);
+    model.rename(manual, "manual");
+    const auto initialManual = DataSeries::create({0.0, 1.0}, {1.0, 2.0});
+    const auto changedManual = DataSeries::create({0.0, 1.0}, {10.0, 20.0});
+    QVERIFY(initialManual && changedManual);
+    model.setRawSeries(manual, *initialManual);
+    const EntityId combined = model.createVariable(kDefaultViewId, ElementKind::Data);
+    model.rename(combined, "combined");
+    model.setEquation(combined, "input + manual");
     model.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
     DocumentController document;
     document.replaceDocument(std::move(model));
@@ -955,6 +983,7 @@ void TestSimulationController::externalData()
     waitCompleted(controller);
     QCOMPARE(controller.lastRun()->series("input"), (QVector<double> {3.0, 5.0}));
     QCOMPARE(controller.lastRun()->series("scaled"), (QVector<double> {2.0, 2.0}));
+    QCOMPARE(controller.lastRun()->series("combined"), (QVector<double> {4.0, 7.0}));
     QCOMPARE(controller.compilationCount(), quint64(1));
     QCOMPARE(controller.dataPreparationCount(), quint64(1));
 
@@ -972,6 +1001,15 @@ void TestSimulationController::externalData()
     QVERIFY(controller.start("unchanged", false, directory.path()));
     waitCompleted(controller);
     QCOMPARE(controller.dataPreparationCount(), quint64(2));
+
+    QVERIFY(document.setDataDefinition(manual, QString(), DataInterpolationMode::Interpolate, *changedManual));
+    QVERIFY(controller.start("changed manual", false, directory.path()));
+    waitCompleted(controller);
+    QCOMPARE(controller.lastRun()->series("input"), (QVector<double> {3.0, 5.0}));
+    QCOMPARE(controller.lastRun()->series("scaled"), (QVector<double> {3.0, 3.0}));
+    QCOMPARE(controller.lastRun()->series("combined"), (QVector<double> {13.0, 25.0}));
+    QCOMPARE(controller.compilationCount(), quint64(1));
+    QCOMPARE(controller.dataPreparationCount(), quint64(3));
 }
 
 void TestSimulationController::cancellation()
@@ -1056,7 +1094,7 @@ void TestSimulationController::missingValuePresentation()
     document.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan);
-    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
+    const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues).run();
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
 
     SimulationTableModel table;
@@ -1074,7 +1112,7 @@ void TestSimulationController::missingValuePresentation()
     document.setEquation(variable, ":NA:");
     const SimulationCompileResult allMissingCompile = compileSimulation(document);
     QVERIFY(allMissingCompile.plan);
-    const SimulationRun allMissing = SimulationRunner(*allMissingCompile.plan, *allMissingCompile.dataSnapshot, *allMissingCompile.lookupValues).run();
+    const SimulationRun allMissing = SimulationRunner(*allMissingCompile.plan, *allMissingCompile.dataSnapshot, *allMissingCompile.dataOptions, *allMissingCompile.lookupValues).run();
     QCOMPARE(allMissing.status(), SimulationRunStatus::Completed);
     chart.setRuns({allMissing}, QStringLiteral("variable"));
     QCOMPARE(chart.chart()->series().size(), 0);

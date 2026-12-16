@@ -203,6 +203,7 @@ private:
     std::shared_ptr<const SimulationRunRequest> m_activeRequest;
     std::shared_ptr<const qds::core::SimulationPlan> m_cachedPlan;
     std::shared_ptr<const qds::core::DataSnapshot> m_cachedDataSnapshot;
+    std::shared_ptr<const qds::core::SimulationDataOptions> m_cachedDataOptions;
     std::shared_ptr<const qds::core::SimulationLookupValues> m_cachedLookupValues;
     QHash<QString, qds::core::DataSeries> m_cachedExternalSeries;
     qds::core::SimulationLiteralValues m_cachedDataLiteralValues;
@@ -225,6 +226,7 @@ private:
     bool m_customResultsDirectory = false;
     quint64 m_compilationCount = 0;
     quint64 m_dataPreparationCount = 0;
+    quint64 m_cachedDataDefinitionRevision = 0;
     TaskKind m_taskKind = TaskKind::None;
     bool m_assertionCheckingEnabled = false;
     bool m_liveSimulationEnabled = false;
@@ -234,6 +236,7 @@ private:
     std::shared_ptr<const SimulationRun> m_liveRun;
     std::shared_ptr<const qds::core::SimulationPlan> m_interactivePlan;
     std::shared_ptr<const qds::core::DataSnapshot> m_interactiveDataSnapshot;
+    std::shared_ptr<const qds::core::SimulationDataOptions> m_interactiveDataOptions;
     std::shared_ptr<const qds::core::SimulationLookupValues> m_interactiveLookupValues;
     std::unique_ptr<qds::core::InteractiveSimulationSession> m_interactiveSession;
     std::shared_ptr<const SimulationRun> m_interactiveRun;

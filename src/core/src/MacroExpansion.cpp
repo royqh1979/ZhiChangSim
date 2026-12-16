@@ -123,8 +123,6 @@ private:
         variable.m_hasLookup = element.lookup().has_value();
         if (element.kind() == ElementKind::Flow)
             variable.m_flowEndpoints = static_cast<const Flow &>(element).endpoints();
-        if (const auto *data = dynamic_cast<const DataVariable *>(&element))
-            variable.m_interpolationMode = data->interpolationMode();
     }
 
     void expandOriginal(const ModelElement &element, ExpandedVariable &variable)

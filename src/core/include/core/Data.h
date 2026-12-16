@@ -4,7 +4,9 @@
 #include <core/Value.h>
 
 #include <cstddef>
+#include <memory>
 #include <optional>
+#include <utility>
 #include <QHash>
 #include <QVector>
 
@@ -14,6 +16,7 @@ class Document;
 class SimulationPlan;
 struct SimulationCompileResult;
 struct SimulationDataPreparationResult;
+struct SimulationDataPreparationContext;
 
 enum class DataInterpolationMode {
     Interpolate,
@@ -51,6 +54,32 @@ private:
     bool m_hasMissingArrayElements = false;
 };
 
+class SimulationDataOptions
+{
+public:
+    int size() const { return m_modes.size(); }
+    const DataInterpolationMode *interpolationMode(std::size_t index) const
+    {
+        return index < static_cast<std::size_t>(m_modes.size()) ? &m_modes[static_cast<int>(index)] : nullptr;
+    }
+
+    bool operator==(const SimulationDataOptions &other) const { return m_modes == other.m_modes; }
+    bool operator!=(const SimulationDataOptions &other) const { return !(*this == other); }
+
+private:
+    friend std::shared_ptr<const SimulationDataOptions> prepareSimulationDataOptions(
+        const SimulationPlan &plan, const Document &document);
+    explicit SimulationDataOptions(QVector<DataInterpolationMode> modes)
+        : m_modes(std::move(modes))
+    {
+    }
+
+    QVector<DataInterpolationMode> m_modes;
+};
+
+std::shared_ptr<const SimulationDataOptions> prepareSimulationDataOptions(
+    const SimulationPlan &plan, const Document &document);
+
 class DataSnapshot
 {
 public:
@@ -64,7 +93,7 @@ private:
     friend SimulationCompileResult compileSimulationInternal(const Document &document, quint64 modelPlanRevision,
         const QHash<QString, DataSeries> *externalSeries, bool assertionsEnabled, bool includeDisabledAssertions);
     friend SimulationDataPreparationResult prepareSimulationDataSnapshot(const SimulationPlan &plan,
-        const Document &document, const QHash<QString, DataSeries> *externalSeries);
+        const Document &document, const SimulationDataPreparationContext &context);
     explicit DataSnapshot(QVector<DataSeries> series)
         : m_series(std::move(series))
     {

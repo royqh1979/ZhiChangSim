@@ -2,7 +2,7 @@
 
 创建时间：2026-12-16 09:49:07 +08:00
 
-状态：顶层计划已评审；阶段 0 已提交为 `eda744d Unify simulation plan invalidation`，阶段 1 已提交为 `3522d13 Separate simulation data snapshots from plans`。阶段 2 已完成专项测试、交错 Profile 及 Release/Debug 各 60/60 全量回归，用户已明确批准提交并继续阶段 3。阶段 3 已获授权、尚未实施，其余后续阶段未授权实施。目标语义见 [仿真执行结构、运行值与数据快照顶层设计](../design/simulation-value-inputs.md)。
+状态：顶层计划已评审；阶段 0 已提交为 `eda744d Unify simulation plan invalidation`，阶段 1 已提交为 `3522d13 Separate simulation data snapshots from plans`，阶段 2 已提交为 `be4c149 Move lookup values into simulation requests`。阶段 3 已完成专项测试、交错 Profile、自我审核及 Release/Debug 各 60/60 全量回归，全部 Profile 目标构建通过，当前未提交并等待用户审核。其余后续阶段未授权实施。目标语义见 [仿真执行结构、运行值与数据快照顶层设计](../design/simulation-value-inputs.md)。
 
 ## 1. 背景与目标
 
@@ -118,3 +118,12 @@
 - 阶段 2 以 `3522d13` 临时 worktree 完成 A→B→B→A 交错 Profile：普通积分、Lookup、Data/外部 Run 与基线重合；Live 混合编辑编译数 31→16，总耗时约降低 22–27%，checksum 不变。结果见 Profile 第 11 节，临时目录随后清理。
 - Debug all-test-targets 构建并通过完整 CTest 60/60。Release 首轮 CTest 58/60；editor-commands 的 PNG/文本复制及 editor-sensitivity-dialog 报告复制均因系统 `OpenClipboard` COM 0x800401d0 失败，原样短重试仍失败，未修改无关测试或生产代码。
 - 剪贴板释放后，原样运行四项失败场景全部通过，随后完整 Release CTest 60/60 通过；确认首轮失败仅为 Windows 剪贴板临时占用。阶段 2 门禁全部完成，用户明确批准提交并继续阶段 3；未合并、未推送。
+- 阶段 2 提交为 `be4c149 Move lookup values into simulation requests`，随后按用户授权开始阶段 3；未合并、未推送。
+- 阶段 3 详细设计确定为 Request DataOptions + 单一 DataCompiler 增量准备。Plan 不再固定 Data mode；原始值/mode 只推进 definitionRevision，结构组合修改仍推进双 revision。
+- 增量复用以同一 Plan 的旧 Snapshot/DataOptions/Lookup/Literal 为只读基线，按现有 Data-only DAG 判断依赖序列及依赖 mode；Lookup/Literal 变化保守重算全部派生项，不新增第二套依赖图、原始值容器或派生算法。准备结果记录派生/复用节点数，供测试和 Profile 验证。
+- 阶段 3 已实现 Request DataOptions、全部执行类型显式传参和 Data 值/mode 的 definition-only 编辑分类；DataLayout/ExpandedVariable 旧 mode 字段已删除。Controller 以 definitionRevision 和当前输入触发准备，无变化不准备，结构组合修改仍重编。
+- 新正式场景覆盖无变化全复用、叶值/mode、派生节点自身 mode、Lookup/Literal 全量派生、数组、NA、空序列转非空、旧 Request 隔离及外部+手工 Data 混合。TestDataCompiler 10 项、Controller/Live/Interactive、Data 查询、外部、Sensitivity/Experiment 等 15 项相关 CTest 全部通过。
+- 阶段 3 Profile 首轮发现完整编译也无条件写增量复用哈希，导致 derived_compile 每次多 2 次分配、184 字节；将复用状态限制在允许增量复用的准备后，分配恢复为基线 4100000 次/377200000 字节，checksum 不变。增量准备输出实际派生/复用计数，Live Data/Lookup 混合编辑编译数由 16 降为 1，发布/图表计数和 checksum 不变；墙钟环境波动不作收益结论。
+- Release all-test-targets 与 all-profile-targets 构建通过。首轮 Release CTest 仅 lognormal 随机分布统计偏差 0.0217769 超过 0.02 阈值，原样专项重跑通过；随后完整 Release CTest 60/60 通过，未修改随机代码、阈值或无关测试。
+- Debug all-test-targets 构建及完整 CTest 60/60 通过。新增 Data/Lookup 诊断的中文 TS 已同步，Release 与 Debug 均生成 845 条已完成翻译，Release simplifiedChineseTranslation 和 Debug 全量中的对应场景通过。
+- 最终自审确认 DataLayout/ExpandedVariable 旧 mode、Plan 内 DataSeries/LookupDefinition 和旧执行入口无残留；DataOptions/DataSnapshot 不可变，准备基线仅在同步调用栈使用，Request/Interactive/Worker 寿命由 shared_ptr 保证。临时 Profile worktree/build/结果目录已清理，标准 Release/Debug 构建保留。阶段 3 未提交、未合并、未推送，停止等待用户审核。

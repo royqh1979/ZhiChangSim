@@ -4478,6 +4478,11 @@ Count: %2</source>
         <translation>交互式仿真正在运行。</translation>
     </message>
     <message>
+        <location filename="../src/app/SimulationController.cpp" line="423"/>
+        <source>Data or Lookup values do not match the simulation plan.</source>
+        <translation>Data 或 Lookup 的值与仿真计划不匹配。</translation>
+    </message>
+    <message>
         <location filename="../src/app/SimulationController.cpp" line="397"/>
         <source>Run name cannot be empty.</source>
         <translation>运行名称不能为空。</translation>

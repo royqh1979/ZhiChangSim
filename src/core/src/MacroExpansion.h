@@ -29,7 +29,6 @@ public:
     const std::vector<ArrayElementFormula> &elementEquations() const { return m_elementEquations; }
     bool hasLookup() const { return m_hasLookup; }
     const FlowEndpoints &flowEndpoints() const { return m_flowEndpoints; }
-    DataInterpolationMode interpolationMode() const { return m_interpolationMode; }
 
 private:
     friend class MacroExpander;
@@ -45,7 +44,6 @@ private:
     std::vector<ArrayElementFormula> m_elementEquations;
     bool m_hasLookup = false;
     FlowEndpoints m_flowEndpoints;
-    DataInterpolationMode m_interpolationMode = DataInterpolationMode::Interpolate;
 };
 
 class ExpandedModel

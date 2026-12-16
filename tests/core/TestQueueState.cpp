@@ -32,7 +32,7 @@ SimulationRun runModel(Document &document)
             messages.push_back(issue.code + ':' + issue.message);
         qFatal("Unexpected compilation failure: %s", qPrintable(messages.join(',')));
     }
-    return SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
+    return SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues).run();
 }
 
 } // namespace
@@ -79,7 +79,7 @@ void TestQueueState::fifoAndAgeQueries()
         LookupDefinition::create({0.0, 1.0}, {0.0, 1.0}, LookupKind::Continuous)));
     const auto changedValues = prepareSimulationLookupValues(*compiled.plan, document);
     QVERIFY(changedValues);
-    const SimulationRun changed = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *changedValues).run();
+    const SimulationRun changed = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *changedValues).run();
     const SimulationRun fresh = runModel(document);
     QCOMPARE(changed.status(), fresh.status());
     for (const RunVariableInfo &variable : fresh.variables())

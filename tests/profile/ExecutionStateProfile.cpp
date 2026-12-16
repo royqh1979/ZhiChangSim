@@ -120,7 +120,7 @@ int main(int argc, char **argv)
         timer.restart();
         double checksum = 0.0;
         for (int index = 0; index < runs; ++index) {
-            const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
+            const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues).run();
             if (run.status() != SimulationRunStatus::Completed || run.times().size() != steps + 1)
                 return 4;
             checksum += runChecksum(run);

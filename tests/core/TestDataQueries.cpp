@@ -52,7 +52,7 @@ SimulationRun runDocument(Document &document)
             qWarning() << issue.code << issue.message;
         qFatal("Unexpected GET DATA compilation failure");
     }
-    return SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
+    return SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues).run();
 }
 
 bool hasIssue(const SimulationCompileResult &result, const QString &code)
@@ -113,7 +113,7 @@ void TestDataQueries::atTimeAndBetweenTimes()
     const SimulationCompileResult compiled = compile(document);
     QVERIFY(compiled.plan);
     QCOMPARE(compiled.plan->references(QStringLiteral("at_exact")), QVector<QString> {QStringLiteral("samples")});
-    SimulationRunner runner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues);
+    SimulationRunner runner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues);
     const SimulationRun run = runner.run();
     QCOMPARE(run.status(), SimulationRunStatus::Completed);
     QCOMPARE(run.series("at_exact").first(), 3.0);
@@ -164,7 +164,7 @@ void TestDataQueries::arrayAtTimeAndBetweenTimes()
         document.setSimulationSettings({0.0, 4.0, 1.0, 1.0, method});
         const SimulationCompileResult compiled = compileSimulation(document);
         QVERIFY(compiled.plan);
-        const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
+        const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues).run();
         QCOMPARE(run.status(), SimulationRunStatus::Completed);
         expectArrayValues(run, "at_exact", {3.0, missingValue()});
         expectArrayValues(run, "at_missing", {missingValue(), missingValue()});
@@ -246,7 +246,7 @@ void TestDataQueries::derivedInitialAndDynamic()
                 qWarning() << issue.elementNameKey << issue.code << issue.message;
         }
         QVERIFY(compiled.plan);
-        const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues).run();
+        const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues).run();
         QCOMPARE(run.status(), SimulationRunStatus::Completed);
         QCOMPARE(run.series("derived_at").first(), 6.0);
         QCOMPARE(run.series("derived_between").first(), 8.0);
@@ -274,7 +274,7 @@ void TestDataQueries::emptyNonDataAndRunIsolation()
     addVariable(document, "plain_mean", "GET_DATA_MEAN(plain, 0, 1)");
     const SimulationCompileResult compiled = compile(document);
     QVERIFY(compiled.plan);
-    SimulationRunner runner(*compiled.plan, *compiled.dataSnapshot, *compiled.lookupValues);
+    SimulationRunner runner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues);
     const SimulationRun first = runner.run();
     const SimulationRun second = runner.run();
     for (const SimulationRun &run : {first, second}) {

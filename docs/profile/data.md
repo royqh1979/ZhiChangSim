@@ -26,6 +26,8 @@ profile-data.exe 10000
 
 `derived_compile` 使用两个 64 点原始序列，以及普通派生、链式派生、TIME SHIFT、CUMULATE 和 X IF MISSING。三轮中位数为 1390.831 ms/10000 次完整编译，即 139083.1 ns/次；checksum 为 8320，分配 4100000 次、377200000 字节。原始结果为 `/r/profile-data-derived-r1.txt` 至 `r3.txt`。
 
+运行值阶段 3 增加 `derived_prepare_full`、`derived_prepare_unchanged` 和 `derived_prepare_leaf`：三者共享同一 Plan，分别执行无基线全量准备、全部复用和单叶值修改。负载额外包含一条独立 CUMULATE 分支；CSV 末尾两列给出每次准备的实际派生/复用节点数，其余场景为 0/0。工具同时比较全量与增量快照 checksum，并记录分配；正式对照见 [仿真执行结构与运行值 Profile](simulation-value-inputs.md)。
+
 ## 结论
 
 首版采用二分定位和局部缺失跳过，没有证据需要增加运行期游标、名称查找或额外缓存。原始输出保留为 `/r/profile-data-r1.txt` 至 `r10.txt`；DataLayout/DataSnapshot、Euler/RK4、Run 隔离、派生 DAG 和 QDS/MDL 正确性由正式测试覆盖。

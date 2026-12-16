@@ -3882,7 +3882,7 @@ SimulationCompileResult compileSimulationInternal(const Document &document, quin
             shape.push_back(dimension ? dimension->elements.size() : 0);
         }
         planData(plan).m_dataLayouts.push_back({element.id(), planData(plan).m_stateSlots.value(element.id()),
-            element.nameKey(), dimensions, std::move(shape), element.interpolationMode()});
+            element.nameKey(), dimensions, std::move(shape)});
         dataSeries.push_back(data.series.value(element.id()));
     }
     for (const ModelElement &element : document.model().elements()) {
@@ -4072,14 +4072,35 @@ SimulationCompileResult compileSimulation(const Document &document, quint64 mode
     SimulationCompileResult result = compileSimulationInternal(
         document, modelPlanRevision, externalSeries, assertionsEnabled, false);
     if (result.plan) {
+        result.dataOptions = prepareSimulationDataOptions(*result.plan, document);
         result.lookupValues = prepareSimulationLookupValues(*result.plan, document);
-        if (!result.lookupValues) {
+        if (!result.dataOptions || !result.lookupValues) {
+            const bool invalidData = !result.dataOptions;
             result.plan.reset();
             result.dataSnapshot.reset();
-            addIssue(result, QString(), "Lookup values do not match the simulation plan", "invalid-lookup-values");
+            result.dataOptions.reset();
+            result.lookupValues.reset();
+            addIssue(result, QString(),
+                invalidData ? "Data options do not match the simulation plan" : "Lookup values do not match the simulation plan",
+                invalidData ? "invalid-data-values" : "invalid-lookup-values");
         }
     }
     return result;
+}
+
+std::shared_ptr<const SimulationDataOptions> prepareSimulationDataOptions(
+    const SimulationPlan &plan, const Document &document)
+{
+    QVector<DataInterpolationMode> modes;
+    modes.reserve(planData(plan).m_dataLayouts.size());
+    for (const DataLayout &layout : planData(plan).m_dataLayouts) {
+        const ModelElement *element = document.findByNameKey(layout.nameKey);
+        const auto *data = dynamic_cast<const DataVariable *>(element);
+        if (!data)
+            return {};
+        modes.push_back(data->interpolationMode());
+    }
+    return std::shared_ptr<const SimulationDataOptions>(new SimulationDataOptions(std::move(modes)));
 }
 
 std::shared_ptr<const SimulationLookupValues> prepareSimulationLookupValues(
@@ -4097,17 +4118,60 @@ std::shared_ptr<const SimulationLookupValues> prepareSimulationLookupValues(
 }
 
 SimulationDataPreparationResult prepareSimulationDataSnapshot(const SimulationPlan &plan, const Document &document,
-    const QHash<QString, DataSeries> *externalSeries)
+    const SimulationDataPreparationContext &context)
 {
     SimulationDataPreparationResult result;
-    DataCompilationResult data = compileDataSeries(document, externalSeries);
+    const QVector<DataLayout> &layouts = planData(plan).m_dataLayouts;
+    if (!context.dataOptions || !context.lookupValues || !context.literalValues
+        || context.dataOptions->size() != layouts.size()) {
+        result.issues.push_back({QString(), IssueSeverity::Error,
+            "Data preparation inputs do not match the simulation plan", "invalid-data-values", {}});
+        return result;
+    }
+    const SimulationDataPreparationBaseline *baseline = context.baseline;
+    if (baseline && (!baseline->dataSnapshot || !baseline->dataOptions || !baseline->lookupValues
+        || !baseline->literalValues || baseline->dataSnapshot->size() != layouts.size()
+        || baseline->dataOptions->size() != layouts.size())) {
+        result.issues.push_back({QString(), IssueSeverity::Error,
+            "Data preparation baseline does not match the simulation plan", "invalid-data-values", {}});
+        return result;
+    }
+
+    DataCompilationInput input;
+    input.reuseUnchangedDerived = baseline && *context.lookupValues == *baseline->lookupValues
+        && *context.literalValues == *baseline->literalValues;
+    for (int index = 0; index < layouts.size(); ++index) {
+        const DataLayout &layout = layouts[index];
+        const ModelElement *element = document.findByNameKey(layout.nameKey);
+        const DataInterpolationMode *mode = context.dataOptions->interpolationMode(static_cast<std::size_t>(index));
+        if (!element || element->kind() != ElementKind::Data || !mode) {
+            result.issues.push_back({layout.nameKey, IssueSeverity::Error,
+                "Data values do not match the simulation plan", "invalid-data-values", {}});
+            return result;
+        }
+        input.interpolationModes.insert(element->id(), *mode);
+        if (!baseline)
+            continue;
+        const DataSeries *previous = baseline->dataSnapshot->series(static_cast<std::size_t>(index));
+        const DataInterpolationMode *previousMode = baseline->dataOptions->interpolationMode(
+            static_cast<std::size_t>(index));
+        if (!previous || !previousMode) {
+            result.issues.push_back({layout.nameKey, IssueSeverity::Error,
+                "Data preparation baseline does not match the simulation plan", "invalid-data-values", {}});
+            return result;
+        }
+        input.previousSeries.insert(element->id(), *previous);
+        input.previousInterpolationModes.insert(element->id(), *previousMode);
+    }
+
+    DataCompilationResult data = compileDataSeries(document, context.externalSeries, &input);
     if (!data.issues.isEmpty()) {
         result.issues = std::move(data.issues);
         return result;
     }
     QVector<DataSeries> series;
-    series.reserve(planData(plan).m_dataLayouts.size());
-    for (const DataLayout &layout : planData(plan).m_dataLayouts) {
+    series.reserve(layouts.size());
+    for (const DataLayout &layout : layouts) {
         const ModelElement *element = document.findByNameKey(layout.nameKey);
         if (!element || element->kind() != ElementKind::Data || !data.series.contains(element->id())) {
             result.issues.push_back({layout.nameKey, IssueSeverity::Error,
@@ -4117,6 +4181,8 @@ SimulationDataPreparationResult prepareSimulationDataSnapshot(const SimulationPl
         series.push_back(data.series.value(element->id()));
     }
     result.dataSnapshot = std::shared_ptr<const DataSnapshot>(new DataSnapshot(std::move(series)));
+    result.preparedDerivedCount = data.preparedDerivedCount;
+    result.reusedDerivedCount = data.reusedDerivedCount;
     return result;
 }
 
@@ -4363,10 +4429,11 @@ class SimulationExecution
 {
 public:
     SimulationExecution(const SimulationPlan &plan, const DataSnapshot &dataSnapshot,
-        const SimulationLookupValues &lookupValues, SimulationLiteralValues literalValues,
-        std::optional<quint32> randomSeedOverride)
+        const SimulationDataOptions &dataOptions, const SimulationLookupValues &lookupValues,
+        SimulationLiteralValues literalValues, std::optional<quint32> randomSeedOverride)
         : m_plan(plan)
         , m_dataSnapshot(dataSnapshot)
+        , m_dataOptions(dataOptions)
         , m_lookupValues(lookupValues)
         , m_literalValues(std::move(literalValues))
         , m_randomSeedOverride(randomSeedOverride)
@@ -4413,6 +4480,7 @@ private:
 
     const SimulationPlan &m_plan;
     const DataSnapshot &m_dataSnapshot;
+    const SimulationDataOptions &m_dataOptions;
     const SimulationLookupValues &m_lookupValues;
     SimulationLiteralValues m_literalValues;
     std::optional<quint32> m_randomSeedOverride;
@@ -4456,16 +4524,17 @@ private:
 };
 
 SimulationRunner::SimulationRunner(const SimulationPlan &plan, const DataSnapshot &dataSnapshot,
-    const SimulationLookupValues &lookupValues)
-    : SimulationRunner(plan, dataSnapshot, lookupValues, plan.defaultLiteralValues())
+    const SimulationDataOptions &dataOptions, const SimulationLookupValues &lookupValues)
+    : SimulationRunner(plan, dataSnapshot, dataOptions, lookupValues, plan.defaultLiteralValues())
 {
 }
 
 SimulationRunner::SimulationRunner(const SimulationPlan &plan, const DataSnapshot &dataSnapshot,
-    const SimulationLookupValues &lookupValues, SimulationLiteralValues literalValues,
-    std::optional<quint32> randomSeedOverride)
+    const SimulationDataOptions &dataOptions, const SimulationLookupValues &lookupValues,
+    SimulationLiteralValues literalValues, std::optional<quint32> randomSeedOverride)
     : m_plan(plan)
     , m_dataSnapshot(dataSnapshot)
+    , m_dataOptions(dataOptions)
     , m_lookupValues(lookupValues)
     , m_literalValues(std::move(literalValues))
     , m_randomSeedOverride(randomSeedOverride)
@@ -4593,7 +4662,8 @@ bool SimulationExecution::checkCurrentAssertions()
 
 SimulationRun SimulationRunner::run(const Cancellation &cancelled)
 {
-    SimulationExecution execution(m_plan, m_dataSnapshot, m_lookupValues, m_literalValues, m_randomSeedOverride);
+    SimulationExecution execution(m_plan, m_dataSnapshot, m_dataOptions, m_lookupValues, m_literalValues,
+        m_randomSeedOverride);
     return execution.execute(cancelled);
 }
 
@@ -4795,10 +4865,10 @@ bool SimulationExecution::initialize(const SimulationRunner::Cancellation &input
         if (index >= static_cast<std::size_t>(planData(m_plan).m_dataLayouts.size()))
             return std::nullopt;
         const DataSeries *series = m_dataSnapshot.series(index);
-        if (!series)
+        const DataInterpolationMode *mode = m_dataOptions.interpolationMode(index);
+        if (!series || !mode)
             return std::nullopt;
-        const DataLayout &layout = planData(m_plan).m_dataLayouts[static_cast<int>(index)];
-        return sampleData(*series, layout.interpolationMode, time);
+        return sampleData(*series, *mode, time);
     };
     context.cancelled = &cancelled;
     context.readState = [this](StateSlot slot) -> std::optional<Value> {
@@ -5441,10 +5511,12 @@ class InteractiveSimulationSession::Impl
 {
 public:
     Impl(const SimulationPlan &plan, const DataSnapshot &dataSnapshot,
-        const SimulationLookupValues &lookupValues, SimulationLiteralValues literalValues,
-        std::optional<quint32> randomSeedOverride, InteractiveSimulationSettings settings)
+        const SimulationDataOptions &dataOptions, const SimulationLookupValues &lookupValues,
+        SimulationLiteralValues literalValues, std::optional<quint32> randomSeedOverride,
+        InteractiveSimulationSettings settings)
         : plan(plan)
         , dataSnapshot(dataSnapshot)
+        , dataOptions(dataOptions)
         , lookupValues(lookupValues)
         , literalValues(std::move(literalValues))
         , checkpointInterval(settings.checkpointIntervalSteps())
@@ -5457,7 +5529,7 @@ public:
 
     std::unique_ptr<SimulationExecution> makeExecution() const
     {
-        return std::make_unique<SimulationExecution>(plan, dataSnapshot, lookupValues, literalValues, randomSeed);
+        return std::make_unique<SimulationExecution>(plan, dataSnapshot, dataOptions, lookupValues, literalValues, randomSeed);
     }
 
     SimulationStepInputs inputsAtStep(const QVector<InteractiveEditEntry> &entries, quint64 step,
@@ -5620,6 +5692,7 @@ public:
 
     const SimulationPlan &plan;
     const DataSnapshot &dataSnapshot;
+    const SimulationDataOptions &dataOptions;
     const SimulationLookupValues &lookupValues;
     SimulationLiteralValues literalValues;
     quint32 randomSeed = 0;
@@ -5633,10 +5706,11 @@ public:
 };
 
 InteractiveSimulationSession::InteractiveSimulationSession(const SimulationPlan &plan,
-    const DataSnapshot &dataSnapshot, const SimulationLookupValues &lookupValues,
-    SimulationLiteralValues literalValues, std::optional<quint32> randomSeedOverride,
-    InteractiveSimulationSettings settings)
-    : m_impl(std::make_unique<Impl>(plan, dataSnapshot, lookupValues, std::move(literalValues), randomSeedOverride, settings))
+    const DataSnapshot &dataSnapshot, const SimulationDataOptions &dataOptions,
+    const SimulationLookupValues &lookupValues, SimulationLiteralValues literalValues,
+    std::optional<quint32> randomSeedOverride, InteractiveSimulationSettings settings)
+    : m_impl(std::make_unique<Impl>(plan, dataSnapshot, dataOptions, lookupValues, std::move(literalValues),
+        randomSeedOverride, settings))
 {
 }
 

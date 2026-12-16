@@ -165,7 +165,6 @@ struct DataLayout {
     QString nameKey;
     QVector<QString> dimensions;
     QVector<std::size_t> shape;
-    DataInterpolationMode interpolationMode = DataInterpolationMode::Interpolate;
 };
 
 } // namespace qds::core
