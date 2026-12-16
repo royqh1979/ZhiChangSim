@@ -59,6 +59,7 @@ private slots:
     void assertionCheckingStateAndPlanReuse();
     void busyLiveInteractiveAndResetStates();
     void boundaryEditorAndUndoRedo();
+    void boundaryDefinitionRevisionAndPlanRebuild();
     void assertionEditorAndControllerCommands();
     void modelPanelAssertionInteraction();
     void runtimeDiagnosticsAndStaticCheckIsolation();
@@ -102,6 +103,18 @@ void TestAssertionUI::assertionCheckingStateAndPlanReuse()
     QTRY_COMPARE(simulation->status(), SimulationSessionStatus::Completed);
     QTRY_VERIFY(!simulation->isBusy());
     QCOMPARE(simulation->compilationCount(), quint64(2));
+
+    action->setChecked(true);
+    runName->setCurrentText(QStringLiteral("Checked 3"));
+    QVERIFY(simulation->start(runName->currentText()));
+    QTRY_VERIFY(!simulation->isBusy());
+    QCOMPARE(simulation->compilationCount(), quint64(3));
+    runName->setCurrentText(QStringLiteral("Checked 4"));
+    QVERIFY(simulation->start(runName->currentText()));
+    QTRY_VERIFY(!simulation->isBusy());
+    QCOMPARE(simulation->compilationCount(), quint64(3));
+    QCOMPARE(controller->definitionRevision(), definitionRevision);
+    QCOMPARE(controller->planRevision(), planRevision);
 }
 
 void TestAssertionUI::busyLiveInteractiveAndResetStates()
@@ -169,6 +182,57 @@ void TestAssertionUI::boundaryEditorAndUndoRedo()
     readOnly.setReadOnly(true);
     QVERIFY(!readOnly.findChild<QCheckBox *>(QStringLiteral("boundaryCheckEnabled"))->isEnabled());
     QVERIFY(!readOnly.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->isEnabled());
+}
+
+void TestAssertionUI::boundaryDefinitionRevisionAndPlanRebuild()
+{
+    DocumentController controller;
+    createStockFlow(controller);
+    SimulationController simulation(&controller);
+    QVERIFY(simulation.setAssertionCheckingEnabled(true));
+    QVERIFY(simulation.start(QStringLiteral("Baseline")));
+    QTRY_COMPARE(simulation.status(), SimulationSessionStatus::Completed);
+    QTRY_VERIFY(!simulation.isBusy());
+    QCOMPARE(simulation.compilationCount(), quint64(1));
+    const SimulationRun baseline = simulation.runs().front();
+
+    const EntityId stock = controller.document().findByName("Stock")->id();
+    quint64 definitionRevision = controller.definitionRevision();
+    quint64 planRevision = controller.planRevision();
+    QVector<ChangeNotification> notifications;
+    connect(&controller, &DocumentController::documentChanged, &controller,
+        [&notifications](const ChangeNotification &notification) { notifications.push_back(notification); });
+    ElementSnapshot restricted = *controller.document().capture(stock);
+    restricted.boundaryCheck = BoundaryCheck {true, 2.0, 3.0};
+    QVERIFY(controller.applyDefinition(restricted));
+    QCOMPARE(controller.definitionRevision(), ++definitionRevision);
+    QCOMPARE(controller.planRevision(), ++planRevision);
+    QVERIFY(notifications.back().modelDefinitionChanged);
+    QVERIFY(notifications.back().evaluationRequired);
+    QVERIFY(simulation.isOutdated(baseline));
+
+    QVERIFY(simulation.start(QStringLiteral("Restricted")));
+    QTRY_COMPARE(simulation.status(), SimulationSessionStatus::Failed);
+    QTRY_VERIFY(!simulation.isBusy());
+    QCOMPARE(simulation.compilationCount(), quint64(2));
+    QVERIFY(!simulation.lastRun()->issues().isEmpty());
+
+    controller.undoStack().undo();
+    QCOMPARE(controller.definitionRevision(), ++definitionRevision);
+    QCOMPARE(controller.planRevision(), ++planRevision);
+    QVERIFY(simulation.start(QStringLiteral("Undone")));
+    QTRY_COMPARE(simulation.status(), SimulationSessionStatus::Completed);
+    QTRY_VERIFY(!simulation.isBusy());
+    QCOMPARE(simulation.compilationCount(), quint64(3));
+
+    controller.undoStack().redo();
+    QCOMPARE(controller.definitionRevision(), ++definitionRevision);
+    QCOMPARE(controller.planRevision(), ++planRevision);
+    QVERIFY(simulation.start(QStringLiteral("Redone")));
+    QTRY_COMPARE(simulation.status(), SimulationSessionStatus::Failed);
+    QTRY_VERIFY(!simulation.isBusy());
+    QCOMPARE(simulation.compilationCount(), quint64(4));
+    QVERIFY(!simulation.lastRun()->issues().isEmpty());
 }
 
 void TestAssertionUI::assertionEditorAndControllerCommands()

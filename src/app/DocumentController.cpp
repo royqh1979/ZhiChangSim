@@ -316,56 +316,7 @@ QString uniqueCopyName(const Document &document, const QString &base)
     }
 }
 
-struct ModelChangeEffects {
-    bool definitionChanged = false;
-    bool planChanged = false;
-    bool evaluationRequired = false;
-};
-
-ModelChangeEffects modelChangeEffects(const ElementChangeRecord &record)
-{
-    if (record.kind >= ElementKind::Connector)
-        return {};
-    if (record.before.has_value() != record.after.has_value())
-        return {true, true, true};
-    if (!record.before)
-        return {};
-    const ElementSnapshot &before = *record.before;
-    const ElementSnapshot &after = *record.after;
-    if (before.kind != after.kind || before.displayName != after.displayName
-        || before.dimensions != after.dimensions || before.elementEquations != after.elementEquations
-        || before.unit != after.unit || before.flowEndpoints != after.flowEndpoints
-        || before.lookup != after.lookup || before.dataInterpolation != after.dataInterpolation
-        || before.rawSeries != after.rawSeries)
-        return {true, true, true};
-
-    ModelChangeEffects effects;
-    if (before.modelParameter != after.modelParameter)
-        effects.definitionChanged = true;
-    const bool equationChanged = before.equation != after.equation;
-    const bool initialChanged = before.initialEquation != after.initialEquation;
-    if (!equationChanged && !initialChanged)
-        return effects;
-
-    const auto beforeInput = qds::core::scalarLiteralTargetKind(before);
-    const auto afterInput = qds::core::scalarLiteralTargetKind(after);
-    if (!beforeInput || !afterInput || *beforeInput != *afterInput)
-        return {true, true, true};
-
-    const auto beforeValue = qds::core::scalarLiteralTargetValue(before);
-    const auto afterValue = qds::core::scalarLiteralTargetValue(after);
-    if (!beforeValue || !afterValue)
-        return {true, true, true};
-    if (*beforeValue == *afterValue)
-        return effects;
-
-    effects.evaluationRequired = true;
-    if (!before.modelParameter || !after.modelParameter)
-        effects.definitionChanged = true;
-    return effects;
-}
-
-void addModelChangeEffects(ModelChangeEffects &target, const ModelChangeEffects &source)
+void addModelChangeEffects(SimulationEditEffects &target, const SimulationEditEffects &source)
 {
     target.definitionChanged = target.definitionChanged || source.definitionChanged;
     target.planChanged = target.planChanged || source.planChanged;
@@ -1251,11 +1202,8 @@ bool DocumentController::removeAssertion(const QString &nameKey)
 
 void DocumentController::notifyDefinitionChange()
 {
-    ++m_definitionRevision;
-    ++m_planRevision;
     ChangeNotification notification;
-    notification.modelDefinitionChanged = true;
-    notification.evaluationRequired = true;
+    applyModelChangeEffects(SimulationEditEffects {true, true, true}, notification);
     notify(notification);
 }
 
@@ -1304,12 +1252,7 @@ bool DocumentController::setSimulationSettings(const SimulationSettings &setting
         [this](const SimulationSettings &value) {
             if (!m_document.setSimulationSettings(value))
                 return;
-            ++m_definitionRevision;
-            ++m_planRevision;
-            ChangeNotification notification;
-            notification.modelDefinitionChanged = true;
-            notification.evaluationRequired = true;
-            notify(notification);
+            notifyDefinitionChange();
         },
         before, settings));
     return true;
@@ -2023,13 +1966,10 @@ void DocumentController::replaceDocument(Document document)
     m_activeLayerIds.clear();
     m_activeViewId = m_document.views().first()->id();
     m_activeLayerIds.insert(m_activeViewId, m_document.view(m_activeViewId).defaultLayerId());
-    ++m_definitionRevision;
-    ++m_planRevision;
     m_undoStack.clear();
     ChangeNotification notification;
+    applyModelChangeEffects(SimulationEditEffects {true, true, true}, notification);
     notification.viewId = m_activeViewId;
-    notification.modelDefinitionChanged = true;
-    notification.evaluationRequired = true;
     notification.documentReset = true;
     notify(notification);
     emit activeViewChanged(m_activeViewId);
@@ -2158,9 +2098,14 @@ QVector<EntityId> DocumentController::pasteClipboard(const ClipboardData &clipbo
 
 void DocumentController::applyModelChangeEffects(const ChangeSet &changes, ChangeNotification &notification)
 {
-    ModelChangeEffects effects;
+    SimulationEditEffects effects;
     for (const ElementChangeRecord &record : changes.records)
-        addModelChangeEffects(effects, modelChangeEffects(record));
+        addModelChangeEffects(effects, simulationEditEffects(record));
+    applyModelChangeEffects(effects, notification);
+}
+
+void DocumentController::applyModelChangeEffects(const SimulationEditEffects &effects, ChangeNotification &notification)
+{
     if (effects.definitionChanged) {
         ++m_definitionRevision;
         notification.modelDefinitionChanged = true;

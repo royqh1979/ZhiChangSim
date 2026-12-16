@@ -32,7 +32,7 @@ Boundary Check 是无条件断言的专用编辑方式，不建立与 Conditiona
 - 导入或打开没有 Boundary 字段的旧模型时，Stock/Flow 使用上述默认定义；运行开关默认关闭，因此已有模型的普通 Run 数值行为不变。
 - 新 Conditional Assertion 默认启用。单项关闭只跳过该项，不删除其表达式或 Boundary 数值。
 
-断言定义的变化推进 simulation/compilation revision；工具栏开关不修改 Document 或修订号，旧 Run 不变。Run 不增加 assertions-enabled 元数据；成功结果的数值不因纯检查改变，失败结果已有 issues 足以表达断言违例。
+Boundary Check 和 Conditional Assertion 定义的变化推进 definitionRevision/planRevision，旧 Run Outdated，下一次执行实际重编 Plan；undo/redo 使用同一规则。工具栏 Assertion Checking 开关不修改 Document 或修订号，旧 Run 不变，但它与 modelPlanRevision 共同组成 SimulationPlanCacheKey，因此 ON/OFF 使用不同的 SimulationPlan 编译变体；当前只缓存一个变体，不建立独立 AssertionPlan。Run 不增加 assertions-enabled 元数据；成功结果的数值不因纯检查改变，失败结果已有 issues 足以表达断言违例。
 
 ## 3. Boundary Check
 

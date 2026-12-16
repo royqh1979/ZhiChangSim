@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 统一模型编辑的 Core 结构影响分类与 SimulationPlanCacheKey；修复仅修改 Boundary Check 时旧 Run 不过期、Checking 开启后仍复用旧 Plan 的问题，undo/redo 和 Assertion Checking ON/OFF 变体现在具有一致的重编语义。
 - 修复独立/内联 Lookup 表以及 Data 原始序列、取数方式编辑未使旧 Run 过期、未重编 Plan 或不刷新 Live 的问题；实际定义变化统一推进双 revision 并重新求值，相同定义不触发冗余编译或 Worker，undo/redo 使用同一规则。
 - 形成 13 个带业务背景、操作步骤和预期结果的正式 QDS 示例（新增 12 个并补充既有 Assertions 示例说明），覆盖参数控制、Live/Interactive、Run 管理、Assertions、Lookup、外部数据、状态函数、Monte Carlo/敏感性、宏、数组、市场分配、财务和代数求解；提供可重复生成器、全示例运行/QDS 重开测试、真实 MainWindow 验收和 profile-examples。
 - 修复 Run results 在非 Interactive 状态下直接把 Results/Edit history 表格显示在左上角、覆盖变量选择器的问题；两个页面由 QTabWidget 持有并使用 setTabVisible 随会话显隐，停止或重开对话框不会残留表头或滚动条。

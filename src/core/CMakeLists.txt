@@ -28,6 +28,7 @@ add_library(qds-core STATIC
     include/core/SimulationAssertions.h
     include/core/SimulationSettings.h
     include/core/sensitivity/Sensitivity.h
+    include/core/simulation/EditEffects.h
     include/core/simulation/Simulation.h
     include/core/Validation.h
     include/core/UnitAnalysis.h
@@ -70,6 +71,7 @@ add_library(qds-core STATIC
     src/sensitivity/Sensitivity.cpp
     src/simulation/DependencyAnalysis.cpp
     src/simulation/DependencyAnalysis.h
+    src/simulation/EditEffects.cpp
     src/simulation/FindZeroSolver.cpp
     src/simulation/FindZeroSolver.h
     src/simulation/Simulation.cpp

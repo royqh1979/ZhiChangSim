@@ -185,13 +185,25 @@ private:
         Live
     };
 
+    struct SimulationPlanCacheKey {
+        quint64 modelPlanRevision = 0;
+        bool assertionCheckingEnabled = false;
+
+        bool operator==(const SimulationPlanCacheKey &other) const
+        {
+            return modelPlanRevision == other.modelPlanRevision
+                && assertionCheckingEnabled == other.assertionCheckingEnabled;
+        }
+        bool operator!=(const SimulationPlanCacheKey &other) const { return !(*this == other); }
+    };
+
     QPointer<DocumentController> m_documentController;
     QVector<RunCatalogEntry> m_entries;
     std::shared_ptr<const SimulationRunRequest> m_activeRequest;
     std::shared_ptr<const qds::core::SimulationPlan> m_cachedPlan;
     QVector<qds::core::RunVariableInfo> m_cachedVariables;
     QHash<QString, QVector<QString>> m_cachedCauses;
-    quint64 m_cachedModelPlanRevision = 0;
+    std::optional<SimulationPlanCacheKey> m_cachedPlanKey;
     std::shared_ptr<const qds::core::SimulationRun> m_lastRun;
     QString m_lastRunName;
     RunId m_lastRunId = 0;
@@ -209,7 +221,6 @@ private:
     quint64 m_compilationCount = 0;
     TaskKind m_taskKind = TaskKind::None;
     bool m_assertionCheckingEnabled = false;
-    bool m_cachedAssertionsEnabled = false;
     bool m_liveSimulationEnabled = false;
     quint32 m_liveSessionSeed = 0;
     quint32 m_liveSessionSerial = 0;

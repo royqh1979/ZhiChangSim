@@ -350,9 +350,8 @@ bool SimulationController::prepareSimulationPlan(const QString &externalDataBase
         return false;
     }
     setStatus(SimulationSessionStatus::Compiling);
-    const quint64 modelPlanRevision = m_documentController->planRevision();
-    if (!m_cachedPlan || m_cachedModelPlanRevision != modelPlanRevision
-        || m_cachedAssertionsEnabled != m_assertionCheckingEnabled) {
+    const SimulationPlanCacheKey cacheKey {m_documentController->planRevision(), m_assertionCheckingEnabled};
+    if (!m_cachedPlan || !m_cachedPlanKey || *m_cachedPlanKey != cacheKey) {
         m_cachedPlan.reset();
         m_cachedVariables.clear();
         m_cachedCauses.clear();
@@ -371,7 +370,7 @@ bool SimulationController::prepareSimulationPlan(const QString &externalDataBase
         externalContext.baseDirectory = externalDataBaseDirectory;
         ++m_compilationCount;
         SimulationCompileResult compiled = qds::io::compileSimulationWithExternalData(*model, externalContext,
-            modelPlanRevision, m_assertionCheckingEnabled);
+            cacheKey.modelPlanRevision, m_assertionCheckingEnabled);
         if (compiled.cancelled) {
             setStatus(SimulationSessionStatus::Cancelled);
             return false;
@@ -384,8 +383,7 @@ bool SimulationController::prepareSimulationPlan(const QString &externalDataBase
         m_cachedVariables = planVariables(*compiled.plan);
         m_cachedCauses = planCauses(*compiled.plan);
         m_cachedPlan = std::make_shared<const SimulationPlan>(std::move(*compiled.plan));
-        m_cachedModelPlanRevision = modelPlanRevision;
-        m_cachedAssertionsEnabled = m_assertionCheckingEnabled;
+        m_cachedPlanKey = cacheKey;
     }
     return true;
 }
@@ -809,7 +807,6 @@ void SimulationController::reset()
     const bool hadLiveSession = m_liveSimulationEnabled || m_liveRun != nullptr;
     const bool hadInteractiveSession = interactiveSimulationEnabled() || m_interactiveRun != nullptr;
     m_assertionCheckingEnabled = false;
-    m_cachedAssertionsEnabled = false;
     m_liveSimulationEnabled = false;
     ++m_generation;
     if (m_cancelRequested)
@@ -825,7 +822,7 @@ void SimulationController::reset()
     m_cachedPlan.reset();
     m_cachedVariables.clear();
     m_cachedCauses.clear();
-    m_cachedModelPlanRevision = 0;
+    m_cachedPlanKey.reset();
     m_compilationCount = 0;
     m_cancelRequested.reset();
     m_lastRun.reset();

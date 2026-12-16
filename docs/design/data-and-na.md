@@ -1,5 +1,7 @@
 # Data 与 NA 目标设计
 
+运行值输入重构已有[顶层待评审方案](simulation-value-inputs.md)，尚未实施；本文当前 Plan/DataCompiler 规则不因该方案提前改变。
+
 状态：阶段 A（NA 基础）、B（原始 DataSeries/DataPlan）、C（DataCompiler 与派生序列）和 D（NA 相关函数）已完成；阶段 E 已完成 GET DATA 查询、DIRECT 文本加载、DAT 导入 API、DIRECT 多维数组映射及数组 AT TIME/BETWEEN TIMES 查询。DAT 暂无 UI，其它数组统计查询、VDF/VDFX 和 Excel 仍未实施。性能见 [NA Profile](../profile/na.md)、[Data Profile](../profile/data.md) 和 [外部数据 Profile](../profile/external-data.md)。
 
 ## 1. 范围与依据

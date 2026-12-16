@@ -1,0 +1,99 @@
+# 仿真执行结构与运行值重构计划
+
+创建时间：2026-12-16 09:49:07 +08:00
+
+状态：顶层计划已评审；阶段 0 已完成实现、测试、profile 和双配置回归，等待用户审核。后续阶段尚未授权自动连续实施。目标语义见 [仿真执行结构、运行值与数据快照顶层设计](../design/simulation-value-inputs.md)。
+
+## 1. 背景与目标
+
+当前执行结构、Lookup/Data 内容、外部加载结果和派生序列共同固定在 Plan 中；普通元素、Macro、Assertion、SimulationSettings 又通过不同路径推进 planRevision。缓存重建入口虽已集中，但“什么使 Plan 失效”和“数据内容属于谁”尚无统一权威。
+
+本重构先统一执行准备和失效边界，再迁移运行值。目标是让 Plan 只对应执行结构，DataSnapshot 统一承载实际数据，Request 固定本次输入；不借机扩张 UI、实验类型或 Run 比较功能。
+
+## 2. 总体方法
+
+1. 以 Core 的编译使用语义为权威，统一 Plan 结构分类；App 维护 revision，但不再由分散编辑入口各自推断依赖。
+2. 用显式 SimulationPlanCacheKey 管理缓存，所有 Run 类型共用一个准备和重建判定。
+3. 用 DataSnapshot 统一手工、外部和派生数据的执行接口，同时保留各自取得来源的职责。
+4. Plan 的 DataLayout 约束所有快照；形状变化只能来自 Document 结构编辑。
+5. 每阶段垂直迁移 Core、Controller、Worker、必要 I/O、测试和 profile，并停止等待评审；最终删除旧固定值路径，不保留长期平行模型。
+
+## 3. 阶段划分
+
+### 阶段 0：统一 SimulationPlanCacheKey 与结构失效政策
+
+- 盘点公式、名称、单位、维度、Macro、Assertion、SimulationSettings、Noise Seed、Lookup/Data 和编译选项的真实依赖。
+- 建立单一 Plan 缓存键与重建判定，覆盖无缓存、reset、编译失败和全部 Run 类型。
+- 普通 ChangeSet 与专用定义命令使用同一结构影响政策；审计并保留遗漏场景的正式回归。
+- 本阶段原则上保持现有重建语义，只统一权威和诊断基线；任何行为修正单独列出并验收。
+
+### 阶段 1：建立统一 DataSnapshot 与 DataLayout 契约
+
+- 将手工原始、外部加载和派生 Data 的执行读取统一到不可变快照及固定槽位。
+- 统一核心形状校验；Document 继续拥有形状，Loader 只负责映射，Runner 不处理来源差异。
+- 保持现有数据数值、NA、GET DATA、Euler/RK4 和外部 Reader 协议；本阶段可先保持现有编辑重编语义。
+- 运行期继续零文件 I/O，已发布请求与后续 Document/文件变化隔离。
+
+### 阶段 2：Lookup 值与选项通道
+
+- 独立/内联 Lookup、Lookup 运算和引用 Lookup 的状态函数改用 Request 固定值。
+- 纯表值和 Lookup 类型变化复用 Plan，Runner 初始化直接绑定。
+- 派生 Data 使用同一 Request 中的 Lookup 值准备，不保留 Plan 内第二份表值权威。
+- 不增加命名备选表或新 UI。
+
+### 阶段 3：手工原始 Data 与取数选项通道
+
+- 手工原始 DataSeries 进入 DataSnapshot，四种取数方式进入 Request。
+- 普通引用和 GET DATA 查询统一读取本次原始/派生序列。
+- 纯值或取数方式变化复用 Plan；只重新准备受影响的派生数据。
+- 删除旧的 Plan 内固定手工原始值路径。
+
+### 阶段 4：外部数据显式 Reload 与 Plan 解耦
+
+- 来源公式或映射参数变化仍重建 Plan；文件内容 Reload 只建立新 DataSnapshot 并重算必要派生数据。
+- 后续 Request 使用新快照，活动/历史 Request 不变；首版采用显式 Reload，不自动监听文件。
+- 文件形状与 DataLayout 不一致时明确失败；自动推断并修改模型形状不属于 Reload。
+- 加载上下文、路径基准、取消和错误进入快照准备边界，不再依赖无关 Plan 重建顺便刷新。
+
+### 阶段 5：整体收口
+
+- 清理旧字段、旧绑定、重复校验和过渡分支，统一设计、注释、NEWS、示例与 profile 文档。
+- 复核普通 Run、Live、Snapshot、Interactive、Sensitivity、Monte Carlo、undo/redo、QDS 重开、取消和销毁。
+- 完成固定性能对照及 Release 后 Debug 全量回归，停止等待最终审核。
+
+## 4. 验收边界
+
+### 正确性
+
+- 用统一矩阵验证每类编辑是否推进 definition/plan revision、是否要求 evaluation、是否实际重建 Plan。
+- 独立/内联 Lookup、原始/派生/外部 Data、GET DATA、数组/NA 和既有黄金结果保持一致。
+- 内部和外部数据使用相同形状契约；时间样本变化与数组形状变化有明确不同结果。
+- 同一 Plan 的多个 Request 使用不同快照/输入时互不污染；undo/redo、取消和后续文件变化不改变已发布请求。
+- 显式外部 Reload 后新 Run 使用新内容，旧 Run 不变；来源定义变化仍实际重编。
+
+### 性能
+
+- 记录 SimulationPlanCacheKey 命中/重建次数、数据读取/校验/派生准备次数、Worker/发布数、热循环调用数、分配/共享和 checksum。
+- 纯值编辑和文件 Reload 不再完整重编；派生成本与积分 self-time 分开报告。
+- 无 Lookup/Data 模型无额外热循环查找；相同快照多 Run 无重复深复制。没有热点证据时不增加复杂缓存或内容哈希体系。
+
+### 门禁
+
+每阶段依次完成实现、完整专项测试、可重复 profile、Release 后 Debug 全量回归和自我审核，然后停止。提交、合并、推送及进入下一阶段均需明确授权。
+
+## 5. 非目标与停止规则
+
+- 不把所有 Data 函数或数组形状机械输入化，不让文件内容直接修改模型结构。
+- 不实现 Lookup 备选表 UI、Data 参数角色、完整 Runs Compare、自动外部重载或新文件格式能力。
+- 不允许可变共享 Plan、运行期按名称查输入、第二套可写 DataSeries 权威或长期平行执行路径。
+- 证据改变分类、形状权威或所有权时，先更新顶层设计与本计划并重新评审，不继续推导实现。
+
+## 6. 实施过程记录
+
+- 阶段 0 生产修改前已前台运行 `profile-simulation 1000` 和 `profile-live-simulation 30 2000`。主基线覆盖普通 Euler/RK4、数组、Lookup、宏、随机函数、状态函数和初始化的每步/每求值成本及 checksum；缓存编译数与 Live 计数仅为辅助。原始结果见 [仿真执行结构与运行值重构 Profile](../profile/simulation-value-inputs.md)。
+- 阶段 0 细化为 Core `SimulationEditEffects`、DocumentController 统一效果应用和 SimulationController 私有 `SimulationPlanCacheKey`。不提前引入 DataSnapshot，不提取只有包装作用的 PlanCache 类。
+- 阶段 0 回归重点为 BoundaryCheck 定义变化的实际 Plan 重编/undo/redo，以及 Assertion Checking OFF→ON→OFF→ON 的缓存变体和 revision 不变量。
+- 阶段 0 已新增 Core `SimulationEditEffects`，普通 ChangeSet 与专用定义/设置/reset 统一经 DocumentController 应用效果；SimulationController 以一个 optional `SimulationPlanCacheKey` 取代分散缓存字段，没有新增独立 PlanCache 或 AssertionPlan。
+- BoundaryCheck 新回归在旧实现上确认失败，修复后普通编辑、Checking 开启、undo/redo 均实际重编并恢复正确检查结果；断言缓存变体、Lookup/Data revision 和 Live 专项全部通过。
+- 修改后执行两轮 `profile-simulation 1000` 和一轮 Live 同场景复核。所有确定性 checksum、样本数、Worker/发布/编译计数保持不变；随机 breakdown 未固定种子，其跨轮 checksum 不作相等要求。原始逐场景结果及固定种子随机场景约 2.5% 的耗时差异已保留，不宣称优化收益，不修改积分 hot loop。
+- 阶段 0 最终 Release 与 Debug 均构建 all-test-targets 并通过完整 CTest 60/60。自审确认旧缓存字段和 App 本地分类已删除，未提前引入 DataSnapshot/DataLayout，未提交、合并或进入阶段 1。
