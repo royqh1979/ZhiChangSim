@@ -1,6 +1,6 @@
 # Lookup 参数与交互选择顶层设计
 
-状态：顶层语义已评审；阶段 1（独立 Lookup 命名备选表、QDS、普通 Run 和 revision）已提交为 `8bb3469`。阶段 2 的 [Lookup 参数与备选表 UI 设计](lookup-parameter-ui.md) 已评审，其第 1 步 Lookup Model Parameter/Current choice、备选表管理编辑器和 Model Parameters 页，以及第 2 步单元素 ComboBox、混合 Parameter Panel、Live 选择和第 3 步 Run 选择持久化、tooltip、Apply/Compare 均已实施，Release、Debug 全量均为 60/60；Monte Carlo Fixed/Weighted Choices 已实施，Sensitivity 分类对照尚未实施。Interactive 不提供 LookupShock：会话内 Lookup 选择固定，变量干预统一使用普通数值变量的 Set/Hold/Unhold。外部数据与派生 Data 的前置语义见 [分析级外部数据与 Run 级派生 Data 生命周期设计](analysis-data-lifecycle.md)。
+状态：顶层语义已评审；阶段 1（独立 Lookup 命名备选表、QDS、普通 Run 和 revision）已提交为 `8bb3469`。阶段 2 的 [Lookup 参数与备选表 UI 设计](lookup-parameter-ui.md) 已评审，其第 1 步 Lookup Model Parameter/Current choice、备选表管理编辑器和 Model Parameters 页，以及第 2 步单元素 ComboBox、混合 Parameter Panel、Live 选择和第 3 步 Run 选择持久化、tooltip、Apply/Compare 均已实施，Release、Debug 全量均为 60/60；Monte Carlo Fixed/Weighted Choices 与 Sensitivity 分类情景对照均已实施。Interactive 不提供 LookupShock：会话内 Lookup 选择固定，变量干预统一使用普通数值变量的 Set/Hold/Unhold。外部数据与派生 Data 的前置语义见 [分析级外部数据与 Run 级派生 Data 生命周期设计](analysis-data-lifecycle.md)。
 
 ## 1. 功能定位与范围
 
@@ -152,9 +152,10 @@ Unhold：下一次推进恢复 rate = Tax Schedule(income)
 Lookup 参数的一维扰动是分类情景对照：
 
 - 固定其他输入，逐一评估非基准备选表。
-- 继续使用现有目标时间序列和比较指标，但结果按备选表命名。
+- 继续使用现有目标时间序列和五种比较指标，但每个非基准备选表分别保存命名结果。
 - 不把分类选择强行映射为 lower/upper，不计算最小值、最大值或选择间距。
-- UI 可以复用敏感性结果摘要，但必须提供分类情形标签和明确的基准选择。
+- 每个 Lookup 使用单参数多情景行，Base choice 明确；当前指标 score 取所有非基准情景指标绝对值的最大值，并与数值行合并排序。
+- UI 复用敏感性结果摘要和报告，逐情景显示 displayName/choiceKey tooltip，不伪造数值输入；详细规则见 [敏感性分析设计](sensitivity.md) 3.1、4.1 和 5.1 节。
 
 ### 6.3 Monte Carlo
 

@@ -24,22 +24,38 @@ int main(int argc, char **argv)
     document.rename(stock, "Stock");
     document.setInitialEquation(stock, "10");
     QVector<EntityId> literals;
+    QSet<QString> modelParameters;
     SimulationLiteralValues values;
+    values.insert(QStringLiteral("stock"), 10.0);
     QStringList flowTerms;
     for (int index = 0; index < literalCount; ++index) {
         const EntityId literal = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(literal, QStringLiteral("Literal%1").arg(index + 1));
         document.setEquation(literal, "1");
         literals.push_back(literal);
+        modelParameters.insert(QStringLiteral("literal%1").arg(index + 1));
         values.insert(QStringLiteral("literal%1").arg(index + 1), 1.0);
         flowTerms.push_back(QStringLiteral("literal%1").arg(index + 1));
     }
     document.setEquation(flow, flowTerms.join(QStringLiteral(" + ")));
+    const EntityId scale = document.createLookup(kDefaultViewId);
+    document.rename(scale, "Scale");
+    const auto baseScale = LookupDefinition::create({0.0, 1.0}, {1.0, 1.0}, LookupKind::Continuous);
+    const auto highScale = LookupDefinition::create({0.0, 1.0}, {2.0, 2.0}, LookupKind::Continuous);
+    const auto extremeScale = LookupDefinition::create({0.0, 1.0}, {3.0, 3.0}, LookupKind::Continuous);
+    if (!baseScale || !highScale || !extremeScale)
+        return 2;
+    const auto alternatives = LookupAlternatives::create({
+        LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *baseScale),
+        LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *highScale),
+        LookupAlternative(QStringLiteral("extreme"), QStringLiteral("Extreme"), *extremeScale)}, QStringLiteral("base"));
+    if (!alternatives || !document.setLookupAlternatives(scale, *alternatives))
+        return 2;
     QStringList targets;
     for (int index = 0; index < targetCount; ++index) {
         const EntityId target = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(target, QStringLiteral("Target%1").arg(index + 1));
-        document.setEquation(target, QStringLiteral("stock * %1 + literal%2")
+        document.setEquation(target, QStringLiteral("\"Scale\"(TIME) * (stock * %1 + literal%2)")
             .arg(index + 1).arg(index % literalCount + 1));
         targets.push_back(QStringLiteral("target%1").arg(index + 1));
     }
@@ -57,7 +73,7 @@ int main(int argc, char **argv)
     QElapsedTimer timer;
     timer.start();
     for (int iteration = 0; iteration < iterations; ++iteration) {
-        const SensitivityResult result = evaluateSensitivity(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, targets, values, {});
+        const SensitivityResult result = evaluateSensitivity(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues, targets, values, {}, {}, modelParameters);
         if (result.status != SimulationRunStatus::Completed || result.runCount != expectedRuns
             || result.targets.size() != targetCount) {
             QTextStream(stderr) << "Sensitivity profile execution failed at iteration " << iteration << '\n';
@@ -83,6 +99,30 @@ int main(int argc, char **argv)
         }
     }
     const qint64 elapsedNs = timer.nsecsElapsed();
+    const SensitivityLookupParameters lookupParameters {{QStringLiteral("scale"), QStringLiteral("Scale"), *alternatives}};
+    const int expectedChoiceRuns = expectedRuns + 2;
+    double choiceChecksum = 0.0;
+    timer.restart();
+    for (int iteration = 0; iteration < iterations; ++iteration) {
+        const SensitivityResult result = evaluateSensitivity(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions,
+            *compiled.lookupValues, targets, values, {}, {}, modelParameters, lookupParameters);
+        if (result.status != SimulationRunStatus::Completed || result.runCount != expectedChoiceRuns
+            || result.targets.size() != targetCount)
+            return 8;
+        for (const SensitivityTargetResult &target : result.targets) {
+            if (target.choiceBars.size() != 1 || target.choiceBars.front().scenarios.size() != 2)
+                return 9;
+            for (const SensitivityChoiceScenario &scenario : target.choiceBars.front().scenarios) {
+                for (int metric = 0; metric < static_cast<int>(SensitivityMetric::Count); ++metric) {
+                    const double value = scenario.value(static_cast<SensitivityMetric>(metric));
+                    if (!std::isfinite(value))
+                        return 10;
+                    choiceChecksum += value;
+                }
+            }
+        }
+    }
+    const qint64 choiceElapsedNs = timer.nsecsElapsed();
     const qint64 totalRuns = static_cast<qint64>(iterations) * expectedRuns;
     const qint64 metricDirections = static_cast<qint64>(iterations) * targetCount * literalCount * 2;
     QTextStream out(stdout);
@@ -99,5 +139,12 @@ int main(int argc, char **argv)
     out << "inclusive_ns_per_run," << static_cast<double>(elapsedNs) / totalRuns << '\n';
     out << "inclusive_ns_per_target," << static_cast<double>(elapsedNs) / (iterations * targetCount) << '\n';
     out << "checksum," << QString::number(checksum, 'g', 17) << '\n';
+    out << "lookup_scenarios_per_iteration,2\n";
+    out << "lookup_runs_per_iteration," << expectedChoiceRuns << '\n';
+    out << "lookup_total_simulation_runs," << static_cast<qint64>(iterations) * expectedChoiceRuns << '\n';
+    out << "lookup_total_ns," << choiceElapsedNs << '\n';
+    out << "lookup_ns_per_iteration," << static_cast<double>(choiceElapsedNs) / iterations << '\n';
+    out << "lookup_inclusive_ns_per_run," << static_cast<double>(choiceElapsedNs) / (iterations * expectedChoiceRuns) << '\n';
+    out << "lookup_checksum," << QString::number(choiceChecksum, 'g', 17) << '\n';
     return 0;
 }

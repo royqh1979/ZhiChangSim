@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Sensitivity to all 新增 Lookup Model Parameter 分类情景对照：以 Current choice 为基准，每个非基准备选表执行一次并分别计算五种指标。结果采用单参数多情景行，显示 Base choice 和命名备选表，按所有情景最大绝对指标与数值行合并排序；Copy report 保留全部 Base/Alternative/Metric/Score，普通公式与派生 Data 使用同一情景，目标增加不重复执行 Run。
 - Monte Carlo 新增 Lookup Model Parameter 分类抽样：每个 Lookup 可 Fixed 指定备选表，或通过 Weighted Choices 配置非负权重和归一化概率。每个 Case 先抽稳定 choiceKey，再让普通公式、派生 Data 和数值分布的 Model Lookup 表格来源共享同一选择；Case Run 与 Cases CSV 保存 choiceKey/displayName，配置支持 undo/redo、QDS 和元素改名，不计算分类选择的数值均值或分位数。
 - Monte Carlo 数值参数新增 Frequency Table、ECDF 和 Piecewise PDF 三类表格分布，每类均可选择 Inline table 或引用模型 Lookup；Lookup 不再作为独立分布类型。Frequency 支持重复值合并与非负频数，ECDF 使用累计概率阶跃反演，Piecewise PDF 沿用分段面积抽样；配置支持 QDS 往返，旧 Lookup 分布自动迁移为 Piecewise PDF + Model Lookup。
 - Run 现在持久化 Lookup Model Parameter 的 choiceKey/displayName，普通 Run、Live、Interactive 初始输入、Snapshot 和 `.qdsrun` 重载使用同一不可变记录。Chart 图例、Run results 和 Run Manager 的输入 tooltip 新增 Lookup parameters 及当前选择差异；Apply Model Parameters from Run 将数值和 Lookup 选择作为一个原子 undo/redo 事务应用，未知 choice 整体拒绝。原 Runs Compare 已迁移为 Compare Parameters：按当前模型列出全部数值与 Lookup Model Parameters，支持多个 Current Run 并列，无基准或 Difference，Outdated/Unknown 仅说明原因且不列值。

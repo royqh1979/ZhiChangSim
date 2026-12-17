@@ -1,6 +1,6 @@
 # Lookup 参数与备选表 UI 设计
 
-状态：整体 UI 设计已评审；第 1 步（备选表管理编辑器、Lookup 参数角色/Current choice 和 Model Parameters 页）、第 2 步（可复用 ComboBox、单元素呈现、混合 Parameter Panel 和 Live）与第 3 步（Run 选择持久化、输入 tooltip、Apply/Compare Parameters）均已实施并完成专项测试、示例和 Profile。第 3 步 Release、Debug 全量均为 60/60。Monte Carlo Fixed/Weighted Choices 已按顶层和 MC 设计实施，Sensitivity 分类对照尚未实施；Interactive 不提供 LookupShock，Lookup 选择在会话内固定，数值干预复用普通变量的 Set/Hold/Unhold。本文细化 [Lookup 参数与交互选择顶层设计](lookup-parameters.md) 第 2 阶段的 UI，不改变已经实施的命名备选表核心/QDS/普通 Run 语义。范围包括备选表管理、Lookup Model Parameter 声明与初始选择、基础选择控件、Live/画布呈现、Run tooltip、Apply/Compare。Sensitivity 分类配置仍属后续阶段，Monte Carlo 分类配置见 [Monte Carlo 分布计算设计](monte-carlo-analysis.md)。
+状态：整体 UI 设计已评审；第 1 步（备选表管理编辑器、Lookup 参数角色/Current choice 和 Model Parameters 页）、第 2 步（可复用 ComboBox、单元素呈现、混合 Parameter Panel 和 Live）与第 3 步（Run 选择持久化、输入 tooltip、Apply/Compare Parameters）均已实施并完成专项测试、示例和 Profile。第 3 步 Release、Debug 全量均为 60/60。Monte Carlo Fixed/Weighted Choices 与 Sensitivity 分类情景对照均已按相应设计实施；Interactive 不提供 LookupShock，Lookup 选择在会话内固定，数值干预复用普通变量的 Set/Hold/Unhold。本文细化 [Lookup 参数与交互选择顶层设计](lookup-parameters.md) 第 2 阶段的 UI，不改变已经实施的命名备选表核心/QDS/普通 Run 语义。范围包括备选表管理、Lookup Model Parameter 声明与初始选择、基础选择控件、Live/画布呈现、Run tooltip、Apply/Compare。Sensitivity 分类配置见 [敏感性分析设计](sensitivity.md)，Monte Carlo 分类配置见 [Monte Carlo 分布计算设计](monte-carlo-analysis.md)。
 
 ## 1. 用户目标与主要流程
 

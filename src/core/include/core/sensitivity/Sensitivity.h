@@ -11,6 +11,14 @@ namespace qds::core {
 
 using SensitivityRanges = QHash<QString, SimulationRange>;
 
+struct SensitivityLookupParameter {
+    QString nameKey;
+    QString displayName;
+    LookupAlternatives alternatives;
+};
+
+using SensitivityLookupParameters = QVector<SensitivityLookupParameter>;
+
 enum class SensitivityMetric {
     MeanAbsoluteDifference,
     SumSquaresError,
@@ -36,11 +44,30 @@ struct SensitivityBar {
     double scoreFor(SensitivityMetric metric) const;
 };
 
+struct SensitivityChoiceScenario {
+    QString choiceKey;
+    QString displayName;
+    QVector<double> values;
+
+    double value(SensitivityMetric metric) const { return values[static_cast<int>(metric)]; }
+};
+
+struct SensitivityChoiceBar {
+    QString displayName;
+    QString nameKey;
+    QString baseChoiceKey;
+    QString baseChoiceDisplayName;
+    QVector<SensitivityChoiceScenario> scenarios;
+
+    double scoreFor(SensitivityMetric metric) const;
+};
+
 struct SensitivityTargetResult {
     QString targetName;
     QString targetNameKey;
     SimulationRunStatus status = SimulationRunStatus::Failed;
     QVector<SensitivityBar> bars;
+    QVector<SensitivityChoiceBar> choiceBars;
     QVector<ModelIssue> issues;
 };
 
@@ -61,6 +88,7 @@ SensitivityResult evaluateSensitivity(const SimulationPlan &plan, const DataSnap
     const SimulationDataOptions &dataOptions, const SimulationLookupValues &lookupValues, const QStringList &targets,
     SimulationLiteralValues baseValues, const SensitivityRanges &ranges,
     const SimulationRunner::Cancellation &cancelled = {},
-    std::optional<QSet<QString>> modelParameters = std::nullopt);
+    std::optional<QSet<QString>> modelParameters = std::nullopt,
+    const SensitivityLookupParameters &lookupParameters = {});
 
 } // namespace qds::core

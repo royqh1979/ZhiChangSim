@@ -1,6 +1,6 @@
 # 敏感性分析与龙卷风图设计
 
-Lookup 分类情景对照及每分析外部数据共享见已评审的 [Lookup 参数设计](lookup-parameters.md) 和 [分析数据生命周期设计](analysis-data-lifecycle.md)；当前实现仍只支持本文的数值 Literal 扰动。
+Lookup 分类情景对照及每分析外部数据共享见已评审的 [Lookup 参数设计](lookup-parameters.md) 和 [分析数据生命周期设计](analysis-data-lifecycle.md)；数值 Literal 扰动按本文协议实现，Lookup 分类扩展已按本文 3.1、4.1 和 5.1 节实施，Release、Debug 全量 CTest 均为 60/60。
 
 ## 1. 范围与参考
 
@@ -28,6 +28,18 @@ Lookup 分类情景对照及每分析外部数据共享见已评审的 [Lookup �
 - 每个字面量独立执行 lower/upper 两次 Run，其它字面量保持请求基准值。
 - **全部选中目标共享同一批 Run**：一次基准加每个字面量两次，合计 `1+2N`，与目标数量无关。不得为每个目标重复执行相同扰动。
 - 所有 Run 使用同一个不可变 SimulationPlan、相同设置和独立状态。扰动不修改 Document，不写普通 named-run 历史，不使旧 Run 失效。
+
+### 3.1 Lookup 分类情景扰动
+
+每个独立 Lookup Model Parameter 以本次请求的 Current choice 为基准，保持其它数值/Lookup 输入不变，逐一执行每个非基准备选表。choiceKey 是执行和结果身份，displayName 只用于命名；不能把备选表映射成 lower/upper、数值索引或连续插值。
+
+设数值参数数为 N，第 i 个 Lookup 参数的备选表数为 Aᵢ，则全部目标共享：
+
+```text
+1 + 2N + Σ(Aᵢ - 1)
+```
+
+次 Run。只有一个备选表的 Lookup 没有非基准 Run，仍可发布零影响、零情景的结果行并明确显示无其它备选表。普通公式和派生 Data 在每个情景 Run 使用同一 choice，外部分析数据不重复读取，随机批次种子与数值扰动一致。取消不发布部分结果，失败继续沿用目标隔离协议。
 
 ## 4. 显示指标
 
@@ -83,7 +95,22 @@ MAD 和 SSE 非负；DIV 与两个 Payoff 指标保留实际增减符号。同�
 
 结果按当前指标 score 降序；同分依次使用本地化不区分大小写名称、精确名称和 nameKey 保证稳定次序。公开结果只保存目标和 Literal 的 nameKey/displayName，不暴露 Plan EntityId；结果发布后不可变，Document 销毁不影响结果。
 
-### 4.1 Vensim 实测参考
+### 4.1 Lookup 情景指标、排序与结果类型
+
+每个非基准备选表分别使用同一基准 Run 计算五种既有指标，数值公式、NA/非有限和零分母规则不变。Lookup 使用独立结果类型，不复用数值 `SensitivityBar` 的 baseInput/lowerInput/upperInput：
+
+```text
+SensitivityChoiceBar
+├─ nameKey / displayName
+├─ baseChoiceKey / baseChoiceDisplayName
+└─ scenarios：有序非基准备选表
+   ├─ choiceKey / displayName
+   └─ values[五种指标]
+```
+
+Lookup 在当前指标下的 score 是其所有非基准情景指标绝对值的**最大值**，不是数值 lower/upper 的平均值。数值行与 Lookup 行按各自 score 合并降序排列，同分仍按显示名/nameKey 稳定排序。无情景 Lookup 的 score 为 0。单个情景的实际指标保留符号，不用选择名称或声明顺序推测影响方向。
+
+### 4.2 Vensim 实测参考
 
 使用仓库中的 `tests/data/wfinv-sensitive.mdl` 模型，目标 Inventory，字面量 time to adjust workforce=3 month，lower/upper 输入为 2.7/3.3。用户提供 Vensim PLE 实测结果如下，作为正式黄金参考；测试必须对齐模型原有积分方法和步长，不能用自建期望掩盖协议偏差。
 
@@ -131,7 +158,7 @@ MAD 和 SSE 非负；DIV 与两个 Payoff 指标保留实际增减符号。同�
 
 该组与上一组的 MAD/SSE/DIV/AV 相同，但 FV 为接近零的非零值。实现不得因数值很小而强制归零，报告使用可验证的科学计数法。
 
-### 4.2 持续动态的解析参考
+### 4.3 持续动态的解析参考
 
 除趋稳的 WFINV 外，使用固定 SDXorg 快照中的官方 Teacup 示例。`Characteristic Time=10`，`Teacup Temperature=INTEG(-Heat Loss to Room,180)`，`Heat Loss to Room=(Teacup Temperature-Room Temperature)/Characteristic Time`，另加公式变量 `output=2*Teacup Temperature`。
 
@@ -173,6 +200,14 @@ Teacup 另有 Vensim PLE 实测参考：目标 Teacup Temperature，Room Tempera
 - 零影响字面量仍列出。空候选、取消、无可用目标和失败均有明确文本状态，不显示虚假条形。
 - 单目标运行/数值失败记录在该目标上，其它已完成目标仍可查看；全局取消不发布部分结果。
 - Copy report 提供当前目标和指标对应的 HTML 表格及 TAB 分隔纯文本，可直接粘贴到 Word。报告包含全部排序后的文字数值；视觉条形不是数值的唯一载体。系统剪贴板失败按环境错误处理，不伪造成功。
+
+### 5.1 Lookup 单参数多情景行与报告
+
+每个 Lookup 参数占一行，名称区域标明 **Base: choice displayName**；扰动标签和条形区域按备选表声明顺序为每个非基准情景设置一条等高结果带，直接显示 choice displayName 和实际指标。行高随情景数增长，不把多情景压成 lower/upper 两条，也不显示虚构数值输入、最小值或最大值。
+
+数值行继续使用红色 lower/蓝色 upper；Lookup 情景使用按情景位置选择的区分色，但颜色不承担身份，choice displayName 和 choiceKey tooltip 始终保留。零影响和无其它备选表均显示明确文本。排序只使用 4.1 节的最大绝对 score，绘制宽度按当前目标全表最大绝对指标归一化。
+
+Copy report 对数值行保持既有列，对 Lookup 行输出 Parameter、Base choice、Alternative、Metric value 和 Score；HTML/TAB 均逐情景一行，不能只报告最大情景或丢失其它选择。目标/指标切换不重跑。
 
 ## 6. Core 与异步边界
 

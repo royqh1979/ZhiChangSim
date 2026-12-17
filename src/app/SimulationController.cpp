@@ -64,6 +64,7 @@ public:
     SensitivityRanges sensitivityRanges;
     std::optional<quint32> randomSeedOverride;
     QSet<QString> modelParameters;
+    SensitivityLookupParameters sensitivityLookups;
 };
 
 class ExperimentRunRequest
@@ -182,6 +183,17 @@ SensitivityRanges currentSensitivityRanges(const Document &document)
     return ranges;
 }
 
+SensitivityLookupParameters currentSensitivityLookups(const Document &document)
+{
+    SensitivityLookupParameters result;
+    for (const ModelElement &element : document.model().elements()) {
+        if (element.kind() == ElementKind::Lookup && document.isModelParameter(element.id())) {
+            result.push_back({element.nameKey(), element.displayName(), static_cast<const Lookup &>(element).alternatives()});
+        }
+    }
+    return result;
+}
+
 QSet<QString> currentModelParameters(const Document &document)
 {
     QSet<QString> parameters;
@@ -223,7 +235,7 @@ public:
         if (!m_request->sensitivityTargets.isEmpty()) {
             const SensitivityResult result = evaluateSensitivity(*m_request->plan, *m_request->dataSnapshot, *m_request->dataOptions, *m_request->lookupValues,
                 m_request->sensitivityTargets, m_request->literalValues, m_request->sensitivityRanges,
-                [this]() { return m_cancelRequested->load(); }, m_request->modelParameters);
+                [this]() { return m_cancelRequested->load(); }, m_request->modelParameters, m_request->sensitivityLookups);
             emit sensitivityFinished(std::make_shared<const SensitivityResult>(result), m_generation);
             return;
         }
@@ -542,12 +554,15 @@ bool SimulationController::startInternal(const QString &runName, bool overwrite,
     if (sensitivityTargets.isEmpty())
         m_lastRunName = name;
 
-    m_activeRequest = std::make_shared<SimulationRunRequest>(m_cachedPlan, m_cachedDataSnapshot, m_cachedDataOptions, m_cachedLookupValues,
+    auto request = std::make_shared<SimulationRunRequest>(m_cachedPlan, m_cachedDataSnapshot, m_cachedDataOptions, m_cachedLookupValues,
         currentLiteralValues(m_documentController->document()), currentLookupChoices(m_documentController->document()), name,
         m_documentController->definitionRevision(), m_cachedVariables, m_cachedCauses, sensitivityTargets,
         !sensitivityTargets.isEmpty() ? currentSensitivityRanges(m_documentController->document())
                           : SensitivityRanges {}, std::nullopt,
         !sensitivityTargets.isEmpty() ? currentModelParameters(m_documentController->document()) : QSet<QString> {});
+    if (!sensitivityTargets.isEmpty())
+        request->sensitivityLookups = currentSensitivityLookups(m_documentController->document());
+    m_activeRequest = std::move(request);
     m_cancelRequested = std::make_shared<std::atomic_bool>(false);
     const quint64 generation = ++m_generation;
 
