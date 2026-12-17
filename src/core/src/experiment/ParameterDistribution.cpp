@@ -4,6 +4,8 @@
 
 #include "../formula/RandomFunctions.h"
 
+#include <QSet>
+
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -149,6 +151,49 @@ std::optional<double> sampleBoundedPowerLaw(const DistributionSpec &spec, std::m
 } // namespace
 
 namespace qds::core {
+
+QString validateLookupChoiceDistributionSpec(const LookupChoiceDistributionSpec &spec, const LookupAlternatives &alternatives)
+{
+    if (const auto *fixed = std::get_if<FixedLookupChoice>(&spec.source))
+        return alternatives.find(fixed->choiceKey) ? QString() : QStringLiteral("Fixed Lookup choice is unknown");
+    const auto &choices = std::get<WeightedLookupChoices>(spec.source);
+    if (choices.size() < 2)
+        return QStringLiteral("Weighted Lookup choices require at least two alternatives");
+    QSet<QString> unique;
+    double total = 0.0;
+    for (const LookupChoiceWeight &choice : choices) {
+        if (!alternatives.find(choice.choiceKey) || unique.contains(choice.choiceKey)
+            || !std::isfinite(choice.weight) || choice.weight < 0.0)
+            return QStringLiteral("Weighted Lookup choices require unique known alternatives and nonnegative finite weights");
+        unique.insert(choice.choiceKey);
+        total += choice.weight;
+    }
+    return std::isfinite(total) && total > 0.0 ? QString()
+        : QStringLiteral("Weighted Lookup choices require a positive finite total weight");
+}
+
+std::optional<QString> sampleLookupChoice(const LookupChoiceDistributionSpec &spec, const LookupAlternatives &alternatives,
+    std::mt19937 &engine)
+{
+    if (!validateLookupChoiceDistributionSpec(spec, alternatives).isEmpty())
+        return std::nullopt;
+    if (const auto *fixed = std::get_if<FixedLookupChoice>(&spec.source))
+        return fixed->choiceKey;
+    const auto &choices = std::get<WeightedLookupChoices>(spec.source);
+    double total = 0.0;
+    for (const LookupChoiceWeight &choice : choices)
+        total += choice.weight;
+    const double unit = uniformUnit(engine) * total;
+    double cumulative = 0.0;
+    for (const LookupChoiceWeight &choice : choices) {
+        if (choice.weight <= 0.0)
+            continue;
+        cumulative += choice.weight;
+        if (unit <= cumulative)
+            return choice.choiceKey;
+    }
+    return choices.back().choiceKey;
+}
 
 DistributionTableValues distributionTableValues(const Document &document)
 {

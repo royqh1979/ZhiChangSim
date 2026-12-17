@@ -1322,6 +1322,54 @@ Use the existing model element?</source>
     </message>
 </context>
 <context>
+    <name>LookupChoiceDistributionEditor</name>
+    <message>
+        <location filename="../src/app/LookupChoiceDistributionEditor.cpp" line="30"/>
+        <source>Lookup choice parameters</source>
+        <translation>Lookup 选择参数</translation>
+    </message>
+    <message>
+        <location filename="../src/app/LookupChoiceDistributionEditor.cpp" line="41"/>
+        <source>Alternative:</source>
+        <translation>备选表：</translation>
+    </message>
+    <message>
+        <location filename="../src/app/LookupChoiceDistributionEditor.cpp" line="48"/>
+        <source>Alternative</source>
+        <translation>备选表</translation>
+    </message>
+    <message>
+        <location filename="../src/app/LookupChoiceDistributionEditor.cpp" line="49"/>
+        <source>Weight</source>
+        <translation>权重</translation>
+    </message>
+    <message>
+        <location filename="../src/app/LookupChoiceDistributionEditor.cpp" line="49"/>
+        <source>Probability</source>
+        <translation>概率</translation>
+    </message>
+    <message>
+        <location filename="../src/app/LookupChoiceDistributionEditor.cpp" line="127"/>
+        <source>Fixed</source>
+        <translation>固定值</translation>
+    </message>
+    <message>
+        <location filename="../src/app/LookupChoiceDistributionEditor.cpp" line="128"/>
+        <source>Weighted Choices</source>
+        <translation>加权选择</translation>
+    </message>
+    <message>
+        <location filename="../src/app/LookupChoiceDistributionEditor.cpp" line="139"/>
+        <source>Edit Lookup choice parameters</source>
+        <translation>编辑 Lookup 选择参数</translation>
+    </message>
+    <message>
+        <location filename="../src/app/LookupChoiceDistributionEditor.cpp" line="197"/>
+        <source>%1 choices; total weight %2</source>
+        <translation>%1 个选择；总权重 %2</translation>
+    </message>
+</context>
+<context>
     <name>LookupEditorDialog</name>
     <message>
         <source>X</source>
@@ -3327,43 +3375,43 @@ Use the existing model element?</source>
         <translation type="vanished">开始</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="299"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="391"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="49"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="51"/>
         <source>Export...</source>
         <translation>导出...</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="299"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="391"/>
         <source>Running Monte Carlo simulation</source>
         <translation>正在运行蒙特卡洛模拟</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="59"/>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="293"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="61"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="385"/>
         <source>Monte Carlo simulation</source>
         <translation>蒙特卡洛模拟</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="90"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="94"/>
         <source>Variable</source>
         <translation>变量</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="90"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="94"/>
         <source>Distribution</source>
         <translation>分布</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="90"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="94"/>
         <source>Distribution parameters</source>
         <translation>分布参数</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="112"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="120"/>
         <source>Parameters</source>
         <translation>参数</translation>
     </message>
@@ -3372,213 +3420,231 @@ Use the existing model element?</source>
         <translation type="vanished">目标变量</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="101"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="109"/>
         <source>Sample count:</source>
         <translation>样本数：</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="119"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="127"/>
         <source>Target:</source>
         <translation>目标变量：</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="124"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="132"/>
         <source>Summary</source>
         <translation>统计摘要</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="125"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="133"/>
         <source>Histogram</source>
         <translation>直方图</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="126"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="134"/>
         <source>Box plot</source>
         <translation>箱线图</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="127"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="135"/>
         <source>Time bands</source>
         <translation>时间分位数带</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="129"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="137"/>
         <source>Results</source>
         <translation>结果</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="141"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="149"/>
         <source>Metric</source>
         <translation>指标</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="141"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="149"/>
         <source>Value</source>
         <translation>数值</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="227"/>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="415"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="290"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="507"/>
         <source>Configure the experiment and start.</source>
         <translation>配置实验并开始。</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="293"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="385"/>
         <source>Select at least one target variable.</source>
         <translation>请至少选择一个目标变量。</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="311"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="403"/>
         <source>Cases: 0 / %1</source>
         <translation>样本：0 / %1</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="320"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="412"/>
         <source>Running the experiment...</source>
         <translation>正在运行实验...</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="316"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="408"/>
         <source>Cases: %1 / %2</source>
         <translation>样本：%1 / %2</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="47"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="49"/>
         <source>Remove Invalid Parameter</source>
         <translation>移除无效参数</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="61"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="63"/>
         <source>Start Simulation</source>
         <translation>开始模拟</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="66"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="69"/>
         <source>Remove the selected unavailable parameter from the saved Monte Carlo configuration.</source>
         <translation>从已保存的蒙特卡洛配置中移除选中的不可用参数。</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="191"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="105"/>
+        <source>Lookup parameters</source>
+        <translation>Lookup 参数</translation>
+    </message>
+    <message>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="206"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="243"/>
         <source> (unavailable)</source>
         <translation>（不可用）</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="284"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="257"/>
+        <source>Unavailable</source>
+        <translation>不可用</translation>
+    </message>
+    <message>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="258"/>
+        <source>Saved configuration</source>
+        <translation>已保存配置</translation>
+    </message>
+    <message>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="367"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="376"/>
         <source>Invalid model parameter</source>
         <translation>模型参数无效</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="285"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="368"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="377"/>
         <source>%1 is no longer a model parameter. Restore the declaration or remove the invalid parameter before starting.</source>
         <translation>%1 已不再是模型参数。请恢复参数声明，或在开始前移除无效参数。</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="336"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="428"/>
         <source>No experiment result.</source>
         <translation>没有实验结果。</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="338"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="430"/>
         <source>The experiment was cancelled. No partial distribution is shown.</source>
         <translation>实验已取消，不显示部分分布结果。</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="345"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="437"/>
         <source>%1: %2 successful samples, %3 failed.</source>
         <translation>%1：成功样本 %2 个，失败 %3 个。</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="346"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="438"/>
         <source>Completed</source>
         <translation>已完成</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="346"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="438"/>
         <source>Completed with failures</source>
         <translation>已完成，但有失败</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="383"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="475"/>
         <source>Count</source>
         <translation>样本数</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="383"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="475"/>
         <source>Mean</source>
         <translation>均值</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="383"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="475"/>
         <source>Std. deviation</source>
         <translation>标准差</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="384"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="476"/>
         <source>Standard error</source>
         <translation>标准误</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="384"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="476"/>
         <source>Minimum</source>
         <translation>最小值</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="384"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="476"/>
         <source>P05</source>
         <translation>P05（第 5 百分位数）</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="385"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="477"/>
         <source>P25</source>
         <translation>P25（第 25 百分位数）</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="385"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="477"/>
         <source>Median (P50)</source>
         <translation>中位数（P50）</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="385"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="477"/>
         <source>P75</source>
         <translation>P75（第 75 百分位数）</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="385"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="477"/>
         <source>P95</source>
         <translation>P95（第 95 百分位数）</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="386"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="478"/>
         <source>Maximum</source>
         <translation>最大值</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="422"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="514"/>
         <source>Export Monte Carlo results</source>
         <translation>导出蒙特卡洛结果</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="423"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="515"/>
         <source>CSV files (*.csv);;All files (*)</source>
         <translation>CSV 文件 (*.csv);;所有文件 (*)</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="436"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="528"/>
         <source>Export failed</source>
         <translation>导出失败</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="439"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="531"/>
         <source>Exported Monte Carlo CSV files.</source>
         <translation>已导出蒙特卡洛 CSV 文件。</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="445"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="537"/>
         <source>Close Monte Carlo simulation</source>
         <translation>关闭蒙特卡洛模拟</translation>
     </message>
     <message>
-        <location filename="../src/app/MonteCarloDialog.cpp" line="446"/>
+        <location filename="../src/app/MonteCarloDialog.cpp" line="538"/>
         <source>Closing will clear the experiment results. Close anyway?</source>
         <translation>关闭将清除实验结果。仍要关闭吗？</translation>
     </message>
@@ -4649,137 +4715,137 @@ Count: %2</source>
 <context>
     <name>SimulationController</name>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="362"/>
+        <location filename="../src/app/SimulationController.cpp" line="372"/>
         <source>Select model variables for sensitivity analysis.</source>
         <translation>请选择要进行敏感性分析的模型变量。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="386"/>
+        <location filename="../src/app/SimulationController.cpp" line="396"/>
         <source>A simulation is already running.</source>
         <translation>已有模拟正在运行。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="366"/>
-        <location filename="../src/app/SimulationController.cpp" line="391"/>
+        <location filename="../src/app/SimulationController.cpp" line="376"/>
+        <location filename="../src/app/SimulationController.cpp" line="401"/>
         <source>The document is no longer available.</source>
         <translation>文档已不可用。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="372"/>
+        <location filename="../src/app/SimulationController.cpp" line="382"/>
         <source>Sensitivity target is not present in the model: %1</source>
         <translation>敏感性分析目标不在模型中：%1</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="382"/>
+        <location filename="../src/app/SimulationController.cpp" line="392"/>
         <source>Interactive simulation is active.</source>
         <translation>交互式仿真正在运行。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="421"/>
-        <location filename="../src/app/SimulationController.cpp" line="491"/>
+        <location filename="../src/app/SimulationController.cpp" line="431"/>
+        <location filename="../src/app/SimulationController.cpp" line="501"/>
         <source>Data or Lookup values do not match the simulation plan.</source>
         <translation>Data 或 Lookup 的值与仿真计划不匹配。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="520"/>
+        <location filename="../src/app/SimulationController.cpp" line="530"/>
         <source>Run name cannot be empty.</source>
         <translation>运行名称不能为空。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="524"/>
+        <location filename="../src/app/SimulationController.cpp" line="534"/>
         <source>A run with this name already exists.</source>
         <translation>已存在同名运行。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1222"/>
+        <location filename="../src/app/SimulationController.cpp" line="1234"/>
         <source>The selected Run contains an unknown Lookup choice.</source>
         <translation>所选 Run 包含未知的 Lookup 选择。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1243"/>
+        <location filename="../src/app/SimulationController.cpp" line="1255"/>
         <source>The memory-only Run has no file to reload.</source>
         <translation>仅内存的 Run 没有可重新载入的文件。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1287"/>
+        <location filename="../src/app/SimulationController.cpp" line="1299"/>
         <source>A memory-only Run cannot be unloaded. Save the document first.</source>
         <translation>仅内存的 Run 不能卸载。请先保存文档。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1330"/>
+        <location filename="../src/app/SimulationController.cpp" line="1342"/>
         <source>The Run name is empty or already in use.</source>
         <translation>Run 名称为空或已被使用。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1340"/>
+        <location filename="../src/app/SimulationController.cpp" line="1352"/>
         <source>The target Run file already exists.</source>
         <translation>目标 Run 文件已存在。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1345"/>
+        <location filename="../src/app/SimulationController.cpp" line="1357"/>
         <source>Could not rename the Run file.</source>
         <translation>无法重命名 Run 文件。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1375"/>
+        <location filename="../src/app/SimulationController.cpp" line="1387"/>
         <source>Could not delete the Run file: %1</source>
         <translation>无法删除 Run 文件：%1</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1441"/>
+        <location filename="../src/app/SimulationController.cpp" line="1453"/>
         <source>External change</source>
         <translation>外部修改</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1458"/>
-        <location filename="../src/app/SimulationController.cpp" line="1466"/>
+        <location filename="../src/app/SimulationController.cpp" line="1470"/>
+        <location filename="../src/app/SimulationController.cpp" line="1478"/>
         <source>Missing file</source>
         <translation>文件缺失</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1501"/>
+        <location filename="../src/app/SimulationController.cpp" line="1513"/>
         <source>A Run file with this name already exists.</source>
         <translation>已存在同名 Run 文件。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1121"/>
-        <location filename="../src/app/SimulationController.cpp" line="1507"/>
-        <location filename="../src/app/SimulationController.cpp" line="1612"/>
+        <location filename="../src/app/SimulationController.cpp" line="1133"/>
+        <location filename="../src/app/SimulationController.cpp" line="1519"/>
+        <location filename="../src/app/SimulationController.cpp" line="1624"/>
         <source>Could not create the Run directory.</source>
         <translation>无法创建 Run 目录。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1530"/>
+        <location filename="../src/app/SimulationController.cpp" line="1542"/>
         <source>Select a custom Run directory.</source>
         <translation>请选择自定义 Run 目录。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1609"/>
+        <location filename="../src/app/SimulationController.cpp" line="1621"/>
         <source>A different Run file already uses this name.</source>
         <translation>另一个 Run 文件已使用此名称。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1175"/>
+        <location filename="../src/app/SimulationController.cpp" line="1187"/>
         <source>Model Parameters can only be applied while no simulation or Interactive session is active.</source>
         <translation>只有当前没有运行中的仿真或交互式会话时，才能应用模型参数。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1180"/>
+        <location filename="../src/app/SimulationController.cpp" line="1192"/>
         <source>The selected Run is not available.</source>
         <translation>所选 Run 不可用。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1185"/>
+        <location filename="../src/app/SimulationController.cpp" line="1197"/>
         <source>Model Parameters can only be applied from a loaded Current Run.</source>
         <translation>只能应用已载入且 Current 的 Run 中的模型参数。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1209"/>
+        <location filename="../src/app/SimulationController.cpp" line="1221"/>
         <source>The selected Run contains an invalid Literal value.</source>
         <translation>所选 Run 包含无效的 Literal 值。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1229"/>
+        <location filename="../src/app/SimulationController.cpp" line="1241"/>
         <source>The Model Parameters could not be applied.</source>
         <translation>无法应用模型参数。</translation>
     </message>

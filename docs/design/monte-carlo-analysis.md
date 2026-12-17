@@ -1,6 +1,6 @@
 # Monte Carlo 分布计算设计
 
-状态：数值参数独立分布的主流程已定稿并实施。数值分布类型与 InlineTable/ModelLookup 表格来源正交已实施并完成 Core、真实编辑器、QDS 和 Profile 验证，Release、Debug 全量 CTest 均为 60/60；Lookup Model Parameter 分类抽样目标设计仍未实施。本功能属于 [参数扫描、分布计算与优化设计](parameter-experiments.md) 的分布计算族，复用 [参数实验执行器](parameter-experiment-executor.md)，不复用逐 Case 扫描摘要视图。Lookup 分类选择及每分析外部数据共享见已评审的 [Lookup 参数设计](lookup-parameters.md) 和 [分析数据生命周期设计](analysis-data-lifecycle.md)，不改变当前数值参数实现。
+状态：数值参数独立分布的主流程已定稿并实施。数值分布类型与 InlineTable/ModelLookup 表格来源正交，以及 Lookup Model Parameter Fixed/Weighted Choices 分类抽样均已实施并完成 Core、真实编辑器、QDS/CSV 和 Profile 验证，Release、Debug 全量 CTest 均为 60/60。本功能属于 [参数扫描、分布计算与优化设计](parameter-experiments.md) 的分布计算族，复用 [参数实验执行器](parameter-experiment-executor.md)，不复用逐 Case 扫描摘要视图。Lookup 分类选择及每分析外部数据共享见已评审的 [Lookup 参数设计](lookup-parameters.md) 和 [分析数据生命周期设计](analysis-data-lifecycle.md)，不改变当前数值参数实现。
 
 ## 1. 定位与范围
 

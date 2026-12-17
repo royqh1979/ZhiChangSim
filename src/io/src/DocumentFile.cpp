@@ -568,6 +568,25 @@ void writeNativeMonteCarlo(QXmlStreamWriter &writer, const core::Document &docum
         }
         writer.writeEndElement();
     }
+    QStringList lookupNames = settings.lookupParameters.keys();
+    std::sort(lookupNames.begin(), lookupNames.end());
+    for (const QString &name : lookupNames) {
+        const core::LookupChoiceDistributionSpec &spec = settings.lookupParameters[name];
+        writer.writeStartElement(QStringLiteral("lookup-parameter"));
+        writer.writeAttribute(QStringLiteral("name"), name);
+        if (const auto *fixed = std::get_if<core::FixedLookupChoice>(&spec.source)) {
+            writer.writeAttribute(QStringLiteral("kind"), QStringLiteral("fixed"));
+            writer.writeAttribute(QStringLiteral("choice"), fixed->choiceKey);
+        } else {
+            writer.writeAttribute(QStringLiteral("kind"), QStringLiteral("weighted"));
+            for (const core::LookupChoiceWeight &choice : std::get<core::WeightedLookupChoices>(spec.source)) {
+                writer.writeEmptyElement(QStringLiteral("choice"));
+                writer.writeAttribute(QStringLiteral("key"), choice.choiceKey);
+                writer.writeAttribute(QStringLiteral("weight"), QString::number(choice.weight, 'g', 17));
+            }
+        }
+        writer.writeEndElement();
+    }
     writer.writeEndElement();
 }
 
@@ -1356,6 +1375,41 @@ bool parseNativeMonteCarlo(QXmlStreamReader &reader, core::MonteCarloSettings &s
             break;
         if (!reader.isStartElement())
             continue;
+        if (reader.name() == QStringLiteral("lookup-parameter")) {
+            const QXmlStreamAttributes attributes = reader.attributes();
+            const QString name = attributes.value(QStringLiteral("name")).toString();
+            const QString kind = attributes.value(QStringLiteral("kind")).toString();
+            core::LookupChoiceDistributionSpec spec;
+            bool valid = !name.isEmpty() && !settings.lookupParameters.contains(name)
+                && !settings.parameters.contains(name);
+            if (kind == QStringLiteral("fixed")) {
+                spec.source = core::FixedLookupChoice {attributes.value(QStringLiteral("choice")).toString()};
+                reader.skipCurrentElement();
+            } else if (kind == QStringLiteral("weighted")) {
+                core::WeightedLookupChoices choices;
+                while (reader.readNext() != QXmlStreamReader::Invalid) {
+                    if (reader.isEndElement() && reader.name() == QStringLiteral("lookup-parameter"))
+                        break;
+                    if (!reader.isStartElement() || reader.name() != QStringLiteral("choice"))
+                        continue;
+                    bool ok = false;
+                    const double weight = reader.attributes().value(QStringLiteral("weight")).toDouble(&ok);
+                    choices.push_back({reader.attributes().value(QStringLiteral("key")).toString(), weight});
+                    valid = valid && ok;
+                    reader.skipCurrentElement();
+                }
+                spec.source = std::move(choices);
+            } else {
+                valid = false;
+                reader.skipCurrentElement();
+            }
+            if (!valid) {
+                setError(errorMessage, translate("The QDS Monte Carlo settings are invalid."));
+                return false;
+            }
+            settings.lookupParameters.insert(name, std::move(spec));
+            continue;
+        }
         if (reader.name() != QStringLiteral("parameter")) {
             reader.skipCurrentElement();
             continue;
@@ -1414,7 +1468,7 @@ bool parseNativeMonteCarlo(QXmlStreamReader &reader, core::MonteCarloSettings &s
             valid = valid && !hasInlineTable;
             spec.table = core::DistributionLookupReference {parameter.value(QStringLiteral("lookup")).toString()};
         }
-        if (!valid || settings.parameters.contains(name)) {
+        if (!valid || settings.parameters.contains(name) || settings.lookupParameters.contains(name)) {
             setError(errorMessage, translate("The QDS Monte Carlo settings are invalid."));
             return false;
         }

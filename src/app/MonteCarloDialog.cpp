@@ -1,6 +1,7 @@
 #include "MonteCarloDialog.h"
 
 #include "DocumentController.h"
+#include "LookupChoiceDistributionEditor.h"
 #include "MonteCarloPlotWidget.h"
 #include "ParameterDistributionEditor.h"
 #include "SimulationController.h"
@@ -43,6 +44,7 @@ MonteCarloDialog::MonteCarloDialog(DocumentController *document, SimulationContr
     , m_document(document)
     , m_simulation(simulation)
     , m_parameters(new QTableWidget(this))
+    , m_lookupParameters(new QTableWidget(this))
     , m_sampleCount(new QSpinBox(this))
     , m_removeInvalid(new QPushButton(tr("Remove Invalid Parameter"), this))
     , m_pages(new QTabWidget(this))
@@ -61,6 +63,7 @@ MonteCarloDialog::MonteCarloDialog(DocumentController *document, SimulationContr
     auto *startButton = new QPushButton(tr("Start Simulation"), this);
     startButton->setObjectName(QStringLiteral("monteCarloStart"));
     m_parameters->setObjectName(QStringLiteral("parametersTable"));
+    m_lookupParameters->setObjectName(QStringLiteral("lookupParametersTable"));
     m_sampleCount->setObjectName(QStringLiteral("sampleCount"));
     m_removeInvalid->setObjectName(QStringLiteral("removeInvalidMonteCarloParameter"));
     m_removeInvalid->setToolTip(tr("Remove the selected unavailable parameter from the saved Monte Carlo configuration."));
@@ -86,17 +89,22 @@ MonteCarloDialog::MonteCarloDialog(DocumentController *document, SimulationContr
     auto *parameterLayout = new QVBoxLayout(parameterPage);
     parameterLayout->setContentsMargins(6, 6, 6, 6);
     parameterLayout->setSpacing(6);
-    m_parameters->setColumnCount(3);
-    m_parameters->setHorizontalHeaderLabels({tr("Variable"), tr("Distribution"), tr("Distribution parameters")});
-    m_parameters->verticalHeader()->hide();
-    m_parameters->setSelectionMode(QAbstractItemView::SingleSelection);
-    m_parameters->setSelectionBehavior(QAbstractItemView::SelectRows);
-    m_parameters->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    m_parameters->setAlternatingRowColors(true);
-    m_parameters->setMinimumHeight(100);
-    m_parameters->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
-    m_parameters->horizontalHeader()->setStretchLastSection(true);
+    for (QTableWidget *table : {m_parameters, m_lookupParameters}) {
+        table->setColumnCount(3);
+        table->setHorizontalHeaderLabels({tr("Variable"), tr("Distribution"), tr("Distribution parameters")});
+        table->verticalHeader()->hide();
+        table->setSelectionMode(QAbstractItemView::SingleSelection);
+        table->setSelectionBehavior(QAbstractItemView::SelectRows);
+        table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        table->setAlternatingRowColors(true);
+        table->setMinimumHeight(100);
+        table->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
+        table->horizontalHeader()->setStretchLastSection(true);
+    }
     parameterLayout->addWidget(m_parameters);
+    auto *lookupLabel = new QLabel(tr("Lookup parameters"), parameterPage);
+    parameterLayout->addWidget(lookupLabel);
+    parameterLayout->addWidget(m_lookupParameters);
     auto *sampleLayout = new QHBoxLayout;
     sampleLayout->addWidget(new QLabel(tr("Sample count:"), this));
     m_sampleCount->setRange(1, 10000000);
@@ -146,10 +154,16 @@ MonteCarloDialog::MonteCarloDialog(DocumentController *document, SimulationContr
 
     QVector<const ModelElement *> parameters;
     QVector<const ModelElement *> outputs;
+    QVector<const Lookup *> lookupParameters;
     QVector<LookupTableOption> lookupDefinitions;
     QSet<QString> includedParameters;
+    QSet<QString> includedLookupParameters;
     if (m_document) {
         for (const ModelElement &element : m_document->document().model().elements()) {
+            if (element.kind() == ElementKind::Lookup && m_document->document().isModelParameter(element.id())) {
+                lookupParameters.push_back(static_cast<const Lookup *>(&element));
+                includedLookupParameters.insert(element.nameKey());
+            }
             if (m_document->document().isModelParameter(element.id())
                 && m_document->document().scalarLiteralTargetKind(element.id())) {
                 parameters.push_back(&element);
@@ -167,6 +181,7 @@ MonteCarloDialog::MonteCarloDialog(DocumentController *document, SimulationContr
         return QString::localeAwareCompare(left->displayName(), right->displayName()) < 0;
     };
     std::sort(parameters.begin(), parameters.end(), byName);
+    std::sort(lookupParameters.begin(), lookupParameters.end(), byName);
     std::sort(outputs.begin(), outputs.end(), byName);
     QVector<QString> parameterKeys;
     for (const ModelElement *element : parameters)
@@ -205,6 +220,46 @@ MonteCarloDialog::MonteCarloDialog(DocumentController *document, SimulationContr
         m_parameters->setCellWidget(row, 2, editor);
         ++row;
     }
+    QVector<QString> lookupParameterKeys;
+    for (const Lookup *element : lookupParameters)
+        lookupParameterKeys.push_back(element->nameKey());
+    QStringList unavailableLookups;
+    for (auto it = m_document->document().monteCarloSettings().lookupParameters.constBegin();
+         it != m_document->document().monteCarloSettings().lookupParameters.constEnd(); ++it) {
+        if (!includedLookupParameters.contains(it.key()))
+            unavailableLookups.push_back(it.key());
+    }
+    unavailableLookups.sort(Qt::CaseInsensitive);
+    for (const QString &nameKey : unavailableLookups)
+        lookupParameterKeys.push_back(nameKey);
+    m_lookupParameters->setRowCount(lookupParameterKeys.size());
+    for (int row = 0; row < lookupParameterKeys.size(); ++row) {
+        const QString nameKey = lookupParameterKeys[row];
+        const ModelElement *element = m_document->document().findByNameKey(nameKey);
+        const bool available = element && element->kind() == ElementKind::Lookup
+            && m_document->document().isModelParameter(element->id());
+        auto *name = new QTableWidgetItem(element ? element->displayName() : nameKey);
+        if (!available)
+            name->setText(name->text() + tr(" (unavailable)"));
+        name->setData(Qt::UserRole, nameKey);
+        name->setData(Qt::UserRole + 1, available);
+        m_lookupParameters->setItem(row, 0, name);
+        if (available) {
+            const auto *lookup = static_cast<const Lookup *>(element);
+            auto *editor = new LookupChoiceDistributionEditor(lookup->alternatives(), m_lookupParameters);
+            const auto saved = m_document->document().monteCarloSettings().lookupParameters.constFind(nameKey);
+            if (saved != m_document->document().monteCarloSettings().lookupParameters.constEnd())
+                editor->setSpec(saved.value());
+            connect(editor, &LookupChoiceDistributionEditor::specChanged, this, &MonteCarloDialog::persistSettings);
+            m_lookupParameters->setCellWidget(row, 1, editor->takeKindCombo());
+            m_lookupParameters->setCellWidget(row, 2, editor);
+        } else {
+            m_lookupParameters->setCellWidget(row, 1, new QLabel(tr("Unavailable"), m_lookupParameters));
+            m_lookupParameters->setCellWidget(row, 2, new QLabel(tr("Saved configuration"), m_lookupParameters));
+        }
+    }
+    lookupLabel->setVisible(!lookupParameterKeys.isEmpty());
+    m_lookupParameters->setVisible(!lookupParameterKeys.isEmpty());
     const QString workbench = m_simulation ? m_simulation->workbenchNameKey() : QString();
     int selectedIndex = -1;
     for (const ModelElement *element : outputs) {
@@ -218,7 +273,15 @@ MonteCarloDialog::MonteCarloDialog(DocumentController *document, SimulationContr
 
     connect(startButton, &QPushButton::clicked, this, &MonteCarloDialog::start);
     connect(m_removeInvalid, &QPushButton::clicked, this, &MonteCarloDialog::removeInvalidParameter);
-    connect(m_parameters, &QTableWidget::currentCellChanged, this, [this]() { updateRemoveInvalidEnabled(); });
+    m_selectedParameters = m_parameters;
+    connect(m_parameters, &QTableWidget::currentCellChanged, this, [this]() {
+        m_selectedParameters = m_parameters;
+        updateRemoveInvalidEnabled();
+    });
+    connect(m_lookupParameters, &QTableWidget::currentCellChanged, this, [this]() {
+        m_selectedParameters = m_lookupParameters;
+        updateRemoveInvalidEnabled();
+    });
     updateRemoveInvalidEnabled();
     connect(m_export, &QPushButton::clicked, this, &MonteCarloDialog::exportResults);
     connect(m_sampleCount, &QSpinBox::editingFinished, this, &MonteCarloDialog::persistSettings);
@@ -239,6 +302,13 @@ ExperimentSpec MonteCarloDialog::spec() const
         const QString nameKey = m_parameters->item(row, 0)->data(Qt::UserRole).toString();
         result.parameters.push_back({nameKey, m_parameters->item(row, 0)->text(), editor->spec()});
     }
+    for (int row = 0; row < m_lookupParameters->rowCount(); ++row) {
+        const auto *editor = qobject_cast<LookupChoiceDistributionEditor *>(m_lookupParameters->cellWidget(row, 2));
+        if (!editor)
+            continue;
+        const QString nameKey = m_lookupParameters->item(row, 0)->data(Qt::UserRole).toString();
+        result.lookupParameters.push_back({nameKey, m_lookupParameters->item(row, 0)->text(), editor->spec()});
+    }
     for (int row = 0; row < m_target->count(); ++row)
         result.targets.push_back(m_target->itemData(row).toString());
     return result;
@@ -246,18 +316,21 @@ ExperimentSpec MonteCarloDialog::spec() const
 
 void MonteCarloDialog::removeInvalidParameter()
 {
-    const int row = m_parameters->currentRow();
-    if (row < 0 || m_parameters->item(row, 0)->data(Qt::UserRole + 1).toBool())
+    if (!m_selectedParameters)
         return;
-    m_parameters->removeRow(row);
+    const int row = m_selectedParameters->currentRow();
+    if (row < 0 || m_selectedParameters->item(row, 0)->data(Qt::UserRole + 1).toBool())
+        return;
+    m_selectedParameters->removeRow(row);
     persistSettings();
     updateRemoveInvalidEnabled();
 }
 
 void MonteCarloDialog::updateRemoveInvalidEnabled()
 {
-    const int row = m_parameters->currentRow();
-    m_removeInvalid->setEnabled(row >= 0 && !m_parameters->item(row, 0)->data(Qt::UserRole + 1).toBool());
+    const int row = m_selectedParameters ? m_selectedParameters->currentRow() : -1;
+    m_removeInvalid->setEnabled(m_selectedParameters && row >= 0
+        && !m_selectedParameters->item(row, 0)->data(Qt::UserRole + 1).toBool());
 }
 
 void MonteCarloDialog::persistSettings()
@@ -271,6 +344,16 @@ void MonteCarloDialog::persistSettings()
         if (editor)
             settings.parameters.insert(m_parameters->item(row, 0)->data(Qt::UserRole).toString(), editor->spec());
     }
+    for (int row = 0; row < m_lookupParameters->rowCount(); ++row) {
+        const QString nameKey = m_lookupParameters->item(row, 0)->data(Qt::UserRole).toString();
+        if (const auto *editor = qobject_cast<LookupChoiceDistributionEditor *>(m_lookupParameters->cellWidget(row, 2))) {
+            settings.lookupParameters.insert(nameKey, editor->spec());
+        } else {
+            const auto saved = m_document->document().monteCarloSettings().lookupParameters.constFind(nameKey);
+            if (saved != m_document->document().monteCarloSettings().lookupParameters.constEnd())
+                settings.lookupParameters.insert(nameKey, saved.value());
+        }
+    }
     m_document->setMonteCarloSettings(settings);
 }
 
@@ -280,6 +363,15 @@ void MonteCarloDialog::start()
         return;
     for (int row = 0; row < m_parameters->rowCount(); ++row) {
         const QTableWidgetItem *item = m_parameters->item(row, 0);
+        if (!item->data(Qt::UserRole + 1).toBool()) {
+            QMessageBox::warning(this, tr("Invalid model parameter"),
+                tr("%1 is no longer a model parameter. Restore the declaration or remove the invalid parameter before starting.")
+                    .arg(item->text()));
+            return;
+        }
+    }
+    for (int row = 0; row < m_lookupParameters->rowCount(); ++row) {
+        const QTableWidgetItem *item = m_lookupParameters->item(row, 0);
         if (!item->data(Qt::UserRole + 1).toBool()) {
             QMessageBox::warning(this, tr("Invalid model parameter"),
                 tr("%1 is no longer a model parameter. Restore the declaration or remove the invalid parameter before starting.")

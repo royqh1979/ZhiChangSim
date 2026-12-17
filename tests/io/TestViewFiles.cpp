@@ -225,10 +225,12 @@ void TestViewFiles::monteCarloSettingsRoundTrip()
     const EntityId tail = document.createVariable(kDefaultViewId, ElementKind::Variable);
     const EntityId pdf = document.createVariable(kDefaultViewId, ElementKind::Variable);
     const EntityId observed = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId scenario = document.createLookup(kDefaultViewId);
     document.rename(rate, "rate");
     document.rename(tail, "tail");
     document.rename(pdf, "pdf");
     document.rename(observed, "observed");
+    document.rename(scenario, "scenario");
     document.setEquation(rate, "2");
     QVERIFY(document.setModelParameter(rate, true));
     document.setEquation(tail, "3");
@@ -238,6 +240,14 @@ void TestViewFiles::monteCarloSettingsRoundTrip()
     const auto definition = LookupDefinition::create({0.0, 1.0, 2.0}, {0.0, 1.0, 0.0}, LookupKind::Continuous);
     QVERIFY(definition);
     QVERIFY(document.setLookup(pdf, definition));
+    const auto highDefinition = LookupDefinition::create({0.0, 1.0, 2.0}, {0.0, 2.0, 0.0}, LookupKind::Continuous);
+    QVERIFY(highDefinition);
+    const auto scenarioAlternatives = LookupAlternatives::create({
+        LookupAlternative(QStringLiteral("low"), QStringLiteral("Low"), *definition),
+        LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *highDefinition)}, QStringLiteral("low"));
+    QVERIFY(scenarioAlternatives);
+    QVERIFY(document.setLookupAlternatives(scenario, *scenarioAlternatives));
+    QVERIFY(document.setModelParameter(scenario, true));
     MonteCarloSettings settings;
     settings.sampleCount = 1234;
     settings.parameters.insert(QStringLiteral("rate"),
@@ -252,7 +262,12 @@ void TestViewFiles::monteCarloSettingsRoundTrip()
     inlineTable.parameters = {1.0, 0.0};
     inlineTable.table = DistributionTable {{1.0, 2.0, 4.0}, {0.25, 0.75, 1.0}};
     settings.parameters.insert(QStringLiteral("observed"), inlineTable);
+    settings.lookupParameters.insert(QStringLiteral("scenario"), LookupChoiceDistributionSpec {
+        WeightedLookupChoices {{QStringLiteral("low"), 3.0}, {QStringLiteral("high"), 1.0}}});
     QVERIFY(document.setMonteCarloSettings(settings));
+    QVERIFY(document.rename(scenario, "scenario renamed"));
+    LookupChoiceDistributionSpec renamedChoices = settings.lookupParameters.take(QStringLiteral("scenario"));
+    settings.lookupParameters.insert(QStringLiteral("scenario_renamed"), renamedChoices);
 
     QString error;
     const QByteArray xml = qds::io::DocumentFile::toXml(document, {}, &error);
@@ -263,6 +278,9 @@ void TestViewFiles::monteCarloSettingsRoundTrip()
     QVERIFY(xml.contains("kind=\"ecdf\""));
     QVERIFY(xml.contains("table-x=\"1,2,4\""));
     QVERIFY(xml.contains("table-y=\"0.25,0.75,1\""));
+    QVERIFY(xml.contains("lookup-parameter name=\"scenario_renamed\" kind=\"weighted\""));
+    QVERIFY(xml.contains("choice key=\"low\" weight=\"3\""));
+    QVERIFY(xml.contains("choice key=\"high\" weight=\"1\""));
     QVERIFY(!xml.contains("design-seed"));
     Document loaded;
     qds::io::Workspace workspace;

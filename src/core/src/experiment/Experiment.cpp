@@ -160,6 +160,46 @@ bool parameterValues(const ExperimentParameter &parameter, ParameterValues &valu
     return false;
 }
 
+const ExperimentLookupParameter *findLookupParameter(const ExperimentSpec &spec, const QString &nameKey)
+{
+    for (const ExperimentLookupParameter &parameter : spec.lookupParameters) {
+        if (parameter.nameKey == nameKey)
+            return &parameter;
+    }
+    return nullptr;
+}
+
+QString validateExperimentDistribution(const DistributionSpec &distribution, const ExperimentSpec &spec)
+{
+    const auto *reference = distribution.table ? std::get_if<DistributionLookupReference>(&*distribution.table) : nullptr;
+    const ExperimentLookupParameter *lookupParameter = reference ? findLookupParameter(spec, reference->nameKey) : nullptr;
+    if (!lookupParameter)
+        return validateDistributionSpec(distribution, spec.distributionTables);
+    const auto alternatives = spec.lookupAlternatives.constFind(reference->nameKey);
+    if (alternatives == spec.lookupAlternatives.constEnd())
+        return QStringLiteral("Lookup distribution reference is unavailable");
+    QStringList choiceKeys;
+    if (const auto *fixed = std::get_if<FixedLookupChoice>(&lookupParameter->source.source)) {
+        choiceKeys.push_back(fixed->choiceKey);
+    } else {
+        for (const LookupChoiceWeight &choice : std::get<WeightedLookupChoices>(lookupParameter->source.source)) {
+            if (choice.weight > 0.0)
+                choiceKeys.push_back(choice.choiceKey);
+        }
+    }
+    for (const QString &choiceKey : choiceKeys) {
+        const LookupAlternative *choice = alternatives->find(choiceKey);
+        if (!choice)
+            return QStringLiteral("Lookup distribution choice is unavailable");
+        DistributionTableValues tables = spec.distributionTables;
+        tables.insert(reference->nameKey, DistributionTable {choice->definition().x(), choice->definition().y()});
+        const QString error = validateDistributionSpec(distribution, tables);
+        if (!error.isEmpty())
+            return error;
+    }
+    return QString();
+}
+
 bool validateCommon(const ExperimentSpec &spec, const SimulationLiteralValues &baseValues,
     QVector<ModelIssue> &issues)
 {
@@ -172,6 +212,23 @@ bool validateCommon(const ExperimentSpec &spec, const SimulationLiteralValues &b
         issues.push_back(experimentIssue(QString(), "Deterministic experiments do not use a sample count", "invalid-sample-count"));
     }
     QSet<QString> unique;
+    if (spec.mode != ExperimentMode::MonteCarlo && !spec.lookupParameters.isEmpty())
+        issues.push_back(experimentIssue(QString(), "Lookup choices require Monte Carlo mode", "invalid-experiment-distribution"));
+    for (const ExperimentLookupParameter &parameter : spec.lookupParameters) {
+        const auto alternatives = spec.lookupAlternatives.constFind(parameter.nameKey);
+        if (parameter.nameKey.isEmpty() || alternatives == spec.lookupAlternatives.constEnd()) {
+            issues.push_back(experimentIssue(parameter.nameKey, "Lookup experiment parameter is unavailable",
+                "invalid-experiment-parameter"));
+            continue;
+        }
+        if (unique.contains(parameter.nameKey))
+            issues.push_back(experimentIssue(parameter.nameKey, "Experiment parameter is defined more than once",
+                "duplicate-experiment-parameter"));
+        unique.insert(parameter.nameKey);
+        const QString error = validateLookupChoiceDistributionSpec(parameter.source, alternatives.value());
+        if (!error.isEmpty())
+            issues.push_back(experimentIssue(parameter.nameKey, error, "invalid-experiment-distribution"));
+    }
     for (const ExperimentParameter &parameter : spec.parameters) {
         if (parameter.nameKey.isEmpty())
             issues.push_back(experimentIssue(QString(), "Experiment parameter name is empty", "missing-experiment-parameter"));
@@ -185,7 +242,7 @@ bool validateCommon(const ExperimentSpec &spec, const SimulationLiteralValues &b
                 "invalid-scalar-literal"));
         if (samplingMode(spec.mode)) {
             if (const auto *distribution = std::get_if<DistributionSpec>(&parameter.source)) {
-                const QString error = validateDistributionSpec(*distribution, spec.distributionTables);
+                const QString error = validateExperimentDistribution(*distribution, spec);
                 if (!error.isEmpty())
                     issues.push_back(experimentIssue(parameter.nameKey, error, "invalid-experiment-distribution"));
                 continue;
@@ -202,7 +259,7 @@ bool validateCommon(const ExperimentSpec &spec, const SimulationLiteralValues &b
 }
 
 bool appendCartesianCases(const QVector<ExperimentParameter> &parameters, const QVector<ParameterValues> &sequences,
-    int index, SimulationLiteralValues &current, QVector<SimulationLiteralValues> &cases,
+    int index, SimulationLiteralValues &current, QVector<ExperimentCaseInput> &cases,
     const SimulationRunner::Cancellation &cancelled);
 
 bool deterministicMatrix(const ExperimentSpec &spec, const SimulationLiteralValues &baseValues,
@@ -247,7 +304,7 @@ bool deterministicMatrix(const ExperimentSpec &spec, const SimulationLiteralValu
 }
 
 bool appendCartesianCases(const QVector<ExperimentParameter> &parameters, const QVector<ParameterValues> &sequences,
-    int index, SimulationLiteralValues &current, QVector<SimulationLiteralValues> &cases,
+    int index, SimulationLiteralValues &current, QVector<ExperimentCaseInput> &cases,
     const SimulationRunner::Cancellation &cancelled)
 {
     if (isCancelled(cancelled))
@@ -279,9 +336,24 @@ ExperimentMatrixResult samplingMatrix(const ExperimentSpec &spec, const Simulati
                 result.matrix.cases.clear();
                 return result;
             }
+            DistributionTableValues caseTables = spec.distributionTables;
+            for (const ExperimentLookupParameter &parameter : spec.lookupParameters) {
+                const LookupAlternatives &alternatives = spec.lookupAlternatives.constFind(parameter.nameKey).value();
+                const std::optional<QString> choiceKey = sampleLookupChoice(parameter.source, alternatives, engine);
+                if (!choiceKey) {
+                    result.issues.push_back(experimentIssue(parameter.nameKey, "Cannot sample Lookup choice",
+                        "invalid-experiment-distribution"));
+                    result.matrix.cases.clear();
+                    return result;
+                }
+                const LookupAlternative *choice = alternatives.find(*choiceKey);
+                result.matrix.cases[index].lookupChoices.push_back({parameter.displayName, parameter.nameKey,
+                    choice->choiceKey(), choice->displayName()});
+                caseTables.insert(parameter.nameKey, DistributionTable {choice->definition().x(), choice->definition().y()});
+            }
             for (const ExperimentParameter &parameter : spec.parameters) {
                 if (const auto *distribution = std::get_if<DistributionSpec>(&parameter.source)) {
-                    const std::optional<double> value = sampleDistribution(*distribution, engine, spec.distributionTables);
+                    const std::optional<double> value = sampleDistribution(*distribution, engine, caseTables);
                     if (!value) {
                         result.issues.push_back(experimentIssue(parameter.nameKey, "Cannot sample parameter distribution",
                             "invalid-experiment-distribution"));
@@ -507,8 +579,21 @@ ExperimentResult evaluateExperiment(const SimulationPlan &plan, const DataSnapsh
         item.caseIndex = index;
         item.caseRunSeed = spec.mode == ExperimentMode::MonteCarlo
             ? (spec.runSeed ? caseSeedEngine() : QRandomGenerator::system()->generate()) : result.runSeed;
-        item.values = matrix.matrix.cases[index];
-        item.run = std::make_shared<const SimulationRun>(runExperiment(plan, dataSnapshot, dataOptions, lookupValues, item.values, item.caseRunSeed, ExperimentProfilePhase::Cases, cancelled));
+        const ExperimentCaseInput &input = matrix.matrix.cases[index];
+        item.values = input.literalValues;
+        item.lookupChoices = input.lookupChoices;
+        QHash<QString, QString> choiceKeys;
+        for (const SimulationRunLookupChoice &choice : item.lookupChoices)
+            choiceKeys.insert(choice.lookupNameKey, choice.choiceKey);
+        const auto selectedLookupValues = lookupValues.withChoices(choiceKeys, spec.lookupAlternatives);
+        if (!selectedLookupValues) {
+            result.issues.push_back(experimentIssue(QString(), "Cannot resolve experiment Lookup choices",
+                "invalid-experiment-distribution"));
+            return result;
+        }
+        SimulationRun caseRun = runExperiment(plan, dataSnapshot, dataOptions, *selectedLookupValues, item.values,
+            item.caseRunSeed, ExperimentProfilePhase::Cases, cancelled);
+        item.run = std::make_shared<const SimulationRun>(caseRun.withLookupChoices(item.lookupChoices));
         ++result.runCount;
         if (progress)
             progress(result.runCount);

@@ -96,3 +96,13 @@ Monte Carlo 校验和为：矩阵 `109993.88056474512`，执行摘要 `88935385.
 `1 100 2 2 10000` 复测中，Inline/Model Lookup 矩阵为 2.82620/4.72470 ms，总执行 inclusive 为 762.587/760.145 ms，分布聚合为 185.626/181.287 ms；两者均为 10000 Case/通知、保存 6060000 个序列标量，三项 checksum 分别一致为 `19977.799999999937`、`16263261.199999966`、`2527.3317800000409`。引用解析矩阵耗时绝对值仍远低于完整 Run 和聚合，单次墙钟大小关系不作为优化依据。当前按样本构造 Frequency 累计扫描或 Piecewise PDF CDF，没有证据支持提前增加跨 Case CDF 缓存；后续 Lookup 分类选择仍需复测表格来源解析次数。
 
 设置 Profile 同步覆盖 InlineTable/ModelLookup QDS 往返，结果见上一节。所有新场景均保留完整 Case/Run 与精确分布协议，没有引入额外基准 Run、文件读取或第二份 Lookup 权威。最终 Release `all-test-targets`/`all-profile-targets` 构建及 CTest 60/60 通过（99.42 秒），Debug `all-test-targets` 构建及 CTest 60/60 通过（74.71 秒）；翻译 878 finished、0 unfinished。
+
+## 2026-12-17 Lookup Fixed/Weighted Choices
+
+`profile-experiment` 新增 `monte_carlo_lookup_choices`：三个独立 Lookup 都以 Base/High 等权重抽样，八个数值参数继续通过 ModelLookup 引用对应表。每个 Case 必须先记录三条稳定 choice，再生成数值样本；工具断言 Base/High 均实际出现，并逐 Case 检查普通 Run 的 choice 元数据。Fixed/Weighted 的非法权重和正权重可达表预检由 Core 测试覆盖。
+
+普通 Release、插桩 OFF 的 `5 1000 8 4` 中，每迭代 16 Case、48 条 choice、16 次通知、无基准 Run。矩阵为 0.025400 ms，总执行 inclusive 为 17.3520 ms，分布聚合为 3.50976 ms；矩阵/执行/分布 checksum 分别为 `700.64537130203109`、`17549540.505517863`、`1757538.4553297167`。既有 Inline 与固定 Model Lookup 的 checksum 仍完全相同。
+
+`1 100 2 2 10000` 中，10000 Case 产生 30000 条 choice。矩阵为 12.8059 ms，总执行 inclusive 为 824.049 ms，分布聚合为 238.656 ms；三项 checksum 为 `21991.548507451025`、`17781627.574618116`、`2767.3692645923634`。每个 Case 建立一次选择表视图和一次 Plan-aligned LookupValues，DataInitializer 仍随该 Case Run 执行；没有重编 Plan、重读外部文件或分别给普通公式/数值分布抽表。分类矩阵成本高于固定引用，但占总执行比例较小，当前不增加跨 Case 选择或派生 Data 缓存。
+
+`profile-monte-carlo-settings 100 1000` 同时保存一个 Weighted Lookup 配置：XML 296617 bytes，写入 5.89082 ms/迭代，完整 Document 读取 228.939 ms/迭代，数值 checksum 保持 `5174899.8999999911`。QDS 往返同时比较分类 source、choiceKey 和权重，未引入配置缓存或第二份备选表权威。最终 Release `all-test-targets`/`all-profile-targets` 构建及 CTest 60/60 通过（100.37 秒），Debug `all-test-targets` 构建及 CTest 60/60 通过（76.88 秒）；翻译 890 finished、0 unfinished。
