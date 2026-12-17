@@ -182,6 +182,7 @@ private slots:
     void extendedRandomDiscrete();
     void extendedRandomBetaTriangular();
     void randomLookupFunction();
+    void tableRandomFunctions();
     void initialFunctionState();
     void activeInitialFunction();
     void conditionalDependencies();
@@ -2409,6 +2410,159 @@ void TestSimulation::randomLookupFunction()
     const SimulationRun arrayRun = runModel(arrays);
     QCOMPARE(arrayRun.status(), SimulationRunStatus::Completed);
     QCOMPARE(arrayRun.arraySeries("values").front().values(), runModel(arrays).arraySeries("values").front().values());
+}
+
+void TestSimulation::tableRandomFunctions()
+{
+    Document document;
+    document.defineDimension("T", 3);
+    const auto addArray = [&document](const QString &name, const QVector<double> &values) {
+        const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
+        document.rename(id, name);
+        document.setDimensions(id, {"T"});
+        document.setEquation(id, "0");
+        for (int index = 0; index < values.size(); ++index)
+            document.setElementEquation(id, {static_cast<std::size_t>(index)}, QString::number(values[index]));
+    };
+    addArray("x", {-1.0, 2.0, 5.0});
+    addArray("w", {1.0, 0.0, 3.0});
+    addArray("ecdf_x", {1.0, 2.0, 4.0});
+    addArray("f", {0.2, 0.5, 1.0});
+    addArray("pdf_x", {0.0, 1.0, 2.0});
+    addArray("density", {1.0, 1.0, 1.0});
+    const auto addOutput = [&document](const QString &name, const QString &equation) {
+        const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
+        document.rename(id, name);
+        document.setEquation(id, equation);
+    };
+    addOutput("frequency", "RANDOM FREQUENCY(x,w,-10,10,0,1,0)");
+    addOutput("ecdf", "RANDOM ECDF(ecdf_x,f,0,10,0,1,0)");
+    addOutput("pdf", "RANDOM PIECEWISE PDF(pdf_x,density,0,2,0,1,0)");
+    const auto addLookup = [&document](const QString &name, const QVector<double> &x, const QVector<double> &y) {
+        const EntityId id = document.createLookup(kDefaultViewId);
+        document.rename(id, name);
+        const auto definition = LookupDefinition::create(x, y, LookupKind::Continuous);
+        return definition && document.setLookup(id, *definition);
+    };
+    QVERIFY(addLookup("freq_table", {-1.0, 2.0, 5.0}, {1.0, 0.0, 0.0}));
+    QVERIFY(addLookup("ecdf_table", {1.0, 2.0, 4.0}, {0.2, 0.5, 1.0}));
+    QVERIFY(addLookup("pdf_table", {0.0, 1.0, 2.0}, {1.0, 1.0, 1.0}));
+    addOutput("frequency_ref", "RANDOM FREQUENCY(freq_table,-10,10,0,1,0)");
+    addOutput("ecdf_ref", "RANDOM ECDF(ecdf_table,0,10,0,1,0)");
+    addOutput("pdf_ref", "RANDOM PIECEWISE PDF(pdf_table,0,2,0,1,0)");
+    document.setSimulationSettings({0.0, 9999.0, 1.0, 1.0});
+    document.setNoiseSeed(12345);
+    const SimulationRun run = runModel(document);
+    QCOMPARE(run.status(), SimulationRunStatus::Completed);
+    QCOMPARE(runModel(document).series("frequency"), run.series("frequency"));
+    expectNear(meanVariance(run.series("frequency")).first, 3.5, 0.04);
+    expectNear(meanVariance(run.series("ecdf")).first, 2.8, 0.04);
+    expectNear(meanVariance(run.series("pdf")).first, 1.0, 0.04);
+    for (const double value : run.series("frequency_ref"))
+        QVERIFY(value == -1.0 || value == 2.0 || value == 5.0);
+    for (const double value : run.series("ecdf_ref"))
+        QVERIFY(value == 1.0 || value == 2.0 || value == 4.0);
+    for (const double value : run.series("pdf_ref"))
+        QVERIFY(value >= 0.0 && value <= 2.0);
+    const SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY(compiled.plan);
+    const auto changedPdf = LookupDefinition::create({0.0, 1.0, 2.0}, {0.0, 1.0, 0.0}, LookupKind::Continuous);
+    QVERIFY(changedPdf);
+    const ModelElement *pdfTable = document.findByName("pdf_table");
+    QVERIFY(pdfTable && document.setLookup(pdfTable->id(), changedPdf));
+    const auto changedValues = prepareSimulationLookupValues(*compiled.plan, document);
+    QVERIFY(changedValues);
+    const SimulationRun changed = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions,
+        *changedValues).run();
+    QCOMPARE(changed.status(), SimulationRunStatus::Completed);
+    QVERIFY(changed.series("pdf_ref") != run.series("pdf_ref"));
+
+    Document single;
+    single.defineDimension("T", 1);
+    const EntityId sx = single.createVariable(kDefaultViewId, ElementKind::Variable);
+    single.rename(sx, "x");
+    single.setDimensions(sx, {"T"});
+    single.setEquation(sx, "7");
+    const EntityId sw = single.createVariable(kDefaultViewId, ElementKind::Variable);
+    single.rename(sw, "w");
+    single.setDimensions(sw, {"T"});
+    single.setEquation(sw, "1");
+    const EntityId sf = single.createVariable(kDefaultViewId, ElementKind::Variable);
+    single.rename(sf, "f");
+    single.setDimensions(sf, {"T"});
+    single.setEquation(sf, "1");
+    const EntityId singleFrequency = single.createVariable(kDefaultViewId, ElementKind::Variable);
+    single.rename(singleFrequency, "frequency");
+    single.setEquation(singleFrequency, "RANDOM FREQUENCY(x,w,0,10,0,1,0)");
+    const EntityId singleEcdf = single.createVariable(kDefaultViewId, ElementKind::Variable);
+    single.rename(singleEcdf, "ecdf");
+    single.setEquation(singleEcdf, "RANDOM ECDF(x,f,0,10,0,1,0)");
+    single.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
+    const SimulationRun singleRun = runModel(single);
+    QCOMPARE(singleRun.status(), SimulationRunStatus::Completed);
+    QCOMPARE(singleRun.series("frequency"), (QVector<double> {7.0, 7.0, 7.0}));
+    QCOMPARE(singleRun.series("ecdf"), (QVector<double> {7.0, 7.0, 7.0}));
+
+    Document invalidTables;
+    invalidTables.defineDimension("T", 2);
+    Document arrays;
+    arrays.defineDimension("T", 3);
+    arrays.defineDimension("N", 4);
+    const EntityId ax = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
+    arrays.rename(ax, "x");
+    arrays.setDimensions(ax, {"T"});
+    arrays.setEquation(ax, "0");
+    const EntityId aw = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
+    arrays.rename(aw, "w");
+    arrays.setDimensions(aw, {"T"});
+    arrays.setEquation(aw, "0");
+    for (int index = 0; index < 3; ++index) {
+        arrays.setElementEquation(ax, {static_cast<std::size_t>(index)}, QString::number(index + 1));
+        arrays.setElementEquation(aw, {static_cast<std::size_t>(index)}, "1");
+    }
+    const EntityId output = arrays.createVariable(kDefaultViewId, ElementKind::Variable);
+    arrays.rename(output, "output");
+    arrays.setDimensions(output, {"N"});
+    arrays.setEquation(output, "RANDOM FREQUENCY(x,w,0,10,0,1,0)");
+    arrays.setSimulationSettings({0.0, 1.0, 1.0, 1.0, IntegrationMethod::RungeKutta4});
+    arrays.setNoiseSeed(99);
+    const SimulationRun arrayRun = runModel(arrays);
+    QCOMPARE(arrayRun.status(), SimulationRunStatus::Completed);
+    QCOMPARE(arrayRun.arraySeries("output").front().values().size(), 4);
+    QCOMPARE(arrayRun.arraySeries("output").front().values(), runModel(arrays).arraySeries("output").front().values());
+
+    const EntityId ix = invalidTables.createVariable(kDefaultViewId, ElementKind::Variable);
+    invalidTables.rename(ix, "x");
+    invalidTables.setDimensions(ix, {"T"});
+    invalidTables.setEquation(ix, "0");
+    invalidTables.setElementEquation(ix, {0}, "0");
+    invalidTables.setElementEquation(ix, {1}, "1");
+    const EntityId iy = invalidTables.createVariable(kDefaultViewId, ElementKind::Variable);
+    invalidTables.rename(iy, "y");
+    invalidTables.setDimensions(iy, {"T"});
+    invalidTables.setEquation(iy, "0");
+    const EntityId invalidTableOutput = invalidTables.createVariable(kDefaultViewId, ElementKind::Variable);
+    invalidTables.rename(invalidTableOutput, "output");
+    invalidTables.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
+    invalidTables.setElementEquation(iy, {0}, "-1");
+    invalidTables.setElementEquation(iy, {1}, "2");
+    invalidTables.setEquation(invalidTableOutput, "RANDOM FREQUENCY(x,y,0,10,0,1,0)");
+    QCOMPARE(runModel(invalidTables).status(), SimulationRunStatus::Failed);
+    invalidTables.setElementEquation(iy, {0}, "0.5");
+    invalidTables.setElementEquation(iy, {1}, "0.9");
+    invalidTables.setEquation(invalidTableOutput, "RANDOM ECDF(x,y,0,10,0,1,0)");
+    QCOMPARE(runModel(invalidTables).status(), SimulationRunStatus::Failed);
+    invalidTables.setElementEquation(iy, {0}, "0");
+    invalidTables.setElementEquation(iy, {1}, "0");
+    invalidTables.setEquation(invalidTableOutput, "RANDOM PIECEWISE PDF(x,y,0,10,0,1,0)");
+    QCOMPARE(runModel(invalidTables).status(), SimulationRunStatus::Failed);
+
+    Document invalid;
+    const EntityId invalidOutput = invalid.createVariable(kDefaultViewId, ElementKind::Variable);
+    invalid.rename(invalidOutput, "output");
+    invalid.setEquation(invalidOutput, "RANDOM ECDF(1,1,0,10,0,1,0)");
+    invalid.setSimulationSettings({0.0, 0.0, 1.0, 1.0});
+    QCOMPARE(runModel(invalid).status(), SimulationRunStatus::Failed);
 }
 
 void TestSimulation::initialFunctionState()

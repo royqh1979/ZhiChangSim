@@ -400,6 +400,9 @@ bool assertionRandomFunction(FunctionId id)
     case FunctionId::RandomBeta:
     case FunctionId::RandomTriangular:
     case FunctionId::RandomLookup:
+    case FunctionId::RandomFrequency:
+    case FunctionId::RandomEcdf:
+    case FunctionId::RandomPiecewisePdf:
         return true;
     default:
         return false;
@@ -3210,7 +3213,9 @@ private:
         if (signature && (signature->id == FunctionId::LookupExtrapolate || signature->id == FunctionId::LookupForward
                 || signature->id == FunctionId::LookupBackward || signature->id == FunctionId::LookupArea
                 || signature->id == FunctionId::LookupInvert || signature->id == FunctionId::LookupSlope
-                || signature->id == FunctionId::RandomLookup)) {
+                || signature->id == FunctionId::RandomLookup
+                || ((signature->id == FunctionId::RandomFrequency || signature->id == FunctionId::RandomEcdf
+                        || signature->id == FunctionId::RandomPiecewisePdf) && node.argumentCount() == 6))) {
             const FormulaNode *source = node.argument(0);
             const ReferenceNode *reference = source && source->kind() == FormulaNodeKind::Reference
                 ? static_cast<const ReferenceNode *>(source) : nullptr;

@@ -36,6 +36,50 @@ std::optional<double> transformed(double minimum, double maximum, double shift, 
     return missingValue();
 }
 
+inline QVector<double> frequencyCdf(const QVector<double> &x, const QVector<double> &weights)
+{
+    if (x.isEmpty() || x.size() != weights.size())
+        return {};
+    QVector<double> cumulative(x.size(), 0.0);
+    for (int index = 0; index < x.size(); ++index) {
+        if (!std::isfinite(x[index]) || !std::isfinite(weights[index]) || weights[index] < 0.0
+            || (index > 0 && x[index] <= x[index - 1]))
+            return {};
+        cumulative[index] = (index > 0 ? cumulative[index - 1] : 0.0) + weights[index];
+    }
+    if (!std::isfinite(cumulative.back()) || cumulative.back() <= 0.0)
+        return {};
+    return cumulative;
+}
+
+inline QVector<double> ecdfCdf(const QVector<double> &x, const QVector<double> &probabilities)
+{
+    if (x.isEmpty() || x.size() != probabilities.size())
+        return {};
+    for (int index = 0; index < x.size(); ++index) {
+        if (!std::isfinite(x[index]) || !std::isfinite(probabilities[index])
+            || probabilities[index] <= 0.0 || probabilities[index] > 1.0
+            || (index > 0 && (x[index] <= x[index - 1] || probabilities[index] <= probabilities[index - 1])))
+            return {};
+    }
+    return probabilities.back() == 1.0 ? probabilities : QVector<double> {};
+}
+
+inline double sampleFrequency(const QVector<double> &x, const QVector<double> &cumulative, std::mt19937 &engine)
+{
+    const double unit = static_cast<double>(engine()) / 4294967296.0 * cumulative.back();
+    const auto upper = unit == 0.0 ? std::upper_bound(cumulative.begin(), cumulative.end(), 0.0)
+        : std::lower_bound(cumulative.begin(), cumulative.end(), unit);
+    return x[static_cast<int>(upper - cumulative.begin())];
+}
+
+inline double sampleEcdf(const QVector<double> &x, const QVector<double> &cumulative, std::mt19937 &engine)
+{
+    const double unit = static_cast<double>(engine()) / 4294967296.0;
+    const auto upper = std::lower_bound(cumulative.begin(), cumulative.end(), unit);
+    return x[static_cast<int>(upper - cumulative.begin())];
+}
+
 inline QVector<double> lookupCdf(const LookupDefinition &lookup)
 {
     QVector<double> cumulative(lookup.x().size(), 0.0);

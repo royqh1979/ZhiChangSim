@@ -95,3 +95,27 @@ value = exp(N(mu,sqrt(sigma²)))
 `RANDOM LOOKUP(look,m,x,h,r,s)` 的首参绑定 LookupLayout 固定下标，并在求值时读取 Request 的 SimulationLookupValues，不作为普通数值参数求值。映射求值跳过首参，其余五个数值参数仍只求值一次。
 
 每个公式求值点先以 Lookup 分段面积生成非负 PDF 的累计分布，零/负面积、负密度和非有限定义明确失败。每个数组元素可复用该次调用的 CDF，不写回 Plan 或定义。抽样对均匀值执行分段反演：密度随 x 线性变化时使用二次面积方程，而不是对 x 做普通线性插值。抽样后再执行 stretch/shift/truncate，2000 次后返回 NA。
+
+### 同名表格抽样函数
+
+状态：已按本节实现，Release、Debug 全量 CTest 均为 60/60。
+
+新增 `RANDOM FREQUENCY`、`RANDOM ECDF` 和 `RANDOM PIECEWISE PDF`，分别对应加权离散分布、经验累计分布和分段线性概率密度。分布类型与表格来源正交，每个函数按参数个数提供两种形式：
+
+```text
+RANDOM FREQUENCY(x, weight, m, x, h, r, s)       // 7 参数，直接 X/Y 数组
+RANDOM FREQUENCY(lookup, m, x, h, r, s)          // 6 参数，Lookup 引用
+RANDOM ECDF(x, cumulative, m, x, h, r, s)
+RANDOM ECDF(lookup, m, x, h, r, s)
+RANDOM PIECEWISE PDF(x, density, m, x, h, r, s)
+RANDOM PIECEWISE PDF(lookup, m, x, h, r, s)
+```
+
+- 参数个数唯一选择重载，不按显示名或运行时值猜测。6 参数首参按 LookupCallNode 绑定 LookupLayout；7 参数首两参是普通数组表达式，只求值一次且不进入输出数组的逐元素广播。其余五个公共参数继续逐元素映射。
+- 直接表格必须是一维、等长、非空数组；X 有限且严格递增。Frequency 权重非负且总和为正；ECDF 累计概率严格递增、位于 `(0,1]` 且末值为 1；Piecewise PDF 密度非负、总面积为正。直接输入不自动排序、合并重复 X 或插值 ECDF。
+- Lookup 形式读取当前 Request 的不可变 LookupValues，只使用 X/Y；LookupKind 仍服务普通查表，不改变新函数的分布解释。既有 `RANDOM LOOKUP` 的名称、签名和 LookupKind 行为完全保留，不改成新函数兼容层。
+- Frequency 抽取确切 X 值；ECDF 取首个满足 `U <= F(x)` 的 X；Piecewise PDF 按连续分段线性密度面积反演。三者抽样后执行既有 stretch/shift/truncate 和 2000 次拒绝协议，离散整数性只在变换前成立。
+- 每个公式求值点只解析一次表格并构造所需累计数据，同一调用的所有输出数组元素复用；其它 RK 阶段或动态表格变化按新求值点重新计算，不把可变表格缓存进 Plan。抽样算法与 Monte Carlo 共用 Core 内部实现，公式层不得依赖 experiment 模块类型。
+- 输出数组形状只由所有者与普通映射参数决定，表格数组的维度不得把调用扩张成额外表格维度。宏、Euler/RK4、随机 Stream ID、错误前缀和取消沿用现有规则。
+
+验证覆盖两种来源的黄金序列、单点 Frequency/ECDF、非法形状/X/权重/累计概率/密度、直接表格不参与输出广播、Lookup 备选表 Request 隔离、宏和数组输出、固定种子及完整 XMILE corpus。Profile 分别记录表格解析/CDF 构造次数、输出元素样本数、分配和完整 Run；不得按元素重复构造 CDF。

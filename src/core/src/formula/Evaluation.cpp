@@ -44,6 +44,9 @@ bool isExtendedRandomFunction(FunctionId id)
     case FunctionId::RandomBeta:
     case FunctionId::RandomTriangular:
     case FunctionId::RandomLookup:
+    case FunctionId::RandomFrequency:
+    case FunctionId::RandomEcdf:
+    case FunctionId::RandomPiecewisePdf:
         return true;
     default:
         return false;
@@ -2152,6 +2155,10 @@ private:
                 return lookupSlope(lookupCall);
             case FunctionId::RandomLookup:
                 return randomLookup(lookupCall);
+            case FunctionId::RandomFrequency:
+            case FunctionId::RandomEcdf:
+            case FunctionId::RandomPiecewisePdf:
+                return randomTableLookup(lookupCall);
             default:
                 return failure(&node, "Unsupported Lookup operation: " + node.nameKey());
             }
@@ -3546,6 +3553,69 @@ private:
     }
 
     template <typename Call>
+    EvaluationResult randomTable(const Call &node, FunctionId id, const QVector<double> &x, const QVector<double> &y)
+    {
+        QVector<double> cumulative;
+        std::optional<LookupDefinition> pdf;
+        if (id == FunctionId::RandomFrequency)
+            cumulative = random_functions::frequencyCdf(x, y);
+        else if (id == FunctionId::RandomEcdf)
+            cumulative = random_functions::ecdfCdf(x, y);
+        else {
+            pdf = LookupDefinition::create(x, y, LookupKind::Continuous);
+            if (pdf)
+                cumulative = random_functions::lookupCdf(*pdf);
+        }
+        if (cumulative.isEmpty())
+            return failure(&node, "Table random function requires a valid distribution table");
+        const std::size_t firstArgument = node.argumentCount() == 6 ? 1 : 2;
+        return mappedFunctionN<7>(node, id,
+            [this, &node, id, firstArgument, x, cumulative, pdf](const std::array<double, 7> &values)
+                -> std::optional<double> {
+                for (std::size_t position = firstArgument; position < node.argumentCount(); ++position) {
+                    if (!std::isfinite(values[position]))
+                        return std::nullopt;
+                }
+                const auto stream = streamId(values[node.argumentCount() - 1]);
+                if (!stream)
+                    return std::nullopt;
+                return random_functions::transformed(values[firstArgument], values[firstArgument + 1],
+                    values[firstArgument + 2], values[firstArgument + 3], m_context.randomStreams.stream(*stream),
+                    [&x, &cumulative, &pdf, id](std::mt19937 &engine) {
+                        if (id == FunctionId::RandomFrequency)
+                            return random_functions::sampleFrequency(x, cumulative, engine);
+                        if (id == FunctionId::RandomEcdf)
+                            return random_functions::sampleEcdf(x, cumulative, engine);
+                        return random_functions::sampleLookupPdf(*pdf, cumulative, engine);
+                    });
+            }, firstArgument);
+    }
+
+    EvaluationResult randomTableDirect(const CallNode &node, FunctionId id)
+    {
+        EvaluationResult x = evaluate(node.argument(0));
+        EvaluationResult y = evaluate(node.argument(1));
+        if (!x.value)
+            return x;
+        if (!y.value)
+            return y;
+        const ArrayValue *xArray = arrayOf(*x.value);
+        const ArrayValue *yArray = arrayOf(*y.value);
+        if (!xArray || !yArray || xArray->dimensions().size() != 1 || yArray->dimensions().size() != 1
+            || xArray->shape().size() != 1 || yArray->shape().size() != 1)
+            return failure(&node, "Table random function requires one-dimensional X and Y arrays");
+        return randomTable(node, id, xArray->values(), yArray->values());
+    }
+
+    EvaluationResult randomTableLookup(const LookupCallNode &node)
+    {
+        const LookupDefinition *definition = lookupDefinition(node);
+        if (!definition)
+            return failure(&node, "Table random function requires a Lookup definition");
+        return randomTable(node, node.operation(), definition->x(), definition->y());
+    }
+
+    template <typename Call>
     std::optional<double> extendedRandomSample(const Call &node, FunctionId id,
         const std::array<double, 7> &values)
     {
@@ -3813,6 +3883,9 @@ private:
                     m_context.randomStreams.stream(*stream));
             });
         }
+        if ((id == FunctionId::RandomFrequency || id == FunctionId::RandomEcdf
+                || id == FunctionId::RandomPiecewisePdf) && node.argumentCount() == 7)
+            return randomTableDirect(node, id);
         if (id == FunctionId::RandomExponential || id == FunctionId::RandomGamma || id == FunctionId::RandomWeibull
             || id == FunctionId::RandomBinomial || id == FunctionId::RandomNegativeBinomial
             || id == FunctionId::RandomNormal || id == FunctionId::RandomPoisson

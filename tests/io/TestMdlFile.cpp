@@ -871,7 +871,13 @@ void TestMdlFile::extendedRandomFunctions()
         "beta=RANDOM BETA(0,100,2,3,10,2,0)~~|\n"
         "triangular=RANDOM TRIANGULAR(0,10,0,2,10,0)~~|\n"
         "pdf((0,0),(1,1),(2,0))~~|\n"
-        "lookup_sample=RANDOM LOOKUP(pdf,0,2,0,1,0)~~|\n"));
+        "freq_table((0,1),(1,0),(2,1))~~|\n"
+        "ecdf_table((0,0.5),(1,1))~~|\n"
+        "pdf_table((0,1),(1,1))~~|\n"
+        "lookup_sample=RANDOM LOOKUP(pdf,0,2,0,1,0)~~|\n"
+        "frequency_sample=RANDOM FREQUENCY(freq_table,0,2,0,1,0)~~|\n"
+        "ecdf_sample=RANDOM ECDF(ecdf_table,0,2,0,1,0)~~|\n"
+        "piecewise_sample=RANDOM PIECEWISE PDF(pdf_table,0,2,0,1,0)~~|\n"));
     QCOMPARE(document.findByName("zero")->equation(), QStringLiteral("RANDOM 0 1()"));
     QCOMPARE(document.findByName("uniform")->equation(), QStringLiteral("RANDOM UNIFORM(0,10,0)"));
     QCOMPARE(document.findByName("exponential")->equation(), QStringLiteral("RANDOM EXPONENTIAL(0,100,0,1,0)"));
@@ -884,6 +890,9 @@ void TestMdlFile::extendedRandomFunctions()
     QCOMPARE(document.findByName("beta")->equation(), QStringLiteral("RANDOM BETA(0,100,2,3,10,2,0)"));
     QCOMPARE(document.findByName("triangular")->equation(), QStringLiteral("RANDOM TRIANGULAR(0,10,0,2,10,0)"));
     QCOMPARE(document.findByName("lookup_sample")->equation(), QStringLiteral("RANDOM LOOKUP(pdf,0,2,0,1,0)"));
+    QCOMPARE(document.findByName("frequency_sample")->equation(), QStringLiteral("RANDOM FREQUENCY(freq_table,0,2,0,1,0)"));
+    QCOMPARE(document.findByName("ecdf_sample")->equation(), QStringLiteral("RANDOM ECDF(ecdf_table,0,2,0,1,0)"));
+    QCOMPARE(document.findByName("piecewise_sample")->equation(), QStringLiteral("RANDOM PIECEWISE PDF(pdf_table,0,2,0,1,0)"));
     QCOMPARE(document.findByName("beta")->formula().parsedSource(), QStringLiteral("random_beta(0,100,2,3,10,2,0)"));
     document.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
     const SimulationCompileResult compiled = compileSimulation(document);
