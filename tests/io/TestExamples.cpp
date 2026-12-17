@@ -171,6 +171,13 @@ void TestExamples::lookupAndExternalDataExamples()
     const ModelElement *table = lookup.findByName(QStringLiteral("Demand Curve"));
     QVERIFY(table && table->lookup());
     QCOMPARE(table->lookup()->kind(), LookupKind::Continuous);
+    const auto *alternatives = dynamic_cast<const Lookup *>(table);
+    QVERIFY(alternatives);
+    QCOMPARE(alternatives->alternatives().choices().size(), 2);
+    QCOMPARE(alternatives->alternatives().defaultChoiceKey(), QStringLiteral("base"));
+    QCOMPARE(alternatives->alternatives().choices()[0].displayName(), QStringLiteral("Base"));
+    QCOMPARE(alternatives->alternatives().choices()[1].displayName(), QStringLiteral("High"));
+    QCOMPARE(alternatives->alternatives().choices()[1].definition().kind(), LookupKind::Extrapolate);
     QCOMPARE(lookup.noiseSeed(), std::optional<quint32>(12345));
     const std::optional<SimulationRun> demand = runExample(QStringLiteral("lookup-demand.qds"), lookup);
     QVERIFY(demand);

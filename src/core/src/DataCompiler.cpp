@@ -620,7 +620,7 @@ DataModel documentDataModel(const Document &document, const QHash<QString, DataS
         item.elementEquations = &element.elementEquations();
         item.literalVariable = document.isLiteralVariable(element.id());
         if (element.lookup())
-            item.lookup = &*element.lookup();
+            item.lookup = element.lookup();
         if (const auto *data = dynamic_cast<const DataVariable *>(&element)) {
             item.rawSeries = &data->rawSeries();
             item.interpolationMode = data->interpolationMode();

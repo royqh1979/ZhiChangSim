@@ -192,8 +192,16 @@ bool generateLookupDemand()
         return false;
     const EntityId lookup = document.createLookup(kDefaultViewId, {80.0, 60.0});
     document.rename(lookup, "Demand Curve");
-    if (!document.setLookup(lookup, LookupDefinition::create(
-            {0.0, 5.0, 10.0}, {0.0, 60.0, 100.0}, LookupKind::Continuous)))
+    const auto base = LookupDefinition::create(
+        {0.0, 5.0, 10.0}, {0.0, 60.0, 100.0}, LookupKind::Continuous);
+    const auto high = LookupDefinition::create(
+        {0.0, 4.0, 10.0}, {0.0, 80.0, 120.0}, LookupKind::Extrapolate);
+    if (!base || !high)
+        return false;
+    const auto alternatives = LookupAlternatives::create({
+        LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *base),
+        LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *high)}, QStringLiteral("base"));
+    if (!alternatives || !document.setLookupAlternatives(lookup, *alternatives))
         return false;
     if (!document.setEquation(document.findByName(QStringLiteral("Curve Demand"))->id(), "\"Demand Curve\"(TIME)"))
         return false;

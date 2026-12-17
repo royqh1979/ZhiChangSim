@@ -109,11 +109,24 @@ bool replaceableDefinitionKind(ElementKind kind)
     return kind == ElementKind::Variable || kind == ElementKind::Data || kind == ElementKind::Lookup;
 }
 
-bool validLookupData(ElementKind kind, const std::optional<LookupDefinition> &lookup)
+std::optional<LookupAlternatives> normalizedLookupAlternatives(const ElementSnapshot &data)
 {
-    if (kind == ElementKind::Lookup)
-        return lookup.has_value();
-    return !lookup || kind == ElementKind::Variable || kind == ElementKind::Flow;
+    if (data.lookupAlternatives)
+        return data.lookupAlternatives;
+    if (data.kind == ElementKind::Lookup && data.lookup) {
+        return LookupAlternatives::create({
+            LookupAlternative(QStringLiteral("default"), QStringLiteral("Default"), *data.lookup)},
+            QStringLiteral("default"));
+    }
+    return std::nullopt;
+}
+
+bool validLookupData(const ElementSnapshot &data)
+{
+    if (data.kind == ElementKind::Lookup)
+        return data.lookup.has_value() != data.lookupAlternatives.has_value();
+    return !data.lookupAlternatives
+        && (!data.lookup || data.kind == ElementKind::Variable || data.kind == ElementKind::Flow);
 }
 
 bool validParameterData(const ElementSnapshot &data)
@@ -1215,10 +1228,17 @@ EntityId Document::createVariable(ViewId viewId, ElementKind kind, Vec2 position
 
 EntityId Document::createLookup(ViewId viewId, Vec2 position)
 {
-    auto lookup = std::make_unique<Lookup>(m_nextId++);
+    const auto definition = LookupDefinition::create({0.0, 1.0}, {0.0, 1.0}, LookupKind::Continuous);
+    if (!definition)
+        return 0;
+    auto alternatives = LookupAlternatives::create({
+        LookupAlternative(QStringLiteral("default"), QStringLiteral("Default"), *definition)},
+        QStringLiteral("default"));
+    if (!alternatives)
+        return 0;
+    auto lookup = std::make_unique<Lookup>(m_nextId++, std::move(*alternatives));
     const QString name = uniqueName(ElementKind::Lookup);
     lookup->setName(name, normalizeIdentifier(name));
-    lookup->setLookup(LookupDefinition::create({0.0, 1.0}, {0.0, 1.0}, LookupKind::Continuous));
     return insert(viewId, std::move(lookup), position);
 }
 
@@ -1380,7 +1400,11 @@ std::optional<ElementSnapshot> Document::capture(EntityId id) const
         data.elementEquations = model->elementEquationData();
         data.unit = model->unit();
         data.comment = model->comment();
-        data.lookup = model->lookup();
+        if (const auto *lookup = dynamic_cast<const Lookup *>(model)) {
+            data.lookupAlternatives = lookup->alternatives();
+        } else if (model->lookup()) {
+            data.lookup = *model->lookup();
+        }
         data.parameterRange = model->parameterRange();
         data.boundaryCheck = model->boundaryCheck();
         data.modelParameter = model->isModelParameter();
@@ -1427,7 +1451,7 @@ std::unique_ptr<DocumentElement> Document::makeElement(const ElementSnapshot &da
         || (data.kind == ElementKind::Chart && !validChartData(data.chartData))
         || (data.kind == ElementKind::SliderGroup && !validSliderGroupData(data.sliderGroupData)))
         return nullptr;
-    if (!validLookupData(data.kind, data.lookup)
+    if (!validLookupData(data)
         || !validParameterData(data)
         || !validBoundaryData(data)
         || !validDataDefinition(*this, data.kind, data.equation, data.dimensions, data.rawSeries))
@@ -1463,7 +1487,10 @@ std::unique_ptr<DocumentElement> Document::makeElement(const ElementSnapshot &da
     } else if (data.kind == ElementKind::Data) {
         element = std::make_unique<DataVariable>(id);
     } else if (data.kind == ElementKind::Lookup) {
-        element = std::make_unique<Lookup>(id);
+        auto alternatives = normalizedLookupAlternatives(data);
+        if (!alternatives)
+            return nullptr;
+        element = std::make_unique<Lookup>(id, std::move(*alternatives));
     } else if (data.kind <= ElementKind::Lookup) {
         element = std::make_unique<Variable>(id, data.kind);
     } else {
@@ -1479,7 +1506,8 @@ std::unique_ptr<DocumentElement> Document::makeElement(const ElementSnapshot &da
             makeElementFormulas(data.elementEquations));
         model->setUnit(data.unit);
         model->setComment(data.comment);
-        model->setLookup(data.lookup);
+        if (model->kind() != ElementKind::Lookup)
+            model->setLookup(data.lookup);
         model->setParameterRange(data.parameterRange);
         model->setBoundaryCheck(defaultBoundaryData(data));
         model->setModelParameter(data.modelParameter);
@@ -1561,7 +1589,7 @@ bool Document::apply(const ElementSnapshot &data)
         || (data.kind == ElementKind::Chart && !validChartData(data.chartData))
         || (data.kind == ElementKind::SliderGroup && !validSliderGroupData(data.sliderGroupData)))
         return false;
-    if (!validLookupData(data.kind, data.lookup) || !validParameterData(data) || !validBoundaryData(normalized))
+    if (!validLookupData(data) || !validParameterData(data) || !validBoundaryData(normalized))
         return false;
     if (dynamic_cast<ModelElement *>(element)
         && (!validArrayData(data.dimensions, data.elementEquations,
@@ -1584,10 +1612,17 @@ bool Document::apply(const ElementSnapshot &data)
             makeElementFormulas(data.elementEquations));
         model->setUnit(data.unit);
         model->setComment(data.comment);
-        model->setLookup(data.lookup);
+        if (model->kind() != ElementKind::Lookup)
+            model->setLookup(data.lookup);
         model->setParameterRange(data.parameterRange);
         model->setBoundaryCheck(defaultBoundaryData(normalized));
         model->setModelParameter(data.modelParameter);
+        if (auto *lookup = dynamic_cast<Lookup *>(model)) {
+            auto alternatives = normalizedLookupAlternatives(data);
+            if (!alternatives)
+                return false;
+            lookup->setAlternatives(std::move(*alternatives));
+        }
         if (auto *stock = dynamic_cast<Stock *>(element))
             stock->setInitialEquation(makeFormula(data.initialEquation));
         if (auto *dataVariable = dynamic_cast<DataVariable *>(element)) {
@@ -1863,9 +1898,26 @@ bool Document::setSliderGroup(EntityId id, SliderGroupDefinition::Data data)
 bool Document::setLookup(EntityId id, const std::optional<LookupDefinition> &lookup)
 {
     auto *model = dynamic_cast<ModelElement *>(findMutable(id));
-    if (!model || !validLookupData(model->kind(), lookup))
+    if (!model)
+        return false;
+    if (auto *independent = dynamic_cast<Lookup *>(model)) {
+        if (!lookup)
+            return false;
+        independent->setAlternatives(independent->alternatives().withDefaultDefinition(*lookup));
+        return true;
+    }
+    if (lookup && model->kind() != ElementKind::Variable && model->kind() != ElementKind::Flow)
         return false;
     model->setLookup(lookup);
+    return true;
+}
+
+bool Document::setLookupAlternatives(EntityId id, const LookupAlternatives &alternatives)
+{
+    auto *lookup = dynamic_cast<Lookup *>(findMutable(id));
+    if (!lookup)
+        return false;
+    lookup->setAlternatives(alternatives);
     return true;
 }
 

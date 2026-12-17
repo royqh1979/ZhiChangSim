@@ -74,7 +74,7 @@
 
 ### 业务背景
 
-基础需求由 `Demand Curve` 给出：TIME=0、5、10 时分别为 0、60、100。`Policy Step` 表示第 5 时刻增加的 20 单位政策需求，`Random Shock` 表示额外随机扰动，`Total Demand` 是三者之和。
+基础需求由 `Demand Curve` 给出：默认 Base 表在 TIME=0、5、10 时分别为 0、60、100；另有 High 备选表，使用不同的 X 网格和 Extrapolate 类型，表示更强的需求情景。两组表以稳定 choiceKey 和默认选择保存在同一 QDS 中。`Policy Step` 表示第 5 时刻增加的 20 单位政策需求，`Random Shock` 表示额外随机扰动，`Total Demand` 是三者之和。
 
 ### 操作与预期
 
@@ -82,7 +82,8 @@
 2. Run 后查看 `Curve Demand`：TIME=2.5 时为 30，TIME=10 时为 100。
 3. `Policy Step` 在 TIME=5 时从 0 变为 20。
 4. `Random Shock` 使用 `RANDOM UNIFORM(0,20,0)`；模型固定 NOISE SEED=12345，因此重复 Run 可复现。
-5. 将 Lookup 改为 Extrapolate 或 Discrete，比较域外和阶梯行为。Lookup 本身不单独产生输出序列，应查看调用它的变量。
+5. 将默认 Base 表改为 Extrapolate 或 Discrete，比较域外和阶梯行为；保存、撤销或复制元素时 High 表应保持不变。Lookup 本身不单独产生输出序列，应查看调用它的变量。
+6. 重开 QDS，确认 Base/High 和默认 Base 均保留。当前版本尚不提供备选表管理或 Live 下拉选择控件。
 
 ## 5. External Sales：外部 CSV 与缺失数据
 

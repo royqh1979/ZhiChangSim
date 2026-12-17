@@ -214,10 +214,17 @@ void TestDataCompiler::lookupValuesAndDerivedData()
     const EntityId table = document.createLookup(kDefaultViewId);
     document.rename(table, "multiplier");
     const auto initial = LookupDefinition::create({0.0, 2.0}, {2.0, 2.0}, LookupKind::Continuous);
-    const auto changed = LookupDefinition::create({0.0, 2.0}, {3.0, 3.0}, LookupKind::Continuous);
+    const auto changed = LookupDefinition::create({0.0, 0.5, 2.0}, {3.0, 3.0, 3.0}, LookupKind::Discrete);
     QVERIFY(initial && changed);
-    QVERIFY(document.setLookup(table, *initial));
+    const auto baseAlternatives = LookupAlternatives::create({
+        LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *initial),
+        LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *changed)}, QStringLiteral("base"));
+    QVERIFY(baseAlternatives);
+    QVERIFY(document.setLookupAlternatives(table, *baseAlternatives));
     QVERIFY(addDerived(document, "scaled", "multiplier(input)"));
+    const EntityId ordinary = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    document.rename(ordinary, "ordinary");
+    QVERIFY(document.setEquation(ordinary, "multiplier(TIME)"));
     document.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
 
     SimulationCompileResult compiled = compileSimulation(document);
@@ -227,8 +234,11 @@ void TestDataCompiler::lookupValuesAndDerivedData()
     QVERIFY(compiled.dataSnapshot->series(0)->isEmpty() || compiled.dataSnapshot->series(1)->isEmpty());
     const SimulationRun before = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues).run();
     QCOMPARE(before.series("scaled"), (QVector<double> {2.0, 2.0}));
+    QCOMPARE(before.series("ordinary"), (QVector<double> {2.0, 2.0}));
 
-    QVERIFY(document.setLookup(table, *changed));
+    const auto highAlternatives = LookupAlternatives::create(baseAlternatives->choices(), QStringLiteral("high"));
+    QVERIFY(highAlternatives);
+    QVERIFY(document.setLookupAlternatives(table, *highAlternatives));
     const std::shared_ptr<const SimulationLookupValues> changedLookups = prepareSimulationLookupValues(
         *compiled.plan, document);
     QVERIFY(changedLookups);
@@ -240,9 +250,11 @@ void TestDataCompiler::lookupValuesAndDerivedData()
     const SimulationRun after = SimulationRunner(*compiled.plan, *changedData.dataSnapshot, *compiled.dataOptions,
         *changedLookups).run();
     QCOMPARE(after.series("scaled"), (QVector<double> {3.0, 3.0}));
+    QCOMPARE(after.series("ordinary"), (QVector<double> {3.0, 3.0}));
 
     const SimulationRun retained = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues).run();
     QCOMPARE(retained.series("scaled"), before.series("scaled"));
+    QCOMPARE(retained.series("ordinary"), before.series("ordinary"));
 }
 
 void TestDataCompiler::runDataInitializationAndDataOptions()

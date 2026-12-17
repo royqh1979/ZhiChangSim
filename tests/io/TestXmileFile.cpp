@@ -107,6 +107,7 @@ class TestXmileFile : public QObject
 private slots:
     void nativeRoundTrip();
     void lookupRoundTrip();
+    void lookupAlternativesRoundTrip();
     void nativeLayers();
     void nativeUnprojectedElements();
     void connectorAnnotationFiles();
@@ -423,8 +424,8 @@ void TestXmileFile::lookupRoundTrip()
     const ModelElement *nativeLookup = native.model().findByName("Rate Table");
     const ModelElement *nativeInline = native.model().findByName("Inline");
     QVERIFY(nativeLookup && nativeInline);
-    QVERIFY(nativeLookup->lookup() == definition);
-    QVERIFY(nativeInline->lookup() == inlineDefinition);
+    QVERIFY(nativeLookup->lookup() && *nativeLookup->lookup() == *definition);
+    QVERIFY(nativeInline->lookup() && *nativeInline->lookup() == *inlineDefinition);
 
     QByteArray invalidXml = xml;
     invalidXml.replace("<x>0,1,2</x>", "<x>0,0,2</x>");
@@ -441,8 +442,77 @@ void TestXmileFile::lookupRoundTrip()
     const ModelElement *importedInline = imported.model().findByName("Inline");
     QVERIFY(importedLookup && importedInline);
     QCOMPARE(importedLookup->kind(), ElementKind::Lookup);
-    QVERIFY(importedLookup->lookup() == definition);
-    QVERIFY(importedInline->lookup() == inlineDefinition);
+    QVERIFY(importedLookup->lookup() && *importedLookup->lookup() == *definition);
+    QVERIFY(importedInline->lookup() && *importedInline->lookup() == *inlineDefinition);
+}
+
+void TestXmileFile::lookupAlternativesRoundTrip()
+{
+    Document document;
+    const EntityId id = document.createLookup(kDefaultViewId);
+    QVERIFY(document.rename(id, QStringLiteral("Demand Curve")));
+    const auto base = LookupDefinition::create({0.0, 1.0}, {0.0, 1.0}, LookupKind::Continuous);
+    const auto high = LookupDefinition::create({0.0, 0.5, 2.0}, {2.0, 4.0, 4.0}, LookupKind::Discrete);
+    QVERIFY(base && high);
+    const auto alternatives = LookupAlternatives::create({
+        LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *base),
+        LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *high)}, QStringLiteral("high"));
+    QVERIFY(alternatives);
+    QVERIFY(document.setLookupAlternatives(id, *alternatives));
+
+    QString error;
+    const QByteArray xml = qds::io::DocumentFile::toXml(document, {}, &error);
+    QVERIFY2(!xml.isEmpty(), qPrintable(error));
+    QVERIFY(xml.contains("<alternatives default=\"high\">"));
+    QVERIFY(xml.contains("<alternative key=\"base\" name=\"Base\">"));
+    QVERIFY(xml.contains("<alternative key=\"high\" name=\"High\">"));
+
+    Document loaded;
+    qds::io::Workspace workspace;
+    QVERIFY2(qds::io::DocumentFile::fromXml(xml, loaded, workspace, &error), qPrintable(error));
+    const auto *loadedLookup = dynamic_cast<const Lookup *>(loaded.findByName(QStringLiteral("demand_curve")));
+    QVERIFY(loadedLookup);
+    QVERIFY(loadedLookup->alternatives() == *alternatives);
+    QVERIFY(loadedLookup->lookup());
+    QCOMPARE(loadedLookup->lookup()->evaluate(0.25), 2.0);
+
+    const int alternativesStart = xml.indexOf("<alternatives");
+    const int alternativesEnd = xml.indexOf("</alternatives>");
+    QVERIFY(alternativesStart >= 0 && alternativesEnd > alternativesStart);
+    QByteArray legacyXml = xml;
+    legacyXml.replace(alternativesStart, alternativesEnd + int(sizeof("</alternatives>") - 1) - alternativesStart,
+        "<lookup kind=\"continuous\"><x>0,1</x><y>0,1</y></lookup>");
+    Document legacy;
+    QVERIFY2(qds::io::DocumentFile::fromXml(legacyXml, legacy, workspace, &error), qPrintable(error));
+    const auto *legacyLookup = dynamic_cast<const Lookup *>(legacy.findByName(QStringLiteral("demand_curve")));
+    QVERIFY(legacyLookup);
+    QCOMPARE(legacyLookup->alternatives().choices().size(), 1);
+    QCOMPARE(legacyLookup->alternatives().defaultChoiceKey(), QStringLiteral("default"));
+    QCOMPARE(legacyLookup->alternatives().defaultAlternative()->displayName(), QStringLiteral("Default"));
+    QCOMPARE(legacyLookup->alternatives().defaultAlternative()->definition(), *base);
+
+    QByteArray invalidXml = xml;
+    invalidXml.replace("key=\"base\" name=\"Base\"", "key=\"high\" name=\"Base\"");
+    Document rejected;
+    QVERIFY(!qds::io::DocumentFile::fromXml(invalidXml, rejected, workspace, &error));
+    invalidXml = xml;
+    invalidXml.replace("default=\"high\"", "default=\"missing\"");
+    QVERIFY(!qds::io::DocumentFile::fromXml(invalidXml, rejected, workspace, &error));
+    invalidXml = xml;
+    invalidXml.replace("key=\"high\" name=\"High\"", "key=\"high\" name=\"\"");
+    QVERIFY(!qds::io::DocumentFile::fromXml(invalidXml, rejected, workspace, &error));
+    invalidXml = xml;
+    invalidXml.replace("<alternatives", "<lookup kind=\"continuous\"><x>0,1</x><y>0,1</y></lookup><alternatives");
+    QVERIFY(!qds::io::DocumentFile::fromXml(invalidXml, rejected, workspace, &error));
+    invalidXml = xml;
+    invalidXml.replace("</alternative>", "<lookup kind=\"continuous\"><x>0,1</x><y>0,1</y></lookup></alternative>");
+    QVERIFY(!qds::io::DocumentFile::fromXml(invalidXml, rejected, workspace, &error));
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("alternatives.xmile"));
+    QVERIFY(!qds::io::XmileFile::exportFile(path, document, kDefaultViewId, &error));
+    QVERIFY(error.contains(QStringLiteral("alternatives"), Qt::CaseInsensitive));
 }
 
 void TestXmileFile::connectorAnnotationFiles()

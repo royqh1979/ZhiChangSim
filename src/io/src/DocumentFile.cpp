@@ -371,6 +371,52 @@ std::optional<core::LookupDefinition> parseNativeLookup(QXmlStreamReader &reader
     return core::LookupDefinition::create(std::move(x), std::move(y), kind);
 }
 
+std::optional<core::LookupAlternative> parseNativeLookupAlternative(QXmlStreamReader &reader)
+{
+    const QString choiceKey = reader.attributes().value(QStringLiteral("key")).toString();
+    const QString displayName = reader.attributes().value(QStringLiteral("name")).toString();
+    std::optional<core::LookupDefinition> definition;
+    while (reader.readNext() != QXmlStreamReader::Invalid) {
+        if (reader.isEndElement() && reader.name() == QStringLiteral("alternative"))
+            break;
+        if (!reader.isStartElement())
+            continue;
+        if (reader.name() == QStringLiteral("lookup")) {
+            if (definition)
+                return std::nullopt;
+            definition = parseNativeLookup(reader);
+            if (!definition)
+                return std::nullopt;
+        } else {
+            reader.skipCurrentElement();
+        }
+    }
+    if (!definition)
+        return std::nullopt;
+    return core::LookupAlternative(choiceKey, displayName, std::move(*definition));
+}
+
+std::optional<core::LookupAlternatives> parseNativeLookupAlternatives(QXmlStreamReader &reader)
+{
+    const QString defaultChoiceKey = reader.attributes().value(QStringLiteral("default")).toString();
+    QVector<core::LookupAlternative> choices;
+    while (reader.readNext() != QXmlStreamReader::Invalid) {
+        if (reader.isEndElement() && reader.name() == QStringLiteral("alternatives"))
+            break;
+        if (!reader.isStartElement())
+            continue;
+        if (reader.name() != QStringLiteral("alternative")) {
+            reader.skipCurrentElement();
+            continue;
+        }
+        auto choice = parseNativeLookupAlternative(reader);
+        if (!choice)
+            return std::nullopt;
+        choices.push_back(std::move(*choice));
+    }
+    return core::LookupAlternatives::create(std::move(choices), defaultChoiceKey);
+}
+
 void writeNativeDimensions(QXmlStreamWriter &writer, const core::Document &document)
 {
     if (document.dimensions().isEmpty())
@@ -559,8 +605,20 @@ QByteArray writeNativeXml(const core::Document &document, const Workspace &works
             writer.writeAttribute(QStringLiteral("minimum"), boundaryNumber(element.boundaryCheck()->minimum));
             writer.writeAttribute(QStringLiteral("maximum"), boundaryNumber(element.boundaryCheck()->maximum));
         }
-        if (element.lookup())
+        if (const auto *lookup = dynamic_cast<const core::Lookup *>(&element)) {
+            writer.writeStartElement(QStringLiteral("alternatives"));
+            writer.writeAttribute(QStringLiteral("default"), lookup->alternatives().defaultChoiceKey());
+            for (const core::LookupAlternative &choice : lookup->alternatives().choices()) {
+                writer.writeStartElement(QStringLiteral("alternative"));
+                writer.writeAttribute(QStringLiteral("key"), choice.choiceKey());
+                writer.writeAttribute(QStringLiteral("name"), choice.displayName());
+                writeNativeLookup(writer, choice.definition());
+                writer.writeEndElement();
+            }
+            writer.writeEndElement();
+        } else if (element.lookup()) {
             writeNativeLookup(writer, *element.lookup());
+        }
         if (element.elementEquations().empty()) {
             if (element.kind() == core::ElementKind::Stock)
                 writer.writeTextElement(QStringLiteral("initial"), static_cast<const core::Stock &>(element).initialEquation());
@@ -1142,9 +1200,16 @@ bool parseNativeElement(QXmlStreamReader &reader, NativeRecord &record, const co
             reader.skipCurrentElement();
         } else if (child == QStringLiteral("lookup")) {
             const auto lookup = parseNativeLookup(reader);
-            if (!lookup)
+            if (!lookup || record.data.lookup || record.data.lookupAlternatives)
                 return false;
             record.data.lookup = *lookup;
+        } else if (child == QStringLiteral("alternatives")) {
+            const auto alternatives = parseNativeLookupAlternatives(reader);
+            if (!alternatives || record.data.kind != core::ElementKind::Lookup
+                || record.data.lookup || record.data.lookupAlternatives) {
+                return false;
+            }
+            record.data.lookupAlternatives = *alternatives;
         } else if (child == QStringLiteral("series")) {
             if (record.data.kind != core::ElementKind::Data)
                 return false;

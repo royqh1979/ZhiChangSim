@@ -599,7 +599,7 @@ bool ModelElementEditorDialog::discardsOriginalContent(const ElementSnapshot &ta
     const ElementSnapshot original = *m_controller->document().capture(m_id);
     if (original.kind == target.kind)
         return false;
-    if (original.lookup && target.kind != ElementKind::Lookup)
+    if ((original.lookup || original.lookupAlternatives) && target.kind != ElementKind::Lookup)
         return true;
     if (!original.rawSeries.isEmpty() && target.kind != ElementKind::Data)
         return true;
@@ -641,6 +641,7 @@ void ModelElementEditorDialog::accept()
         }
         if (target.kind != ElementKind::Variable || m_originalKind != target.kind) {
             target.lookup.reset();
+            target.lookupAlternatives.reset();
             target.rawSeries = {};
             target.dataInterpolation = DataInterpolationMode::Interpolate;
         }
@@ -703,7 +704,12 @@ void ModelElementEditorDialog::accept()
             QMessageBox::warning(this, tr("Invalid points"), tr("The lookup points are invalid."));
             return;
         }
-        target.lookup = *definition;
+        if (target.lookupAlternatives) {
+            target.lookupAlternatives = target.lookupAlternatives->withDefaultDefinition(*definition);
+            target.lookup.reset();
+        } else {
+            target.lookup = *definition;
+        }
         target.equation.clear();
         target.rawSeries = {};
         target.dataInterpolation = DataInterpolationMode::Interpolate;
@@ -765,6 +771,7 @@ void ModelElementEditorDialog::accept()
         target.rawSeries = series;
         target.dataInterpolation = static_cast<DataInterpolationMode>(m_dataMode->currentIndex());
         target.lookup.reset();
+        target.lookupAlternatives.reset();
         target.parameterRange.reset();
         target.boundaryCheck.reset();
     }

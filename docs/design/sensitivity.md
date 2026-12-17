@@ -1,6 +1,6 @@
 # 敏感性分析与龙卷风图设计
 
-Lookup 分类情景对照及每分析外部数据共享见待评审的 [Lookup 参数设计](lookup-parameters.md) 和 [分析数据生命周期设计](analysis-data-lifecycle.md)；当前实现仍只支持本文的数值 Literal 扰动。
+Lookup 分类情景对照及每分析外部数据共享见已评审的 [Lookup 参数设计](lookup-parameters.md) 和 [分析数据生命周期设计](analysis-data-lifecycle.md)；当前实现仍只支持本文的数值 Literal 扰动。
 
 ## 1. 范围与参考
 

@@ -491,6 +491,12 @@ QByteArray writeXml(const core::Document &document, core::ViewId viewId, QString
             setError(errorMessage, translate("XMILE export cannot preserve Data variables or their time series."));
             return {};
         }
+        if (const auto *lookup = dynamic_cast<const core::Lookup *>(&element)) {
+            if (lookup->alternatives().choices().size() != 1) {
+                setError(errorMessage, translate("XMILE export cannot preserve multiple Lookup alternatives."));
+                return {};
+            }
+        }
     }
     if (hasVensimPulse(document)) {
         setError(errorMessage, translate("XMILE export cannot represent the Vensim PULSE protocol."));

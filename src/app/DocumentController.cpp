@@ -1035,6 +1035,21 @@ bool DocumentController::setLookup(EntityId id, const std::optional<LookupDefini
     return true;
 }
 
+bool DocumentController::setLookupAlternatives(EntityId id, const LookupAlternatives &alternatives)
+{
+    if (!m_document.find(id))
+        return false;
+    ElementChangeRecord record;
+    record.id = id;
+    record.kind = m_document.find(id)->kind();
+    record.before = m_document.capture(id);
+    if (!m_document.setLookupAlternatives(id, alternatives))
+        return false;
+    record.after = m_document.capture(id);
+    pushChanges(ChangeSet {{std::move(record)}}, true);
+    return true;
+}
+
 bool DocumentController::setDataDefinition(EntityId id, const QString &equation, DataInterpolationMode mode,
     const DataSeries &series)
 {

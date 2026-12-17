@@ -1,6 +1,6 @@
 # Lookup 参数与交互选择顶层设计
 
-状态：目标设计已讨论形成，本文待整体评审，尚未实施。当前版本只支持单一 LookupDefinition、Run 级 SimulationLookupValues 和数值 Literal Model Parameters；命名备选表、Lookup 选择参数、分类实验和 LookupShock 均未实现。外部数据与派生 Data 的前置语义见 [分析级外部数据与 Run 级派生 Data 生命周期设计](analysis-data-lifecycle.md)。
+状态：顶层语义已评审；阶段 1（独立 Lookup 命名备选表、QDS、普通 Run 和 revision）已实施并完成专项测试、Profile、示例和最终自审，Release、Debug 全量均为 60/60。Lookup Model Parameter、Live 选择控件、Apply/Compare、分类实验和 LookupShock 均未实现。外部数据与派生 Data 的前置语义见 [分析级外部数据与 Run 级派生 Data 生命周期设计](analysis-data-lifecycle.md)。
 
 ## 1. 功能定位与范围
 
@@ -43,9 +43,19 @@ Lookup
 - 每组 LookupDefinition 独立满足现有 X/Y 等长、至少两点、有限值、X 严格递增和 Discrete 末段约束。
 - 不同备选表可以有不同 X 网格、Y 值和 LookupKind，不要求对齐。
 - choiceKey 是持久、稳定且不随列表排序变化的身份；displayName 用于界面和报告，不能用数组下标或 double 代替选择。
+- choiceKey 是非空、去除首尾空白后仍与原值相同且在同一个 Lookup 内唯一的不透明字符串；不作为公式标识符规范化。displayName 必须非空，允许重复，因为显示名不是身份。
+- 编辑 displayName、排序或 X/Y 内容时保留 choiceKey；新增项由调用方提供尚未使用的稳定 choiceKey。
 - 删除当前默认项时，用户必须在同一原子编辑中选择新的默认项；不能静默按列表首项替换。最后一组备选表不能删除。
 
-### 2.2 Document、Plan 与 Request
+### 2.2 单一表示与旧单表迁移
+
+- 独立 Lookup 在模型内只保存 LookupAlternatives；当前默认表是从 alternatives/defaultChoiceKey 派生的只读查询，不另存第二份 LookupDefinition。
+- Variable/Flow 的内联 Lookup 继续只保存单一 LookupDefinition，不获得备选表、默认选择或选择身份。
+- Document 对两类元素提供统一的当前 LookupDefinition 只读入口，供既有公式分析、编辑器、普通执行和导入导出使用；调用方只能在调用栈内即时使用返回指针。
+- 旧 QDS、MDL/XMILE 导入和旧 ElementSnapshot 中的独立单表在 Document 边界迁移为一组备选表：choiceKey=`default`、displayName=`Default`、defaultChoiceKey=`default`。迁移后 capture、undo/redo 和再次保存只使用新表示。
+- 既有单表编辑入口只替换当前默认项的 LookupDefinition，保留其 choiceKey、displayName、其它备选表和默认选择；完整备选表编辑必须通过同一个原子 Document 编辑完成。
+
+### 2.3 Document、Plan 与 Request
 
 - Document 是备选表、默认选择和参数角色的唯一可写权威。
 - Plan 继续只保存 LookupLayout、调用结构和固定下标，不保存备选表集合或当前选择。
@@ -71,8 +81,9 @@ Lookup
 
 ### 3.2 QDS、MDL/XMILE 与 Run
 
-- QDS 在同一个 Lookup 元素内完整保存备选表、稳定 choiceKey、显示名、默认选择和参数角色，不拆成多个平行 Lookup 元素。
-- MDL/XMILE 当前没有等价标准表示。导出不得静默只保留某张表后宣称无损；必须使用已审核的信息丢失诊断或明确厂商扩展。
+- QDS 在同一个 Lookup 元素内完整保存备选表、稳定 choiceKey、显示名、默认选择和参数角色，不拆成多个平行 Lookup 元素。新格式使用 `<alternatives default="...">`，其中每个 `<alternative key="..." name="...">` 包含一个既有 `<lookup>` 定义；内联 Lookup 的 XML 不变。
+- QDS 读取独立 Lookup 时，alternatives 与旧单表 lookup 只能存在一种；旧单表按 2.2 节迁移。重复 key、空显示名、未知默认 key、空集合和非法表定义均使读取失败，不按列表首项修复。
+- MDL 只有导入，导入的独立 Lookup 按 2.2 节成为单备选表。XMILE 导入同样建立单备选表；XMILE 导出仅在每个独立 Lookup 都只有一组备选表时可无损继续，存在多组备选表时明确报错并停止导出，不静默只导出默认表，也不在本期增加厂商扩展。
 - `.qdsrun` 对 Lookup Model Parameter 至少保存选择身份，供当前严格 revision 边界下的 Apply/Compare 使用。
 - Run 执行期间固定实际表内容，但本功能不自动扩张为完整 Lookup 内容归档或完整 Runs 差异分析。
 - Apply Model Parameters from Run 恢复匹配的 Lookup 选择及数值参数，不恢复非参数默认选择。
@@ -181,7 +192,7 @@ Lookup 参数的一维扰动是分类情景对照：
 3. Interactive LookupShock、日志、Checkpoint、分支与回放。
 4. Sensitivity 分类对照和 Monte Carlo 加权分类选择。
 
-每阶段至少验证：
+各阶段按适用范围累计验证，后续阶段不得削弱前置断言：
 
 - 多组不同 X 网格/LookupKind 的定义校验、默认选择、增删改和 undo/redo。
 - Plan 编译数、双 revision、Run Outdated 和旧 Request/Worker/Snapshot 隔离。

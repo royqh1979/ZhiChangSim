@@ -29,7 +29,7 @@ Model Parameter 只决定普通画布/Live Slider 和参数分析资格，与当
 - 手动输入只属于当前交互会话，不写入 Document、公式或 QDS。
 - 数组、非 Stock/Variable/Flow、非有限值和不匹配类型拒绝编辑，不改变执行状态。合法标量不需要其它权限标记。
 
-普通公式始终是唯一模型定义，手动输入只是本轮会话状态，不形成第二套模型或持续 Override 机制。日志重放必须在相同实际步应用相同输入，并复用上述“本轮保持→重算下游→积分→下一步释放”路径。Model Parameter Slider 属于普通画布/Live 的运行前参数编辑，与本章当前值输入分离；后续扩展见 [Model Parameters](simulation-inputs.md)。类型化 LookupShock、当前派生 Data 直接覆盖及 Checkpoint/日志恢复边界见待评审的 [Lookup 参数与交互选择设计](lookup-parameters.md)，当前版本尚未实现。
+普通公式始终是唯一模型定义，手动输入只是本轮会话状态，不形成第二套模型或持续 Override 机制。日志重放必须在相同实际步应用相同输入，并复用上述“本轮保持→重算下游→积分→下一步释放”路径。Model Parameter Slider 属于普通画布/Live 的运行前参数编辑，与本章当前值输入分离；后续扩展见 [Model Parameters](simulation-inputs.md)。类型化 LookupShock、当前派生 Data 直接覆盖及 Checkpoint/日志恢复边界见已评审的 [Lookup 参数与交互选择设计](lookup-parameters.md)，当前版本尚未实现。
 
 例如 Euler、`DT=0.25`、`growth=stock`，设值前 `stock=growth=1`。手动设 `stock=10` 后，当前 Stock 立即为 10，但 Flow 暂不重算；Forward 时本轮 `growth` 必须根据 Stock 重算为 10，再积分得到下一时刻 `stock=12.5`，不得使用设值前的旧 `growth=1`。
 

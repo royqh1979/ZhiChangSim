@@ -120,7 +120,7 @@ private:
         ExpandedVariable &variable = appendVariable(element.displayName(), element.kind(), element.id(), element.nameKey());
         m_nextId = std::max(m_nextId, element.id() + 1);
         variable.m_unit = element.unit();
-        variable.m_hasLookup = element.lookup().has_value();
+        variable.m_hasLookup = element.lookup() != nullptr;
         if (element.kind() == ElementKind::Flow)
             variable.m_flowEndpoints = static_cast<const Flow &>(element).endpoints();
     }

@@ -18,6 +18,7 @@ class TestDocument : public QObject
 
 private slots:
     void createAndLookup();
+    void lookupAlternativesLifecycle();
     void namingNormalization();
     void officialNameEncoding();
     void reservedIdentifiers();
@@ -74,6 +75,68 @@ void TestDocument::createAndLookup()
         ++modelCount;
     }
     QCOMPARE(modelCount, std::size_t(3));
+}
+
+void TestDocument::lookupAlternativesLifecycle()
+{
+    const auto base = LookupDefinition::create({0.0, 1.0}, {0.0, 2.0}, LookupKind::Continuous);
+    const auto high = LookupDefinition::create({0.0, 0.5, 2.0}, {2.0, 4.0, 4.0}, LookupKind::Discrete);
+    QVERIFY(base && high);
+
+    QVERIFY(!LookupAlternatives::create({}, QStringLiteral("default")));
+    QVERIFY(!LookupAlternatives::create({LookupAlternative(QStringLiteral(" base "), QStringLiteral("Base"), *base)},
+        QStringLiteral(" base ")));
+    QVERIFY(!LookupAlternatives::create({LookupAlternative(QStringLiteral("base"), QString(), *base)},
+        QStringLiteral("base")));
+    QVERIFY(!LookupAlternatives::create({LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *base),
+        LookupAlternative(QStringLiteral("base"), QStringLiteral("High"), *high)}, QStringLiteral("base")));
+    QVERIFY(!LookupAlternatives::create({LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *base)},
+        QStringLiteral("missing")));
+
+    const auto alternatives = LookupAlternatives::create({
+        LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *base),
+        LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *high)}, QStringLiteral("high"));
+    QVERIFY(alternatives);
+
+    Document document;
+    const EntityId id = document.createLookup(kDefaultViewId);
+    const auto *lookup = dynamic_cast<const Lookup *>(document.find(id));
+    QVERIFY(lookup);
+    QCOMPARE(lookup->alternatives().choices().size(), 1);
+    QCOMPARE(lookup->alternatives().defaultChoiceKey(), QStringLiteral("default"));
+    QVERIFY(document.setLookupAlternatives(id, *alternatives));
+    lookup = dynamic_cast<const Lookup *>(document.find(id));
+    QCOMPARE(lookup->alternatives(), *alternatives);
+    QVERIFY(lookup->lookup());
+    QCOMPARE(lookup->lookup()->evaluate(0.25), 2.0);
+
+    const auto replacement = LookupDefinition::create({0.0, 2.0}, {4.0, 8.0}, LookupKind::Extrapolate);
+    QVERIFY(replacement);
+    QVERIFY(document.setLookup(id, replacement));
+    lookup = dynamic_cast<const Lookup *>(document.find(id));
+    QCOMPARE(lookup->alternatives().choices().size(), 2);
+    QCOMPARE(lookup->alternatives().choices()[0].definition(), *base);
+    QCOMPARE(lookup->alternatives().defaultChoiceKey(), QStringLiteral("high"));
+    QCOMPARE(lookup->alternatives().defaultAlternative()->displayName(), QStringLiteral("High"));
+    QCOMPARE(lookup->alternatives().defaultAlternative()->definition(), *replacement);
+
+    const EntityId variable = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    QVERIFY(!document.setLookupAlternatives(variable, *alternatives));
+    QVERIFY(!document.setLookupAlternatives(9999, *alternatives));
+
+    ElementSnapshot legacy = *document.capture(id);
+    legacy.id = 0;
+    legacy.displayName = QStringLiteral("Legacy Table");
+    legacy.lookup = *base;
+    legacy.lookupAlternatives.reset();
+    QVERIFY(document.restore(legacy));
+    const auto *restored = dynamic_cast<const Lookup *>(document.findByName(QStringLiteral("legacy_table")));
+    QVERIFY(restored);
+    QCOMPARE(restored->alternatives().choices().size(), 1);
+    QCOMPARE(restored->alternatives().choices().front().choiceKey(), QStringLiteral("default"));
+    QCOMPARE(restored->alternatives().choices().front().displayName(), QStringLiteral("Default"));
+    QCOMPARE(restored->alternatives().defaultChoiceKey(), QStringLiteral("default"));
+    QCOMPARE(restored->alternatives().defaultAlternative()->definition(), *base);
 }
 
 void TestDocument::namingNormalization()
@@ -938,11 +1001,13 @@ void TestDocument::definitionTypeReplacement()
     QVERIFY(dynamic_cast<const Lookup *>(document.find(id)));
     QVERIFY(static_cast<const ModelElement *>(document.find(id))->lookup());
     QCOMPARE(document.findByName("Input Value")->id(), id);
+    lookup = *document.capture(id);
 
     ElementSnapshot invalid = lookup;
     invalid.kind = ElementKind::Data;
     invalid.equation = QStringLiteral("1");
     invalid.lookup.reset();
+    invalid.lookupAlternatives.reset();
     invalid.rawSeries = *DataSeries::create({0.0}, {1.0});
     QVERIFY(!document.apply(invalid));
     QCOMPARE(*document.capture(id), lookup);
@@ -953,6 +1018,7 @@ void TestDocument::definitionTypeReplacement()
     ElementSnapshot auxiliary = lookup;
     auxiliary.kind = ElementKind::Variable;
     auxiliary.lookup.reset();
+    auxiliary.lookupAlternatives.reset();
     auxiliary.equation = QStringLiteral("3");
     QVERIFY(document.apply(auxiliary));
     QVERIFY(dynamic_cast<const Variable *>(document.find(id)));

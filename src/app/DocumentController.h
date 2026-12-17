@@ -77,6 +77,7 @@ public:
     bool setLoopIdentifier(qds::core::EntityId id, qds::core::LoopKind kind,
         qds::core::LoopDirection direction, const QString &name);
     bool setLookup(qds::core::EntityId id, const std::optional<qds::core::LookupDefinition> &lookup);
+    bool setLookupAlternatives(qds::core::EntityId id, const qds::core::LookupAlternatives &alternatives);
     bool setDataDefinition(qds::core::EntityId id, const QString &equation,
         qds::core::DataInterpolationMode mode, const qds::core::DataSeries &series);
     bool applyDefinition(const qds::core::ElementSnapshot &data);

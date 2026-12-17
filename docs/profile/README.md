@@ -73,6 +73,7 @@ python tests/profile/check_random_samples.py random-samples.csv
 - [Model Definition / Plan Revision](model-definition-revisions.md)：双 revision、Literal 值通知、普通积分与 Live latest-wins 的同场景基线和复核。
 - [仿真执行结构与运行值重构](simulation-value-inputs.md)：Euler/RK4、数组、Lookup、宏、随机和状态函数积分主基线，以及 Plan 缓存和 Live 辅助计数。
 - [分析数据生命周期](analysis-data-lifecycle.md)：每分析文件读取、changed/unchanged 快照准备、30 Run 共享外部分析数据及 Live 不变量。
+- [Lookup 命名备选表](lookup-parameters.md)：单表/三备选表的选择解析、派生 Data Run、checksum 和分配对照。
 - [双向 Flow 箭头](bidirectional-flow.md)：Boundary minimum 驱动的单/双向几何、双端管线裁剪和刷新计数。
 - [应用设置对话框](app-settings.md)。
 - [About 对话框](about-dialog.md)：真实对话框构造、完整版本/Qt/链接校验计数及模态交互测试边界。

@@ -438,6 +438,7 @@ private slots:
     void actionIcons();
     void unifiedIdUndoRedo();
     void lookupClipboardUndo();
+    void lookupAlternativesEditorAndClipboard();
     void modifierDragOperations();
     void ctrlDragCopyPreview();
     void fileDropOpen();
@@ -4915,7 +4916,7 @@ void TestEditor::lookupClipboardUndo()
     QVERIFY(definition && controller.setLookup(id, definition));
     QVERIFY(controller.document().find(id)->kind() == ElementKind::Lookup);
     const auto *model = dynamic_cast<const ModelElement *>(controller.document().find(id));
-    QVERIFY(model && model->lookup() == definition);
+    QVERIFY(model && model->lookup() && *model->lookup() == *definition);
 
     controller.undoStack().undo();
     model = dynamic_cast<const ModelElement *>(controller.document().find(id));
@@ -4923,19 +4924,65 @@ void TestEditor::lookupClipboardUndo()
     QCOMPARE(model->lookup()->x(), (QVector<double> {0.0, 1.0}));
     controller.undoStack().redo();
     model = dynamic_cast<const ModelElement *>(controller.document().find(id));
-    QVERIFY(model && model->lookup() == definition);
+    QVERIFY(model && model->lookup() && *model->lookup() == *definition);
 
     const ClipboardData copied = controller.copyElements({id});
     const QVector<EntityId> pasted = controller.pasteClipboard(copied, QPointF(100.0, 100.0));
     QCOMPARE(pasted.size(), std::size_t(1));
     model = dynamic_cast<const ModelElement *>(controller.document().find(pasted.front()));
-    QVERIFY(model && model->lookup() == definition);
+    QVERIFY(model && model->lookup() && *model->lookup() == *definition);
 
     controller.removeElements({id});
     QVERIFY(!controller.document().find(id));
     controller.undoStack().undo();
     model = dynamic_cast<const ModelElement *>(controller.document().find(id));
-    QVERIFY(model && model->lookup() == definition);
+    QVERIFY(model && model->lookup() && *model->lookup() == *definition);
+}
+
+void TestEditor::lookupAlternativesEditorAndClipboard()
+{
+    DocumentController controller;
+    const EntityId id = controller.createLookup(QPointF());
+    const auto base = LookupDefinition::create({0.0, 1.0}, {0.0, 1.0}, LookupKind::Continuous);
+    const auto high = LookupDefinition::create({0.0, 1.0}, {2.0, 4.0}, LookupKind::Continuous);
+    QVERIFY(base && high);
+    const auto original = LookupAlternatives::create({
+        LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *base),
+        LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *high)}, QStringLiteral("high"));
+    QVERIFY(original);
+    QVERIFY(controller.setLookupAlternatives(id, *original));
+
+    ModelElementEditorDialog dialog(&controller, id);
+    auto *points = dialog.findChild<QTableWidget *>(QStringLiteral("lookupPoints"));
+    QVERIFY(points);
+    QCOMPARE(points->item(1, 1)->text(), QStringLiteral("4"));
+    points->item(1, 1)->setText(QStringLiteral("8"));
+    dialog.accept();
+    QCOMPARE(dialog.result(), QDialog::Accepted);
+    const auto *lookup = dynamic_cast<const Lookup *>(controller.document().find(id));
+    QVERIFY(lookup);
+    QCOMPARE(lookup->alternatives().choices().size(), 2);
+    QCOMPARE(lookup->alternatives().choices()[0].definition(), *base);
+    QCOMPARE(lookup->alternatives().defaultChoiceKey(), QStringLiteral("high"));
+    QCOMPARE(lookup->alternatives().defaultAlternative()->definition().y(), (QVector<double> {2.0, 8.0}));
+    const LookupAlternatives edited = lookup->alternatives();
+
+    controller.undoStack().undo();
+    lookup = dynamic_cast<const Lookup *>(controller.document().find(id));
+    QVERIFY(lookup && lookup->alternatives() == *original);
+    controller.undoStack().redo();
+    lookup = dynamic_cast<const Lookup *>(controller.document().find(id));
+    QVERIFY(lookup && lookup->alternatives() == edited);
+
+    const ClipboardData copied = controller.copyElements({id});
+    const QVector<EntityId> pasted = controller.pasteClipboard(copied, QPointF(100.0, 100.0));
+    QCOMPARE(pasted.size(), 1);
+    lookup = dynamic_cast<const Lookup *>(controller.document().find(pasted.front()));
+    QVERIFY(lookup && lookup->alternatives() == edited);
+    controller.removeElements({id});
+    controller.undoStack().undo();
+    lookup = dynamic_cast<const Lookup *>(controller.document().find(id));
+    QVERIFY(lookup && lookup->alternatives() == edited);
 }
 
 void TestEditor::modifierDragOperations()

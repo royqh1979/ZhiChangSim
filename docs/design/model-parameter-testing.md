@@ -21,7 +21,7 @@
 | Data/Lookup | 任意 | 无 | 不可加入 | 当前不提供参数角色或交互式当前值编辑 |
 | 保留配置 `noise_seed` | 任意 | 无 | 不可加入 | 不作为普通模型参数 |
 
-Lookup 命名备选表及下拉参数是已确认但未实施的后续扩展，不改变本矩阵的当前实现基线；实施前另行补齐其状态转换、持久化、Live、Apply/Compare 和 profile 场景。
+Lookup 命名备选表核心/QDS 已实施，但仍不是 Model Parameter，不改变本矩阵；下拉参数及 Live、Apply/Compare 和分类实验是后续扩展，实施前需补齐相应状态转换和验收场景。
 
 元素 Slider 还必须同时满足 Lock、单选和 `canEditFromCanvas()`。画布 Slider 面板的新建候选只含 Model Parameter；既有成员失效时保留并禁用，恢复声明后重新可用。
 

@@ -29,6 +29,10 @@ SimulationEditEffects simulationEditEffects(const ElementChangeRecord &record)
         effects.planChanged = before.lookup.has_value() != after.lookup.has_value();
         effects.evaluationRequired = true;
     }
+    if (before.lookupAlternatives != after.lookupAlternatives) {
+        effects.definitionChanged = true;
+        effects.evaluationRequired = true;
+    }
     if (before.modelParameter != after.modelParameter)
         effects.definitionChanged = true;
     const bool equationChanged = before.equation != after.equation;

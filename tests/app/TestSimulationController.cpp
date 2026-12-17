@@ -80,6 +80,7 @@ private slots:
     void modelParameterPlanReuse();
     void definitionAndRoleRevisionRules();
     void lookupDefinitionRevisionRules();
+    void lookupAlternativesRevisionRules();
     void dataDefinitionRevisionRules();
     void revisionsAndReset();
     void compilationFailure();
@@ -413,7 +414,12 @@ void TestSimulationController::definitionTypeUndoRedo()
     lookup.kind = ElementKind::Lookup;
     lookup.dataInterpolation = DataInterpolationMode::Interpolate;
     lookup.rawSeries = {};
-    lookup.lookup = LookupDefinition::create({0.0, 1.0}, {0.0, 1.0}, LookupKind::Continuous);
+    const auto lookupDefinition = LookupDefinition::create({0.0, 1.0}, {0.0, 1.0}, LookupKind::Continuous);
+    QVERIFY(lookupDefinition);
+    lookup.lookup.reset();
+    lookup.lookupAlternatives = LookupAlternatives::create({
+        LookupAlternative(QStringLiteral("default"), QStringLiteral("Default"), *lookupDefinition)},
+        QStringLiteral("default"));
     QVERIFY(document.applyDefinition(lookup));
     QVERIFY(dynamic_cast<const Lookup *>(document.document().find(id)));
     document.undoStack().undo();
@@ -765,6 +771,75 @@ void TestSimulationController::lookupDefinitionRevisionRules()
     waitCompleted(inlineSimulation);
     QCOMPARE(inlineSimulation.compilationCount(), quint64(2));
     QCOMPARE(inlineSimulation.lastRun()->series(QStringLiteral("output")), (QVector<double> {0.0, 1.0, 2.0}));
+}
+
+void TestSimulationController::lookupAlternativesRevisionRules()
+{
+    DocumentController document;
+    const EntityId table = document.createLookup(QPointF());
+    document.renameElement(table, QStringLiteral("Rate Table"));
+    const auto base = LookupDefinition::create({0.0, 2.0}, {0.0, 2.0}, LookupKind::Continuous);
+    const auto high = LookupDefinition::create({0.0, 1.0, 2.0}, {4.0, 6.0, 6.0}, LookupKind::Discrete);
+    QVERIFY(base && high);
+    const QVector<LookupAlternative> choices {
+        LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *base),
+        LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *high)
+    };
+    const auto baseAlternatives = LookupAlternatives::create(choices, QStringLiteral("base"));
+    QVERIFY(baseAlternatives);
+    QVERIFY(document.setLookupAlternatives(table, *baseAlternatives));
+    const EntityId output = document.createVariable(ElementKind::Variable, QPointF(200.0, 0.0));
+    document.renameElement(output, QStringLiteral("output"));
+    document.setEquation(output, QStringLiteral("\"Rate Table\"(TIME)"));
+    QVERIFY(document.setSimulationSettings({0.0, 2.0, 1.0, 1.0}));
+
+    SimulationController simulation(&document);
+    QVERIFY(simulation.start(QStringLiteral("Baseline")));
+    waitCompleted(simulation);
+    QCOMPARE(simulation.compilationCount(), quint64(1));
+    QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")), (QVector<double> {0.0, 1.0, 2.0}));
+    const SimulationRun baseline = simulation.runs().front();
+    quint64 definitionRevision = document.definitionRevision();
+    const quint64 planRevision = document.planRevision();
+
+    QVERIFY(document.setLookupAlternatives(table, *baseAlternatives));
+    QCOMPARE(document.definitionRevision(), definitionRevision);
+    QCOMPARE(document.planRevision(), planRevision);
+    QVERIFY(!simulation.isOutdated(baseline));
+
+    const auto highAlternatives = LookupAlternatives::create(choices, QStringLiteral("high"));
+    QVERIFY(highAlternatives);
+    QVERIFY(document.setLookupAlternatives(table, *highAlternatives));
+    QCOMPARE(document.definitionRevision(), ++definitionRevision);
+    QCOMPARE(document.planRevision(), planRevision);
+    QVERIFY(simulation.isOutdated(baseline));
+    QVERIFY(simulation.start(QStringLiteral("High")));
+    waitCompleted(simulation);
+    QCOMPARE(simulation.compilationCount(), quint64(1));
+    QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")), (QVector<double> {4.0, 6.0, 6.0}));
+
+    document.undoStack().undo();
+    QCOMPARE(document.definitionRevision(), ++definitionRevision);
+    QCOMPARE(document.planRevision(), planRevision);
+    QVERIFY(simulation.start(QStringLiteral("Undone")));
+    waitCompleted(simulation);
+    QCOMPARE(simulation.compilationCount(), quint64(1));
+    QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")), baseline.series(QStringLiteral("output")));
+
+    document.undoStack().redo();
+    QCOMPARE(document.definitionRevision(), ++definitionRevision);
+    QCOMPARE(document.planRevision(), planRevision);
+    QVector<LookupAlternative> renamedChoices = choices;
+    renamedChoices[0] = LookupAlternative(QStringLiteral("base"), QStringLiteral("Baseline"), *base);
+    const auto renamed = LookupAlternatives::create(renamedChoices, QStringLiteral("high"));
+    QVERIFY(renamed);
+    QVERIFY(document.setLookupAlternatives(table, *renamed));
+    QCOMPARE(document.definitionRevision(), ++definitionRevision);
+    QCOMPARE(document.planRevision(), planRevision);
+    QVERIFY(simulation.start(QStringLiteral("Renamed")));
+    waitCompleted(simulation);
+    QCOMPARE(simulation.compilationCount(), quint64(1));
+    QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")), (QVector<double> {4.0, 6.0, 6.0}));
 }
 
 void TestSimulationController::dataDefinitionRevisionRules()
