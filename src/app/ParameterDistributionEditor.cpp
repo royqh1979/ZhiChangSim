@@ -1,6 +1,7 @@
 #include "ParameterDistributionEditor.h"
 
 #include "NumericSpinBox.h"
+#include "SeriesTable.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -8,16 +9,25 @@
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
+#include <QHeaderView>
 #include <QLabel>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QSignalBlocker>
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 
 using namespace qds::core;
 
 namespace {
+
+bool tableDistribution(DistributionKind kind)
+{
+    return kind == DistributionKind::FrequencyTable || kind == DistributionKind::Ecdf
+        || kind == DistributionKind::PiecewisePdf;
+}
 
 QStringList parameterLabels(DistributionKind kind)
 {
@@ -55,7 +65,9 @@ QStringList parameterLabels(DistributionKind kind)
     case DistributionKind::Poisson:
         return {ParameterDistributionEditor::tr("Mean:"), ParameterDistributionEditor::tr("Stretch:"),
             ParameterDistributionEditor::tr("Shift:")};
-    case DistributionKind::Lookup:
+    case DistributionKind::FrequencyTable:
+    case DistributionKind::Ecdf:
+    case DistributionKind::PiecewisePdf:
         return {ParameterDistributionEditor::tr("Stretch:"), ParameterDistributionEditor::tr("Shift:")};
     }
     return {};
@@ -80,9 +92,79 @@ QVector<double> defaultParameters(DistributionKind kind, double currentValue, co
     case DistributionKind::Binomial: return {0.2, 20.0, 1.0, 0.0};
     case DistributionKind::NegativeBinomial: return {0.4, 5.0, 1.0};
     case DistributionKind::Poisson: return {3.0, 1.0, 0.0};
-    case DistributionKind::Lookup: return {1.0, 0.0};
+    case DistributionKind::FrequencyTable:
+    case DistributionKind::Ecdf:
+    case DistributionKind::PiecewisePdf:
+        return {1.0, 0.0};
     }
     return {};
+}
+
+DistributionTable defaultTable(DistributionKind kind, double currentValue, const SimulationRange &range)
+{
+    if (kind != DistributionKind::PiecewisePdf)
+        return {{currentValue}, {1.0}};
+    double minimum = range.minimum;
+    double maximum = range.maximum;
+    if (minimum == maximum) {
+        const double margin = std::max(1.0, std::abs(currentValue));
+        minimum = currentValue - margin;
+        maximum = currentValue + margin;
+    }
+    return {{minimum, maximum}, {1.0, 1.0}};
+}
+
+QStringList tableHeaders(DistributionKind kind)
+{
+    if (kind == DistributionKind::FrequencyTable)
+        return {ParameterDistributionEditor::tr("Value"), ParameterDistributionEditor::tr("Frequency")};
+    if (kind == DistributionKind::Ecdf)
+        return {ParameterDistributionEditor::tr("Value"), ParameterDistributionEditor::tr("Cumulative probability")};
+    return {ParameterDistributionEditor::tr("X"), ParameterDistributionEditor::tr("Density")};
+}
+
+QVector<QStringList> tableRows(const DistributionTable &table)
+{
+    QVector<QStringList> rows;
+    for (int index = 0; index < table.x.size() && index < table.y.size(); ++index) {
+        rows.push_back({QString::number(table.x[index], 'g', 17), QString::number(table.y[index], 'g', 17)});
+    }
+    return rows;
+}
+
+DistributionTable parseTable(const SeriesTable &table, DistributionKind kind)
+{
+    DistributionTable result;
+    QVector<QPair<double, double>> points;
+    const QVector<QStringList> rows = table.rows();
+    for (const QStringList &row : rows) {
+        if (row.size() < 2)
+            continue;
+        bool xOk = false;
+        bool yOk = false;
+        const double x = row[0].toDouble(&xOk);
+        const double y = row[1].toDouble(&yOk);
+        result.x.push_back(xOk ? x : std::numeric_limits<double>::quiet_NaN());
+        result.y.push_back(yOk ? y : std::numeric_limits<double>::quiet_NaN());
+        if (xOk && yOk && std::isfinite(x) && std::isfinite(y))
+            points.push_back({x, y});
+    }
+    if (points.size() != result.x.size())
+        return result;
+    std::sort(points.begin(), points.end(), [](const QPair<double, double> &left, const QPair<double, double> &right) {
+        return left.first < right.first;
+    });
+    result.x.clear();
+    result.y.clear();
+    for (const auto &point : points) {
+        if (kind == DistributionKind::FrequencyTable && !result.x.isEmpty() && result.x.back() == point.first) {
+            result.y.back() += point.second;
+        } else {
+            result.x.push_back(point.first);
+            result.y.push_back(point.second);
+        }
+    }
+    return result;
 }
 
 bool truncationSupported(DistributionKind kind)
@@ -94,9 +176,8 @@ bool truncationSupported(DistributionKind kind)
 class ParameterDistributionDialog : public QDialog
 {
 public:
-    ParameterDistributionDialog(const DistributionSpec &spec, const SimulationRange &range,
-        const QVector<QPair<QString, LookupDefinition>> &lookupDefinitions, const QString &lookupName,
-        QWidget *parent = nullptr)
+    ParameterDistributionDialog(const DistributionSpec &spec, const SimulationRange &range, double currentValue,
+        const QVector<LookupTableOption> &lookupDefinitions, QWidget *parent = nullptr)
         : QDialog(parent)
         , m_spec(spec)
         , m_lookupDefinitions(lookupDefinitions)
@@ -118,14 +199,42 @@ public:
             form->addRow(labels[index], editor);
             m_fields.push_back(editor);
         }
-        if (spec.kind == DistributionKind::Lookup) {
+        if (tableDistribution(spec.kind)) {
+            m_tableSource = new QComboBox(this);
+            m_tableSource->setObjectName(QStringLiteral("distributionTableSource"));
+            m_tableSource->addItem(ParameterDistributionEditor::tr("Inline table"));
+            m_tableSource->addItem(ParameterDistributionEditor::tr("Model Lookup"));
+            if (m_lookupDefinitions.isEmpty())
+                m_tableSource->setItemData(1, false, Qt::UserRole - 1);
+            form->insertRow(0, ParameterDistributionEditor::tr("Table source:"), m_tableSource);
+            m_table = new SeriesTable(this);
+            m_table->setObjectName(QStringLiteral("distributionTable"));
+            m_table->setColumnCount(2);
+            m_table->setHorizontalHeaderLabels(tableHeaders(spec.kind));
+            m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+            m_table->setMinimumHeight(160);
+            DistributionTable initial = defaultTable(spec.kind, currentValue, range);
+            if (spec.table) {
+                if (const auto *table = std::get_if<DistributionTable>(&*spec.table))
+                    initial = *table;
+            }
+            m_table->setRows(tableRows(initial));
+            form->addRow(m_table);
             m_lookup = new QComboBox(this);
             m_lookup->setObjectName(QStringLiteral("lookupDistributionCombo"));
-            for (const auto &definition : m_lookupDefinitions)
-                m_lookup->addItem(definition.first);
-            const int selected = m_lookup->findText(lookupName);
+            for (const LookupTableOption &option : m_lookupDefinitions)
+                m_lookup->addItem(option.displayName, option.nameKey);
+            const QString selectedName = spec.table && std::holds_alternative<DistributionLookupReference>(*spec.table)
+                ? std::get<DistributionLookupReference>(*spec.table).nameKey : QString();
+            const int selected = m_lookup->findData(selectedName);
             m_lookup->setCurrentIndex(selected >= 0 ? selected : 0);
-            form->insertRow(0, ParameterDistributionEditor::tr("Lookup:"), m_lookup);
+            m_lookupLabel = new QLabel(ParameterDistributionEditor::tr("Lookup:"), this);
+            form->addRow(m_lookupLabel, m_lookup);
+            const bool reference = !selectedName.isEmpty();
+            m_tableSource->setCurrentIndex(reference ? 1 : 0);
+            updateTableSource(reference ? 1 : 0);
+            connect(m_tableSource, QOverload<int>::of(&QComboBox::currentIndexChanged),
+                this, &ParameterDistributionDialog::updateTableSource);
         }
         m_truncate = new QCheckBox(ParameterDistributionEditor::tr("Truncate"), this);
         m_truncate->setChecked(spec.truncateMinimum.has_value() || spec.truncateMaximum.has_value());
@@ -171,8 +280,12 @@ public:
         result.kind = m_spec.kind;
         for (const NumericSpinBox *field : m_fields)
             result.parameters.push_back(field->value());
-        if (m_lookup && m_lookup->currentIndex() >= 0)
-            result.lookup = m_lookupDefinitions[m_lookup->currentIndex()].second;
+        if (tableDistribution(result.kind)) {
+            if (m_tableSource->currentIndex() == 1 && m_lookup->currentIndex() >= 0)
+                result.table = DistributionLookupReference {m_lookup->currentData().toString()};
+            else
+                result.table = parseTable(*m_table, result.kind);
+        }
         if (truncationSupported(result.kind) && m_truncate->isChecked()) {
             result.truncateMinimum = m_truncateMinimum->value();
             result.truncateMaximum = m_truncateMaximum->value();
@@ -180,16 +293,22 @@ public:
         return result;
     }
 
-    QString lookupName() const
+private:
+    void updateTableSource(int index)
     {
-        return m_lookup ? m_lookup->currentText() : QString();
+        const bool reference = index == 1;
+        m_table->setVisible(!reference);
+        m_lookup->setVisible(reference);
+        m_lookupLabel->setVisible(reference);
     }
 
-private:
     DistributionSpec m_spec;
-    QVector<QPair<QString, LookupDefinition>> m_lookupDefinitions;
+    QVector<LookupTableOption> m_lookupDefinitions;
     QVector<NumericSpinBox *> m_fields;
+    QComboBox *m_tableSource = nullptr;
+    SeriesTable *m_table = nullptr;
     QComboBox *m_lookup = nullptr;
+    QLabel *m_lookupLabel = nullptr;
     QCheckBox *m_truncate = nullptr;
     NumericSpinBox *m_truncateMinimum = nullptr;
     NumericSpinBox *m_truncateMaximum = nullptr;
@@ -212,7 +331,8 @@ ParameterDistributionEditor::ParameterDistributionEditor(double currentValue,
              tr("Lognormal"), tr("Exponential"), tr("Gamma"),
              tr("Weibull"), tr("Beta"), tr("Triangular"),
              tr("Pareto"), tr("Bounded power law"), tr("Binomial"),
-             tr("Negative binomial"), tr("Poisson"), tr("Lookup (custom)")})
+             tr("Negative binomial"), tr("Poisson"), tr("Frequency Table"),
+             tr("ECDF"), tr("Piecewise PDF")})
         m_kind->addItem(name);
     auto *layout = new QHBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -230,12 +350,11 @@ ParameterDistributionEditor::ParameterDistributionEditor(double currentValue,
     resetSpec();
 }
 
-void ParameterDistributionEditor::setSpec(const DistributionSpec &spec, const QString &lookupName)
+void ParameterDistributionEditor::setSpec(const DistributionSpec &spec)
 {
     const QSignalBlocker blocker(m_kind);
     m_kind->setCurrentIndex(static_cast<int>(spec.kind));
     m_spec = spec;
-    m_lookupName = lookupName;
     updateSummary();
 }
 
@@ -247,10 +366,10 @@ QComboBox *ParameterDistributionEditor::takeKindCombo()
     return result;
 }
 
-void ParameterDistributionEditor::setLookupDefinitions(const QVector<QPair<QString, LookupDefinition>> &definitions)
+void ParameterDistributionEditor::setLookupDefinitions(const QVector<LookupTableOption> &definitions)
 {
     m_lookupDefinitions = definitions;
-    if (kind() == DistributionKind::Lookup)
+    if (tableDistribution(kind()))
         resetSpec();
 }
 
@@ -259,22 +378,18 @@ void ParameterDistributionEditor::resetSpec()
     m_spec = {};
     m_spec.kind = kind();
     m_spec.parameters = defaultParameters(kind(), m_currentValue, m_range);
-    m_lookupName.clear();
-    if (kind() == DistributionKind::Lookup && !m_lookupDefinitions.isEmpty()) {
-        m_lookupName = m_lookupDefinitions.front().first;
-        m_spec.lookup = m_lookupDefinitions.front().second;
-    }
+    if (tableDistribution(kind()))
+        m_spec.table = defaultTable(kind(), m_currentValue, m_range);
     updateSummary();
     emit specChanged();
 }
 
 void ParameterDistributionEditor::editParameters()
 {
-    ParameterDistributionDialog dialog(m_spec, m_range, m_lookupDefinitions, m_lookupName, this);
+    ParameterDistributionDialog dialog(m_spec, m_range, m_currentValue, m_lookupDefinitions, this);
     if (dialog.exec() != QDialog::Accepted)
         return;
     m_spec = dialog.spec();
-    m_lookupName = dialog.lookupName();
     updateSummary();
     emit specChanged();
 }
@@ -283,8 +398,21 @@ void ParameterDistributionEditor::updateSummary()
 {
     const QStringList labels = parameterLabels(m_spec.kind);
     QStringList parts;
-    if (m_spec.kind == DistributionKind::Lookup && !m_lookupName.isEmpty())
-        parts.push_back(tr("Lookup=%1").arg(m_lookupName));
+    if (m_spec.table) {
+        if (const auto *reference = std::get_if<DistributionLookupReference>(&*m_spec.table)) {
+            QString displayName = reference->nameKey;
+            for (const LookupTableOption &option : m_lookupDefinitions) {
+                if (option.nameKey == reference->nameKey) {
+                    displayName = option.displayName;
+                    break;
+                }
+            }
+            parts.push_back(tr("Lookup=%1").arg(displayName));
+        } else {
+            const auto &table = std::get<DistributionTable>(*m_spec.table);
+            parts.push_back(tr("Table=%1 points").arg(table.x.size()));
+        }
+    }
     for (int index = 0; index < labels.size() && index < m_spec.parameters.size(); ++index) {
         QString label = labels[index];
         label.chop(1);

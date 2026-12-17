@@ -1686,6 +1686,7 @@ bool Document::rename(EntityId id, const QString &displayName)
     if (model->displayName() == trimmed)
         return true;
     const QString oldName = model->displayName();
+    const QString oldNameKey = model->nameKey();
     if (model->kind() == ElementKind::Lookup)
         m_invokableIndex.remove(model->nameKey());
     else
@@ -1696,6 +1697,13 @@ bool Document::rename(EntityId id, const QString &displayName)
     else
         m_namedIndex.insert(normalized, {NamedKind::ModelElement, id, -1});
     updateReferences(id, oldName, trimmed);
+    for (auto it = m_monteCarloSettings.parameters.begin(); it != m_monteCarloSettings.parameters.end(); ++it) {
+        if (!it.value().table)
+            continue;
+        auto *reference = std::get_if<DistributionLookupReference>(&*it.value().table);
+        if (reference && reference->nameKey == oldNameKey)
+            reference->nameKey = model->nameKey();
+    }
     return true;
 }
 
@@ -2076,19 +2084,12 @@ bool Document::setMonteCarloSettings(const MonteCarloSettings &settings)
 {
     if (settings.sampleCount <= 0)
         return false;
+    const DistributionTableValues lookupTables = distributionTableValues(*this);
     for (auto it = settings.parameters.constBegin(); it != settings.parameters.constEnd(); ++it) {
         const ModelElement *parameter = findByNameKey(it.key());
         if (!parameter || !isModelParameter(parameter->id())
-            || !validateDistributionSpec(it.value()).isEmpty())
+            || !validateDistributionSpec(it.value(), lookupTables).isEmpty())
             return false;
-        if (it.value().kind == DistributionKind::Lookup) {
-            bool found = false;
-            for (const ModelElement &element : m_model.elements()) {
-                found = found || (element.lookup() && it.value().lookup && *element.lookup() == *it.value().lookup);
-            }
-            if (!found)
-                return false;
-        }
     }
     m_monteCarloSettings = settings;
     return true;

@@ -185,7 +185,7 @@ bool validateCommon(const ExperimentSpec &spec, const SimulationLiteralValues &b
                 "invalid-scalar-literal"));
         if (samplingMode(spec.mode)) {
             if (const auto *distribution = std::get_if<DistributionSpec>(&parameter.source)) {
-                const QString error = validateDistributionSpec(*distribution);
+                const QString error = validateDistributionSpec(*distribution, spec.distributionTables);
                 if (!error.isEmpty())
                     issues.push_back(experimentIssue(parameter.nameKey, error, "invalid-experiment-distribution"));
                 continue;
@@ -281,7 +281,7 @@ ExperimentMatrixResult samplingMatrix(const ExperimentSpec &spec, const Simulati
             }
             for (const ExperimentParameter &parameter : spec.parameters) {
                 if (const auto *distribution = std::get_if<DistributionSpec>(&parameter.source)) {
-                    const std::optional<double> value = sampleDistribution(*distribution, engine);
+                    const std::optional<double> value = sampleDistribution(*distribution, engine, spec.distributionTables);
                     if (!value) {
                         result.issues.push_back(experimentIssue(parameter.nameKey, "Cannot sample parameter distribution",
                             "invalid-experiment-distribution"));

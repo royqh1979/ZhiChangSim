@@ -19,6 +19,8 @@ int main(int argc, char **argv)
         const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
         document.rename(id, name);
         document.setEquation(id, "1");
+        if (!document.setModelParameter(id, true))
+            return 3;
         settings.parameters.insert(name, DistributionSpec {DistributionKind::Normal,
             {1.0 + index * 0.001, 0.25}, std::nullopt, 0.0, 2.0});
     }
@@ -27,8 +29,16 @@ int main(int argc, char **argv)
     const auto definition = LookupDefinition::create({0.0, 1.0, 2.0}, {0.0, 1.0, 0.0}, LookupKind::Continuous);
     if (!definition || !document.setLookup(pdf, definition))
         return 3;
-    settings.parameters.insert(QStringLiteral("rate0"),
-        DistributionSpec {DistributionKind::Lookup, {1.0, 0.0}, *definition});
+    DistributionSpec reference;
+    reference.kind = DistributionKind::PiecewisePdf;
+    reference.parameters = {1.0, 0.0};
+    reference.table = DistributionLookupReference {QStringLiteral("pdf")};
+    settings.parameters.insert(QStringLiteral("rate0"), reference);
+    DistributionSpec inlineTable;
+    inlineTable.kind = DistributionKind::Ecdf;
+    inlineTable.parameters = {1.0, 0.0};
+    inlineTable.table = DistributionTable {{0.8, 1.0, 1.2}, {0.25, 0.75, 1.0}};
+    settings.parameters.insert(QStringLiteral("rate1"), inlineTable);
     if (!document.setMonteCarloSettings(settings))
         return 4;
 

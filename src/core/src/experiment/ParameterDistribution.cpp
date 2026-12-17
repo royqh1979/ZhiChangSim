@@ -1,5 +1,7 @@
 #include <core/experiment/ParameterDistribution.h>
 
+#include <core/Document.h>
+
 #include "../formula/RandomFunctions.h"
 
 #include <algorithm>
@@ -32,6 +34,79 @@ bool finiteParameters(const DistributionSpec &spec)
 bool parameterCount(const DistributionSpec &spec, int count)
 {
     return spec.parameters.size() == count && finiteParameters(spec);
+}
+
+bool tableDistribution(DistributionKind kind)
+{
+    return kind == DistributionKind::FrequencyTable || kind == DistributionKind::Ecdf
+        || kind == DistributionKind::PiecewisePdf;
+}
+
+const DistributionTable *resolveTable(const DistributionSpec &spec, const DistributionTableValues &lookupTables)
+{
+    if (!spec.table)
+        return nullptr;
+    if (const auto *table = std::get_if<DistributionTable>(&*spec.table))
+        return table;
+    const auto &reference = std::get<DistributionLookupReference>(*spec.table);
+    const auto found = lookupTables.constFind(reference.nameKey);
+    return found == lookupTables.constEnd() ? nullptr : &found.value();
+}
+
+QString validateTable(DistributionKind kind, const DistributionTable &table)
+{
+    if (table.x.isEmpty() || table.x.size() != table.y.size())
+        return QStringLiteral("Distribution table requires equally sized nonempty X and Y values");
+    for (int index = 0; index < table.x.size(); ++index) {
+        if (!std::isfinite(table.x[index]) || !std::isfinite(table.y[index])
+            || (index > 0 && table.x[index] <= table.x[index - 1]))
+            return QStringLiteral("Distribution table requires finite values and strictly increasing X");
+    }
+    if (kind == DistributionKind::FrequencyTable) {
+        double total = 0.0;
+        for (const double weight : table.y) {
+            if (weight < 0.0)
+                return QStringLiteral("Frequency table requires nonnegative weights");
+            total += weight;
+        }
+        return std::isfinite(total) && total > 0.0 ? QString()
+            : QStringLiteral("Frequency table requires a positive finite total weight");
+    }
+    if (kind == DistributionKind::Ecdf) {
+        for (int index = 0; index < table.y.size(); ++index) {
+            if (table.y[index] <= 0.0 || table.y[index] > 1.0
+                || (index > 0 && table.y[index] <= table.y[index - 1]))
+                return QStringLiteral("ECDF requires strictly increasing cumulative probabilities in (0, 1]");
+        }
+        return table.y.back() == 1.0 ? QString() : QStringLiteral("ECDF final cumulative probability must be 1");
+    }
+    const auto definition = LookupDefinition::create(table.x, table.y, LookupKind::Continuous);
+    return definition && !random_functions::lookupCdf(*definition).isEmpty() ? QString()
+        : QStringLiteral("Piecewise PDF requires a finite nonnegative density with positive area");
+}
+
+double sampleFrequency(const DistributionTable &table, std::mt19937 &engine)
+{
+    const double unit = uniformUnit(engine);
+    double total = 0.0;
+    for (const double weight : table.y)
+        total += weight;
+    double cumulative = 0.0;
+    for (int index = 0; index < table.x.size(); ++index) {
+        if (table.y[index] <= 0.0)
+            continue;
+        cumulative += table.y[index];
+        if (unit <= cumulative / total)
+            return table.x[index];
+    }
+    return table.x.back();
+}
+
+double sampleEcdf(const DistributionTable &table, std::mt19937 &engine)
+{
+    const double unit = uniformUnit(engine);
+    const auto upper = std::lower_bound(table.y.begin(), table.y.end(), unit);
+    return table.x[static_cast<int>(upper - table.y.begin())];
 }
 
 std::optional<double> transform(const DistributionSpec &spec, std::mt19937 &engine, double shift, double stretch,
@@ -75,8 +150,20 @@ std::optional<double> sampleBoundedPowerLaw(const DistributionSpec &spec, std::m
 
 namespace qds::core {
 
-QString validateDistributionSpec(const DistributionSpec &spec)
+DistributionTableValues distributionTableValues(const Document &document)
 {
+    DistributionTableValues result;
+    for (const ModelElement &element : document.model().elements()) {
+        if (element.lookup())
+            result.insert(element.nameKey(), DistributionTable {element.lookup()->x(), element.lookup()->y()});
+    }
+    return result;
+}
+
+QString validateDistributionSpec(const DistributionSpec &spec, const DistributionTableValues &lookupTables)
+{
+    if (!tableDistribution(spec.kind) && spec.table)
+        return QStringLiteral("Only table distributions accept a table source");
     switch (spec.kind) {
     case DistributionKind::Fixed:
         return parameterCount(spec, 1) ? QString() : QStringLiteral("Fixed value must be finite");
@@ -139,18 +226,25 @@ QString validateDistributionSpec(const DistributionSpec &spec)
         if (!parameterCount(spec, 3) || spec.parameters[0] < 0.0 || spec.parameters[1] < 0.0)
             return QStringLiteral("Poisson distribution requires nonnegative mean and stretch");
         return QString();
-    case DistributionKind::Lookup:
-        if (!parameterCount(spec, 2) || spec.parameters[0] < 0.0 || !spec.lookup
-            || random_functions::lookupCdf(*spec.lookup).isEmpty())
-            return QStringLiteral("Lookup distribution requires a valid PDF and nonnegative stretch");
-        return QString();
+    case DistributionKind::FrequencyTable:
+    case DistributionKind::Ecdf:
+    case DistributionKind::PiecewisePdf: {
+        if (!parameterCount(spec, 2) || spec.parameters[0] < 0.0)
+            return QStringLiteral("Table distribution requires a nonnegative stretch and shift");
+        if (const auto *reference = spec.table ? std::get_if<DistributionLookupReference>(&*spec.table) : nullptr;
+            reference && reference->nameKey.isEmpty())
+            return QStringLiteral("Table distribution requires a Lookup reference");
+        const DistributionTable *table = resolveTable(spec, lookupTables);
+        return table ? validateTable(spec.kind, *table) : QStringLiteral("Table distribution requires a valid table source");
+    }
     }
     return QStringLiteral("Unknown distribution");
 }
 
-std::optional<double> sampleDistribution(const DistributionSpec &spec, std::mt19937 &engine)
+std::optional<double> sampleDistribution(const DistributionSpec &spec, std::mt19937 &engine,
+    const DistributionTableValues &lookupTables)
 {
-    if (!qds::core::validateDistributionSpec(spec).isEmpty())
+    if (!qds::core::validateDistributionSpec(spec, lookupTables).isEmpty())
         return std::nullopt;
     switch (spec.kind) {
     case DistributionKind::Fixed:
@@ -232,11 +326,24 @@ std::optional<double> sampleDistribution(const DistributionSpec &spec, std::mt19
         return transform(spec, engine, spec.parameters[2], spec.parameters[1], [mean = spec.parameters[0]](std::mt19937 &engine) {
             return static_cast<double>(std::poisson_distribution<int>(mean)(engine));
         });
-    case DistributionKind::Lookup: {
-        const QVector<double> cumulative = random_functions::lookupCdf(*spec.lookup);
-        return transform(spec, engine, spec.parameters[1], spec.parameters[0], [&spec, cumulative](std::mt19937 &engine) {
-            return random_functions::sampleLookupPdf(*spec.lookup, cumulative, engine);
-        });
+    case DistributionKind::FrequencyTable:
+        return transform(spec, engine, spec.parameters[1], spec.parameters[0],
+            [&spec, &lookupTables](std::mt19937 &engine) {
+                return sampleFrequency(*resolveTable(spec, lookupTables), engine);
+            });
+    case DistributionKind::Ecdf:
+        return transform(spec, engine, spec.parameters[1], spec.parameters[0],
+            [&spec, &lookupTables](std::mt19937 &engine) {
+                return sampleEcdf(*resolveTable(spec, lookupTables), engine);
+            });
+    case DistributionKind::PiecewisePdf: {
+        const DistributionTable *table = resolveTable(spec, lookupTables);
+        const auto definition = LookupDefinition::create(table->x, table->y, LookupKind::Continuous);
+        const QVector<double> cumulative = random_functions::lookupCdf(*definition);
+        return transform(spec, engine, spec.parameters[1], spec.parameters[0],
+            [definition, cumulative](std::mt19937 &engine) {
+                return random_functions::sampleLookupPdf(*definition, cumulative, engine);
+            });
     }
     }
     return std::nullopt;

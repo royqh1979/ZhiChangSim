@@ -165,6 +165,113 @@ int profileZeroParameterRandom(int iterations, int steps, int sampleCount, QText
     return 0;
 }
 
+int profileTableDistributions(int iterations, int steps, int literalCount, int targetCount, int sampleCount, QTextStream &out)
+{
+    ModelFixture fixture = createModel(literalCount, targetCount, steps);
+    if (!fixture.compiled.plan)
+        return 20;
+    const auto addTable = [&fixture](const QString &name, const QVector<double> &y) {
+        const EntityId id = fixture.document.createLookup(kDefaultViewId);
+        fixture.document.rename(id, name);
+        const auto definition = LookupDefinition::create({0.8, 1.0, 1.2}, y, LookupKind::Continuous);
+        return definition && fixture.document.setLookup(id, *definition);
+    };
+    if (!addTable(QStringLiteral("frequency_table"), {1.0, 2.0, 1.0})
+        || !addTable(QStringLiteral("ecdf_table"), {0.25, 0.75, 1.0})
+        || !addTable(QStringLiteral("pdf_table"), {1.0, 2.0, 1.0}))
+        return 21;
+
+    ExperimentSpec inlineSpec = makeSpec(ExperimentMode::MonteCarlo, literalCount, targetCount, sampleCount);
+    inlineSpec.runSeed = 123456;
+    ExperimentSpec referenceSpec = inlineSpec;
+    referenceSpec.distributionTables = distributionTableValues(fixture.document);
+    const DistributionKind kinds[] {DistributionKind::FrequencyTable, DistributionKind::Ecdf, DistributionKind::PiecewisePdf};
+    const QString names[] {QStringLiteral("frequency_table"), QStringLiteral("ecdf_table"), QStringLiteral("pdf_table")};
+    const DistributionTable tables[] {
+        {{0.8, 1.0, 1.2}, {1.0, 2.0, 1.0}},
+        {{0.8, 1.0, 1.2}, {0.25, 0.75, 1.0}},
+        {{0.8, 1.0, 1.2}, {1.0, 2.0, 1.0}}
+    };
+    for (int index = 0; index < inlineSpec.parameters.size(); ++index) {
+        DistributionSpec inlineDistribution;
+        inlineDistribution.kind = kinds[index % 3];
+        inlineDistribution.parameters = {1.0, 0.0};
+        inlineDistribution.table = tables[index % 3];
+        inlineSpec.parameters[index].source = inlineDistribution;
+        DistributionSpec reference = inlineDistribution;
+        reference.table = DistributionLookupReference {names[index % 3]};
+        referenceSpec.parameters[index].source = reference;
+    }
+    const int caseCount = inlineSpec.sampleCount;
+    const qint64 storedSeriesValues = static_cast<qint64>(caseCount)
+        * fixture.compiled.plan->outputVariables().size() * (steps + 1);
+    QVector<SimulationLiteralValues> inlineCases;
+    double expectedMatrixChecksum = 0.0;
+    const ExperimentSpec variants[] {inlineSpec, referenceSpec};
+    for (int variant = 0; variant < 2; ++variant) {
+        const ExperimentSpec &spec = variants[variant];
+        double matrixChecksum = 0.0;
+        QElapsedTimer timer;
+        timer.start();
+        for (int iteration = 0; iteration < iterations; ++iteration) {
+            const ExperimentMatrixResult matrix = buildExperimentMatrix(spec, fixture.values);
+            if (!matrix.issues.isEmpty() || matrix.matrix.cases.size() != caseCount)
+                return 22;
+            if (variant == 0 && iteration == 0)
+                inlineCases = matrix.matrix.cases;
+            if (variant == 1 && iteration == 0 && matrix.matrix.cases != inlineCases)
+                return 23;
+            for (const SimulationLiteralValues &values : matrix.matrix.cases)
+                for (const ExperimentParameter &parameter : spec.parameters)
+                    matrixChecksum += values.value(parameter.nameKey);
+        }
+        const qint64 matrixNs = timer.nsecsElapsed();
+        if (variant == 0)
+            expectedMatrixChecksum = matrixChecksum;
+        else if (matrixChecksum != expectedMatrixChecksum)
+            return 24;
+
+        double resultChecksum = 0.0;
+        double distributionChecksum = 0.0;
+        qint64 distributionNs = 0;
+        int progressNotifications = 0;
+        timer.restart();
+        for (int iteration = 0; iteration < iterations; ++iteration) {
+            const ExperimentResult result = evaluateExperiment(*fixture.compiled.plan, *fixture.compiled.dataSnapshot,
+                *fixture.compiled.dataOptions, *fixture.compiled.lookupValues, spec, fixture.values, {},
+                [&progressNotifications](int) { ++progressNotifications; });
+            if (result.status != SimulationRunStatus::Completed || result.cases.size() != caseCount)
+                return 25;
+            for (const ExperimentCase &item : result.cases) {
+                for (const QString &target : spec.targets) {
+                    const TargetSummary summary = item.summaries.value(target);
+                    resultChecksum += summary.finalValue + summary.averageValue + summary.minimum + summary.maximum;
+                }
+            }
+            QElapsedTimer distributionTimer;
+            distributionTimer.start();
+            const DistributionResult distribution = analyzeDistribution(result, spec.targets);
+            distributionNs += distributionTimer.nsecsElapsed();
+            if (distribution.targets.size() != targetCount || !distribution.issues.isEmpty())
+                return 26;
+            for (const TargetDistribution &target : distribution.targets) {
+                distributionChecksum += target.finalStatistics.mean + target.finalStatistics.p05
+                    + target.finalStatistics.p50 + target.finalStatistics.p95;
+            }
+        }
+        const qint64 totalNs = timer.nsecsElapsed();
+        out << (variant == 0 ? "monte_carlo_table_inline" : "monte_carlo_table_lookup") << ','
+            << iterations << ',' << steps << ',' << literalCount << ',' << targetCount << ','
+            << caseCount << ',' << caseCount << ',' << static_cast<double>(matrixNs) / iterations << ','
+            << static_cast<double>(totalNs) / iterations << ",0,0,0,"
+            << static_cast<double>(distributionNs) / iterations << ','
+            << static_cast<double>(progressNotifications) / iterations << ',' << storedSeriesValues << ','
+            << QString::number(matrixChecksum, 'g', 17) << ',' << QString::number(resultChecksum, 'g', 17) << ','
+            << QString::number(distributionChecksum, 'g', 17) << '\n';
+    }
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     const int iterations = argc > 1 ? QString::fromLocal8Bit(argv[1]).toInt() : 10;
@@ -257,5 +364,8 @@ int main(int argc, char **argv)
             << QString::number(matrixChecksum, 'g', 17) << ',' << QString::number(resultChecksum, 'g', 17) << ','
             << QString::number(distributionChecksum, 'g', 17) << '\n';
     }
-    return profileZeroParameterRandom(iterations, steps, sampleCount, out);
+    const int randomResult = profileZeroParameterRandom(iterations, steps, sampleCount, out);
+    if (randomResult != 0)
+        return randomResult;
+    return profileTableDistributions(iterations, steps, literalCount, targetCount, sampleCount, out);
 }

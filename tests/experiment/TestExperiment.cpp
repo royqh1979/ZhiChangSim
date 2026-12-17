@@ -52,6 +52,24 @@ ExperimentParameter rangeParameter(const QString &name, double minimum, double m
     return {name, name.toUpper(), SimulationRange {minimum, maximum, step}};
 }
 
+DistributionSpec inlineDistribution(DistributionKind kind, const QVector<double> &x, const QVector<double> &y)
+{
+    DistributionSpec result;
+    result.kind = kind;
+    result.parameters = {1.0, 0.0};
+    result.table = DistributionTable {x, y};
+    return result;
+}
+
+DistributionSpec lookupDistribution(DistributionKind kind, const QString &nameKey)
+{
+    DistributionSpec result;
+    result.kind = kind;
+    result.parameters = {1.0, 0.0};
+    result.table = DistributionLookupReference {nameKey};
+    return result;
+}
+
 double unit(std::mt19937 &engine)
 {
     return static_cast<double>(engine()) / 4294967296.0;
@@ -115,6 +133,7 @@ private slots:
     void distributionStatistics();
     void distributionTimeUnionAndInvalidSeries();
     void parameterDistributions();
+    void tableDistributions();
 };
 
 void TestExperiment::independentMatrixAndExecution()
@@ -670,8 +689,7 @@ void TestExperiment::parameterDistributions()
         {DistributionKind::Binomial, {0.5, 4.0, 1.0, 0.0}},
         {DistributionKind::NegativeBinomial, {0.5, 2.0, 1.0}},
         {DistributionKind::Poisson, {2.0, 1.0, 0.0}},
-        {DistributionKind::Lookup, {1.0, 0.0},
-            LookupDefinition::create({0.0, 1.0, 2.0}, {0.0, 1.0, 0.0}, LookupKind::Continuous)}
+        inlineDistribution(DistributionKind::PiecewisePdf, {0.0, 1.0, 2.0}, {0.0, 1.0, 0.0})
     };
     std::mt19937 engine(42);
     for (const DistributionSpec &spec : valid) {
@@ -709,6 +727,80 @@ void TestExperiment::parameterDistributions()
     experiment.parameters = {{"normal", "Normal", normal}};
     const ExperimentMatrixResult lhs = buildExperimentMatrix(experiment, {{"normal", 0.0}});
     QVERIFY(!lhs.issues.isEmpty());
+}
+
+void TestExperiment::tableDistributions()
+{
+    DistributionSpec frequency = inlineDistribution(DistributionKind::FrequencyTable,
+        {-1.0, 2.0, 5.0}, {1.0, 0.0, 3.0});
+    frequency.parameters = {2.0, 1.0};
+    std::mt19937 engine(7);
+    std::mt19937 expectedEngine(7);
+    for (int index = 0; index < 32; ++index) {
+        const double expected = unit(expectedEngine) <= 0.25 ? -1.0 : 11.0;
+        QCOMPARE(sampleDistribution(frequency, engine).value_or(0.0), expected);
+    }
+
+    DistributionSpec ecdf = inlineDistribution(DistributionKind::Ecdf,
+        {1.0, 2.0, 4.0}, {0.2, 0.5, 1.0});
+    engine.seed(11);
+    expectedEngine.seed(11);
+    for (int index = 0; index < 32; ++index) {
+        const double value = unit(expectedEngine);
+        const double expected = value <= 0.2 ? 1.0 : value <= 0.5 ? 2.0 : 4.0;
+        QCOMPARE(sampleDistribution(ecdf, engine).value_or(0.0), expected);
+    }
+
+    const DistributionSpec pdf = inlineDistribution(DistributionKind::PiecewisePdf, {0.0, 1.0}, {1.0, 1.0});
+    engine.seed(19);
+    std::uniform_real_distribution<double> uniform(0.0, 1.0);
+    const double expectedPdf = uniform(engine);
+    engine.seed(19);
+    const double actualPdf = sampleDistribution(pdf, engine).value_or(-1.0);
+    QVERIFY(std::abs(actualPdf - expectedPdf) < 1e-12);
+
+    const DistributionTableValues tables {{QStringLiteral("curve"), DistributionTable {{1.0, 2.0, 4.0}, {0.2, 0.5, 1.0}}}};
+    const DistributionSpec reference = lookupDistribution(DistributionKind::Ecdf, QStringLiteral("curve"));
+    engine.seed(23);
+    expectedEngine.seed(23);
+    for (int index = 0; index < 16; ++index)
+        QCOMPARE(sampleDistribution(reference, engine, tables), sampleDistribution(ecdf, expectedEngine));
+    QVERIFY(!validateDistributionSpec(reference).isEmpty());
+    QVERIFY(validateDistributionSpec(reference, tables).isEmpty());
+    QVERIFY(!sampleDistribution(reference, engine).has_value());
+
+    QVector<DistributionSpec> invalid {
+        inlineDistribution(DistributionKind::FrequencyTable, {1.0}, {0.0}),
+        inlineDistribution(DistributionKind::FrequencyTable, {1.0}, {-1.0}),
+        inlineDistribution(DistributionKind::FrequencyTable, {1.0, 1.0}, {0.5, 0.5}),
+        inlineDistribution(DistributionKind::Ecdf, {1.0, 2.0}, {0.5, 0.9}),
+        inlineDistribution(DistributionKind::Ecdf, {1.0, 2.0}, {0.5, 0.5}),
+        inlineDistribution(DistributionKind::PiecewisePdf, {0.0, 1.0}, {0.0, 0.0}),
+        inlineDistribution(DistributionKind::PiecewisePdf, {0.0, 1.0}, {-1.0, 1.0}),
+        lookupDistribution(DistributionKind::FrequencyTable, QStringLiteral("missing"))
+    };
+    DistributionSpec missingTable;
+    missingTable.kind = DistributionKind::FrequencyTable;
+    missingTable.parameters = {1.0, 0.0};
+    invalid.push_back(missingTable);
+    for (const DistributionSpec &spec : invalid)
+        QVERIFY(!validateDistributionSpec(spec, tables).isEmpty());
+
+    ExperimentSpec experiment;
+    experiment.mode = ExperimentMode::MonteCarlo;
+    experiment.sampleCount = 64;
+    experiment.designSeed = 42;
+    experiment.distributionTables = tables;
+    experiment.parameters = {{"frequency", "Frequency", frequency}, {"ecdf", "ECDF", reference}};
+    const ExperimentMatrixResult matrix = buildExperimentMatrix(experiment, {{"frequency", 0.0}, {"ecdf", 0.0}});
+    QVERIFY(matrix.issues.isEmpty());
+    QCOMPARE(matrix.matrix.cases.size(), 64);
+    for (const SimulationLiteralValues &values : matrix.matrix.cases) {
+        QVERIFY(values.value("frequency") == -1.0 || values.value("frequency") == 11.0);
+        QVERIFY(values.value("ecdf") == 1.0 || values.value("ecdf") == 2.0 || values.value("ecdf") == 4.0);
+    }
+    const ExperimentMatrixResult repeated = buildExperimentMatrix(experiment, {{"frequency", 0.0}, {"ecdf", 0.0}});
+    QCOMPARE(matrix.matrix.cases, repeated.matrix.cases);
 }
 
 } // namespace
