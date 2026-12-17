@@ -23,6 +23,7 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [SFD 核心模型与画布 Item 架构](sfd-item-architecture.md)：DocumentElement、统一 ID 与命名、Flow/Connector、ChangeSet 撤销、ChangeNotification 同步、生命周期及阀门几何。
 - [DocumentEditor 与 GUI Controller 职责](document-editor.md)：独立 QDS::Document 层、QObject 唯一写入口、完整 ChangeSet、可选 undo/redo、dirty、双 revision 与文件生命周期；已实现并完成最终双配置 62/62 验收。
 - [AI 原生 Headless App](ai-headless-app.md) 与 [AI 编辑协议](ai-editing-protocol.md)：独立 MCP stdio app、QDS 新建/打开/编辑/校验/保存、dirty/sourceToken 和 modeling skill；编辑与分析工具已实现并完成最终双配置 62/62 验收。
+- [AI 模型图 PNG/JPEG 渲染](ai-model-rendering.md)：现有 AI app 内的 View 静态图片工具与 GUI/AI 共享 QtGui 绘制库；不包含结果图。
 - [AI 仿真与后续分析实施计划](ai-simulation.md)：共享普通 Run 协调、What-if、结构化结果与取消已实现并完成双配置 62/62 验收；Monte Carlo、Sensitivity 与模型解释均已实现并完成最终双配置 62/62 验收。
 - [Model 定义入口与独立编辑器](model-definition-editors.md)：非空模拟/分析定义分类、统一 New、节点拖放、Flow Show、Lookup/Data/Macro/Assertion 编辑与撤销；View 集成交互已实现并等待审核。
 - [UI 对象生命周期与指针规则](object-lifetime.md)：Qt 父子所有权、长期 QPointer 引用、Scene/Worker 析构通知及结果数据寿命。
