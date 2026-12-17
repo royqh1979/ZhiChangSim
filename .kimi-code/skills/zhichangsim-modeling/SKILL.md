@@ -80,4 +80,11 @@ QDS 由本服务创建。README、CSV 等文本伴生文件可使用宿主提供
 - 固定 designSeed/runSeed 的相同配置可复现；普通单次 Run 不能代替分布结论，分位数带不是置信区间。
 - 保留 successfulCases/failedCases 和 Issue，不把失败 Case 当零值。结果不再需要时 `delete_monte_carlo`。
 
-不提供 AI undo/redo、Live/Interactive；Sensitivity 只有在对应工具真实出现在 `tools/list` 后才可使用。不要把配置或普通单次 Run 描述成分布/敏感性分析。
+## 7. Sensitivity 与模型解释
+
+- `run_sensitivity` 需要显式 targets，数值 Literal 使用 lower/upper，Lookup 参数逐非基准备选表执行；结果含五种既有指标和 runCount。
+- `describe_sensitivity` 只读已保存结果，不重跑。解释 Lookup 时使用 baseChoiceKey/scenarios，不伪造数值上下界。
+- `analyze_causes` 支持 causes/uses 树，`analyze_causal_chain` 读取最短因果链，`analyze_loops` 返回路径/极性/截断，`check_units` 返回结构化 Issue。
+- 这些分析显式传 nameKey，不依赖画布选择；空 Loop 只表示当前来源和范围内没有回路。
+
+不提供 AI undo/redo、Live/Interactive。不要把普通单次 Run 描述成分布/敏感性分析，也不要把 Outdated 结果当作当前模型事实。

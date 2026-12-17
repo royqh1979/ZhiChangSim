@@ -1,6 +1,6 @@
 # AI 仿真与后续分析实施计划
 
-状态：阶段 C（普通 Run）和阶段 D（Monte Carlo 分布计算）已实施，Release、Debug 全量 CTest 均为 62/62，专项 Profile 已记录；阶段 E 尚未实施。前置基础见 [DocumentEditor 职责设计](document-editor.md)，AI 首个编辑闭环见 [AI Headless App](ai-headless-app.md) 和 [AI 编辑协议](ai-editing-protocol.md)。本文只确定阶段、职责和验收边界；普通 Run 的详细协议及共享运行协调层迁移计划将在对应阶段单独定稿。
+状态：阶段 C（普通 Run）、D（Monte Carlo）和 E（Sensitivity/模型解释）均已实施；最终 Release、Debug 全量 CTest 均为 62/62，各阶段专项 Profile 已记录。F 类后续方向未实施。前置基础见 [DocumentEditor 职责设计](document-editor.md)，AI 首个编辑闭环见 [AI Headless App](ai-headless-app.md) 和 [AI 编辑协议](ai-editing-protocol.md)。本文只确定阶段、职责和验收边界；普通 Run 的详细协议及共享运行协调层迁移计划将在对应阶段单独定稿。
 
 ## 1. 目标与基本原则
 

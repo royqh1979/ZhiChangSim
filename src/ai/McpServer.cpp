@@ -101,7 +101,8 @@ void McpServer::handleRequest(const QJsonObject &request)
         const QJsonObject arguments = params.value(QStringLiteral("arguments")).toObject();
         const QString key = requestKey(id);
         if ((name == QStringLiteral("zhichangsim.run_simulation")
-            || name == QStringLiteral("zhichangsim.run_monte_carlo")) && !id.isUndefined()) {
+            || name == QStringLiteral("zhichangsim.run_monte_carlo")
+            || name == QStringLiteral("zhichangsim.run_sensitivity")) && !id.isUndefined()) {
             m_runRequests.insert(key, arguments.value(QStringLiteral("documentId")).toString());
         }
         const AiToolResult result = m_documents.call(name, arguments);
@@ -134,7 +135,11 @@ QJsonArray McpServer::tools() const
         QStringLiteral("zhichangsim.list_runs"), QStringLiteral("zhichangsim.describe_run"),
         QStringLiteral("zhichangsim.get_run_series"), QStringLiteral("zhichangsim.delete_run"),
         QStringLiteral("zhichangsim.run_monte_carlo"), QStringLiteral("zhichangsim.describe_monte_carlo"),
-        QStringLiteral("zhichangsim.get_monte_carlo_cases"), QStringLiteral("zhichangsim.delete_monte_carlo")};
+        QStringLiteral("zhichangsim.get_monte_carlo_cases"), QStringLiteral("zhichangsim.delete_monte_carlo"),
+        QStringLiteral("zhichangsim.run_sensitivity"), QStringLiteral("zhichangsim.describe_sensitivity"),
+        QStringLiteral("zhichangsim.delete_sensitivity"), QStringLiteral("zhichangsim.analyze_causes"),
+        QStringLiteral("zhichangsim.analyze_causal_chain"), QStringLiteral("zhichangsim.analyze_loops"),
+        QStringLiteral("zhichangsim.check_units")};
     QJsonArray result;
     for (const QString &name : names) {
         result.push_back(QJsonObject {{QStringLiteral("name"), name}, {QStringLiteral("title"), name},

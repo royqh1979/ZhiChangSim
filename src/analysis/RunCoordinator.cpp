@@ -140,6 +140,46 @@ private:
     quint64 m_generation;
 };
 
+struct SensitivityRequest {
+    QStringList targets;
+    SensitivityRanges ranges;
+    QSet<QString> modelParameters;
+    SensitivityLookupParameters lookups;
+};
+
+class SensitivityWorker : public QObject
+{
+    Q_OBJECT
+
+public:
+    SensitivityWorker(std::shared_ptr<const RunRequest> request, std::shared_ptr<const SensitivityRequest> sensitivity,
+        std::shared_ptr<std::atomic_bool> cancelled, quint64 generation)
+        : m_request(std::move(request))
+        , m_sensitivity(std::move(sensitivity))
+        , m_cancelled(std::move(cancelled))
+        , m_generation(generation)
+    {
+    }
+
+    void execute()
+    {
+        const SensitivityResult result = evaluateSensitivity(*m_request->plan, *m_request->dataSnapshot,
+            *m_request->dataOptions, *m_request->lookupValues, m_sensitivity->targets, m_request->literalValues,
+            m_sensitivity->ranges, [this]() { return m_cancelled->load(); }, m_sensitivity->modelParameters,
+            m_sensitivity->lookups);
+        emit finished(std::make_shared<const SensitivityResult>(result), m_generation);
+    }
+
+signals:
+    void finished(std::shared_ptr<const SensitivityResult> result, quint64 generation);
+
+private:
+    std::shared_ptr<const RunRequest> m_request;
+    std::shared_ptr<const SensitivityRequest> m_sensitivity;
+    std::shared_ptr<std::atomic_bool> m_cancelled;
+    quint64 m_generation;
+};
+
 } // namespace
 
 bool RunCoordinator::CacheKey::operator==(const CacheKey &other) const
@@ -156,6 +196,8 @@ RunCoordinator::RunCoordinator(DocumentEditor *editor, QObject *parent)
     qRegisterMetaType<std::shared_ptr<const SimulationRun>>("std::shared_ptr<const qds::core::SimulationRun>");
     qRegisterMetaType<std::shared_ptr<const ExperimentResult>>("std::shared_ptr<const ExperimentResult>");
     qRegisterMetaType<std::shared_ptr<const ExperimentResult>>("std::shared_ptr<const qds::core::ExperimentResult>");
+    qRegisterMetaType<std::shared_ptr<const SensitivityResult>>("std::shared_ptr<const SensitivityResult>");
+    qRegisterMetaType<std::shared_ptr<const SensitivityResult>>("std::shared_ptr<const qds::core::SensitivityResult>");
 }
 
 RunCoordinator::~RunCoordinator()
@@ -395,6 +437,50 @@ bool RunCoordinator::startExperiment(const ExperimentSpec &spec, const RunOption
     return true;
 }
 
+bool RunCoordinator::startSensitivity(const QStringList &targets, const RunOptions &options,
+    const QString &externalDataBaseDirectory, QString *errorMessage)
+{
+    if (targets.isEmpty()) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("At least one sensitivity target is required.");
+        return false;
+    }
+    if (!prepare(options, externalDataBaseDirectory, errorMessage))
+        return false;
+    auto sensitivity = std::make_shared<SensitivityRequest>();
+    sensitivity->targets = targets;
+    for (const ModelElement &element : m_editor->document().model().elements()) {
+        if (m_editor->document().isModelParameter(element.id()) && element.parameterRange())
+            sensitivity->ranges.insert(element.nameKey(), *element.parameterRange());
+        if (m_editor->document().isModelParameter(element.id())
+            && m_editor->document().scalarLiteralTargetKind(element.id()))
+            sensitivity->modelParameters.insert(element.nameKey());
+        if (element.kind() == ElementKind::Lookup && m_editor->document().isModelParameter(element.id())) {
+            sensitivity->lookups.push_back({element.nameKey(), element.displayName(),
+                static_cast<const Lookup &>(element).alternatives()});
+        }
+    }
+    m_cancelRequested = std::make_shared<std::atomic_bool>(false);
+    const quint64 generation = ++m_generation;
+    auto *thread = new QThread(this);
+    auto *worker = new SensitivityWorker(m_activeRequest, sensitivity, m_cancelRequested, generation);
+    worker->moveToThread(thread);
+    connect(thread, &QThread::started, worker, &SensitivityWorker::execute);
+    connect(worker, &SensitivityWorker::finished, this,
+        [this](std::shared_ptr<const SensitivityResult> result, quint64 value) {
+            sensitivityWorkerFinished(std::move(result), value);
+        });
+    connect(worker, &SensitivityWorker::finished, thread, &QThread::quit, Qt::DirectConnection);
+    connect(thread, &QThread::finished, worker, &QObject::deleteLater);
+    connect(thread, &QThread::finished, this, [this, generation]() { threadFinished(generation); });
+    connect(thread, &QThread::finished, thread, &QObject::deleteLater);
+    m_thread = thread;
+    m_busy = true;
+    emit busyChanged(true);
+    thread->start();
+    return true;
+}
+
 void RunCoordinator::workerFinished(std::shared_ptr<const SimulationRun> run, quint64 generation)
 {
     if (generation != m_generation)
@@ -410,6 +496,15 @@ void RunCoordinator::experimentWorkerFinished(std::shared_ptr<const ExperimentRe
         return;
     m_busy = false;
     emit experimentFinished(std::move(result), generation);
+    emit busyChanged(false);
+}
+
+void RunCoordinator::sensitivityWorkerFinished(std::shared_ptr<const SensitivityResult> result, quint64 generation)
+{
+    if (generation != m_generation)
+        return;
+    m_busy = false;
+    emit sensitivityFinished(std::move(result), generation);
     emit busyChanged(false);
 }
 

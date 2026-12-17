@@ -1,6 +1,6 @@
 # DocumentEditor 与 GUI Controller 职责设计
 
-状态：阶段 A 已实施：QDS::Document、完整 ChangeSet、可配置历史、dirty/保存点、双 revision、Qt 信号和 native 文件生命周期均已迁移；Release、Debug 全量 CTest 均为 61/61。AI app 与协议属于后续阶段。本文是 [AI Headless App](ai-headless-app.md) 的前置架构；迁移计划见 [DocumentEditor 重构计划](../history/2026-12-17-document-editor.md)。目标是建立 GUI 与 AI 共用的唯一 Document 编辑和生命周期权威。
+状态：QDS::Document、完整 ChangeSet、可配置历史、dirty/保存点、双 revision、Qt 信号和 native 文件生命周期均已迁移；最终 Release、Debug 全量 CTest 均为 62/62。本文是 [AI Headless App](ai-headless-app.md) 的前置架构；迁移记录见 [DocumentEditor 重构计划](../history/2026-12-17-document-editor-done.md)。目标是建立 GUI 与 AI 共用的唯一 Document 编辑和生命周期权威。
 
 ## 1. 当前问题
 

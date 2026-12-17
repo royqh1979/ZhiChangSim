@@ -2,7 +2,7 @@
 
 创建时间：2026-12-17 21:52:16 +0800
 
-状态：阶段 A（DocumentEditor）和阶段 B（AI 编辑 app/modeling skill）已实施；组合 Release、Debug 全量 CTest 均为 62/62，专项 Profile 已记录。阶段 C 迁移计划已建立，尚未实施。当前权威设计见 [DocumentEditor 与 GUI Controller 职责设计](../design/document-editor.md)。
+状态：已完成。DocumentEditor、AI 编辑 app/modeling skill 及后续普通 Run 共享迁移均已实施；最终组合 Release、Debug 全量 CTest 均为 62/62，各阶段专项 Profile 已记录。当前权威设计见 [DocumentEditor 与 GUI Controller 职责设计](../design/document-editor.md)。
 
 ## 1. 背景与问题
 

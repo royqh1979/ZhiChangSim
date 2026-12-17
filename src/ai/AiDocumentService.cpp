@@ -1,6 +1,9 @@
 #include "AiDocumentService.h"
 
 #include "AiJson.h"
+#include <core/CausalAnalysis.h>
+#include <core/LoopAnalysis.h>
+#include <core/UnitAnalysis.h>
 #include <io/ExternalData.h>
 
 #include <QDir>
@@ -140,6 +143,56 @@ QJsonObject distributionStatisticsToJson(const DistributionStatistics &stats)
         {QStringLiteral("maximum"), stats.maximum}};
 }
 
+QString runStatusName(SimulationRunStatus status);
+
+QJsonArray metricValuesToJson(const QVector<double> &values)
+{
+    QJsonArray result;
+    for (const double value : values)
+        result.push_back(std::isfinite(value) ? QJsonValue(value) : QJsonValue::Null);
+    return result;
+}
+
+QJsonObject sensitivityTargetToJson(const SensitivityTargetResult &target)
+{
+    QJsonArray bars;
+    for (const SensitivityBar &bar : target.bars) {
+        bars.push_back(QJsonObject {{QStringLiteral("nameKey"), bar.nameKey}, {QStringLiteral("displayName"), bar.displayName},
+            {QStringLiteral("unit"), bar.unit}, {QStringLiteral("baseInput"), bar.baseInput},
+            {QStringLiteral("lowerInput"), bar.lowerInput}, {QStringLiteral("upperInput"), bar.upperInput},
+            {QStringLiteral("lowerValues"), metricValuesToJson(bar.lowerValues)},
+            {QStringLiteral("upperValues"), metricValuesToJson(bar.upperValues)}, {QStringLiteral("score"), bar.score}});
+    }
+    QJsonArray choices;
+    for (const SensitivityChoiceBar &bar : target.choiceBars) {
+        QJsonArray scenarios;
+        for (const SensitivityChoiceScenario &scenario : bar.scenarios) {
+            scenarios.push_back(QJsonObject {{QStringLiteral("choiceKey"), scenario.choiceKey},
+                {QStringLiteral("displayName"), scenario.displayName}, {QStringLiteral("values"), metricValuesToJson(scenario.values)}});
+        }
+        choices.push_back(QJsonObject {{QStringLiteral("nameKey"), bar.nameKey}, {QStringLiteral("displayName"), bar.displayName},
+            {QStringLiteral("baseChoiceKey"), bar.baseChoiceKey}, {QStringLiteral("baseChoiceDisplayName"), bar.baseChoiceDisplayName},
+            {QStringLiteral("scenarios"), scenarios}});
+    }
+    return {{QStringLiteral("targetNameKey"), target.targetNameKey}, {QStringLiteral("targetName"), target.targetName},
+        {QStringLiteral("status"), runStatusName(target.status)}, {QStringLiteral("bars"), bars},
+        {QStringLiteral("choiceBars"), choices}, {QStringLiteral("issues"), issuesToJson(target.issues)}};
+}
+
+QJsonObject causalNodeToJson(const Document &document, const CausalNode &node)
+{
+    QJsonObject result {{QStringLiteral("elementId"), idString(node.id)}, {QStringLiteral("cycle"), node.cycle}};
+    if (const auto *model = dynamic_cast<const ModelElement *>(document.find(node.id))) {
+        result.insert(QStringLiteral("nameKey"), model->nameKey());
+        result.insert(QStringLiteral("displayName"), model->displayName());
+    }
+    QJsonArray children;
+    for (const CausalNode &child : node.children)
+        children.push_back(causalNodeToJson(document, child));
+    result.insert(QStringLiteral("children"), children);
+    return result;
+}
+
 QJsonArray arrayDimensionsToJson(const ArrayValue &value)
 {
     QJsonArray dimensions;
@@ -231,6 +284,13 @@ AiToolResult AiDocumentService::call(const QString &name, const QJsonObject &arg
     if (name == QStringLiteral("zhichangsim.describe_monte_carlo")) return describeMonteCarlo(arguments);
     if (name == QStringLiteral("zhichangsim.get_monte_carlo_cases")) return getMonteCarloCases(arguments);
     if (name == QStringLiteral("zhichangsim.delete_monte_carlo")) return deleteMonteCarlo(arguments);
+    if (name == QStringLiteral("zhichangsim.run_sensitivity")) return runSensitivity(arguments);
+    if (name == QStringLiteral("zhichangsim.describe_sensitivity")) return describeSensitivity(arguments);
+    if (name == QStringLiteral("zhichangsim.delete_sensitivity")) return deleteSensitivity(arguments);
+    if (name == QStringLiteral("zhichangsim.analyze_causes")) return analyzeCauses(arguments);
+    if (name == QStringLiteral("zhichangsim.analyze_causal_chain")) return analyzeCausalChain(arguments);
+    if (name == QStringLiteral("zhichangsim.analyze_loops")) return analyzeLoops(arguments);
+    if (name == QStringLiteral("zhichangsim.check_units")) return checkUnits(arguments);
     return failure(QStringLiteral("invalid_arguments"), QStringLiteral("Unknown tool: %1").arg(name));
 }
 
@@ -971,6 +1031,176 @@ AiToolResult AiDocumentService::deleteMonteCarlo(const QJsonObject &arguments)
     if (!session->experiments.remove(id))
         return failure(QStringLiteral("unknown_experiment"), QStringLiteral("Unknown Monte Carlo handle."));
     return success({{QStringLiteral("deleted"), true}, {QStringLiteral("experimentId"), id}},
+        QStringLiteral("qds.ai-simulation/v1"));
+}
+
+AiToolResult AiDocumentService::runSensitivity(const QJsonObject &arguments)
+{
+    AiToolResult error;
+    Session *session = this->session(arguments, &error);
+    if (!session)
+        return error;
+    if (session->coordinator->isBusy())
+        return failure(QStringLiteral("analysis_busy"), QStringLiteral("Another analysis is active for this document."));
+    QStringList targets;
+    for (const QJsonValue &target : arguments.value(QStringLiteral("targets")).toArray())
+        targets.push_back(target.toString());
+    qds::analysis::RunOptions options;
+    options.assertionsEnabled = arguments.value(QStringLiteral("assertionsEnabled")).toBool();
+    const QString base = session->editor->nativePath().isEmpty() ? m_workspaceRoot
+        : QFileInfo(session->editor->nativePath()).absolutePath();
+    QString message;
+    if (!session->coordinator->startSensitivity(targets, options, base, &message))
+        return failure(QStringLiteral("validation_failed"), message);
+    const quint64 definitionRevision = session->editor->definitionRevision();
+    QEventLoop loop;
+    std::shared_ptr<const SensitivityResult> completed;
+    const QMetaObject::Connection connection = QObject::connect(session->coordinator.get(),
+        &qds::analysis::RunCoordinator::sensitivityFinished, &loop,
+        [&completed, &loop](std::shared_ptr<const SensitivityResult> result, quint64) {
+            completed = std::move(result);
+            loop.quit();
+        });
+    loop.exec();
+    QObject::disconnect(connection);
+    if (!completed)
+        return failure(QStringLiteral("internal_error"), QStringLiteral("Sensitivity finished without a result."));
+    QJsonObject response {{QStringLiteral("status"), runStatusName(completed->status)},
+        {QStringLiteral("runCount"), completed->runCount}, {QStringLiteral("dirty"), session->editor->isDirty()}};
+    if (completed->status != SimulationRunStatus::Cancelled) {
+        const QString id = newId(QStringLiteral("sens_"));
+        session->sensitivities.insert(id, StoredSensitivity {id, completed, definitionRevision});
+        response.insert(QStringLiteral("sensitivityId"), id);
+        QJsonArray results;
+        for (const SensitivityTargetResult &target : completed->targets)
+            results.push_back(sensitivityTargetToJson(target));
+        response.insert(QStringLiteral("targets"), results);
+    }
+    return success(response, QStringLiteral("qds.ai-simulation/v1"));
+}
+
+AiToolResult AiDocumentService::describeSensitivity(const QJsonObject &arguments)
+{
+    AiToolResult error;
+    Session *session = this->session(arguments, &error);
+    if (!session)
+        return error;
+    const auto found = session->sensitivities.constFind(arguments.value(QStringLiteral("sensitivityId")).toString());
+    if (found == session->sensitivities.constEnd())
+        return failure(QStringLiteral("unknown_analysis"), QStringLiteral("Unknown Sensitivity handle."));
+    QJsonArray targets;
+    for (const SensitivityTargetResult &target : found.value().result->targets)
+        targets.push_back(sensitivityTargetToJson(target));
+    return success({{QStringLiteral("sensitivityId"), found.value().id},
+        {QStringLiteral("status"), runStatusName(found.value().result->status)},
+        {QStringLiteral("runCount"), found.value().result->runCount}, {QStringLiteral("targets"), targets},
+        {QStringLiteral("issues"), issuesToJson(found.value().result->issues)},
+        {QStringLiteral("outdated"), found.value().definitionRevision != session->editor->definitionRevision()}},
+        QStringLiteral("qds.ai-simulation/v1"));
+}
+
+AiToolResult AiDocumentService::deleteSensitivity(const QJsonObject &arguments)
+{
+    AiToolResult error;
+    Session *session = this->session(arguments, &error);
+    if (!session)
+        return error;
+    const QString id = arguments.value(QStringLiteral("sensitivityId")).toString();
+    if (!session->sensitivities.remove(id))
+        return failure(QStringLiteral("unknown_analysis"), QStringLiteral("Unknown Sensitivity handle."));
+    return success({{QStringLiteral("deleted"), true}, {QStringLiteral("sensitivityId"), id}},
+        QStringLiteral("qds.ai-simulation/v1"));
+}
+
+AiToolResult AiDocumentService::analyzeCauses(const QJsonObject &arguments)
+{
+    AiToolResult error;
+    Session *session = this->session(arguments, &error);
+    if (!session)
+        return error;
+    const ModelElement *target = session->editor->document().findByNameKey(arguments.value(QStringLiteral("target")).toString());
+    if (!target)
+        return failure(QStringLiteral("unknown_element"), QStringLiteral("Unknown causal target."));
+    const CausalDirection direction = arguments.value(QStringLiteral("direction")).toString() == QStringLiteral("uses")
+        ? CausalDirection::Uses : CausalDirection::Causes;
+    const int maxDepth = arguments.value(QStringLiteral("maxDepth")).toInt(-1);
+    const CausalNode root = causalTree(session->editor->document(), target->id(), direction, maxDepth);
+    return success({{QStringLiteral("root"), causalNodeToJson(session->editor->document(), root)}},
+        QStringLiteral("qds.ai-simulation/v1"));
+}
+
+AiToolResult AiDocumentService::analyzeCausalChain(const QJsonObject &arguments)
+{
+    AiToolResult error;
+    Session *session = this->session(arguments, &error);
+    if (!session)
+        return error;
+    const ModelElement *source = session->editor->document().findByNameKey(arguments.value(QStringLiteral("source")).toString());
+    const ModelElement *target = session->editor->document().findByNameKey(arguments.value(QStringLiteral("target")).toString());
+    if (!source || !target)
+        return failure(QStringLiteral("unknown_element"), QStringLiteral("Unknown causal chain endpoint."));
+    const QVector<EntityId> chain = causalChain(session->editor->document(), source->id(), target->id());
+    QJsonArray path;
+    for (const EntityId id : chain) {
+        const auto *model = static_cast<const ModelElement *>(session->editor->document().find(id));
+        path.push_back(QJsonObject {{QStringLiteral("nameKey"), model->nameKey()},
+            {QStringLiteral("displayName"), model->displayName()}});
+    }
+    return success({{QStringLiteral("path"), path}}, QStringLiteral("qds.ai-simulation/v1"));
+}
+
+AiToolResult AiDocumentService::analyzeLoops(const QJsonObject &arguments)
+{
+    AiToolResult error;
+    Session *session = this->session(arguments, &error);
+    if (!session)
+        return error;
+    EntityId selected = 0;
+    if (!arguments.value(QStringLiteral("selected")).isUndefined()) {
+        const ModelElement *element = session->editor->document().findByNameKey(arguments.value(QStringLiteral("selected")).toString());
+        if (!element)
+            return failure(QStringLiteral("unknown_element"), QStringLiteral("Unknown Loop selection."));
+        selected = element->id();
+    }
+    const int limit = std::max(1, std::min(1000, arguments.value(QStringLiteral("resultLimit")).toInt(100)));
+    const LoopAnalysisSource source = arguments.value(QStringLiteral("source")).toString() == QStringLiteral("sketch")
+        ? LoopAnalysisSource::Sketch : LoopAnalysisSource::Equations;
+    const LoopAnalysisResult analysis = qds::core::analyzeLoops(session->editor->document(), selected, limit, source,
+        session->editor->activeViewId());
+    QJsonArray loops;
+    for (const ModelLoop &loop : analysis.loops) {
+        QJsonArray path;
+        for (const EntityId id : loop.path) {
+            const auto *model = dynamic_cast<const ModelElement *>(session->editor->document().find(id));
+            path.push_back(QJsonObject {{QStringLiteral("nameKey"), model ? model->nameKey() : QString()},
+                {QStringLiteral("displayName"), model ? model->displayName() : QString()}});
+        }
+        QJsonArray links;
+        for (const LoopLink &link : loop.links) {
+            links.push_back(QJsonObject {{QStringLiteral("source"), idString(link.source)},
+                {QStringLiteral("target"), idString(link.target)},
+                {QStringLiteral("polarity"), link.polarity == LoopPolarity::Positive ? QStringLiteral("positive")
+                    : link.polarity == LoopPolarity::Negative ? QStringLiteral("negative") : QStringLiteral("unknown")}});
+        }
+        loops.push_back(QJsonObject {{QStringLiteral("path"), path}, {QStringLiteral("links"), links},
+            {QStringLiteral("polarity"), loop.polarity == LoopPolarity::Positive ? QStringLiteral("positive")
+                : loop.polarity == LoopPolarity::Negative ? QStringLiteral("negative") : QStringLiteral("unknown")}});
+    }
+    return success({{QStringLiteral("loops"), loops}, {QStringLiteral("enumeratedLoops"), analysis.enumeratedLoops},
+        {QStringLiteral("truncated"), analysis.truncated}}, QStringLiteral("qds.ai-simulation/v1"));
+}
+
+AiToolResult AiDocumentService::checkUnits(const QJsonObject &arguments)
+{
+    AiToolResult error;
+    Session *session = this->session(arguments, &error);
+    if (!session)
+        return error;
+    const QVector<ModelIssue> issues = validateUnits(session->editor->document());
+    int errors = 0;
+    for (const ModelIssue &issue : issues)
+        errors += issue.severity == IssueSeverity::Error ? 1 : 0;
+    return success({{QStringLiteral("valid"), errors == 0}, {QStringLiteral("issues"), issuesToJson(issues)}},
         QStringLiteral("qds.ai-simulation/v1"));
 }
 

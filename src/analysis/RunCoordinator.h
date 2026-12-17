@@ -3,6 +3,7 @@
 #include <DocumentEditor.h>
 #include <core/simulation/Simulation.h>
 #include <core/experiment/Experiment.h>
+#include <core/sensitivity/Sensitivity.h>
 
 #include <QObject>
 #include <QPointer>
@@ -49,6 +50,8 @@ public:
     bool start(const RunOptions &options, const QString &externalDataBaseDirectory, QString *errorMessage = nullptr);
     bool startExperiment(const core::ExperimentSpec &spec, const RunOptions &options,
         const QString &externalDataBaseDirectory, QString *errorMessage = nullptr);
+    bool startSensitivity(const QStringList &targets, const RunOptions &options,
+        const QString &externalDataBaseDirectory, QString *errorMessage = nullptr);
     void cancel();
     void reset();
     bool isBusy() const;
@@ -66,6 +69,7 @@ signals:
     void finished(std::shared_ptr<const core::SimulationRun> run, quint64 generation);
     void experimentProgress(int completed, int total);
     void experimentFinished(std::shared_ptr<const core::ExperimentResult> result, quint64 generation);
+    void sensitivityFinished(std::shared_ptr<const core::SensitivityResult> result, quint64 generation);
 
 private:
     struct CacheKey {
@@ -78,6 +82,7 @@ private:
     bool prepare(const RunOptions &options, const QString &baseDirectory, QString *errorMessage);
     void workerFinished(std::shared_ptr<const core::SimulationRun> run, quint64 generation);
     void experimentWorkerFinished(std::shared_ptr<const core::ExperimentResult> result, quint64 generation);
+    void sensitivityWorkerFinished(std::shared_ptr<const core::SensitivityResult> result, quint64 generation);
     void threadFinished(quint64 generation);
 
     QPointer<DocumentEditor> m_editor;

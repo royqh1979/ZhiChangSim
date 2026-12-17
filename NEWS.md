@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- AI 应用新增 Sensitivity 与模型解释工具：数值/Lookup 分类情景共享 Run 并返回五种指标；Causes/Uses 树、最短因果链、Loop 路径/极性和 Units Issue 均以 nameKey 结构化输出，支持存储结果查询与删除，不依赖 GUI 选择或图表。
 - AI 应用新增 Monte Carlo 分布计算：复用 QDS 数值/Lookup 分布配置和共享 Plan/外部分析快照，支持样本数与种子覆盖、成功/失败 Case 统计、最终值统计、Time bands 和 Cases 分页；固定种子可复现，不执行基准 Run，查询不重跑实验。
 - AI 应用新增普通 Run/What-if 与结果查询：`run_simulation` 支持临时仿真设置、数值/Lookup 参数、随机种子和断言覆盖，`list/describe/get/delete_run` 提供不可变摘要、标量/数组分页和 Outdated 状态；新增共享 RunCoordinator 统一 GUI/AI Plan、外部数据与 Worker 取消，支持真实 MCP 标准取消且不修改 QDS/dirty。
 - 新增无窗口 `zhichangsim-ai` MCP stdio 应用及 `zhichangsim-modeling` skill：AI 可在授权工作区新建/打开 QDS、分页读取完整模型、原子编辑元素/投影/设置、静态或编译校验并显式保存；支持 MCP 2025-11-25 与 2026-07-28、结构化 JSON/诊断和路径/保存冲突防护，不依赖 Widgets、不自动保存。

@@ -65,6 +65,7 @@ private slots:
     void runOutdatedAndCancellation();
     void mcpCancellation();
     void monteCarloDistribution();
+    void sensitivityAndModelAnalysis();
 };
 
 void TestAi::serviceEditingLifecycle()
@@ -165,7 +166,7 @@ void TestAi::mcpEditingLifecycle()
         QVERIFY(!response.isEmpty());
         QVERIFY(response.contains(QStringLiteral("result")));
         response = processRequest(process, mcpCall(2, QStringLiteral("tools/list"), {}, modern));
-        QCOMPARE(response.value(QStringLiteral("result")).toObject().value(QStringLiteral("tools")).toArray().size(), 18);
+        QCOMPARE(response.value(QStringLiteral("result")).toObject().value(QStringLiteral("tools")).toArray().size(), 25);
         response = processRequest(process, mcpCall(3, QStringLiteral("tools/call"), {
             {QStringLiteral("name"), QStringLiteral("zhichangsim.create_document")},
             {QStringLiteral("arguments"), QJsonObject {}}}, modern));
@@ -327,6 +328,58 @@ void TestAi::monteCarloDistribution()
         .value(QStringLiteral("statistics")).toObject().value(QStringLiteral("mean")).toDouble(), mean);
     QVERIFY(service.call(QStringLiteral("zhichangsim.delete_monte_carlo"), {{QStringLiteral("documentId"), documentId},
         {QStringLiteral("experimentId"), experimentId}}).succeeded());
+}
+
+void TestAi::sensitivityAndModelAnalysis()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    AiDocumentService service(directory.path());
+    const QString documentId = service.call(QStringLiteral("zhichangsim.create_document"), {})
+        .data.value(QStringLiteral("documentId")).toString();
+    QVERIFY(service.call(QStringLiteral("zhichangsim.edit_document"),
+        editElement(documentId, variable(QStringLiteral("Demand"), QStringLiteral("100")))).succeeded());
+    QJsonObject output = variable(QStringLiteral("Output"), QStringLiteral("Demand * 2"));
+    output.insert(QStringLiteral("modelParameter"), false);
+    output.insert(QStringLiteral("parameterRange"), QJsonValue::Null);
+    QVERIFY(service.call(QStringLiteral("zhichangsim.edit_document"), editElement(documentId, output)).succeeded());
+    AiToolResult result = service.call(QStringLiteral("zhichangsim.run_sensitivity"),
+        {{QStringLiteral("documentId"), documentId}, {QStringLiteral("targets"), QJsonArray {QStringLiteral("output")}}});
+    QVERIFY2(result.succeeded(), qPrintable(QString::fromUtf8(QJsonDocument(result.data).toJson())));
+    QCOMPARE(result.data.value(QStringLiteral("status")).toString(), QStringLiteral("completed"));
+    QCOMPARE(result.data.value(QStringLiteral("runCount")).toInt(), 3);
+    const QString sensitivityId = result.data.value(QStringLiteral("sensitivityId")).toString();
+    QVERIFY(!sensitivityId.isEmpty());
+    const QJsonObject target = result.data.value(QStringLiteral("targets")).toArray().first().toObject();
+    const QJsonObject bar = target.value(QStringLiteral("bars")).toArray().first().toObject();
+    QCOMPARE(bar.value(QStringLiteral("nameKey")).toString(), QStringLiteral("demand"));
+    QCOMPARE(bar.value(QStringLiteral("lowerInput")).toDouble(), 90.0);
+    QCOMPARE(bar.value(QStringLiteral("upperInput")).toDouble(), 110.0);
+    QCOMPARE(bar.value(QStringLiteral("lowerValues")).toArray().size(), 5);
+    AiToolResult described = service.call(QStringLiteral("zhichangsim.describe_sensitivity"),
+        {{QStringLiteral("documentId"), documentId}, {QStringLiteral("sensitivityId"), sensitivityId}});
+    QVERIFY(described.succeeded());
+    QCOMPARE(described.data.value(QStringLiteral("runCount")).toInt(), 3);
+    AiToolResult causes = service.call(QStringLiteral("zhichangsim.analyze_causes"),
+        {{QStringLiteral("documentId"), documentId}, {QStringLiteral("target"), QStringLiteral("output")},
+            {QStringLiteral("direction"), QStringLiteral("causes")}});
+    QVERIFY(causes.succeeded());
+    const QJsonObject root = causes.data.value(QStringLiteral("root")).toObject();
+    QCOMPARE(root.value(QStringLiteral("nameKey")).toString(), QStringLiteral("output"));
+    QCOMPARE(root.value(QStringLiteral("children")).toArray().first().toObject().value(QStringLiteral("nameKey")).toString(),
+        QStringLiteral("demand"));
+    AiToolResult chain = service.call(QStringLiteral("zhichangsim.analyze_causal_chain"),
+        {{QStringLiteral("documentId"), documentId}, {QStringLiteral("source"), QStringLiteral("demand")},
+            {QStringLiteral("target"), QStringLiteral("output")}});
+    QCOMPARE(chain.data.value(QStringLiteral("path")).toArray().size(), 2);
+    AiToolResult loops = service.call(QStringLiteral("zhichangsim.analyze_loops"), {{QStringLiteral("documentId"), documentId}});
+    QVERIFY(loops.succeeded());
+    QCOMPARE(loops.data.value(QStringLiteral("loops")).toArray().size(), 0);
+    AiToolResult units = service.call(QStringLiteral("zhichangsim.check_units"), {{QStringLiteral("documentId"), documentId}});
+    QVERIFY(units.succeeded());
+    QVERIFY(units.data.contains(QStringLiteral("issues")));
+    QVERIFY(service.call(QStringLiteral("zhichangsim.delete_sensitivity"), {{QStringLiteral("documentId"), documentId},
+        {QStringLiteral("sensitivityId"), sensitivityId}}).succeeded());
 }
 
 } // namespace

@@ -44,12 +44,18 @@ private:
         qds::core::DistributionResult distribution;
         quint64 definitionRevision = 0;
     };
+    struct StoredSensitivity {
+        QString id;
+        std::shared_ptr<const qds::core::SensitivityResult> result;
+        quint64 definitionRevision = 0;
+    };
     struct Session {
         std::unique_ptr<DocumentEditor> editor;
         std::unique_ptr<qds::analysis::RunCoordinator> coordinator;
         QHash<QString, Cursor> cursors;
         QHash<QString, StoredRun> runs;
         QHash<QString, StoredExperiment> experiments;
+        QHash<QString, StoredSensitivity> sensitivities;
     };
 
     AiToolResult createDocument();
@@ -70,6 +76,13 @@ private:
     AiToolResult describeMonteCarlo(const QJsonObject &arguments);
     AiToolResult getMonteCarloCases(const QJsonObject &arguments);
     AiToolResult deleteMonteCarlo(const QJsonObject &arguments);
+    AiToolResult runSensitivity(const QJsonObject &arguments);
+    AiToolResult describeSensitivity(const QJsonObject &arguments);
+    AiToolResult deleteSensitivity(const QJsonObject &arguments);
+    AiToolResult analyzeCauses(const QJsonObject &arguments);
+    AiToolResult analyzeCausalChain(const QJsonObject &arguments);
+    AiToolResult analyzeLoops(const QJsonObject &arguments);
+    AiToolResult checkUnits(const QJsonObject &arguments);
 
     Session *session(const QJsonObject &arguments, AiToolResult *error) const;
     QString resolvePath(const QString &path, bool mustExist, AiToolResult *error) const;
