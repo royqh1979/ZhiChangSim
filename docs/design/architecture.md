@@ -33,8 +33,9 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [仿真引擎设计](simulation.md)：仿真设置、编译与执行顺序、Euler/RK4、运行结果、状态函数边界及正确性验证。
 - [状态函数分类与节点设计](stateful-functions.md)：CachedValue、Delay、IntegratedState、ArrayShift、ActiveInitial、DataSeries、QueueState 及独立随机流。
 - [Data 与 NA 目标设计](data-and-na.md)：独立 DataVariable、Vensim NA 哨兵、原始/派生 DataSeries、DataLayout/DataSnapshot 和分阶段实施边界。
-- [仿真执行结构、运行值与数据快照顶层设计](simulation-value-inputs.md)：SimulationPlanCacheKey、统一结构失效政策、DataSnapshot/DataLayout、SimulationDataOptions、SimulationLookupValues/LookupLayout、原始 Data 值通道和外部显式 Reload；阶段 0–5 均已完成并通过最终审核。
-- [外部数据与 GET DATA 协议设计](external-data.md)：编译/显式 Reload 加载、来源与路径、Data 查询、字符串字面量、DIRECT 文本、DAT 导入及 Plan 复用边界；标量查询、数组 AT/BETWEEN、DIRECT 多维文本、DAT API 和显式 Reload 已实现。
+- [仿真执行结构、运行值与数据快照顶层设计](simulation-value-inputs.md)：SimulationPlanCacheKey、统一结构失效政策、DataSnapshot/DataLayout、SimulationDataOptions、SimulationLookupValues/LookupLayout 和原始 Data 值通道；阶段 0–5 均已完成，外部分析加载由后续生命周期设计接续。
+- [分析级外部数据与 Run 级派生 Data 生命周期设计](analysis-data-lifecycle.md)：AnalysisContext 每分析读取一次外部文件、Run DataInitializer 当前派生数据、Interactive Shock 直接覆盖及 Checkpoint/日志恢复；阶段 A 已完成并等待审核，其余未实施。
+- [外部数据与 GET DATA 协议设计](external-data.md)：分析级自动加载、来源与路径、Data 查询、字符串字面量、DIRECT 文本、DAT 导入及 Plan 复用边界；标量查询、数组 AT/BETWEEN、DIRECT 多维文本、DAT API 和分析级加载已实现，手动 Reload 已移除。
 - [状态函数依赖审计与静态执行图设计](stateful-dependencies.md)：全状态函数参数/输出审计、统一静态依赖规格、状态输出与输入采样任务及反馈断环边界。
 - [内置函数统一实施计划](builtin-function-roadmap.md)：当前能力基线、剩余函数的可实施性/信息阻塞分类、子系统前置条件和统一验收门禁。
 - [SIMULTANEOUS 迭代任务组设计](simultaneous.md)：代数环 SCC、组内迭代、初始化/上一 DT 快照、收敛警告及 Euler/RK4 提交边界。
@@ -44,7 +45,9 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [NPV / NPVE 离散状态协议](npv.md)：现金流与折现因子的完整 DT 递推、当前输出和分阶段验证。
 - [DEPRECIATE 财期折旧设计](depreciation.md)：年龄层资产、schedule 归一化、财期投资归并、边界滚动和完整 DT 提交。
 - [INTERNAL RATE OF RETURN 财期现金流设计](internal-rate-of-return.md)：财期归并、NPV 求根、NA、TIME STEP 输出缓存和独立历史。
-- [Lookup 模型与求解器设计](lookup.md)：不可变 X–Y 定义、独立/内联 Lookup、插值/外推、编译求值与持久化；Run 级值通道已实现，命名备选表与 Lookup Model Parameter 为已确认方向、未实施。
+- [Lookup 模型与求解器设计](lookup.md)：不可变 X–Y 定义、独立/内联 Lookup、插值/外推、编译求值与持久化；Run 级值通道、独立命名备选表/QDS/普通 Run、Lookup Model Parameter Current choice、单元素/混合 Parameter Panel 控件、Live 选择及 Run 选择持久化/tooltip/Apply/Compare 已实现。
+- [Lookup 参数与交互选择顶层设计](lookup-parameters.md)：命名备选表、Scenario Selection、Live/Interactive/MC/Sensitivity 分类选择及 Apply/Compare 边界；顶层语义已评审，独立备选表、Scenario Selection、Live/画布选择控件与 Run Apply/Compare 已实现，LookupShock 与分类实验待实施。
+- [Lookup 参数与备选表 UI 设计](lookup-parameter-ui.md)：备选表管理、Model Parameters 页、单元素 ComboBox、混合 Parameter Panel、Live、Run tooltip 与 Apply/Compare；整体设计已评审，第 1 步定义/设置 UI、第 2 步画布/Live 控件和第 3 步 Run 持久化/tooltip/Apply/Compare 均已实现。
 - [分配函数设计](allocation.md)：ALLOCATE BY PRIORITY 的批维映射、优先级分段分配和只读执行协议。
 - [纯时间输入函数设计](time-functions.md)：STEP/PULSE/PULSE TRAIN/RAMP、测试输入冻结、数组广播及参考验证。
 - [随机函数与 Run 随机流设计](random-functions.md)：RANDOM/NORMAL/LOGNORMAL/POISSON/EXPRND、种子、独立 Stream ID 和 Euler/RK4 取样。
@@ -59,7 +62,7 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [参数实验执行器](parameter-experiment-executor.md)：参数校验、实验矩阵、共享 Plan 的 Run 编排、不可变结果、摘要和 Controller variant 请求边界；先于 UI 验收。
 - [参数扫描 UI 设计](parameter-experiment-ui.md)：Independent/Cartesian 设置对话框、矩阵预览、逐 Case 摘要表与 Case 曲线视图；待评审。
 - [实时仿真设计](live-simulation.md)：slider 实时重算、latest-wins 会话、快照提升命名 Run、临时曲线叠加、输入变量画布外观区分与数值显示；待评审。
-- [Model Parameters 顶层设计](simulation-inputs.md)：逐元素参数声明、Literal 约束、设置页/公式编辑器双入口、元素 Slider、画布 Slider 面板、Sensitivity/Monte Carlo 与导入转换；顶层设计已定稿。
+- [Model Parameters 顶层设计](simulation-inputs.md)：逐元素参数声明、Literal 约束、设置页/公式编辑器双入口、元素 Slider/Lookup ComboBox、混合 Parameter Panel、Sensitivity/Monte Carlo 与导入转换；顶层设计已定稿。
 - [Model Parameters 实现设计](model-parameter-implementation.md)：统一 Literal 固定输入、参数角色快照、Plan/I/O/App 迁移和测试/profile 基线；已实现并完成双构建验收。
 - [Model Parameters 语义与测试矩阵](model-parameter-testing.md)：Literal/参数/Slider/实验的等价类、边界和持久回归门禁。
 - [随机分析输入与零参数 Monte Carlo](random-analysis-inputs.md)：零参数执行、默认系统随机逐 Case 种子、显式复现序列及 Sensitivity target/parameter 边界；零参数与 Case 种子已实现。
@@ -88,4 +91,4 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [Monte Carlo 分布计算设计](monte-carlo-analysis.md)：逐参数固定值或随机分布、默认 N=10000、同步进度、lazy 分布结果、时间分位数带、参数配置 QDS 持久化和 CSV 导出；已定稿，实施中。
 - [交互式仿真设计](interactive-simulation.md)：全部合法标量的直接当前值编辑、专用步进工具栏、Checkpoint 日志恢复、分支结果与 Snapshot；逐元素权限已删除，见 [编辑资格重构完成记录](../history/2026-12-14-interactive-editing-eligibility-done.md)；输入 UI 与持续 HOLD 均已实现。
 - [交互式恢复与回放讨论](interactive-replay.md)：复用 Run、Resume 不变量及与外部冲击的边界；讨论暂停，未实施。
-- [画布 Slider 面板设计](slider-groups.md)：同 View 多面板、紧凑两行控件、勾选成员、共享 CanvasWidgetItem、Layer/QDS/undo 和 Live 同步；已定稿，6B 实施中。
+- [画布 Parameter Panel 设计](slider-groups.md)：同 View 多面板、数值紧凑 Slider 与单行 Lookup ComboBox、勾选成员、共享 CanvasWidgetItem、Layer/QDS/undo 和 Live 同步；已实现并完成双构建验收。

@@ -26,6 +26,7 @@ class TestViewFiles : public QObject
 
 private slots:
     void multipleViewRoundTrip();
+    void sliderGroupReferencesFollowNoiseSeedRemapping();
     void monteCarloSettingsRoundTrip();
     void interactiveSimulationSettingsRoundTrip();
     void invalidNativeViews();
@@ -152,18 +153,22 @@ void TestViewFiles::multipleViewRoundTrip()
     QCOMPARE(static_cast<const ChartDefinition *>(mainChart)->data(), chartData);
     QCOMPARE(static_cast<const ChartDefinition *>(copyChart)->data(), chartData);
     QCOMPARE(main.position(mainChart->id()), Vec2({400.0, 300.0}));
+    const ModelElement *loadedAuxiliary = loaded.findByName(QStringLiteral("Variable1"));
+    QVERIFY(loadedAuxiliary);
+    SliderGroupDefinition::Data loadedSliderData = sliderData;
+    loadedSliderData.parameterIds = {loadedAuxiliary->id()};
     int mainSliderCount = 0;
     int copySliderCount = 0;
     for (const DocumentElement *element : main.projectedElements()) {
         if (element->kind() == ElementKind::SliderGroup) {
             ++mainSliderCount;
-            QCOMPARE(static_cast<const SliderGroupDefinition *>(element)->data(), sliderData);
+            QCOMPARE(static_cast<const SliderGroupDefinition *>(element)->data(), loadedSliderData);
         }
     }
     for (const DocumentElement *element : copy.projectedElements()) {
         if (element->kind() == ElementKind::SliderGroup) {
             ++copySliderCount;
-            QCOMPARE(static_cast<const SliderGroupDefinition *>(element)->data(), sliderData);
+            QCOMPARE(static_cast<const SliderGroupDefinition *>(element)->data(), loadedSliderData);
         }
     }
     QCOMPARE(mainSliderCount, 2);
@@ -178,6 +183,39 @@ void TestViewFiles::multipleViewRoundTrip()
     QVERIFY2(qds::io::DocumentFile::fromXml(secondXml, reloaded, reloadedWorkspace, &error), qPrintable(error));
     QCOMPARE(reloaded.views().size(), 3);
     QCOMPARE(reloadedWorkspace, loadedWorkspace);
+}
+
+void TestViewFiles::sliderGroupReferencesFollowNoiseSeedRemapping()
+{
+    Document document;
+    const EntityId rate = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    document.rename(rate, QStringLiteral("rate"));
+    document.setEquation(rate, QStringLiteral("2"));
+    QVERIFY(document.setModelParameter(rate, true));
+    const EntityId lookup = document.createLookup(kDefaultViewId);
+    document.rename(lookup, QStringLiteral("scale"));
+    const auto definition = LookupDefinition::create({0.0, 1.0}, {2.0, 2.0}, LookupKind::Continuous);
+    QVERIFY(definition && document.setLookup(lookup, *definition));
+    QVERIFY(document.setModelParameter(lookup, true));
+    QVERIFY(document.setNoiseSeed(12345));
+    SliderGroupDefinition::Data data;
+    data.parameterIds = {rate, lookup};
+    QVERIFY(document.createSliderGroup(kDefaultViewId, data) != 0);
+
+    QString error;
+    const QByteArray xml = qds::io::DocumentFile::toXml(document, {}, &error);
+    QVERIFY2(!xml.isEmpty(), qPrintable(error));
+    Document loaded;
+    qds::io::Workspace workspace;
+    QVERIFY2(qds::io::DocumentFile::fromXml(xml, loaded, workspace, &error), qPrintable(error));
+    const ModelElement *loadedRate = loaded.findByName(QStringLiteral("rate"));
+    const ModelElement *loadedLookup = loaded.findByName(QStringLiteral("scale"));
+    QVERIFY(loadedRate && loadedLookup);
+    QCOMPARE(loaded.noiseSeed(), std::optional<quint32>(12345));
+    const DocumentElement *panel = projectedKind(loaded.view(kDefaultViewId), ElementKind::SliderGroup);
+    QVERIFY(panel);
+    QCOMPARE(static_cast<const SliderGroupDefinition *>(panel)->data().parameterIds,
+        (QVector<EntityId> {loadedRate->id(), loadedLookup->id()}));
 }
 
 void TestViewFiles::monteCarloSettingsRoundTrip()

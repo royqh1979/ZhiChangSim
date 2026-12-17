@@ -28,7 +28,7 @@
 - 任意 Widget 画布容器或通用仪表盘；首版持久对象只有 Chart 与 画布 Slider 面板。
 - 快照输入值回写（把某快照的参数值写回 Document/滑块）；首版快照只冻结，不恢复。
 - 结构编辑期间的实时重算。
-- Lookup 命名备选表的下拉切换；后续作为 Lookup Model Parameter 依赖 Run 级 Lookup 值通道实现，见 [Lookup 设计](lookup.md#42-命名备选表与-lookup-model-parameter方向已确认未实施)。
+- Lookup 命名备选表的任意运行时 X/Y 编辑；命名备选表核心/QDS 已实现，Live ComboBox 由独立的 [Lookup 参数与备选表 UI 设计](lookup-parameter-ui.md) 分步实施，仍复用本文的同一会话与执行通道。
 - 拖动过程录制/回放。
 - Stock 初值和 Constant Flow 的 Model Parameter Slider；后续扩展只具有运行前固定参数语义，见 [Model Parameters](simulation-inputs.md)，不得在当前时间续算或充当 Interactive 当前值覆盖。
 
@@ -67,7 +67,7 @@ Simulation 菜单/工具栏新增 checkable QAction `Live simulation`（objectNa
 
 - Chart 画布对象：实时曲线作为各 Chart 图例中的独立 `Live` 项叠加在该图已选命名 Run 之上，使用固定区分色与虚线样式；每次 `liveRunReady` 整体替换上一条实时曲线。每张 Chart 是否显示 Live 独立设置，缩放/平移状态不因实时更新而复位。Live 中可通过既有 Chart Settings 改变量、类型或样式；这些纯 Chart 修改不推进任何模型定义/Plan revision、不启动额外 Worker，而是用当前 Live Run 立即重绘。
 - Run results 对话框：当前 Live Run 可用时，Graph、Data 和 Causes Strip 同时显示 Live 与全部已勾选命名 Run，状态行标识 Live；Graph/Causes 的命名序列先添加、Live 最后添加，Data 和 Compare Parameters 保持 Live 在前。会话关闭恢复局部选择的命名 Run。隐藏的结果对话框不为每次 Live 更新重建图表和表格，重新显示时一次性同步当前状态；只有可见对话框持续实时刷新。左侧 Run 列表把 Live 置顶为始终勾选、不可取消勾选的临时项，但不改变 Loaded、不进入 RunCatalog。Compare Parameters 仅在 Live 满足同一 Current 门禁时把它作为一个参数值列，不设基准、不计算 Difference；关闭 Live 后移除该列并恢复命名 Run 比较。
-- **Run Literal 值悬停提示**：Chart 图例与 Run 管理器条目悬停时，tooltip 列出该 Run 的**全部 Literal Values（含非参数固定定义）**，名称和数值使用 HTML 富文本；与当前文档值不同的项用区分色高亮（palette 新增颜色），基准是当前文档值、随拖动实时变化，回答“这条曲线和我现在的取值差在哪”。列表过长时超出部分省略并显示总数。命名 Run、快照和实时 Run 都适用同一 tooltip 规则；Live 只在 Chart 图例出现，不进入 Run 管理器。
+- **Run 输入悬停提示**：Chart 图例、Run results 数据集与 Run 管理器 Loaded 条目悬停时，tooltip 列出该 Run 的**全部 Literal Values（含非参数固定定义）**，随后列出 Lookup Model Parameters 的命名选择；名称和数值使用 HTML 富文本。能够访问当前 Document 时，与当前值/choiceKey 不同的项用区分色高亮，基准随拖动变化；Run Manager 无当前 Document 上下文时只展示历史记录。列表过长时超出部分省略并显示总数。命名 Run、快照和实时 Run 都适用同一共享 helper；Live 只在 Chart 图例和 Run results 临时项出现，不进入 Run 管理器。
 - 会话关闭、文档替换或编译失败时移除实时曲线；编译失败沿用现有 `compilationFailed` 诊断通道，不弹额外错误框。
 
 ## 5. 快照
@@ -75,7 +75,7 @@ Simulation 菜单/工具栏新增 checkable QAction `Live simulation`（objectNa
 快照把当前实时 Run 提升为命名 Run，是探索过程的"冻结帧"：
 
 - **建立时机与入口**：会话开启且当前存在成功的实时 Run 时可用；入口为 Simulation 菜单/工具栏的 `Take snapshot` action（objectName `snapshotAction`）。
-- **语义**：当前实时 Run 以自动生成的名称（Snapshot1、Snapshot2…，会话内递增、不与现有命名 Run 冲突）进入 RunCatalog 的命名 Run 集合，此后与普通命名 Run 完全同等：可由各 Chart 图例独立选择、由模态 Run 管理器管理、参与 Compare Parameters 和过期判定。`SimulationRun` 元数据已记录当次全部 Literal Values，因此快照同时冻结参数、固定定义值与结果曲线，不需要第二套快照数据结构。
+- **语义**：当前实时 Run 以自动生成的名称（Snapshot1、Snapshot2…，会话内递增、不与现有命名 Run 冲突）进入 RunCatalog 的命名 Run 集合，此后与普通命名 Run 完全同等：可由各 Chart 图例独立选择、由模态 Run 管理器管理、参与 Compare Parameters 和过期判定。`SimulationRun` 元数据已记录当次全部 Literal Values 和 Lookup 选择身份/显示名，因此快照同时冻结数值参数、Lookup 选择、固定定义值与结果曲线，不需要第二套快照数据结构。
 - **不修改 Document**：快照只是结果登记，不进撤销栈；建立后探索继续，实时曲线继续随拖动替换，已快照曲线作为命名 Run 保留。
 - **会话边界**：快照属于文档会话而非交互会话——关闭交互模式不影响已建立的快照；文档替换时随 RunCatalog 一起清空。
 - **持久性**：快照提升后即命名 Run，其落盘、重开文档后的列出/加载、重命名/删除统一由 [Run 持久化设计](run-persistence.md) 提供，本功能不含持久化特例。

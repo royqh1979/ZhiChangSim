@@ -1,5 +1,6 @@
 #include "DiagramItems.h"
 #include "DiagramPalette.h"
+#include "LookupChoicePresentation.h"
 #include "../../tests/profile/InteractiveCanvasProfile.h"
 
 #include <QFontMetrics>
@@ -349,6 +350,25 @@ QString literalValueText(const std::optional<double> &value)
     return value ? QString::number(*value, 'g', 15) : QString();
 }
 
+QString modelParameterChoiceText(const qds::core::ModelElement &variable)
+{
+    const auto *lookup = dynamic_cast<const qds::core::Lookup *>(&variable);
+    if (!lookup || !lookup->isModelParameter())
+        return {};
+    const qds::core::LookupAlternative *choice = lookup->alternatives().defaultAlternative();
+    return choice ? lookupChoiceDisplayText(lookup->alternatives(), *choice) : QString();
+}
+
+QString modelParameterToolTip(const qds::core::ModelElement &variable)
+{
+    const auto *lookup = dynamic_cast<const qds::core::Lookup *>(&variable);
+    if (!lookup || !lookup->isModelParameter())
+        return {};
+    const qds::core::LookupAlternative *choice = lookup->alternatives().defaultAlternative();
+    return choice ? lookup->displayName() + QStringLiteral("\n") + choice->displayName()
+            + QStringLiteral("\n") + choice->choiceKey() : QString();
+}
+
 }
 
 VariableItem::VariableItem(const qds::core::ModelElement &variable, const QPointF &position,
@@ -358,7 +378,9 @@ VariableItem::VariableItem(const qds::core::ModelElement &variable, const QPoint
     , m_name(previewName.isEmpty() ? variable.displayName() : previewName)
     , m_kind(variable.kind())
     , m_parameterValue(modelParameterValue(variable))
+    , m_parameterChoiceText(modelParameterChoiceText(variable))
 {
+    setToolTip(modelParameterToolTip(variable));
     setFlags(ItemIsMovable | ItemIsSelectable | ItemSendsGeometryChanges);
     setCursor(Qt::OpenHandCursor);
     setPos(position);
@@ -378,18 +400,18 @@ void paintHeldMarker(QPainter *painter, const QRectF &rect)
 }
 
 QSizeF variableBodySize(qds::core::ElementKind kind, const QString &name,
-    const std::optional<double> &literalValue, const QFont &font)
+    const QString &parameterText, const QFont &font)
 {
     if (kind == qds::core::ElementKind::Stock) {
         QSizeF size(120.0, 50.0);
-        if (literalValue)
+        if (!parameterText.isEmpty())
             size.setHeight(size.height() + QFontMetricsF(font).height() + 2.0);
         return size;
     }
     const QFontMetricsF metrics(font);
     QSizeF size(std::ceil(metrics.horizontalAdvance(name)) + 8.0, metrics.height() + 8.0);
-    if (literalValue) {
-        size.setWidth(qMax(size.width(), std::ceil(metrics.horizontalAdvance(literalValueText(literalValue))) + 8.0));
+    if (!parameterText.isEmpty()) {
+        size.setWidth(qMax(size.width(), std::ceil(metrics.horizontalAdvance(parameterText)) + 8.0));
         size.setHeight(size.height() + metrics.height() + 2.0);
     }
     return size;
@@ -399,13 +421,13 @@ QSizeF variableBodySize(qds::core::ElementKind kind, const QString &name,
 
 QRectF VariableItem::bodyRect() const
 {
-    const QSizeF size = variableBodySize(m_kind, m_name, m_parameterValue, labelFont());
+    const QSizeF size = variableBodySize(m_kind, m_name, parameterDisplayText(), labelFont());
     return QRectF(-size.width() / 2.0, -size.height() / 2.0, size.width(), size.height());
 }
 
 QRectF VariableItem::boundingRect() const
 {
-    const bool externalValue = m_simulationActive && m_simulationValue && !m_parameterValue;
+    const bool externalValue = m_simulationActive && m_simulationValue && !isModelParameter();
     const qreal bottom = externalValue ? QFontMetricsF(labelFont()).height() + 7.0 : 15.0;
     return bodyRect().adjusted(-5.0, -7.0, 5.0, bottom);
 }
@@ -414,7 +436,7 @@ QPainterPath VariableItem::shape() const
 {
     QPainterPath path;
     path.addRect(bodyRect());
-    if (m_simulationActive && m_simulationValue && !m_parameterValue)
+    if (m_simulationActive && m_simulationValue && !isModelParameter())
         path.addRect(valueRect());
     return path;
 }
@@ -423,16 +445,16 @@ QRectF VariableItem::labelRect() const
 {
     QRectF rect = bodyRect().adjusted(m_kind == qds::core::ElementKind::Stock ? 5.0 : 4.0, 0.0,
         m_kind == qds::core::ElementKind::Stock ? -5.0 : -4.0, 0.0);
-    if (m_parameterValue)
+    if (isModelParameter())
         rect.setHeight(QFontMetricsF(labelFont()).height() + 8.0);
     return rect;
 }
 
 QRectF VariableItem::valueRect() const
 {
-    if (!currentDisplayValue())
+    if (!currentDisplayText())
         return {};
-    if (!m_parameterValue) {
+    if (!isModelParameter()) {
         const QRectF body = bodyRect();
         return QRectF(body.left(), body.bottom(), body.width(), QFontMetricsF(labelFont()).height() + 2.0);
     }
@@ -467,14 +489,14 @@ void VariableItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *, QW
     }
 
     painter->setPen(m_simulationActive ? diagram_palette::EntityTextColor
-        : m_parameterValue ? diagram_palette::ModelParameterColor : diagram_palette::EntityTextColor);
+        : isModelParameter() ? diagram_palette::ModelParameterColor : diagram_palette::EntityTextColor);
     const QString label = painter->fontMetrics().elidedText(m_name, Qt::ElideRight, static_cast<int>(textRect.width()));
     painter->drawText(textRect, Qt::AlignCenter, label);
-    if (currentDisplayValue()) {
-        if (isSelected() && !m_parameterValue)
+    if (currentDisplayText()) {
+        if (isSelected() && !isModelParameter())
             painter->setPen(diagram_palette::SelectionColor);
         const QRectF value = valueRect();
-        const QString text = painter->fontMetrics().elidedText(literalValueText(currentDisplayValue()),
+        const QString text = painter->fontMetrics().elidedText(*currentDisplayText(),
             Qt::ElideRight, static_cast<int>(value.width()));
         painter->drawText(value, Qt::AlignCenter, text);
     }
@@ -495,16 +517,30 @@ QRectF VariableItem::heldMarkerRect() const
     return QRectF(bodyRect().right() - 16.0, bodyRect().top() + 2.0, 14.0, 14.0);
 }
 
+QString VariableItem::parameterDisplayText() const
+{
+    return m_parameterChoiceText.isEmpty() ? literalValueText(m_parameterValue) : m_parameterChoiceText;
+}
+
 std::optional<double> VariableItem::currentDisplayValue() const
 {
     return m_simulationActive ? m_simulationValue : m_parameterValue;
 }
 
+std::optional<QString> VariableItem::currentDisplayText() const
+{
+    if (m_simulationActive && m_simulationValue)
+        return literalValueText(m_simulationValue);
+    if (isModelParameter())
+        return parameterDisplayText();
+    return std::nullopt;
+}
+
 bool VariableItem::setSimulationValue(std::optional<double> value, bool active)
 {
     ++qds_interactive_canvas_profile::valueUpdates;
-    const bool geometryChanged = (m_simulationActive && m_simulationValue && !m_parameterValue)
-        != (active && value && !m_parameterValue);
+    const bool geometryChanged = (m_simulationActive && m_simulationValue && !isModelParameter())
+        != (active && value && !isModelParameter());
     if (geometryChanged) {
         ++qds_interactive_canvas_profile::geometryChanges;
         prepareGeometryChange();
@@ -530,12 +566,16 @@ QPointF VariableItem::boundaryPointToward(const QPointF &target) const
 void VariableItem::refresh(const qds::core::ModelElement &variable, const QPointF &position)
 {
     const std::optional<double> literalValue = modelParameterValue(variable);
-    const QSizeF nextSize = variableBodySize(variable.kind(), variable.displayName(), literalValue, labelFont());
+    const QString choiceText = modelParameterChoiceText(variable);
+    const QString parameterText = choiceText.isEmpty() ? literalValueText(literalValue) : choiceText;
+    const QSizeF nextSize = variableBodySize(variable.kind(), variable.displayName(), parameterText, labelFont());
     if (nextSize != bodyRect().size())
         prepareGeometryChange();
     m_name = (variable.displayName());
     m_kind = variable.kind();
     m_parameterValue = literalValue;
+    m_parameterChoiceText = choiceText;
+    setToolTip(modelParameterToolTip(variable));
     if (pos() != position)
         setPos(position);
     update();

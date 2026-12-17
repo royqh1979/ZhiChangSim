@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QString>
 #include <QVector>
 
 #include <cstddef>
@@ -50,6 +51,62 @@ private:
     LookupKind m_kind;
     QVector<double> m_x;
     QVector<double> m_y;
+};
+
+class LookupAlternative
+{
+public:
+    LookupAlternative(QString choiceKey, QString displayName, LookupDefinition definition)
+        : m_choiceKey(std::move(choiceKey))
+        , m_displayName(std::move(displayName))
+        , m_definition(std::move(definition))
+    {
+    }
+
+    const QString &choiceKey() const { return m_choiceKey; }
+    const QString &displayName() const { return m_displayName; }
+    const LookupDefinition &definition() const { return m_definition; }
+
+    bool operator==(const LookupAlternative &other) const
+    {
+        return m_choiceKey == other.m_choiceKey && m_displayName == other.m_displayName
+            && m_definition == other.m_definition;
+    }
+    bool operator!=(const LookupAlternative &other) const { return !(*this == other); }
+
+private:
+    QString m_choiceKey;
+    QString m_displayName;
+    LookupDefinition m_definition;
+};
+
+class LookupAlternatives
+{
+public:
+    static std::optional<LookupAlternatives> create(QVector<LookupAlternative> choices, QString defaultChoiceKey);
+
+    const QVector<LookupAlternative> &choices() const { return m_choices; }
+    const QString &defaultChoiceKey() const { return m_defaultChoiceKey; }
+    const LookupAlternative *find(const QString &choiceKey) const;
+    const LookupAlternative *defaultAlternative() const { return find(m_defaultChoiceKey); }
+    LookupAlternatives withDefaultDefinition(const LookupDefinition &definition) const;
+    std::optional<LookupAlternatives> withDefaultChoice(const QString &choiceKey) const;
+
+    bool operator==(const LookupAlternatives &other) const
+    {
+        return m_choices == other.m_choices && m_defaultChoiceKey == other.m_defaultChoiceKey;
+    }
+    bool operator!=(const LookupAlternatives &other) const { return !(*this == other); }
+
+private:
+    LookupAlternatives(QVector<LookupAlternative> choices, QString defaultChoiceKey)
+        : m_choices(std::move(choices))
+        , m_defaultChoiceKey(std::move(defaultChoiceKey))
+    {
+    }
+
+    QVector<LookupAlternative> m_choices;
+    QString m_defaultChoiceKey;
 };
 
 class SimulationLookupValues

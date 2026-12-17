@@ -3751,7 +3751,7 @@ SimulationCompileResult compileSimulationInternal(const Document &document, quin
         }
     }
 
-    DataCompilationResult data = compileDataSeries(document, externalSeries);
+    DataCompilationResult data = compileDataSeries(document, externalSeries, DataCompilationMode::Definitions);
     if (!data.issues.isEmpty()) {
         result.issues.append(data.issues);
         return result;
@@ -3763,6 +3763,7 @@ SimulationCompileResult compileSimulationInternal(const Document &document, quin
     }
     optimizeExpandedModel(*expanded.model, document);
     SimulationPlan plan;
+    planData(plan).m_hasDerivedData = !data.derivedData.isEmpty();
     planData(plan).m_model = std::move(*expanded.model);
     planData(plan).m_modelPlanRevision = modelPlanRevision;
     for (const ModelElement &element : document.model().elements()) {
@@ -4122,49 +4123,8 @@ SimulationDataPreparationResult prepareSimulationDataSnapshot(const SimulationPl
 {
     SimulationDataPreparationResult result;
     const QVector<DataLayout> &layouts = planData(plan).m_dataLayouts;
-    if (!context.dataOptions || !context.lookupValues || !context.literalValues
-        || context.dataOptions->size() != layouts.size()) {
-        result.issues.push_back({QString(), IssueSeverity::Error,
-            "Data preparation inputs do not match the simulation plan", "invalid-data-values", {}});
-        return result;
-    }
-    const SimulationDataPreparationBaseline *baseline = context.baseline;
-    if (baseline && (!baseline->dataSnapshot || !baseline->dataOptions || !baseline->lookupValues
-        || !baseline->literalValues || baseline->dataSnapshot->size() != layouts.size()
-        || baseline->dataOptions->size() != layouts.size())) {
-        result.issues.push_back({QString(), IssueSeverity::Error,
-            "Data preparation baseline does not match the simulation plan", "invalid-data-values", {}});
-        return result;
-    }
-
-    DataCompilationInput input;
-    input.reuseUnchangedDerived = baseline && *context.lookupValues == *baseline->lookupValues
-        && *context.literalValues == *baseline->literalValues;
-    for (int index = 0; index < layouts.size(); ++index) {
-        const DataLayout &layout = layouts[index];
-        const ModelElement *element = document.findByNameKey(layout.nameKey);
-        const DataInterpolationMode *mode = context.dataOptions->interpolationMode(static_cast<std::size_t>(index));
-        if (!element || element->kind() != ElementKind::Data || !mode) {
-            result.issues.push_back({layout.nameKey, IssueSeverity::Error,
-                "Data values do not match the simulation plan", "invalid-data-values", {}});
-            return result;
-        }
-        input.interpolationModes.insert(element->id(), *mode);
-        if (!baseline)
-            continue;
-        const DataSeries *previous = baseline->dataSnapshot->series(static_cast<std::size_t>(index));
-        const DataInterpolationMode *previousMode = baseline->dataOptions->interpolationMode(
-            static_cast<std::size_t>(index));
-        if (!previous || !previousMode) {
-            result.issues.push_back({layout.nameKey, IssueSeverity::Error,
-                "Data preparation baseline does not match the simulation plan", "invalid-data-values", {}});
-            return result;
-        }
-        input.previousSeries.insert(element->id(), *previous);
-        input.previousInterpolationModes.insert(element->id(), *previousMode);
-    }
-
-    DataCompilationResult data = compileDataSeries(document, context.externalSeries, &input);
+    DataCompilationResult data = compileDataSeries(document, context.externalSeries,
+        DataCompilationMode::Definitions);
     if (!data.issues.isEmpty()) {
         result.issues = std::move(data.issues);
         return result;
@@ -4181,8 +4141,6 @@ SimulationDataPreparationResult prepareSimulationDataSnapshot(const SimulationPl
         series.push_back(data.series.value(element->id()));
     }
     result.dataSnapshot = std::shared_ptr<const DataSnapshot>(new DataSnapshot(std::move(series)));
-    result.preparedDerivedCount = data.preparedDerivedCount;
-    result.reusedDerivedCount = data.reusedDerivedCount;
     return result;
 }
 
@@ -4219,6 +4177,13 @@ QVector<ModelIssue> validateSimulationAssertions(const Document &document)
     return issues;
 }
 
+SimulationRun SimulationRun::withLookupChoices(QVector<SimulationRunLookupChoice> choices) const
+{
+    SimulationRun copy = *this;
+    copy.m_lookupChoices = std::move(choices);
+    return copy;
+}
+
 SimulationRun SimulationRun::withInteractiveEditLog(QVector<InteractiveEditEntry> entries) const
 {
     SimulationRun copy = *this;
@@ -4244,6 +4209,14 @@ std::optional<SimulationRun> SimulationRun::fromData(SimulationRunData data)
         if (!std::isfinite(time))
             return std::nullopt;
     }
+    QSet<QString> lookupChoiceNames;
+    for (const SimulationRunLookupChoice &choice : data.lookupChoices) {
+        if (choice.lookupDisplayName.isEmpty() || choice.lookupNameKey.isEmpty()
+            || choice.choiceKey.isEmpty() || choice.choiceDisplayName.isEmpty()
+            || lookupChoiceNames.contains(choice.lookupNameKey))
+            return std::nullopt;
+        lookupChoiceNames.insert(choice.lookupNameKey);
+    }
     SimulationRun run;
     run.m_id = data.id;
     run.m_name = std::move(data.name);
@@ -4255,6 +4228,7 @@ std::optional<SimulationRun> SimulationRun::fromData(SimulationRunData data)
     run.m_issues = std::move(data.issues);
     run.m_endTime = data.endTime;
     run.m_literalValues = std::move(data.literalValues);
+    run.m_lookupChoices = std::move(data.lookupChoices);
     run.m_interactiveEditLog = std::move(data.interactiveEditLog);
     run.m_histories.resize(data.variables.size());
     for (int index = 0; index < data.variables.size(); ++index) {
@@ -4348,6 +4322,15 @@ std::optional<double> SimulationRun::literalValue(const QString &nameKey) const
     return found == m_literalValues.constEnd() ? std::nullopt : std::optional<double>(found.value());
 }
 
+std::optional<SimulationRunLookupChoice> SimulationRun::lookupChoice(const QString &nameKey) const
+{
+    for (const SimulationRunLookupChoice &choice : m_lookupChoices) {
+        if (choice.lookupNameKey == nameKey)
+            return choice;
+    }
+    return std::nullopt;
+}
+
 namespace {
 
 SimulationLiteralValues sourceLiteralValues(const SimulationPlan &plan)
@@ -4425,6 +4408,52 @@ struct SimulationCheckpoint {
     quint64 estimatedBytes = 0;
 };
 
+DataModel runDataModel(const SimulationPlan &plan, const DataSnapshot &dataSnapshot,
+    const SimulationDataOptions &dataOptions, const SimulationLookupValues &lookupValues,
+    const SimulationLiteralValues &literalValues)
+{
+    DataModel model;
+    const PlanData &data = planData(plan);
+    model.dimensions = data.m_model.dimensions();
+    model.settings = plan.settings();
+    QHash<EntityId, int> dataIndices;
+    for (int index = 0; index < data.m_dataLayouts.size(); ++index)
+        dataIndices.insert(data.m_dataLayouts[index].owner, index);
+    for (const ExpandedVariable &element : data.m_model.variables()) {
+        DataElement item;
+        item.id = element.id();
+        item.kind = element.kind();
+        item.displayName = element.displayName();
+        item.nameKey = element.nameKey();
+        item.formula = &element.formula();
+        item.elementEquations = &element.elementEquations();
+        item.literalVariable = element.kind() == ElementKind::Variable
+            && numericLiteralValue(element.formula()).has_value();
+        const auto literal = literalValues.constFind(element.nameKey());
+        if (item.literalVariable && literal != literalValues.constEnd())
+            item.literalOverride = *literal;
+        if (element.kind() == ElementKind::Lookup) {
+            const auto index = data.m_lookupIndices.constFind(element.id());
+            if (index != data.m_lookupIndices.constEnd())
+                item.lookup = lookupValues.lookup(*index);
+        }
+        if (element.kind() == ElementKind::Data) {
+            const int index = dataIndices.value(element.id(), -1);
+            if (index >= 0) {
+                item.dimensions = data.m_dataLayouts[index].dimensions;
+                const DataSeries *series = dataSnapshot.series(static_cast<std::size_t>(index));
+                item.rawSeries = series;
+                item.externalSeries = series;
+                if (const DataInterpolationMode *mode = dataOptions.interpolationMode(static_cast<std::size_t>(index)))
+                    item.interpolationMode = *mode;
+            }
+        }
+        model.elements.push_back(item);
+    }
+    model.reindex();
+    return model;
+}
+
 class SimulationExecution
 {
 public:
@@ -4478,8 +4507,10 @@ private:
         Failed
     };
 
+    bool initializeData();
+
     const SimulationPlan &m_plan;
-    const DataSnapshot &m_dataSnapshot;
+    DataSnapshot m_dataSnapshot;
     const SimulationDataOptions &m_dataOptions;
     const SimulationLookupValues &m_lookupValues;
     SimulationLiteralValues m_literalValues;
@@ -4667,6 +4698,39 @@ SimulationRun SimulationRunner::run(const Cancellation &cancelled)
     return execution.execute(cancelled);
 }
 
+bool SimulationExecution::initializeData()
+{
+    if (!planData(m_plan).m_hasDerivedData)
+        return true;
+
+    const DataModel model = runDataModel(m_plan, m_dataSnapshot, m_dataOptions, m_lookupValues, m_literalValues);
+    DataCompilationResult initialized = compileDataSeries(model);
+    if (!initialized.issues.isEmpty()) {
+        m_status = ExecutionStatus::Failed;
+        run.m_status = SimulationRunStatus::Failed;
+        run.m_endTime = m_plan.settings().initialTime();
+        run.m_issues.append(initialized.issues);
+        return false;
+    }
+    QVector<DataSeries> series;
+    const QVector<DataLayout> &layouts = planData(m_plan).m_dataLayouts;
+    series.reserve(layouts.size());
+    for (const DataLayout &layout : layouts) {
+        const auto found = initialized.series.constFind(layout.owner);
+        if (found == initialized.series.constEnd()) {
+            m_status = ExecutionStatus::Failed;
+            run.m_status = SimulationRunStatus::Failed;
+            run.m_endTime = m_plan.settings().initialTime();
+            run.m_issues.push_back({layout.nameKey, IssueSeverity::Error,
+                "Data initialization did not produce a series", "data-initialization", {}});
+            return false;
+        }
+        series.push_back(*found);
+    }
+    m_dataSnapshot = DataSnapshot(std::move(series));
+    return true;
+}
+
 SimulationRun SimulationExecution::execute(const SimulationRunner::Cancellation &cancelled)
 {
 #ifdef QDS_PROFILE_SIMULATION_TIMING
@@ -4704,6 +4768,9 @@ bool SimulationExecution::initialize(const SimulationRunner::Cancellation &input
                 element->unit(), element->kind(), m_plan.scalarLiteralTargetKind(id)));
         }
     }
+
+    if (!initializeData())
+        return false;
 
     if (!context.valueArena.configureGlobals(planData(m_plan).m_outputOrder.size(), 3)) {
         m_status = ExecutionStatus::Failed;

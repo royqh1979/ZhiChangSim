@@ -1,5 +1,6 @@
 #include "RunManagerDialog.h"
 
+#include "RunInputTooltip.h"
 #include "SimulationResultsPage.h"
 
 #include <QAction>
@@ -42,7 +43,8 @@ QTreeWidgetItem *runItem(const RunCatalogEntry &entry, bool checkable, QTreeWidg
         item->setText(3, entry.diagnostic);
         item->setText(4, entry.filePath.isEmpty() ? QObject::tr("Memory only") : entry.filePath);
     }
-    item->setToolTip(0, entry.filePath);
+    item->setToolTip(0, entry.run
+        ? runInputToolTip(*entry.run, nullptr, parent->palette().color(QPalette::Highlight)) : entry.filePath);
     return item;
 }
 

@@ -2,6 +2,7 @@
 
 #include "CausesStripWidget.h"
 #include "DocumentController.h"
+#include "RunInputTooltip.h"
 #include "RunsCompareModel.h"
 #include "SeriesTable.h"
 #include "SimulationTableModel.h"
@@ -81,6 +82,7 @@ SimulationResultsWidget::SimulationResultsWidget(SimulationController *controlle
     , m_chart(new TimeSeriesChartWidget(this))
     , m_causesStrip(new CausesStripWidget(this))
     , m_runsCompareModel(new RunsCompareModel(this))
+    , m_compareStatusLabel(new QLabel(this))
     , m_runsCompareTable(new QTableView(this))
     , m_tabs(new QTabWidget(this))
     , m_interactiveResults(new QTableWidget(m_tabs))
@@ -118,12 +120,21 @@ SimulationResultsWidget::SimulationResultsWidget(SimulationController *controlle
     m_tabs->addTab(m_chart, tr("Chart"));
     m_tabs->addTab(tablePage, tr("Data"));
     m_tabs->addTab(m_causesStrip, tr("Causes"));
+    m_compareStatusLabel->setObjectName(QStringLiteral("compareStatusLabel"));
+    m_compareStatusLabel->setWordWrap(true);
+    m_compareStatusLabel->hide();
     m_runsCompareTable->setObjectName(QStringLiteral("runsCompareTable"));
     m_runsCompareTable->setModel(m_runsCompareModel);
     m_runsCompareTable->setSelectionBehavior(QAbstractItemView::SelectItems);
     m_runsCompareTable->setAlternatingRowColors(true);
     m_runsCompareTable->horizontalHeader()->setStretchLastSection(true);
-    m_tabs->addTab(m_runsCompareTable, tr("Compare"));
+    auto *comparePage = new QWidget(m_tabs);
+    auto *compareLayout = new QVBoxLayout(comparePage);
+    compareLayout->setContentsMargins(0, 0, 0, 0);
+    compareLayout->setSpacing(0);
+    compareLayout->addWidget(m_compareStatusLabel);
+    compareLayout->addWidget(m_runsCompareTable);
+    m_tabs->addTab(comparePage, tr("Compare Parameters"));
     m_interactiveResults->setObjectName(QStringLiteral("interactiveResultsTable"));
     m_interactiveResults->setColumnCount(6);
     m_interactiveResults->setHorizontalHeaderLabels({tr("Variable"), tr("Initial value"), tr("Current value"),
@@ -154,6 +165,7 @@ SimulationResultsWidget::SimulationResultsWidget(SimulationController *controlle
     connect(m_controller, &SimulationController::workbenchVariableChanged, this, &SimulationResultsWidget::refreshWorkbench);
     connect(m_controller, &QObject::destroyed, this, &SimulationResultsWidget::refreshRuns);
     connect(m_document, &DocumentController::documentChanged, this, &SimulationResultsWidget::refreshModelVariables);
+    connect(m_document, &DocumentController::documentChanged, this, &SimulationResultsWidget::refreshRunToolTips);
     connect(m_document, &QObject::destroyed, this, &SimulationResultsWidget::refreshModelVariables);
     connect(m_variableCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this]() {
         if (!m_refreshing && m_controller) {
@@ -203,7 +215,7 @@ void SimulationResultsWidget::showCausesStrip()
 
 void SimulationResultsWidget::showRunsCompare()
 {
-    m_tabs->setCurrentWidget(m_runsCompareTable);
+    m_tabs->setCurrentWidget(m_runsCompareTable->parentWidget());
 }
 
 void SimulationResultsWidget::showEvent(QShowEvent *event)
@@ -325,6 +337,7 @@ void SimulationResultsWidget::refreshWorkbench()
     const std::shared_ptr<const SimulationRun> interactiveRun = m_controller
         && m_controller->interactiveSimulationEnabled() ? m_controller->interactiveRun() : nullptr;
     updateLiveDatasetItem(liveRun ? liveRun : interactiveRun);
+    refreshRunToolTips();
     const QString workbenchName = m_controller ? m_controller->workbenchNameKey() : QString();
     m_variableCombo->clear();
     int selectedIndex = -1;
@@ -383,7 +396,15 @@ void SimulationResultsWidget::refreshWorkbench()
     m_chart->applyRunPresentation(m_controller);
     refreshRunColors();
     refreshCauses(plottedRuns, nameKey);
-    m_runsCompareModel->setRuns(tableRuns);
+    if (m_controller && m_document) {
+        m_runsCompareModel->setRuns(tableRuns, m_document->document(), *m_controller);
+        m_compareStatusLabel->setText(m_runsCompareModel->statusMessage());
+        m_compareStatusLabel->setVisible(!m_compareStatusLabel->text().isEmpty());
+    } else {
+        m_runsCompareModel->clear();
+        m_compareStatusLabel->clear();
+        m_compareStatusLabel->hide();
+    }
     refreshInteractiveResults();
     refreshTable();
     m_refreshing = false;
@@ -493,6 +514,27 @@ void SimulationResultsWidget::refreshTable()
         rows.push_back(std::move(values));
     }
     m_table->setRows(rows);
+}
+
+void SimulationResultsWidget::refreshRunToolTips()
+{
+    for (int row = 0; row < m_datasetsList->count(); ++row) {
+        QListWidgetItem *item = m_datasetsList->item(row);
+        const RunId id = item->data(Qt::UserRole).toULongLong();
+        std::shared_ptr<const SimulationRun> run;
+        if (id == 0 && m_controller) {
+            run = m_controller->liveSimulationEnabled() ? m_controller->liveRun() : m_controller->interactiveRun();
+        } else if (m_controller) {
+            for (const RunCatalogEntry &entry : m_controller->runEntries()) {
+                if (entry.id == id && entry.loaded && entry.run) {
+                    run = entry.run;
+                    break;
+                }
+            }
+        }
+        item->setToolTip(run ? runInputToolTip(*run, m_document ? &m_document->document() : nullptr,
+            palette().color(QPalette::Highlight)) : QString());
+    }
 }
 
 void SimulationResultsWidget::refreshRunColors()

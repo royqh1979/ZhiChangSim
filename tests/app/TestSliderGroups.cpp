@@ -2,6 +2,8 @@
 #include "DiagramScene.h"
 #include "DiagramView.h"
 #include "MainWindow.h"
+#include "ModelParameterChoice.h"
+#include "ModelParameterControl.h"
 #include "ModelParameterSlider.h"
 #include "DefinitionEditorDialogs.h"
 #include "EquationEditor.h"
@@ -49,6 +51,36 @@ EntityId createModelParameter(DocumentController &controller, const QString &nam
     return id;
 }
 
+EntityId createLookupParameter(DocumentController &controller, const QString &name, const QPointF &position,
+    bool duplicateNames = false)
+{
+    const EntityId id = controller.createLookup(position);
+    controller.renameElement(id, name);
+    const auto base = LookupDefinition::create({0.0, 1.0}, {1.0, 1.0}, LookupKind::Continuous);
+    const auto high = LookupDefinition::create({0.0, 1.0}, {3.0, 3.0}, LookupKind::Continuous);
+    if (!base || !high)
+        return 0;
+    const auto alternatives = LookupAlternatives::create({
+        LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *base),
+        LookupAlternative(QStringLiteral("high"), duplicateNames ? QStringLiteral("Base") : QStringLiteral("High"), *high)},
+        QStringLiteral("base"));
+    if (!alternatives || !controller.setLookupAlternatives(id, *alternatives)
+        || !controller.setModelParameter(id, true))
+        return 0;
+    return id;
+}
+
+ModelParameterChoice *elementParameterChoice(DiagramScene *scene)
+{
+    for (QGraphicsItem *item : scene->items()) {
+        auto *proxy = qgraphicsitem_cast<QGraphicsProxyWidget *>(item);
+        if (proxy && proxy->widget())
+            if (auto *choice = qobject_cast<ModelParameterChoice *>(proxy->widget()))
+                return choice;
+    }
+    return nullptr;
+}
+
 ModelParameterSlider *elementParameterSlider(DiagramScene *scene)
 {
     for (QGraphicsItem *item : scene->items()) {
@@ -86,6 +118,9 @@ private slots:
     void settingsAndLock();
     void creationAndPersistence();
     void modelParameterTypesAndInvalidation();
+    void lookupParameterControls();
+    void lookupCreationSettingsAndPersistence();
+    void lookupControlLifetime();
 };
 
 void TestSliderGroups::controllerLifecycle()
@@ -206,8 +241,8 @@ void TestSliderGroups::panelLayoutAndSynchronization()
     QCOMPARE(items[0]->widget()->rowCount(), 2);
     QCOMPARE(items[1]->widget()->rowCount(), 2);
 
-    ModelParameterSlider *firstSlider = items[0]->widget()->sliderAt(0);
-    ModelParameterSlider *otherSlider = items[1]->widget()->sliderAt(0);
+    auto *firstSlider = qobject_cast<ModelParameterSlider *>(items[0]->widget()->controlAt(0));
+    auto *otherSlider = qobject_cast<ModelParameterSlider *>(items[1]->widget()->controlAt(0));
     QSlider *input = firstSlider->findChild<QSlider *>(QStringLiteral("modelParameterSlider"));
     QSlider *otherInput = otherSlider->findChild<QSlider *>(QStringLiteral("modelParameterSlider"));
     QVERIFY(input && otherInput);
@@ -288,17 +323,17 @@ void TestSliderGroups::settingsAndLock()
     context.setScreenPos(QPoint(100, 100));
     QApplication::sendEvent(scene, &context);
     QTRY_COMPARE(item->widget()->rowCount(), 1);
-    QCOMPARE(item->widget()->sliderAt(0)->parameterId(), coverage);
+    QCOMPARE(item->widget()->controlAt(0)->parameterId(), coverage);
     QCOMPARE(static_cast<const SliderGroupDefinition *>(controller->document().find(id))->data().parameterIds,
         (QVector<EntityId> {coverage}));
 
-    QSlider *slider = item->widget()->sliderAt(0)->findChild<QSlider *>(QStringLiteral("modelParameterSlider"));
+    QSlider *slider = item->widget()->controlAt(0)->findChild<QSlider *>(QStringLiteral("modelParameterSlider"));
     QAction *lockAction = window.findChild<QAction *>(QStringLiteral("lockAction"));
     lockAction->trigger();
     QVERIFY(scene->editingLocked());
     QVERIFY(slider->isEnabled());
     const QPointF lockedPosition = item->pos();
-    QLabel *name = item->widget()->sliderAt(0)->findChild<QLabel *>(QStringLiteral("modelParameterName"));
+    QLabel *name = item->widget()->controlAt(0)->findChild<QLabel *>(QStringLiteral("modelParameterName"));
     const QPoint center = name->rect().center();
     QMouseEvent press(QEvent::MouseButtonPress, center, name->mapToGlobal(center), Qt::LeftButton,
         Qt::LeftButton, Qt::NoModifier);
@@ -502,7 +537,7 @@ void TestSliderGroups::modelParameterTypesAndInvalidation()
     QVERIFY(panel != 0);
     SliderGroupItem *group = sliderItems(scene).front();
     QCOMPARE(group->widget()->rowCount(), 2);
-    QSlider *stockSlider = group->widget()->sliderAt(0)->findChild<QSlider *>(QStringLiteral("modelParameterSlider"));
+    QSlider *stockSlider = group->widget()->controlAt(0)->findChild<QSlider *>(QStringLiteral("modelParameterSlider"));
     QVERIFY(stockSlider);
     stockSlider->setValue(stockSlider->maximum());
     QCOMPARE(static_cast<const Stock *>(controller->document().find(stock))->initialEquation(), QStringLiteral("20"));
@@ -515,7 +550,7 @@ void TestSliderGroups::modelParameterTypesAndInvalidation()
     group->widget()->setReadOnly(true);
     group->widget()->setReadOnly(false);
     QVERIFY(!stockSlider->isEnabled());
-    QCOMPARE(group->widget()->sliderAt(0)->findChild<QLabel *>(QStringLiteral("modelParameterCompactValue"))->text(),
+    QCOMPARE(group->widget()->controlAt(0)->findChild<QLabel *>(QStringLiteral("modelParameterCompactValue"))->text(),
         QStringLiteral("—"));
     QVERIFY(controller->setModelParameter(stock, true));
     QVERIFY(stockSlider->isEnabled());
@@ -542,6 +577,251 @@ void TestSliderGroups::modelParameterTypesAndInvalidation()
     typeEditor.accept();
     QCOMPARE(controller->document().find(rate)->kind(), ElementKind::Data);
     QVERIFY(!controller->document().isModelParameter(rate));
+}
+
+void TestSliderGroups::lookupParameterControls()
+{
+    MainWindow window;
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto *controller = window.findChild<DocumentController *>();
+    auto *scene = window.findChild<DiagramScene *>();
+    const EntityId rate = createModelParameter(*controller, QStringLiteral("rate"), QStringLiteral("2"), QPointF());
+    const EntityId lookup = createLookupParameter(*controller, QStringLiteral("Demand Curve"), QPointF(180.0, 0.0));
+    QVERIFY(rate && lookup);
+    SliderGroupDefinition::Data data;
+    data.parameterIds = {rate, lookup};
+    const EntityId first = controller->createSliderGroup(data, QPointF(300.0, 250.0));
+    const EntityId second = controller->createSliderGroup(data, QPointF(700.0, 250.0));
+    QVERIFY(first && second);
+    const QList<SliderGroupItem *> panels = sliderItems(scene);
+    QCOMPARE(panels.size(), 2);
+    QCOMPARE(panels[0]->widget()->rowCount(), 2);
+    QVERIFY(qobject_cast<ModelParameterSlider *>(panels[0]->widget()->controlAt(0)));
+    auto *choiceControl = qobject_cast<ModelParameterChoice *>(panels[0]->widget()->controlAt(1));
+    auto *otherChoiceControl = qobject_cast<ModelParameterChoice *>(panels[1]->widget()->controlAt(1));
+    QVERIFY(choiceControl && otherChoiceControl);
+    QComboBox *choice = choiceControl->findChild<QComboBox *>(QStringLiteral("modelParameterChoice"));
+    QComboBox *otherChoice = otherChoiceControl->findChild<QComboBox *>(QStringLiteral("modelParameterChoice"));
+    QVERIFY(choice && otherChoice);
+    QCOMPARE(choice->count(), 2);
+    QCOMPARE(choice->currentData().toString(), QStringLiteral("base"));
+    QCOMPARE(choice->cursor().shape(), Qt::PointingHandCursor);
+    QCOMPARE(choiceControl->findChild<QLabel *>(QStringLiteral("modelParameterName"))->cursor().shape(),
+        Qt::OpenHandCursor);
+    auto *lookupItem = dynamic_cast<VariableItem *>(scene->item(lookup));
+    QVERIFY(lookupItem && lookupItem->isModelParameter());
+    QCOMPARE(lookupItem->parameterDisplayText(), QStringLiteral("Base"));
+    QVERIFY(!lookupItem->valueRect().isEmpty());
+
+    const int undoCount = controller->undoStack().count();
+    const quint64 definitionRevision = controller->definitionRevision();
+    const quint64 planRevision = controller->planRevision();
+    choice->setCurrentIndex(choice->findData(QStringLiteral("high")));
+    QCOMPARE(static_cast<const Lookup *>(controller->document().find(lookup))->alternatives().defaultChoiceKey(),
+        QStringLiteral("base"));
+    QCOMPARE(controller->undoStack().count(), undoCount);
+    choice->showPopup();
+    QTRY_VERIFY(choice->view()->isVisible());
+    const QRect highRect = choice->view()->visualRect(choice->model()->index(choice->currentIndex(), 0));
+    QVERIFY(!highRect.isEmpty());
+    QWidget *popupViewport = choice->view()->viewport();
+    const QPoint popupPoint = highRect.center();
+    const QPoint popupGlobal = popupViewport->mapToGlobal(popupPoint);
+    QMouseEvent popupPress(QEvent::MouseButtonPress, popupPoint, popupGlobal, Qt::LeftButton,
+        Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(popupViewport, &popupPress);
+    QMouseEvent popupRelease(QEvent::MouseButtonRelease, popupPoint, popupGlobal, Qt::LeftButton,
+        Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(popupViewport, &popupRelease);
+    QTRY_COMPARE(static_cast<const Lookup *>(controller->document().find(lookup))->alternatives().defaultChoiceKey(),
+        QStringLiteral("high"));
+    QCOMPARE(controller->undoStack().count(), undoCount + 1);
+    QCOMPARE(controller->definitionRevision(), definitionRevision);
+    QCOMPARE(controller->planRevision(), planRevision);
+    QCOMPARE(otherChoice->currentData().toString(), QStringLiteral("high"));
+    QCOMPARE(lookupItem->parameterDisplayText(), QStringLiteral("High"));
+    emit choice->activated(choice->currentIndex());
+    QCOMPARE(controller->undoStack().count(), undoCount + 1);
+    controller->undoStack().undo();
+    QCOMPARE(otherChoice->currentData().toString(), QStringLiteral("base"));
+    controller->undoStack().redo();
+    QCOMPARE(otherChoice->currentData().toString(), QStringLiteral("high"));
+
+    QAction *lock = window.findChild<QAction *>(QStringLiteral("lockAction"));
+    lock->trigger();
+    scene->clearSelection();
+    scene->item(lookup)->setSelected(true);
+    ModelParameterChoice *single = elementParameterChoice(scene);
+    QVERIFY(single && single->isVisible());
+    QCOMPARE(single->parameterId(), lookup);
+    QVERIFY(single->findChild<QComboBox *>(QStringLiteral("modelParameterChoice"))->isEnabled());
+    QVERIFY(choice->isEnabled());
+    QPointer<ModelParameterChoice> replacedSingle = single;
+    scene->clearSelection();
+    scene->item(rate)->setSelected(true);
+    QVERIFY(elementParameterSlider(scene));
+    QTRY_VERIFY(replacedSingle.isNull());
+    scene->clearSelection();
+    scene->item(lookup)->setSelected(true);
+    single = elementParameterChoice(scene);
+    QVERIFY(single && single->isVisible());
+
+    QVERIFY(controller->setLayerState(controller->document().view(kDefaultViewId).defaultLayerId(),
+        true, true, true));
+    QVERIFY(!single->isVisible());
+    QVERIFY(!choice->isEnabled());
+    QVERIFY(controller->setLayerState(controller->document().view(kDefaultViewId).defaultLayerId(),
+        true, true, false));
+    QVERIFY(single->isVisible());
+    QVERIFY(choice->isEnabled());
+
+    QVERIFY(controller->setModelParameter(lookup, false));
+    QVERIFY(!single->isVisible());
+    QVERIFY(!choice->isEnabled());
+    QCOMPARE(choice->currentText(), QStringLiteral("—"));
+    QVERIFY(static_cast<const SliderGroupDefinition *>(controller->document().find(first))->data().parameterIds.contains(lookup));
+    QVERIFY(controller->setModelParameter(lookup, true));
+    QVERIFY(single->isVisible());
+    QVERIFY(choice->isEnabled());
+    QCOMPARE(choice->currentData().toString(), QStringLiteral("high"));
+
+    const auto *lookupDefinition = static_cast<const Lookup *>(controller->document().find(lookup));
+    QVector<LookupAlternative> alternatives = lookupDefinition->alternatives().choices();
+    alternatives[1] = LookupAlternative(QStringLiteral("high"), QStringLiteral("Base"),
+        alternatives[1].definition());
+    const auto renamed = LookupAlternatives::create(alternatives, QStringLiteral("high"));
+    QVERIFY(renamed && controller->setLookupAlternatives(lookup, *renamed));
+    QCOMPARE(choice->itemText(choice->findData(QStringLiteral("high"))), QStringLiteral("Base [high]"));
+    QVERIFY(choice->itemData(choice->findData(QStringLiteral("high")), Qt::ToolTipRole).toString().contains(
+        QStringLiteral("high")));
+    const QString longName = QStringLiteral("Demand Curve With A Very Long Descriptive Name");
+    controller->renameElement(lookup, longName);
+    QLabel *choiceName = choiceControl->findChild<QLabel *>(QStringLiteral("modelParameterName"));
+    QVERIFY(choiceName);
+    QCOMPARE(choiceName->toolTip(), longName);
+    QVERIFY(choiceName->text().size() < longName.size());
+
+    controller->removeElements({lookup});
+    QVERIFY(!single->isVisible());
+    QCOMPARE(panels[0]->widget()->rowCount(), 1);
+    QVERIFY(!static_cast<const SliderGroupDefinition *>(controller->document().find(first))->data().parameterIds.contains(lookup));
+}
+
+void TestSliderGroups::lookupCreationSettingsAndPersistence()
+{
+    MainWindow window;
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto *controller = window.findChild<DocumentController *>();
+    auto *scene = window.findChild<DiagramScene *>();
+    const EntityId rate = createModelParameter(*controller, QStringLiteral("rate"), QStringLiteral("2"), QPointF());
+    const EntityId lookup = createLookupParameter(*controller, QStringLiteral("Demand Curve"), QPointF(180.0, 0.0));
+    const EntityId plain = controller->createVariable(ElementKind::Variable, QPointF(360.0, 0.0));
+    controller->renameElement(plain, QStringLiteral("plain"));
+    controller->setEquation(plain, QStringLiteral("1"));
+    QVERIFY(rate && lookup && plain);
+    QAction *create = window.findChild<QAction *>(QStringLiteral("sliderGroupAction"));
+    QVERIFY(create);
+    QCOMPARE(create->text(), QStringLiteral("Parameter Panel"));
+
+    scene->clearSelection();
+    scene->item(lookup)->setSelected(true);
+    const EntityId selectedOnly = scene->createElementAt(ElementKind::SliderGroup, QPointF(300.0, 250.0));
+    QVERIFY(selectedOnly);
+    QCOMPARE(static_cast<const SliderGroupDefinition *>(controller->document().find(selectedOnly))->data().parameterIds,
+        (QVector<EntityId> {lookup}));
+    scene->clearSelection();
+    scene->item(plain)->setSelected(true);
+    const EntityId all = scene->createElementAt(ElementKind::SliderGroup, QPointF(700.0, 250.0));
+    QVERIFY(all);
+    QCOMPARE(static_cast<const SliderGroupDefinition *>(controller->document().find(all))->data().parameterIds.size(), 2);
+
+    const auto *group = static_cast<const SliderGroupDefinition *>(controller->document().find(all));
+    SliderGroupSettingsDialog settings(controller, group->data());
+    QCOMPARE(settings.windowTitle(), QStringLiteral("Parameter Panel Settings"));
+    auto *list = settings.findChild<QListWidget *>(QStringLiteral("sliderGroupParameterList"));
+    QVERIFY(list);
+    QCOMPARE(list->count(), 2);
+    bool foundLookup = false;
+    for (int row = 0; row < list->count(); ++row) {
+        QListWidgetItem *entry = list->item(row);
+        if (entry->data(Qt::UserRole).toULongLong() == lookup) {
+            foundLookup = true;
+            QVERIFY(entry->toolTip().contains(QStringLiteral("Lookup Tables")));
+            QVERIFY(entry->checkState() == Qt::Checked);
+        }
+    }
+    QVERIFY(foundLookup);
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("parameters.qds"));
+    QVERIFY(window.saveFile(path));
+    MainWindow reopened;
+    reopened.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&reopened));
+    QVERIFY(reopened.openFile(path));
+    const QList<SliderGroupItem *> restored = sliderItems(reopened.findChild<DiagramScene *>());
+    QCOMPARE(restored.size(), 2);
+    int choiceControls = 0;
+    int numericControls = 0;
+    for (SliderGroupItem *item : restored) {
+        for (int row = 0; row < item->widget()->rowCount(); ++row) {
+            if (qobject_cast<ModelParameterChoice *>(item->widget()->controlAt(row)))
+                ++choiceControls;
+            if (qobject_cast<ModelParameterSlider *>(item->widget()->controlAt(row)))
+                ++numericControls;
+        }
+    }
+    QCOMPARE(choiceControls, 2);
+    QCOMPARE(numericControls, 1);
+}
+
+void TestSliderGroups::lookupControlLifetime()
+{
+    auto *controller = new DocumentController;
+    const EntityId lookup = createLookupParameter(*controller, QStringLiteral("Demand Curve"), QPointF());
+    QVERIFY(lookup);
+    auto *choice = new ModelParameterChoice(controller);
+    choice->selectParameter(lookup);
+    QVERIFY(choice->isVisible());
+    delete controller;
+    QVERIFY(!choice->isVisible());
+    delete choice;
+
+    controller = new DocumentController;
+    const EntityId selected = createLookupParameter(*controller, QStringLiteral("Demand Curve"), QPointF());
+    auto *scene = new DiagramScene(controller);
+    scene->setEditingLocked(true);
+    scene->item(selected)->setSelected(true);
+    QPointer<ModelParameterChoice> single = elementParameterChoice(scene);
+    QVERIFY(single);
+    controller->replaceDocument(Document());
+    QTRY_VERIFY(single.isNull());
+    delete scene;
+
+    controller = new DocumentController;
+    const EntityId remaining = createLookupParameter(*controller, QStringLiteral("Demand Curve"), QPointF());
+    scene = new DiagramScene(controller);
+    scene->setEditingLocked(true);
+    scene->item(remaining)->setSelected(true);
+    single = elementParameterChoice(scene);
+    QVERIFY(single);
+    delete controller;
+    delete scene;
+    QTRY_VERIFY(single.isNull());
+
+    controller = new DocumentController;
+    const EntityId finalLookup = createLookupParameter(*controller, QStringLiteral("Demand Curve"), QPointF());
+    scene = new DiagramScene(controller);
+    scene->setEditingLocked(true);
+    scene->item(finalLookup)->setSelected(true);
+    single = elementParameterChoice(scene);
+    QVERIFY(single);
+    delete scene;
+    QTRY_VERIFY(single.isNull());
+    delete controller;
 }
 
 QObject *createTestSliderGroups()

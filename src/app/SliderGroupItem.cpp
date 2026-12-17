@@ -3,12 +3,28 @@
 #include "DocumentController.h"
 #include "SliderGroupWidget.h"
 
+#include <QComboBox>
 #include <QContextMenuEvent>
 #include <QGraphicsProxyWidget>
 #include <QGraphicsSceneMouseEvent>
 #include <QGraphicsView>
 #include <QMouseEvent>
 #include <QSlider>
+
+namespace {
+
+bool isParameterInputWidget(QWidget *widget)
+{
+    if (qobject_cast<QSlider *>(widget))
+        return true;
+    for (QWidget *current = widget; current; current = current->parentWidget()) {
+        if (qobject_cast<QComboBox *>(current))
+            return true;
+    }
+    return false;
+}
+
+}
 
 SliderGroupItem::SliderGroupItem(const qds::core::SliderGroupDefinition &group, DocumentController *controller,
     const QPointF &position, QGraphicsItem *parent)
@@ -53,7 +69,7 @@ void SliderGroupItem::installDragForwarding()
 {
     const QList<QWidget *> widgets = m_widget->findChildren<QWidget *>();
     for (QWidget *widget : widgets) {
-        if (qobject_cast<QSlider *>(widget))
+        if (isParameterInputWidget(widget))
             continue;
         widget->installEventFilter(this);
         widget->setCursor(Qt::OpenHandCursor);
@@ -104,7 +120,7 @@ bool SliderGroupItem::eventFilter(QObject *watched, QEvent *event)
     }
     const QEvent::Type type = event->type();
     if ((type == QEvent::MouseButtonPress || type == QEvent::MouseMove || type == QEvent::MouseButtonRelease)
-        && !qobject_cast<QSlider *>(watched)) {
+        && !isParameterInputWidget(qobject_cast<QWidget *>(watched))) {
         auto *mouse = static_cast<QMouseEvent *>(event);
         if (mouse->button() == Qt::LeftButton || mouse->buttons() & Qt::LeftButton) {
             forwardMouse(mouse);

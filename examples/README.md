@@ -15,13 +15,13 @@
 ### 可试验功能
 
 - 三类 Model Parameters：Variable 数值、Stock 初值和 Constant Flow。
-- 元素 Slider、集中 Slider 面板、Canvas Chart。
+- 元素 Slider、集中 Parameter Panel、Canvas Chart。
 - Live simulation、Snapshot、Euler/RK4 和单位语义。
 
 ### 操作与预期
 
 1. 直接 Run，Chart 显示茶汤温度随时间变化。
-2. 开启 **Live simulation**，在画布下方 Slider 面板调整 `Characteristic Time`、`Room Temperature`、`Teacup Temperature` 初值或 `Heating Rate`；曲线随最新输入重新计算。
+2. 开启 **Live simulation**，在画布下方 Parameter Panel 调整 `Characteristic Time`、`Room Temperature`、`Teacup Temperature` 初值或 `Heating Rate`；曲线随最新输入重新计算。
 3. 点击 **Take snapshot**，把当前实时结果保存为命名 Run。
 4. 在 **Simulation settings → Integration Method** 切换 Euler 和 RK4，比较相同输入下的结果。
 
@@ -37,17 +37,17 @@
 
 - 完整 Stock/Flow/Connector 模型、STEP 和负反馈环。
 - 多 View、Layer、Model 面板和公式依赖分析。
-- 多 Run、Run 持久化、Apply Model Parameters from Run、现有 Runs Compare。
+- 多 Run、Run 持久化、Apply Model Parameters from Run、Compare Parameters。
 - Live、Interactive、Snapshot、Causes Strip、Causes/Uses Tree、Causal Chain、Loop Analysis、Units Check。
 - Sensitivity 和预配置的 Monte Carlo 分布计算。
 
 ### 操作与预期
 
 1. Run 后观察 `Inventory` 和 `Workforce`：销售在第 20 个月发生阶跃，库存先下降，随后经生产与招聘反馈恢复。
-2. `Default` View 的 **Controls** Layer 包含集中 Slider 面板；`Analysis` View 保留同一模型的另一份投影。切换 View 不会复制模型定义。
+2. `Default` View 的 **Controls** Layer 包含集中 Parameter Panel；`Analysis` View 保留同一模型的另一份投影。切换 View 不会复制模型定义。
 3. 开启 Live，调整 `productivity`、`inventory coverage` 或两个调整时间，观察曲线；建立 Snapshot 后可再次 Run 形成另一组历史结果。
 4. 在 Run results 的 Run 列表右键选择一个 Current Run，执行 **Apply Model Parameters from Run**；当前参数按该 Run 更新，不自动开始新 Run。
-5. 使用当前 **Runs Compare** 查看既有数值 Constant 比较。Compare Parameters 的更名与扩展属于另行设计的功能，本示例不声称其已经实现。
+5. 使用 **Compare Parameters** 并列查看多个 Current Run 的 Model Parameters；不设置基准或计算差值，Outdated/Unknown Run 不列参数值。
 6. 开启 **Interactive simulation**，选择标量元素后编辑当前值，使用 Forward/Backward、Hold/Unhold 和 Edit history；终点可保存含编辑日志的 Snapshot。
 7. 使用 Model 菜单中的因果树、使用树、因果链、Loop Analysis 和 Units Check 分析同一模型。
 8. 使用 **Sensitivity to all...** 选择一个或多个目标并运行双向扰动。
@@ -74,7 +74,7 @@
 
 ### 业务背景
 
-基础需求由 `Demand Curve` 给出：TIME=0、5、10 时分别为 0、60、100。`Policy Step` 表示第 5 时刻增加的 20 单位政策需求，`Random Shock` 表示额外随机扰动，`Total Demand` 是三者之和。
+基础需求由 `Demand Curve` 给出：默认 Base 表在 TIME=0、5、10 时分别为 0、60、100；另有 High 备选表，使用不同的 X 网格和 Extrapolate 类型，表示更强的需求情景。两组表以稳定 choiceKey 和默认选择保存在同一 QDS 中。`Policy Step` 表示第 5 时刻增加的 20 单位政策需求，`Random Shock` 表示额外随机扰动，`Demand Scale` 是默认值为 1 的数值 Model Parameter，`Total Demand` 是三者之和乘以该比例。
 
 ### 操作与预期
 
@@ -82,7 +82,11 @@
 2. Run 后查看 `Curve Demand`：TIME=2.5 时为 30，TIME=10 时为 100。
 3. `Policy Step` 在 TIME=5 时从 0 变为 20。
 4. `Random Shock` 使用 `RANDOM UNIFORM(0,20,0)`；模型固定 NOISE SEED=12345，因此重复 Run 可复现。
-5. 将 Lookup 改为 Extrapolate 或 Discrete，比较域外和阶梯行为。Lookup 本身不单独产生输出序列，应查看调用它的变量。
+5. 将默认 Base 表改为 Extrapolate 或 Discrete，比较域外和阶梯行为；保存、撤销或复制元素时 High 表应保持不变。Lookup 本身不单独产生输出序列，应查看调用它的变量。
+6. 重开 QDS，确认 Base/High 和默认 Base 均保留。Definition Editor 可通过 Add/Rename/Remove 管理备选表，编辑当前表不会影响其它表。
+7. 在 Simulation Settings → Model Parameters 的 Lookup Tables 分组中，把 `Demand Curve` 的 Current choice 改为 High 并 Apply；再次 Run 后 `Curve Demand` 在 TIME=2.5、10 分别为 50、120。切回 Base 可恢复原结果。
+8. 画布下方的混合 Parameter Panel 同时包含数值 `Demand Scale` Slider 和 `Demand Curve` ComboBox。开启 Live 后切换 Base/High 或调整比例，图表从 initialTime 重新计算；未选中的 `Demand Curve` 元素也持续显示当前 choice。
+9. 分别以 Base/High 创建命名 Run 或 Snapshot，在 **Compare Parameters** 中并列查看 `Demand Scale` 数值和 `Demand Curve` 选择；Run 输入 tooltip 显示 Lookup parameters。对一个 Current Run 执行 **Apply Model Parameters from Run** 可同时恢复数值和 Lookup choice，保存的 `.qdsrun` 重载后仍保留选择记录。
 
 ## 5. External Sales：外部 CSV 与缺失数据
 

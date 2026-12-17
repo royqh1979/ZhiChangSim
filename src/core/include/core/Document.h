@@ -28,6 +28,7 @@ struct ElementSnapshot {
     QString unit;
     QString comment;
     std::optional<LookupDefinition> lookup;
+    std::optional<LookupAlternatives> lookupAlternatives;
     std::optional<SimulationRange> parameterRange;
     std::optional<BoundaryCheck> boundaryCheck;
     bool modelParameter = false;
@@ -51,7 +52,8 @@ struct ElementSnapshot {
         return id == other.id && kind == other.kind && displayName == other.displayName && equation == other.equation
             && dimensions == other.dimensions && elementEquations == other.elementEquations
             && initialEquation == other.initialEquation && unit == other.unit && comment == other.comment
-            && lookup == other.lookup && dataInterpolation == other.dataInterpolation && rawSeries == other.rawSeries
+            && lookup == other.lookup && lookupAlternatives == other.lookupAlternatives
+            && dataInterpolation == other.dataInterpolation && rawSeries == other.rawSeries
             && content == other.content && parameterRange == other.parameterRange && modelParameter == other.modelParameter
             && boundaryCheck == other.boundaryCheck
             && flowEndpoints == other.flowEndpoints && loopKind == other.loopKind
@@ -180,6 +182,8 @@ public:
     bool setChart(EntityId id, ChartDefinition::Data data);
     bool setSliderGroup(EntityId id, SliderGroupDefinition::Data data);
     bool setLookup(EntityId id, const std::optional<LookupDefinition> &lookup);
+    bool setLookupAlternatives(EntityId id, const LookupAlternatives &alternatives);
+    bool setModelParameterChoice(EntityId id, const QString &choiceKey);
     bool setParameterRange(EntityId id, const std::optional<SimulationRange> &range);
     bool setBoundaryCheck(EntityId id, const BoundaryCheck &boundary);
     bool setModelParameter(EntityId id, bool parameter);

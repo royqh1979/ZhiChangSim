@@ -66,6 +66,7 @@
 #include <QHBoxLayout>
 #include <QGraphicsSceneMouseEvent>
 #include <QImageReader>
+#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -438,6 +439,9 @@ private slots:
     void actionIcons();
     void unifiedIdUndoRedo();
     void lookupClipboardUndo();
+    void lookupAlternativesEditorAndClipboard();
+    void lookupAlternativesDraftEditor();
+    void lookupParameterChoiceEditorRevision();
     void modifierDragOperations();
     void ctrlDragCopyPreview();
     void fileDropOpen();
@@ -447,7 +451,7 @@ private slots:
     void pngExportAndClipboard();
     void workspaceRestore();
     void simulationControls();
-    void externalDataReloadAction();
+    void externalDataAnalysisActions();
     void mdlStyleUiSimulation();
     void lockAndModelParameterSlider();
     void wfinvModelParameterSliderDrag();
@@ -4297,7 +4301,7 @@ void TestEditor::toolbarClickPreviewPlacement()
         if (toolAction && toolAction->actionGroup() == selectAction->actionGroup())
             actualToolOrder.push_back(toolAction->text());
     }
-    QCOMPARE(actualToolOrder, QStringList({"Select", "Variable", "Stock", "Flow", "Connector", "Comment", "Loop Identifier", "Canvas Chart", "Slider Group"}));
+    QCOMPARE(actualToolOrder, QStringList({"Select", "Variable", "Stock", "Flow", "Connector", "Comment", "Loop Identifier", "Canvas Chart", "Parameter Panel"}));
     QAction *lockAction = toolWindow.findChild<QAction *>(QStringLiteral("lockAction"));
     QVERIFY(lockAction);
     QVERIFY(editToolBar->actions().indexOf(lockAction) >= 0);
@@ -4915,7 +4919,7 @@ void TestEditor::lookupClipboardUndo()
     QVERIFY(definition && controller.setLookup(id, definition));
     QVERIFY(controller.document().find(id)->kind() == ElementKind::Lookup);
     const auto *model = dynamic_cast<const ModelElement *>(controller.document().find(id));
-    QVERIFY(model && model->lookup() == definition);
+    QVERIFY(model && model->lookup() && *model->lookup() == *definition);
 
     controller.undoStack().undo();
     model = dynamic_cast<const ModelElement *>(controller.document().find(id));
@@ -4923,19 +4927,210 @@ void TestEditor::lookupClipboardUndo()
     QCOMPARE(model->lookup()->x(), (QVector<double> {0.0, 1.0}));
     controller.undoStack().redo();
     model = dynamic_cast<const ModelElement *>(controller.document().find(id));
-    QVERIFY(model && model->lookup() == definition);
+    QVERIFY(model && model->lookup() && *model->lookup() == *definition);
 
     const ClipboardData copied = controller.copyElements({id});
     const QVector<EntityId> pasted = controller.pasteClipboard(copied, QPointF(100.0, 100.0));
     QCOMPARE(pasted.size(), std::size_t(1));
     model = dynamic_cast<const ModelElement *>(controller.document().find(pasted.front()));
-    QVERIFY(model && model->lookup() == definition);
+    QVERIFY(model && model->lookup() && *model->lookup() == *definition);
 
     controller.removeElements({id});
     QVERIFY(!controller.document().find(id));
     controller.undoStack().undo();
     model = dynamic_cast<const ModelElement *>(controller.document().find(id));
-    QVERIFY(model && model->lookup() == definition);
+    QVERIFY(model && model->lookup() && *model->lookup() == *definition);
+}
+
+void TestEditor::lookupAlternativesEditorAndClipboard()
+{
+    DocumentController controller;
+    const EntityId id = controller.createLookup(QPointF());
+    const auto base = LookupDefinition::create({0.0, 1.0}, {0.0, 1.0}, LookupKind::Continuous);
+    const auto high = LookupDefinition::create({0.0, 1.0}, {2.0, 4.0}, LookupKind::Continuous);
+    QVERIFY(base && high);
+    const auto original = LookupAlternatives::create({
+        LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *base),
+        LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *high)}, QStringLiteral("high"));
+    QVERIFY(original);
+    QVERIFY(controller.setLookupAlternatives(id, *original));
+
+    ModelElementEditorDialog dialog(&controller, id);
+    auto *points = dialog.findChild<QTableWidget *>(QStringLiteral("lookupPoints"));
+    QVERIFY(points);
+    QCOMPARE(points->item(1, 1)->text(), QStringLiteral("4"));
+    points->item(1, 1)->setText(QStringLiteral("8"));
+    dialog.accept();
+    QCOMPARE(dialog.result(), QDialog::Accepted);
+    const auto *lookup = dynamic_cast<const Lookup *>(controller.document().find(id));
+    QVERIFY(lookup);
+    QCOMPARE(lookup->alternatives().choices().size(), 2);
+    QCOMPARE(lookup->alternatives().choices()[0].definition(), *base);
+    QCOMPARE(lookup->alternatives().defaultChoiceKey(), QStringLiteral("high"));
+    QCOMPARE(lookup->alternatives().defaultAlternative()->definition().y(), (QVector<double> {2.0, 8.0}));
+    const LookupAlternatives edited = lookup->alternatives();
+
+    controller.undoStack().undo();
+    lookup = dynamic_cast<const Lookup *>(controller.document().find(id));
+    QVERIFY(lookup && lookup->alternatives() == *original);
+    controller.undoStack().redo();
+    lookup = dynamic_cast<const Lookup *>(controller.document().find(id));
+    QVERIFY(lookup && lookup->alternatives() == edited);
+
+    const ClipboardData copied = controller.copyElements({id});
+    const QVector<EntityId> pasted = controller.pasteClipboard(copied, QPointF(100.0, 100.0));
+    QCOMPARE(pasted.size(), 1);
+    lookup = dynamic_cast<const Lookup *>(controller.document().find(pasted.front()));
+    QVERIFY(lookup && lookup->alternatives() == edited);
+    controller.removeElements({id});
+    controller.undoStack().undo();
+    lookup = dynamic_cast<const Lookup *>(controller.document().find(id));
+    QVERIFY(lookup && lookup->alternatives() == edited);
+}
+
+void TestEditor::lookupAlternativesDraftEditor()
+{
+    DocumentController controller;
+    const EntityId id = controller.createLookup(QPointF());
+    const auto base = LookupDefinition::create({0.0, 1.0}, {0.0, 1.0}, LookupKind::Continuous);
+    const auto high = LookupDefinition::create({0.0, 1.0}, {2.0, 4.0}, LookupKind::Continuous);
+    QVERIFY(base && high);
+    const auto alternatives = LookupAlternatives::create({
+        LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *base),
+        LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *high)}, QStringLiteral("base"));
+    QVERIFY(alternatives && controller.setLookupAlternatives(id, *alternatives));
+    const ElementSnapshot original = *controller.document().capture(id);
+
+    const auto enterName = [](QPushButton *button, QDialog *owner, const QString &name) {
+        QTimer::singleShot(0, owner, [name]() {
+            auto *input = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
+            QVERIFY(input);
+            input->findChild<QLineEdit *>()->setText(name);
+            input->accept();
+        });
+        button->click();
+    };
+    const auto acceptWarning = [](QAbstractButton *button, QDialog *owner) {
+        QTimer::singleShot(0, owner, []() {
+            if (auto *warning = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+                warning->accept();
+        });
+        button->click();
+    };
+
+    ModelElementEditorDialog dialog(&controller, id);
+    auto *combo = dialog.findChild<QComboBox *>(QStringLiteral("lookupAlternative"));
+    auto *add = dialog.findChild<QPushButton *>(QStringLiteral("addLookupAlternative"));
+    auto *rename = dialog.findChild<QPushButton *>(QStringLiteral("renameLookupAlternative"));
+    auto *remove = dialog.findChild<QPushButton *>(QStringLiteral("removeLookupAlternative"));
+    auto *defaultChoice = dialog.findChild<QCheckBox *>(QStringLiteral("lookupDefaultChoice"));
+    auto *parameter = dialog.findChild<QCheckBox *>(QStringLiteral("modelParameter"));
+    auto *points = dialog.findChild<QTableWidget *>(QStringLiteral("lookupPoints"));
+    QVERIFY(combo && add && rename && remove && defaultChoice && parameter && points);
+    QCOMPARE(combo->count(), 2);
+    QVERIFY(defaultChoice->isChecked());
+    QVERIFY(!defaultChoice->isEnabled());
+    QVERIFY(parameter->isEnabled());
+    QWidget *lookupPage = points->parentWidget();
+    QCOMPARE(defaultChoice->mapTo(lookupPage, QPoint(0, 0)).x(), points->mapTo(lookupPage, QPoint(0, 0)).x());
+
+    parameter->setChecked(true);
+    QCOMPARE(defaultChoice->text(), QStringLiteral("Current choice"));
+    enterName(add, &dialog, QStringLiteral("Medium"));
+    QCOMPARE(combo->count(), 3);
+    QCOMPARE(combo->currentText(), QStringLiteral("Medium"));
+    const QString newKey = combo->currentData().toString();
+    enterName(rename, &dialog, QStringLiteral("High"));
+    QCOMPARE(combo->currentData().toString(), newKey);
+    QCOMPARE(combo->currentText(), QStringLiteral("High [%1]").arg(newKey));
+    defaultChoice->setChecked(true);
+    acceptWarning(remove, &dialog);
+    QCOMPARE(combo->count(), 3);
+
+    combo->setCurrentIndex(0);
+    emit combo->activated(0);
+    defaultChoice->setChecked(true);
+    const int middle = combo->findData(newKey);
+    QVERIFY(middle >= 0);
+    combo->setCurrentIndex(middle);
+    emit combo->activated(middle);
+    remove->click();
+    QCOMPARE(combo->count(), 2);
+    QCOMPARE(combo->currentText(), QStringLiteral("Base"));
+
+    points->item(1, 0)->setText(QStringLiteral("-1"));
+    const int highIndex = combo->findText(QStringLiteral("High"));
+    QTimer::singleShot(0, &dialog, []() {
+        if (auto *warning = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+            warning->accept();
+    });
+    combo->setCurrentIndex(highIndex);
+    emit combo->activated(highIndex);
+    QCOMPARE(combo->currentText(), QStringLiteral("Base"));
+    dialog.reject();
+    QCOMPARE(*controller.document().capture(id), original);
+
+    ModelElementEditorDialog accepted(&controller, id);
+    combo = accepted.findChild<QComboBox *>(QStringLiteral("lookupAlternative"));
+    defaultChoice = accepted.findChild<QCheckBox *>(QStringLiteral("lookupDefaultChoice"));
+    parameter = accepted.findChild<QCheckBox *>(QStringLiteral("modelParameter"));
+    parameter->setChecked(true);
+    enterName(accepted.findChild<QPushButton *>(QStringLiteral("addLookupAlternative")), &accepted,
+        QStringLiteral("Medium"));
+    enterName(accepted.findChild<QPushButton *>(QStringLiteral("renameLookupAlternative")), &accepted,
+        QStringLiteral("Middle"));
+    defaultChoice->setChecked(true);
+    const int commandCount = controller.undoStack().count();
+    accepted.accept();
+    QCOMPARE(accepted.result(), QDialog::Accepted);
+    QCOMPARE(controller.undoStack().count(), commandCount + 1);
+    const auto *lookup = dynamic_cast<const Lookup *>(controller.document().find(id));
+    QVERIFY(lookup && lookup->isModelParameter());
+    QCOMPARE(lookup->alternatives().choices().size(), 3);
+    QCOMPARE(lookup->alternatives().defaultAlternative()->displayName(), QStringLiteral("Middle"));
+    QCOMPARE(lookup->alternatives().choices()[0].definition(), *base);
+    QCOMPARE(lookup->alternatives().choices()[1].definition(), *high);
+    const LookupAlternatives applied = lookup->alternatives();
+    controller.undoStack().undo();
+    QCOMPARE(*controller.document().capture(id), original);
+    controller.undoStack().redo();
+    lookup = dynamic_cast<const Lookup *>(controller.document().find(id));
+    QVERIFY(lookup && lookup->alternatives() == applied);
+
+    DocumentController single;
+    const EntityId singleId = single.createLookup(QPointF());
+    ModelElementEditorDialog singleDialog(&single, singleId);
+    QVERIFY(!singleDialog.findChild<QPushButton *>(QStringLiteral("removeLookupAlternative"))->isEnabled());
+}
+
+void TestEditor::lookupParameterChoiceEditorRevision()
+{
+    DocumentController controller;
+    const EntityId id = controller.createLookup(QPointF());
+    const auto base = LookupDefinition::create({0.0, 1.0}, {0.0, 1.0}, LookupKind::Continuous);
+    const auto high = LookupDefinition::create({0.0, 1.0}, {2.0, 4.0}, LookupKind::Continuous);
+    QVERIFY(base && high);
+    const auto alternatives = LookupAlternatives::create({
+        LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *base),
+        LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *high)}, QStringLiteral("base"));
+    QVERIFY(alternatives && controller.setLookupAlternatives(id, *alternatives));
+    QVERIFY(controller.setModelParameter(id, true));
+    const quint64 definitionRevision = controller.definitionRevision();
+    const quint64 planRevision = controller.planRevision();
+
+    ModelElementEditorDialog dialog(&controller, id);
+    auto *choice = dialog.findChild<QComboBox *>(QStringLiteral("lookupAlternative"));
+    auto *current = dialog.findChild<QCheckBox *>(QStringLiteral("lookupDefaultChoice"));
+    choice->setCurrentIndex(1);
+    emit choice->activated(1);
+    current->setChecked(true);
+    dialog.accept();
+    QCOMPARE(dialog.result(), QDialog::Accepted);
+    const auto *lookup = dynamic_cast<const Lookup *>(controller.document().find(id));
+    QVERIFY(lookup && lookup->isModelParameter());
+    QCOMPARE(lookup->alternatives().defaultChoiceKey(), QStringLiteral("high"));
+    QCOMPARE(controller.definitionRevision(), definitionRevision);
+    QCOMPARE(controller.planRevision(), planRevision);
 }
 
 void TestEditor::modifierDragOperations()
@@ -5434,7 +5629,7 @@ void TestEditor::simulationControls()
     QVERIFY(scene->item(invalidStock)->isSelected());
 }
 
-void TestEditor::externalDataReloadAction()
+void TestEditor::externalDataAnalysisActions()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -5457,9 +5652,8 @@ void TestEditor::externalDataReloadAction()
     auto *runAction = window.findChild<QAction *>(QStringLiteral("runAction"));
     auto *reloadAction = window.findChild<QAction *>(QStringLiteral("reloadExternalDataAction"));
     auto *runName = window.findChild<QComboBox *>(QStringLiteral("runNameCombo"));
-    QVERIFY(documents && simulation && runAction && reloadAction && runName);
+    QVERIFY(documents && simulation && runAction && !reloadAction && runName);
     documents->replaceDocument(std::move(model));
-    QVERIFY(reloadAction->isEnabled());
     runAction->trigger();
     QTRY_COMPARE(simulation->status(), SimulationSessionStatus::Completed);
     QTRY_VERIFY(!simulation->isBusy());
@@ -5470,25 +5664,16 @@ void TestEditor::externalDataReloadAction()
     QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
     QCOMPARE(file.write(content), content.size());
     file.close();
-    reloadAction->trigger();
-    QCOMPARE(simulation->status(), SimulationSessionStatus::Idle);
-    QCOMPARE(simulation->compilationCount(), quint64(1));
-    QCOMPARE(simulation->dataPreparationCount(), quint64(2));
-    runName->setCurrentText(QStringLiteral("reloaded"));
+    runName->setCurrentText(QStringLiteral("new analysis"));
     runAction->trigger();
     QTRY_COMPARE(simulation->status(), SimulationSessionStatus::Completed);
     QTRY_VERIFY(!simulation->isBusy());
     QCOMPARE(simulation->lastRun()->series("input"), (QVector<double> {30.0, 50.0}));
+    QCOMPARE(simulation->compilationCount(), quint64(1));
+    QCOMPARE(simulation->dataPreparationCount(), quint64(2));
+    QCOMPARE(simulation->externalDataAnalysisCount(), quint64(2));
+    QCOMPARE(simulation->externalFileReadCount(), quint64(2));
     QCOMPARE(original.series("input"), (QVector<double> {3.0, 5.0}));
-
-    auto *liveAction = window.findChild<QAction *>(QStringLiteral("liveSimulationAction"));
-    QVERIFY(liveAction);
-    liveAction->trigger();
-    QTRY_VERIFY(simulation->liveSimulationEnabled() && !simulation->isBusy());
-    QVERIFY(!reloadAction->isEnabled());
-    liveAction->trigger();
-    QTRY_VERIFY(!simulation->liveSimulationEnabled());
-    QVERIFY(reloadAction->isEnabled());
 }
 
 void TestEditor::mdlStyleUiSimulation()
@@ -6810,16 +6995,25 @@ void TestEditor::runsCompare()
     simulation->configureDocument(directory.filePath(QStringLiteral("compare.qds")), false, {});
     const EntityId stock = controller->createVariable(ElementKind::Stock, QPointF());
     controller->setInitialEquation(stock, QStringLiteral("100"));
+    QVERIFY(controller->setModelParameter(stock, true));
     const EntityId alpha = controller->createVariable(ElementKind::Variable, QPointF());
     controller->renameElement(alpha, QStringLiteral("alpha"));
     controller->setEquation(alpha, QStringLiteral("2"));
     controller->setUnit(alpha, QStringLiteral("unit"));
-    const EntityId legacy = controller->createVariable(ElementKind::Variable, QPointF());
-    controller->renameElement(legacy, QStringLiteral("legacy"));
-    controller->setEquation(legacy, QStringLiteral("5"));
-    const EntityId shared = controller->createVariable(ElementKind::Variable, QPointF());
-    controller->renameElement(shared, QStringLiteral("shared"));
-    controller->setEquation(shared, QStringLiteral("1"));
+    QVERIFY(controller->setModelParameter(alpha, true));
+    const EntityId fixed = controller->createVariable(ElementKind::Variable, QPointF());
+    controller->renameElement(fixed, QStringLiteral("fixed"));
+    controller->setEquation(fixed, QStringLiteral("5"));
+    const EntityId lookup = controller->createLookup(QPointF(200.0, 0.0));
+    controller->renameElement(lookup, QStringLiteral("Demand Curve"));
+    const auto baseDefinition = LookupDefinition::create({0.0, 1.0}, {2.0, 2.0}, LookupKind::Continuous);
+    const auto highDefinition = LookupDefinition::create({0.0, 1.0}, {3.0, 3.0}, LookupKind::Continuous);
+    const auto alternatives = baseDefinition && highDefinition
+        ? LookupAlternatives::create({LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *baseDefinition),
+              LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *highDefinition)}, QStringLiteral("base"))
+        : std::nullopt;
+    QVERIFY(alternatives && controller->setLookupAlternatives(lookup, *alternatives));
+    QVERIFY(controller->setModelParameter(lookup, true));
     controller->setSimulationSettings({0.0, 1.0, 1.0, 1.0});
 
     QVERIFY(simulation->start(QStringLiteral("base")));
@@ -6829,23 +7023,13 @@ void TestEditor::runsCompare()
     auto *table = window.findChild<QTableView *>(QStringLiteral("runsCompareTable"));
     auto *model = qobject_cast<RunsCompareModel *>(table->model());
     QVERIFY(table && model);
-    window.findChild<QAction *>(QStringLiteral("runsCompareAction"))->trigger();
-    QCOMPARE(model->rowCount(), 0);
-
-    controller->setEquation(alpha, QStringLiteral("3"));
-    controller->removeElements({legacy});
-    const EntityId added = controller->createVariable(ElementKind::Variable, QPointF());
-    controller->renameElement(added, QStringLiteral("new constant"));
-    controller->setEquation(added, QStringLiteral("4"));
-    QVERIFY(simulation->start(QStringLiteral("expanded")));
-    QTRY_COMPARE(simulation->status(), SimulationSessionStatus::Completed);
-    QTRY_VERIFY(!simulation->isBusy());
-    QCOMPARE(simulation->runs().size(), 2);
-    QTRY_COMPARE(model->rowCount(), 4);
-    QCOMPARE(model->columnCount(), 5);
+    QAction *compareAction = window.findChild<QAction *>(QStringLiteral("runsCompareAction"));
+    QCOMPARE(compareAction->text(), QStringLiteral("Compare Parameters"));
+    compareAction->trigger();
+    QCOMPARE(model->rowCount(), 3);
+    QCOMPARE(model->columnCount(), 3);
+    QCOMPARE(model->headerData(0, Qt::Horizontal).toString(), QStringLiteral("Parameter"));
     QCOMPARE(model->headerData(2, Qt::Horizontal).toString(), QStringLiteral("base"));
-    QCOMPARE(model->headerData(3, Qt::Horizontal).toString(), QStringLiteral("expanded"));
-    QCOMPARE(model->headerData(4, Qt::Horizontal).toString(), QStringLiteral("Difference"));
     const auto row = [model](const QString &name) {
         for (int index = 0; index < model->rowCount(); ++index) {
             if (model->data(model->index(index, 0)).toString() == name)
@@ -6854,27 +7038,57 @@ void TestEditor::runsCompare()
         return -1;
     };
     const int alphaRow = row(QStringLiteral("alpha"));
-    const int legacyRow = row(QStringLiteral("legacy"));
-    const int addedRow = row(QStringLiteral("new constant"));
-    const int sharedRow = row(QStringLiteral("shared"));
-    QVERIFY(alphaRow >= 0 && legacyRow >= 0 && addedRow >= 0 && sharedRow >= 0);
-    QCOMPARE(row(QStringLiteral("Stock1")), -1);
+    const int stockRow = row(QStringLiteral("Stock1"));
+    const int lookupRow = row(QStringLiteral("Demand Curve"));
+    QVERIFY(alphaRow >= 0 && stockRow >= 0 && lookupRow >= 0);
+    QCOMPARE(row(QStringLiteral("fixed")), -1);
     QCOMPARE(model->data(model->index(alphaRow, 1)).toString(), QStringLiteral("unit"));
     QCOMPARE(model->data(model->index(alphaRow, 2)).toString(), QStringLiteral("2"));
-    QCOMPARE(model->data(model->index(alphaRow, 3)).toString(), QStringLiteral("3"));
-    QCOMPARE(model->data(model->index(alphaRow, 4)).toString(), QStringLiteral("1"));
-    QCOMPARE(model->data(model->index(legacyRow, 2)).toString(), QStringLiteral("5"));
-    QVERIFY(model->data(model->index(legacyRow, 3)).isNull());
-    QVERIFY(model->data(model->index(legacyRow, 4)).isNull());
-    QVERIFY(model->data(model->index(addedRow, 2)).isNull());
-    QCOMPARE(model->data(model->index(addedRow, 3)).toString(), QStringLiteral("4"));
-    QVERIFY(model->data(model->index(addedRow, 4)).isNull());
-    QCOMPARE(model->data(model->index(sharedRow, 4)).toString(), QStringLiteral("0"));
+    QCOMPARE(model->data(model->index(stockRow, 2)).toString(), QStringLiteral("100"));
+    QCOMPARE(model->data(model->index(lookupRow, 2)).toString(), QStringLiteral("Base"));
+    QCOMPARE(model->data(model->index(lookupRow, 2), Qt::ToolTipRole).toString(), QStringLiteral("base"));
 
-    simulation->setRunLoaded(base.id(), false);
-    QTRY_COMPARE(model->rowCount(), 0);
-    simulation->setRunLoaded(base.id(), true);
-    QTRY_COMPARE(model->rowCount(), 4);
+    controller->setModelParameterValue(alpha, 3.0);
+    controller->setModelParameterValue(stock, 120.0);
+    controller->setModelParameterChoice(lookup, QStringLiteral("high"));
+    QVERIFY(simulation->start(QStringLiteral("expanded")));
+    QTRY_COMPARE(simulation->status(), SimulationSessionStatus::Completed);
+    QTRY_VERIFY(!simulation->isBusy());
+    QCOMPARE(simulation->runs().size(), 2);
+    QTRY_COMPARE(model->columnCount(), 4);
+    QCOMPARE(model->headerData(2, Qt::Horizontal).toString(), QStringLiteral("expanded"));
+    QCOMPARE(model->headerData(3, Qt::Horizontal).toString(), QStringLiteral("base"));
+    QCOMPARE(model->data(model->index(alphaRow, 2)).toString(), QStringLiteral("3"));
+    QCOMPARE(model->data(model->index(alphaRow, 3)).toString(), QStringLiteral("2"));
+    QCOMPARE(model->data(model->index(stockRow, 2)).toString(), QStringLiteral("120"));
+    QCOMPARE(model->data(model->index(stockRow, 3)).toString(), QStringLiteral("100"));
+    QCOMPARE(model->data(model->index(lookupRow, 2)).toString(), QStringLiteral("High"));
+    QCOMPARE(model->data(model->index(lookupRow, 3)).toString(), QStringLiteral("Base"));
+
+    const SimulationRun missingChoice = base.withLookupChoices({});
+    model->setRuns({missingChoice}, controller->document(), *simulation);
+    QCOMPARE(model->data(model->index(lookupRow, 2)).toString(), QStringLiteral("—"));
+    QCOMPARE(model->data(model->index(alphaRow, 2)).toString(), QStringLiteral("2"));
+    const SimulationRun unknownChoice = base.withLookupChoices({{QStringLiteral("Demand Curve"),
+        QStringLiteral("demand_curve"), QStringLiteral("missing"), QStringLiteral("Missing")}});
+    model->setRuns({unknownChoice}, controller->document(), *simulation);
+    QCOMPARE(model->data(model->index(lookupRow, 2)).toString(), QStringLiteral("—"));
+    model->setRuns(simulation->runs(), controller->document(), *simulation);
+
+    controller->setEquation(fixed, QStringLiteral("8"));
+    QTRY_COMPARE(model->data(model->index(alphaRow, 2)).toString(), QStringLiteral("—"));
+    QCOMPARE(model->data(model->index(alphaRow, 3)).toString(), QStringLiteral("—"));
+    QVERIFY(model->statusMessage().contains(QStringLiteral("base")));
+    auto *compareStatus = window.findChild<QLabel *>(QStringLiteral("compareStatusLabel"));
+    QVERIFY(compareStatus && compareStatus->text().contains(QStringLiteral("base")));
+
+    QVERIFY(simulation->setRunLoaded(base.id(), false));
+    QTRY_COMPARE(model->columnCount(), 3);
+    QCOMPARE(model->rowCount(), 3);
+    QVERIFY(simulation->setRunLoaded(base.id(), true));
+    QTRY_COMPARE(model->columnCount(), 4);
+    QVERIFY(model->statusMessage().contains(QStringLiteral("External")));
+    QCOMPARE(model->data(model->index(alphaRow, 3)).toString(), QStringLiteral("—"));
 }
 
 void TestEditor::resultsAutoOpenCurrentRun()
@@ -7452,10 +7666,10 @@ void TestEditor::menuOrganization()
     QStringList simulationTitles;
     for (QAction *action : simulationMenu->actions())
         simulationTitles.push_back(action->text());
-    QCOMPARE(simulationTitles, QStringList({QStringLiteral("Run"), QStringLiteral("Reload External Data"), QStringLiteral("Cancel"),
+    QCOMPARE(simulationTitles, QStringList({QStringLiteral("Run"), QStringLiteral("Cancel"),
         QStringLiteral("Live simulation"), QStringLiteral("Take snapshot"), QStringLiteral("Interactive simulation"),
         QStringLiteral("Assertion Checking"), QStringLiteral("Sensitivity to all..."),
-        QStringLiteral("Monte Carlo..."), QStringLiteral("Graph"), QStringLiteral("Table"), QStringLiteral("Causes Strip"), QStringLiteral("Runs Compare"),
+        QStringLiteral("Monte Carlo..."), QStringLiteral("Graph"), QStringLiteral("Table"), QStringLiteral("Causes Strip"), QStringLiteral("Compare Parameters"),
         QStringLiteral("Manage Runs..."), QStringLiteral("Simulation settings"), QStringLiteral("Lock model")}));
     QVERIFY(!simulationTitles.contains(QStringLiteral("Canvas Chart")));
 

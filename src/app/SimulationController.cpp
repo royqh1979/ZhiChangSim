@@ -28,7 +28,8 @@ public:
         std::shared_ptr<const DataSnapshot> dataSnapshot,
         std::shared_ptr<const SimulationDataOptions> dataOptions,
         std::shared_ptr<const SimulationLookupValues> lookupValues, SimulationLiteralValues literalValues,
-        QString runName, quint64 modelDefinitionRevision, QVector<RunVariableInfo> variables,
+        QVector<SimulationRunLookupChoice> lookupChoices, QString runName, quint64 modelDefinitionRevision,
+        QVector<RunVariableInfo> variables,
         QHash<QString, QVector<QString>> causes, QStringList sensitivityTargets = {},
         SensitivityRanges sensitivityRanges = {}, std::optional<quint32> randomSeedOverride = std::nullopt,
         QSet<QString> modelParameters = {})
@@ -37,6 +38,7 @@ public:
         , dataOptions(std::move(dataOptions))
         , lookupValues(std::move(lookupValues))
         , literalValues(std::move(literalValues))
+        , lookupChoices(std::move(lookupChoices))
         , runName(std::move(runName))
         , modelDefinitionRevision(modelDefinitionRevision)
         , variables(std::move(variables))
@@ -53,6 +55,7 @@ public:
     std::shared_ptr<const SimulationDataOptions> dataOptions;
     std::shared_ptr<const SimulationLookupValues> lookupValues;
     SimulationLiteralValues literalValues;
+    QVector<SimulationRunLookupChoice> lookupChoices;
     QString runName;
     quint64 modelDefinitionRevision = 0;
     QVector<RunVariableInfo> variables;
@@ -134,6 +137,26 @@ SimulationLiteralValues currentLiteralValues(const Document &document)
     return values;
 }
 
+QVector<SimulationRunLookupChoice> currentLookupChoices(const Document &document)
+{
+    QVector<SimulationRunLookupChoice> choices;
+    for (const ModelElement &element : document.model().elements()) {
+        const auto *lookup = dynamic_cast<const Lookup *>(&element);
+        if (!lookup || !lookup->isModelParameter())
+            continue;
+        const LookupAlternative *choice = lookup->alternatives().defaultAlternative();
+        if (!choice)
+            continue;
+        choices.push_back({lookup->displayName(), lookup->nameKey(), choice->choiceKey(), choice->displayName()});
+    }
+    std::sort(choices.begin(), choices.end(), [](const SimulationRunLookupChoice &left,
+        const SimulationRunLookupChoice &right) {
+        const int order = QString::localeAwareCompare(left.lookupDisplayName, right.lookupDisplayName);
+        return order != 0 ? order < 0 : left.lookupNameKey < right.lookupNameKey;
+    });
+    return choices;
+}
+
 bool sensitivityTargetNames(const Document &document, const QVector<EntityId> &targets,
     QStringList &mapped, QString &missingName)
 {
@@ -163,7 +186,7 @@ QSet<QString> currentModelParameters(const Document &document)
 {
     QSet<QString> parameters;
     for (const ModelElement &element : document.model().elements()) {
-        if (document.isModelParameter(element.id()))
+        if (document.isModelParameter(element.id()) && document.scalarLiteralTargetKind(element.id()))
             parameters.insert(element.nameKey());
     }
     return parameters;
@@ -207,7 +230,7 @@ public:
         const SimulationRun result = SimulationRunner(*m_request->plan, *m_request->dataSnapshot, *m_request->dataOptions, *m_request->lookupValues,
             m_request->literalValues, m_request->randomSeedOverride).run([this]() {
             return m_cancelRequested->load();
-        });
+        }).withLookupChoices(m_request->lookupChoices);
         emit finished(std::make_shared<const SimulationRun>(result), m_generation);
     }
 
@@ -352,104 +375,69 @@ bool SimulationController::startSensitivity(const QVector<EntityId> &targets,
     return startInternal(QStringLiteral("Sensitivity"), true, externalDataBaseDirectory, names);
 }
 
-bool SimulationController::reloadExternalData(const QString &externalDataBaseDirectory)
+bool SimulationController::prepareSimulationPlan(const QString &externalDataBaseDirectory,
+    AnalysisPreparation preparation)
 {
-    if (!m_documentController) {
-        setStatus(SimulationSessionStatus::Failed);
-        emit errorOccurred(tr("The document is no longer available."));
-        return false;
-    }
     if (interactiveSimulationEnabled()) {
         emit errorOccurred(tr("Interactive simulation is active."));
-        return false;
-    }
-    if (m_liveSimulationEnabled) {
-        emit errorOccurred(tr("Stop Live simulation before reloading external Data."));
         return false;
     }
     if (isBusy()) {
         emit errorOccurred(tr("A simulation is already running."));
         return false;
     }
-
+    if (!m_documentController) {
+        setStatus(SimulationSessionStatus::Failed);
+        emit errorOccurred(tr("The document is no longer available."));
+        return false;
+    }
+    setStatus(SimulationSessionStatus::Compiling);
+    const bool loadAnalysis = preparation == AnalysisPreparation::New || !m_analysisDataValid;
+    m_analysisDataValid = false;
     const SimulationPlanCacheKey cacheKey {m_documentController->planRevision(), m_assertionCheckingEnabled};
     const bool validCache = m_cachedPlan && m_cachedDataSnapshot && m_cachedDataOptions && m_cachedLookupValues
         && m_cachedPlanKey && *m_cachedPlanKey == cacheKey;
-    if (!validCache) {
-        if (!prepareSimulationPlan(externalDataBaseDirectory))
+    if (loadAnalysis && validCache) {
+        qds::io::ExternalDataLoadContext externalContext;
+        externalContext.baseDirectory = externalDataBaseDirectory;
+        qds::io::ExternalDataLoadResult loaded = qds::io::loadExternalData(
+            m_documentController->document(), externalContext);
+        ++m_externalDataAnalysisCount;
+        m_externalFileReadCount += static_cast<quint64>(loaded.fileReads);
+        if (loaded.cancelled) {
+            setStatus(SimulationSessionStatus::Cancelled);
             return false;
-        setStatus(SimulationSessionStatus::Idle);
-        return true;
+        }
+        if (!loaded.issues.isEmpty()) {
+            setStatus(SimulationSessionStatus::Failed);
+            emit compilationFailed(loaded.issues);
+            return false;
+        }
+        if (!loaded.series.isEmpty()) {
+            auto dataOptions = prepareSimulationDataOptions(*m_cachedPlan, m_documentController->document());
+            auto lookupValues = prepareSimulationLookupValues(*m_cachedPlan, m_documentController->document());
+            if (!dataOptions || !lookupValues) {
+                setStatus(SimulationSessionStatus::Failed);
+                emit errorOccurred(tr("Data or Lookup values do not match the simulation plan."));
+                return false;
+            }
+            const SimulationDataPreparationContext context {&loaded.series};
+            const SimulationDataPreparationResult prepared = prepareSimulationDataSnapshot(*m_cachedPlan,
+                m_documentController->document(), context);
+            if (!prepared.dataSnapshot) {
+                setStatus(SimulationSessionStatus::Failed);
+                emit compilationFailed(prepared.issues);
+                return false;
+            }
+            m_cachedExternalSeries = std::move(loaded.series);
+            m_cachedDataSnapshot = prepared.dataSnapshot;
+            m_cachedDataOptions = std::move(dataOptions);
+            m_cachedLookupValues = std::move(lookupValues);
+            m_cachedDataDefinitionRevision = m_documentController->definitionRevision();
+            ++m_dataPreparationCount;
+        }
     }
-
-    setStatus(SimulationSessionStatus::Compiling);
-    qds::io::ExternalDataLoadContext externalContext;
-    externalContext.baseDirectory = externalDataBaseDirectory;
-    qds::io::ExternalDataLoadResult loaded = qds::io::loadExternalData(m_documentController->document(), externalContext);
-    if (loaded.cancelled) {
-        setStatus(SimulationSessionStatus::Cancelled);
-        return false;
-    }
-    if (!loaded.issues.isEmpty()) {
-        setStatus(SimulationSessionStatus::Failed);
-        emit compilationFailed(loaded.issues);
-        return false;
-    }
-    if (loaded.series.isEmpty()) {
-        setStatus(SimulationSessionStatus::Idle);
-        return true;
-    }
-
-    auto dataOptions = prepareSimulationDataOptions(*m_cachedPlan, m_documentController->document());
-    auto lookupValues = prepareSimulationLookupValues(*m_cachedPlan, m_documentController->document());
-    if (!dataOptions || !lookupValues) {
-        setStatus(SimulationSessionStatus::Failed);
-        emit errorOccurred(tr("Data or Lookup values do not match the simulation plan."));
-        return false;
-    }
-    const SimulationLiteralValues literalValues = currentLiteralValues(m_documentController->document());
-    const SimulationDataPreparationBaseline baseline {m_cachedDataSnapshot.get(), m_cachedDataOptions.get(),
-        m_cachedLookupValues.get(), &m_cachedDataLiteralValues};
-    const SimulationDataPreparationContext context {&loaded.series, dataOptions.get(), lookupValues.get(),
-        &literalValues, &baseline};
-    const SimulationDataPreparationResult prepared = prepareSimulationDataSnapshot(*m_cachedPlan,
-        m_documentController->document(), context);
-    if (!prepared.dataSnapshot) {
-        setStatus(SimulationSessionStatus::Failed);
-        emit compilationFailed(prepared.issues);
-        return false;
-    }
-
-    m_cachedExternalSeries = std::move(loaded.series);
-    m_cachedDataSnapshot = prepared.dataSnapshot;
-    m_cachedDataOptions = std::move(dataOptions);
-    m_cachedLookupValues = std::move(lookupValues);
-    m_cachedDataLiteralValues = literalValues;
-    m_cachedDataDefinitionRevision = m_documentController->definitionRevision();
-    ++m_dataPreparationCount;
-    setStatus(SimulationSessionStatus::Idle);
-    return true;
-}
-
-bool SimulationController::prepareSimulationPlan(const QString &externalDataBaseDirectory)
-{
-    if (interactiveSimulationEnabled()) {
-        emit errorOccurred(tr("Interactive simulation is active."));
-        return false;
-    }
-    if (isBusy()) {
-        emit errorOccurred(tr("A simulation is already running."));
-        return false;
-    }
-    if (!m_documentController) {
-        setStatus(SimulationSessionStatus::Failed);
-        emit errorOccurred(tr("The document is no longer available."));
-        return false;
-    }
-    setStatus(SimulationSessionStatus::Compiling);
-    const SimulationPlanCacheKey cacheKey {m_documentController->planRevision(), m_assertionCheckingEnabled};
-    if (!m_cachedPlan || !m_cachedDataSnapshot || !m_cachedDataOptions || !m_cachedLookupValues
-        || !m_cachedPlanKey || *m_cachedPlanKey != cacheKey) {
+    if (!validCache) {
         m_cachedPlan.reset();
         m_cachedDataSnapshot.reset();
         m_cachedDataOptions.reset();
@@ -473,6 +461,8 @@ bool SimulationController::prepareSimulationPlan(const QString &externalDataBase
         ++m_compilationCount;
         qds::io::ExternalDataCompileResult externalCompiled = qds::io::compileExternalDataSimulation(
             *model, externalContext, cacheKey.modelPlanRevision, m_assertionCheckingEnabled);
+        ++m_externalDataAnalysisCount;
+        m_externalFileReadCount += static_cast<quint64>(externalCompiled.fileReads);
         SimulationCompileResult compiled = std::move(externalCompiled.compiled);
         if (compiled.cancelled) {
             setStatus(SimulationSessionStatus::Cancelled);
@@ -490,7 +480,6 @@ bool SimulationController::prepareSimulationPlan(const QString &externalDataBase
         m_cachedDataOptions = std::move(compiled.dataOptions);
         m_cachedLookupValues = std::move(compiled.lookupValues);
         m_cachedExternalSeries = std::move(externalCompiled.externalSeries);
-        m_cachedDataLiteralValues = currentLiteralValues(m_documentController->document());
         m_cachedDataDefinitionRevision = m_documentController->definitionRevision();
         ++m_dataPreparationCount;
         m_cachedPlanKey = cacheKey;
@@ -502,14 +491,10 @@ bool SimulationController::prepareSimulationPlan(const QString &externalDataBase
         emit errorOccurred(tr("Data or Lookup values do not match the simulation plan."));
         return false;
     }
-    const SimulationLiteralValues literalValues = currentLiteralValues(m_documentController->document());
     const quint64 definitionRevision = m_documentController->definitionRevision();
     if (definitionRevision != m_cachedDataDefinitionRevision || *dataOptions != *m_cachedDataOptions
-        || *lookupValues != *m_cachedLookupValues || literalValues != m_cachedDataLiteralValues) {
-        const SimulationDataPreparationBaseline baseline {m_cachedDataSnapshot.get(), m_cachedDataOptions.get(),
-            m_cachedLookupValues.get(), &m_cachedDataLiteralValues};
-        const SimulationDataPreparationContext context {&m_cachedExternalSeries, dataOptions.get(), lookupValues.get(),
-            &literalValues, &baseline};
+        || *lookupValues != *m_cachedLookupValues) {
+        const SimulationDataPreparationContext context {&m_cachedExternalSeries};
         const SimulationDataPreparationResult prepared = prepareSimulationDataSnapshot(*m_cachedPlan,
             m_documentController->document(), context);
         if (!prepared.dataSnapshot) {
@@ -520,10 +505,10 @@ bool SimulationController::prepareSimulationPlan(const QString &externalDataBase
         m_cachedDataSnapshot = prepared.dataSnapshot;
         m_cachedDataOptions = std::move(dataOptions);
         m_cachedLookupValues = std::move(lookupValues);
-        m_cachedDataLiteralValues = literalValues;
         m_cachedDataDefinitionRevision = definitionRevision;
         ++m_dataPreparationCount;
     }
+    m_analysisDataValid = true;
     return true;
 }
 
@@ -541,14 +526,14 @@ bool SimulationController::startInternal(const QString &runName, bool overwrite,
     }
     if (m_taskKind == TaskKind::Live && isBusy())
         stopActiveTask();
-    if (!prepareSimulationPlan(externalDataBaseDirectory))
+    if (!prepareSimulationPlan(externalDataBaseDirectory, AnalysisPreparation::New))
         return false;
     m_taskKind = sensitivityTargets.isEmpty() ? TaskKind::Named : TaskKind::Sensitivity;
     if (sensitivityTargets.isEmpty())
         m_lastRunName = name;
 
     m_activeRequest = std::make_shared<SimulationRunRequest>(m_cachedPlan, m_cachedDataSnapshot, m_cachedDataOptions, m_cachedLookupValues,
-        currentLiteralValues(m_documentController->document()), name,
+        currentLiteralValues(m_documentController->document()), currentLookupChoices(m_documentController->document()), name,
         m_documentController->definitionRevision(), m_cachedVariables, m_cachedCauses, sensitivityTargets,
         !sensitivityTargets.isEmpty() ? currentSensitivityRanges(m_documentController->document())
                           : SensitivityRanges {}, std::nullopt,
@@ -578,7 +563,7 @@ bool SimulationController::startExperiment(const ExperimentSpec &spec, const QSt
 {
     if (m_taskKind == TaskKind::Live && isBusy())
         stopActiveTask();
-    if (!prepareSimulationPlan(externalDataBaseDirectory))
+    if (!prepareSimulationPlan(externalDataBaseDirectory, AnalysisPreparation::New))
         return false;
     m_taskKind = TaskKind::Experiment;
     auto request = std::make_shared<ExperimentRunRequest>(m_cachedPlan, m_cachedDataSnapshot, m_cachedDataOptions, m_cachedLookupValues, spec,
@@ -606,7 +591,7 @@ std::shared_ptr<const ExperimentResult> SimulationController::runExperimentSync(
         stopActiveTask();
     if (isBusy())
         return {};
-    if (!prepareSimulationPlan(externalDataBaseDirectory))
+    if (!prepareSimulationPlan(externalDataBaseDirectory, AnalysisPreparation::New))
         return {};
     m_taskKind = TaskKind::Experiment;
     const auto request = std::make_shared<ExperimentRunRequest>(m_cachedPlan, m_cachedDataSnapshot, m_cachedDataOptions, m_cachedLookupValues, spec,
@@ -697,6 +682,12 @@ bool SimulationController::setLiveSimulationEnabled(bool enabled)
     m_liveSessionSeed = static_cast<quint32>(clock ^ (clock >> 32))
         ^ (++m_liveSessionSerial * quint32(0x9e3779b9));
     emit liveSimulationChanged(true);
+    if (!prepareSimulationPlan(m_modelFileName.isEmpty() ? QString() : QFileInfo(m_modelFileName).absolutePath(),
+        AnalysisPreparation::New)) {
+        emit liveRunReady({});
+        return false;
+    }
+    setStatus(SimulationSessionStatus::Idle);
     return requestLiveRun();
 }
 
@@ -709,7 +700,8 @@ bool SimulationController::requestLiveRun()
             return false;
         stopActiveTask();
     }
-    if (!prepareSimulationPlan(m_modelFileName.isEmpty() ? QString() : QFileInfo(m_modelFileName).absolutePath())) {
+    if (!prepareSimulationPlan(m_modelFileName.isEmpty() ? QString() : QFileInfo(m_modelFileName).absolutePath(),
+        AnalysisPreparation::Existing)) {
         m_taskKind = TaskKind::None;
         m_liveRun.reset();
         emit liveRunReady({});
@@ -717,8 +709,8 @@ bool SimulationController::requestLiveRun()
     }
     m_taskKind = TaskKind::Live;
     m_activeRequest = std::make_shared<SimulationRunRequest>(m_cachedPlan, m_cachedDataSnapshot, m_cachedDataOptions, m_cachedLookupValues,
-        currentLiteralValues(m_documentController->document()), QStringLiteral("Live"),
-        m_documentController->definitionRevision(), m_cachedVariables, m_cachedCauses, QStringList(), SensitivityRanges {}, m_liveSessionSeed);
+        currentLiteralValues(m_documentController->document()), currentLookupChoices(m_documentController->document()),
+        QStringLiteral("Live"), m_documentController->definitionRevision(), m_cachedVariables, m_cachedCauses, QStringList(), SensitivityRanges {}, m_liveSessionSeed);
     m_cancelRequested = std::make_shared<std::atomic_bool>(false);
     const quint64 generation = ++m_generation;
     auto *thread = new QThread(this);
@@ -744,6 +736,7 @@ bool SimulationController::setInteractiveSimulationEnabled(bool enabled)
         m_interactiveDataSnapshot.reset();
         m_interactiveDataOptions.reset();
         m_interactiveLookupValues.reset();
+        m_interactiveLookupChoices.clear();
         m_interactiveRun.reset();
         m_interactiveSnapshotLog.clear();
         m_interactiveSnapshotValues.reset();
@@ -755,7 +748,8 @@ bool SimulationController::setInteractiveSimulationEnabled(bool enabled)
     }
     if (m_liveSimulationEnabled || isBusy() || !m_documentController)
         return false;
-    if (!prepareSimulationPlan(m_modelFileName.isEmpty() ? QString() : QFileInfo(m_modelFileName).absolutePath()))
+    if (!prepareSimulationPlan(m_modelFileName.isEmpty() ? QString() : QFileInfo(m_modelFileName).absolutePath(),
+        AnalysisPreparation::New))
         return false;
     const quint64 clock = static_cast<quint64>(QDateTime::currentMSecsSinceEpoch());
     const quint32 seed = static_cast<quint32>(clock ^ (clock >> 32)) ^ (++m_liveSessionSerial * quint32(0x9e3779b9));
@@ -773,6 +767,7 @@ bool SimulationController::setInteractiveSimulationEnabled(bool enabled)
     m_interactiveDataSnapshot = m_cachedDataSnapshot;
     m_interactiveDataOptions = m_cachedDataOptions;
     m_interactiveLookupValues = m_cachedLookupValues;
+    m_interactiveLookupChoices = currentLookupChoices(m_documentController->document());
     m_interactiveSession = std::move(session);
     m_interactiveSnapshotLog.clear();
     m_interactiveSnapshotValues.reset();
@@ -787,8 +782,8 @@ void SimulationController::publishInteractiveResult(const SimulationRun &result)
 {
     if (!m_interactiveSession || !m_documentController)
         return;
-    const SimulationRun current = result.withMetadata({0, QStringLiteral("Interactive"),
-        m_documentController->definitionRevision(), m_cachedVariables, m_cachedCauses});
+    const SimulationRun current = result.withLookupChoices(m_interactiveLookupChoices).withMetadata(
+        {0, QStringLiteral("Interactive"), m_documentController->definitionRevision(), m_cachedVariables, m_cachedCauses});
     m_interactiveRun = std::make_shared<const SimulationRun>(current);
     emit interactiveRunReady(m_interactiveRun);
 }
@@ -969,13 +964,15 @@ void SimulationController::reset()
     m_cachedDataOptions.reset();
     m_cachedLookupValues.reset();
     m_cachedExternalSeries.clear();
-    m_cachedDataLiteralValues.clear();
     m_cachedVariables.clear();
     m_cachedCauses.clear();
     m_cachedPlanKey.reset();
     m_compilationCount = 0;
     m_dataPreparationCount = 0;
+    m_externalDataAnalysisCount = 0;
+    m_externalFileReadCount = 0;
     m_cachedDataDefinitionRevision = 0;
+    m_analysisDataValid = false;
     m_cancelRequested.reset();
     m_lastRun.reset();
     m_lastRunName.clear();
@@ -995,6 +992,7 @@ void SimulationController::reset()
     m_interactiveDataSnapshot.reset();
     m_interactiveDataOptions.reset();
     m_interactiveLookupValues.reset();
+    m_interactiveLookupChoices.clear();
     m_interactiveRun.reset();
     m_interactiveSnapshotLog.clear();
     m_interactiveSnapshotValues.reset();
@@ -1150,10 +1148,16 @@ RunId SimulationController::takeSnapshot()
 
 bool SimulationController::isOutdated(const SimulationRun &run) const
 {
+    return revisionStatus(run) != RunRevisionStatus::Current;
+}
+
+RunRevisionStatus SimulationController::revisionStatus(const SimulationRun &run) const
+{
     const int index = entryIndex(run.id());
     if (index >= 0)
-        return m_entries[index].revisionStatus != RunRevisionStatus::Current;
-    return !m_documentController || run.modelDefinitionRevision() != m_documentController->definitionRevision();
+        return m_entries[index].revisionStatus;
+    return m_documentController && run.modelDefinitionRevision() == m_documentController->definitionRevision()
+        ? RunRevisionStatus::Current : RunRevisionStatus::Outdated;
 }
 
 void SimulationController::applyModelParametersError(const QString &message)
@@ -1185,23 +1189,38 @@ std::optional<int> SimulationController::applyModelParametersFromRun(RunId id)
             sourceKinds.insert(variable.nameKey(), *variable.inputKind());
     }
     QVector<QPair<EntityId, double>> values;
+    QVector<QPair<EntityId, QString>> choices;
     const Document &document = m_documentController->document();
     for (const ModelElement &element : document.model().elements()) {
         const EntityId elementId = element.id();
         if (!document.isModelParameter(elementId))
             continue;
         const auto kind = document.scalarLiteralTargetKind(elementId);
-        const auto source = sourceKinds.constFind(element.nameKey());
-        if (!kind || source == sourceKinds.constEnd() || source.value() != *kind)
+        if (kind) {
+            const auto source = sourceKinds.constFind(element.nameKey());
+            if (source == sourceKinds.constEnd() || source.value() != *kind)
+                continue;
+            const std::optional<double> value = run.literalValue(element.nameKey());
+            if (!value || !std::isfinite(*value)) {
+                applyModelParametersError(tr("The selected Run contains an invalid Literal value."));
+                return std::nullopt;
+            }
+            values.push_back({elementId, *value});
             continue;
-        const std::optional<double> value = run.literalValue(element.nameKey());
-        if (!value || !std::isfinite(*value)) {
-            applyModelParametersError(tr("The selected Run contains an invalid Literal value."));
+        }
+        const auto *lookup = dynamic_cast<const Lookup *>(&element);
+        if (!lookup)
+            continue;
+        const std::optional<SimulationRunLookupChoice> choice = run.lookupChoice(element.nameKey());
+        if (!choice)
+            continue;
+        if (!lookup->alternatives().find(choice->choiceKey)) {
+            applyModelParametersError(tr("The selected Run contains an unknown Lookup choice."));
             return std::nullopt;
         }
-        values.push_back({elementId, *value});
+        choices.push_back({elementId, choice->choiceKey});
     }
-    const std::optional<int> applied = m_documentController->applyModelParameterValues(values);
+    const std::optional<int> applied = m_documentController->applyModelParameterValues(values, choices);
     if (!applied) {
         applyModelParametersError(tr("The Model Parameters could not be applied."));
         return std::nullopt;

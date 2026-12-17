@@ -14,6 +14,7 @@ namespace qds::core {
 
 class Document;
 class SimulationPlan;
+class SimulationExecution;
 struct SimulationCompileResult;
 struct SimulationDataPreparationResult;
 struct SimulationDataPreparationContext;
@@ -90,6 +91,7 @@ public:
     }
 
 private:
+    friend class SimulationExecution;
     friend SimulationCompileResult compileSimulationInternal(const Document &document, quint64 modelPlanRevision,
         const QHash<QString, DataSeries> *externalSeries, bool assertionsEnabled, bool includeDisabledAssertions);
     friend SimulationDataPreparationResult prepareSimulationDataSnapshot(const SimulationPlan &plan,

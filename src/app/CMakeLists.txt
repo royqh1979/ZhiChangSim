@@ -34,6 +34,8 @@ add_library(qds-editor STATIC
     ChartSettingsDialog.h
     RunFlowLayout.cpp
     RunFlowLayout.h
+    RunInputTooltip.cpp
+    RunInputTooltip.h
     CausalAnalysisDialog.cpp
     CausalAnalysisDialog.h
     CausalChainDialog.cpp
@@ -42,6 +44,8 @@ add_library(qds-editor STATIC
     CausalGraphView.h
     LoopAnalysisDialog.cpp
     LoopAnalysisDialog.h
+    LookupChoicePresentation.cpp
+    LookupChoicePresentation.h
     DefinitionEditorDialogs.cpp
     DefinitionEditorDialogs.h
     DocumentController.cpp
@@ -71,6 +75,9 @@ add_library(qds-editor STATIC
     RecentFiles.h
     Routing.cpp
     Routing.h
+    ModelParameterChoice.cpp
+    ModelParameterChoice.h
+    ModelParameterControl.h
     ModelParameterSlider.cpp
     ModelParameterSlider.h
     SeriesTable.cpp

@@ -29,6 +29,8 @@ ExternalDataLoadResult loadExternalData(const qds::core::Document &document,
 struct ExternalDataCompileResult {
     qds::core::SimulationCompileResult compiled;
     QHash<QString, qds::core::DataSeries> externalSeries;
+    int fileReads = 0;
+    int fileParses = 0;
 };
 
 ExternalDataCompileResult compileExternalDataSimulation(const qds::core::Document &document,

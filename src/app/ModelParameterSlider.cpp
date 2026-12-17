@@ -23,7 +23,7 @@ QString displayNumber(double value)
 } // namespace
 
 ModelParameterSlider::ModelParameterSlider(DocumentController *controller, QWidget *parent)
-    : QWidget(parent)
+    : ModelParameterControl(parent)
     , m_controller(controller)
     , m_slider(new QSlider(Qt::Horizontal, this))
     , m_name(new QLabel(this))
@@ -72,7 +72,7 @@ ModelParameterSlider::ModelParameterSlider(DocumentController *controller, QWidg
     connect(m_slider, &QSlider::sliderReleased, this, &ModelParameterSlider::endSliderMacro);
     if (m_controller) {
         connect(m_controller, &DocumentController::documentChanged, this, &ModelParameterSlider::refresh);
-        connect(m_controller, &QObject::destroyed, this, [this]() { refresh(); });
+        connect(m_controller, &QObject::destroyed, this, &ModelParameterSlider::controllerDestroyed);
     }
     hide();
 }
@@ -120,6 +120,13 @@ void ModelParameterSlider::setReadOnly(bool readOnly)
     const bool available = m_controller && m_controller->document().isModelParameter(m_id)
         && m_controller->document().scalarLiteralTargetValue(m_id).has_value();
     m_slider->setEnabled(!m_readOnly && available);
+}
+
+void ModelParameterSlider::controllerDestroyed()
+{
+    m_id = 0;
+    m_sliderMacro = false;
+    hide();
 }
 
 void ModelParameterSlider::refresh(const ChangeNotification &notification)

@@ -1,6 +1,6 @@
 # Lookup 模型与求解器设计
 
-运行值输入重构已有[顶层方案](simulation-value-inputs.md)；阶段 0、1、2 已完成，§4.1 的 Run 级 Lookup 值通道已实施。命名备选表和 Lookup Model Parameter 仍属后续功能。
+运行值输入重构已有[顶层方案](simulation-value-inputs.md)；Run 级 Lookup 值通道已实施。独立 Lookup 已支持命名备选表、稳定默认选择、QDS 和普通 Run；Lookup Model Parameter、Live 选择控件、LookupShock 与分类实验仍属后续功能。
 
 ## 1. 范围与依据
 
@@ -33,7 +33,7 @@ LookupDefinition
 - Discrete：域内取不大于输入的最近 x 对应 y，域外取最近端点；
 - 输入 NaN/Inf 沿用现有仿真非有限值失败规则，不转换成 0。
 
-LookupDefinition 以值存入 ElementSnapshot 和 ModelElement。编译时 Plan 只登记 LookupLayout 和固定下标，SimulationLookupValues 以不可变列表独立发布；LookupCallNode、内联公式和状态 profile 保存下标，Request 共享持有 LookupValues，寿命覆盖 Worker 和 Interactive。
+内联 LookupDefinition 以值存入 ElementSnapshot 和 ModelElement；独立 Lookup 则只保存 LookupAlternatives，每项包含稳定 choiceKey、displayName 和 LookupDefinition，defaultChoiceKey 指向当前默认项。ModelElement::lookup() 统一返回内联表或独立默认表的只读指针，不另存第二份默认表。编译时 Plan 只登记 LookupLayout 和固定下标，SimulationLookupValues 以不可变列表独立发布；LookupCallNode、内联公式和状态 profile 保存下标，Request 共享持有 LookupValues，寿命覆盖 Worker 和 Interactive。
 
 ## 3. 独立与内联 Lookup
 
@@ -43,9 +43,9 @@ LookupDefinition 以值存入 ElementSnapshot 和 ModelElement。编译时 Plan 
 - 独立 Lookup 本身没有输入，因而不产生独立数值时间序列，不进入初始化/运行期输出顺序；
 - ModelElement 可携带可选内联 LookupDefinition，当前只允许 Variable 和 Flow。内联变量先计算自身 equation，再对结果应用 Lookup；数组逐元素应用；
 - Stock 不允许内联 Lookup。内联定义不生成伪造的新模型变量，也不因为 UI 未提供专用编辑器而丢失；
-- 独立 Lookup 在现有通用画布中只复用名称/布局显示；本阶段不提供专用编辑 UI。
+- 独立 Lookup 在现有通用画布中只复用名称/布局显示；通用表格编辑器修改当前默认表，尚不提供备选表管理或选择控件。
 
-`LookupDefinition` 在 ModelElement 和 ElementSnapshot 中以 `std::optional` 表示“是否存在内联/独立定义”；它只表达定义是否存在，不用于混淆查询中的缺失和空数值序列。
+内联 `LookupDefinition` 在 ModelElement 和 ElementSnapshot 中以 `std::optional` 表示是否存在。独立 Lookup 在 ElementSnapshot 中使用 LookupAlternatives；旧导入快照中的单一 lookup 只在 Document 边界转换为 default/Default 单项集合，capture、undo/redo 和后续保存不再保留两套独立 Lookup 表示。
 
 ## 4. 编译与求值
 
@@ -65,36 +65,29 @@ LookupDefinition 以值存入 ElementSnapshot 和 ModelElement。编译时 Plan 
 
 阶段 2 采用 Run 级不可变 SimulationLookupValues：Plan 只保存 LookupLayout 身份、固定下标和调用结构，ExpandedModel 不保存 LookupDefinition；Request 同时固定 Plan、LookupValues、DataOptions 和 DataSnapshot。LookupCallNode、内联求值、Lookup 运算、RANDOM LOOKUP、Conveyor 和 Queue profile 都按固定下标读取同一次 Request 的表值，运行期不按名称查找。
 
-Lookup 编辑统一通过 ElementSnapshot 的 before/after 分类。已有独立或内联 LookupDefinition 的表内容或 LookupKind 实际变化推进 definitionRevision、发出 evaluationRequired，但不推进 planRevision；旧 Run 变为 Outdated，下一次求值复用 Plan 并固定新值，Live 通过 evaluationRequired 刷新。内联定义的添加/移除改变求值结构，仍推进双 revision 并重编 Plan。相同定义不推进 revision，也不请求重新求值；普通编辑和 undo/redo 使用同一规则。验收必须覆盖实际数值变化和 Plan 编译计数，不得只修改计数器而保留旧绑定。
+Lookup 编辑统一通过 ElementSnapshot 的 before/after 分类。已有独立或内联 LookupDefinition 的表内容或 LookupKind 实际变化，以及独立 Lookup 的备选表增删、choiceKey/displayName 或默认选择变化，均推进 definitionRevision、发出 evaluationRequired，但不推进 planRevision；旧 Run 变为 Outdated，下一次求值复用 Plan 并固定新值，Live 通过 evaluationRequired 刷新。内联定义的添加/移除改变求值结构，仍推进双 revision 并重编 Plan。相同定义不推进 revision，也不请求重新求值；普通编辑和 undo/redo 使用同一规则。验收必须覆盖实际数值变化和 Plan 编译计数，不得只修改计数器而保留旧绑定。
 
-派生 Data 使用同一 Request 的 LookupValues 准备。SimulationController 在 Lookup/Literal 输入变化时以当前 Document 和缓存外部原始序列重新准备 DataSnapshot，但不重编 Plan、不重读外部文件；输入不变时复用快照。普通公式和派生 Data 不得看到不同版本的表值。
+派生 Data 使用同一 Request 的 LookupValues，在每次 Run 初始化时由 DataInitializer 生成完整序列。外部分析快照只保存原始/外部输入；Lookup 或 Literal 变化不重编 Plan、不重读外部文件。普通公式和派生 Data 不得看到不同选择的表值。
 
-Lookup 值通道不自动等于 Model Parameter，也不扩大 Apply Model Parameters、Compare Parameters 或实验扰动类型。完整 Runs 差异分析继续要求同 planRevision；表值变化后的 Run 现在满足该结构前提，但实际表内容归档、展示和比较仍属独立后续功能。
+独立 Lookup 现在可以声明为 Model Parameter，Current choice 通过同一 Request LookupValues 生效；仅选择变化不推进双 revision。Run 选择身份/显示名、Apply Model Parameters 和 Compare Parameters 已覆盖 Lookup；Sensitivity/Monte Carlo 分类扰动仍未扩大。完整 Runs 差异分析继续要求同 planRevision；实际表内容归档、展示和比较属独立后续功能。
 
-### 4.2 命名备选表与 Lookup Model Parameter（方向已确认，未实施）
+### 4.2 命名备选表与 Lookup Model Parameter
 
-一个逻辑 Lookup 可以拥有多组命名备选表，例如 Demand Curve 下的 Low、Base、High。备选表属于同一个 Lookup，不拆成多个独立 Lookup 元素，也不在切换时改写调用方公式。公式始终保持 `"Demand Curve"(TIME)`，变化的是该逻辑 Lookup 本次使用的表值。
-
-Lookup 可以显式声明为 Model Parameter。此时其参数值是“选中的命名表”，而不是数值 Literal；用户通过下拉框切换，数值 Literal 参数继续使用 Slider。选择变化只更换运行输入：Live 从 initialTime 完整重算，Lookup 身份、调用关系和 Plan 保持不变，旧 Run 不因此过期。每个 Request/Run 必须固定选中表的不可变内容以及用于显示的选择身份，不能只保存一个以后可能指向其它内容的可写引用。
-
-该能力可以表示预定税率政策、需求路径等随时间变化的外部输入；Discrete 表表示阶跃，Continuous 表表示插值路径。它描述的是预先定义的整套情景，不替代用户在交互过程中临时施加冲击的 External Shock Timeline。
-
-Lookup Model Parameter 的目标语义应与 Apply/Compare Parameters 一致：Apply 可以恢复选中的表，Compare Parameters 可以并列选择结果，完整 Runs 差异分析则在同 Plan 门禁下比较实际表内容。上述 Apply/Compare 扩展均属于该后续功能的设计与验收，不表示当前已完成的三类标量 Apply 已支持 Lookup，也不自动扩大当前 Compare Parameters 的实施批次。
-
-实施前仍需定稿备选表的稳定身份、默认选择、编辑/重命名/删除与 undo/redo、QDS/XMILE 映射、画布下拉框及面板承载、Sensitivity/Monte Carlo 是否适用，以及完整测试和 profile。当前 Document/Plan/Run 均尚未实现该能力。
+独立 Lookup 的命名备选表、Model Parameter 角色、Current choice、备选表管理编辑器、Model Parameters 设置页、单元素 ComboBox、混合 Parameter Panel 和 Live 选择已按 [Lookup 参数与交互选择顶层设计](lookup-parameters.md) 实施。Run 选择持久化、输入 tooltip、Apply/Compare 亦已实施；Interactive LookupShock 和 Sensitivity/Monte Carlo 分类选择仍未实施；详细 UI 见 [Lookup 参数与备选表 UI 设计](lookup-parameter-ui.md)，本文不把后续能力视为当前行为。
 
 ## 5. 持久化与 XMILE
 
 ### QDS
 
-- 独立元素使用 `<lookup>`，内联 Variable/Flow 使用其子元素 `<lookup>`；
+- 独立元素使用 `<alternatives default="...">`，每个 `<alternative key="..." name="...">` 包含一个 `<lookup>`；内联 Variable/Flow 仍只使用其子元素 `<lookup>`；
 - kind 保存 continuous/extrapolate/discrete；x/y 分别保存等长数值列表；
-- ElementSnapshot capture/apply/restore、复制粘贴和撤销/重做必须携带同一定义；
+- 旧独立单表 `<lookup>` 读取为 default/Default 单项集合；重复 key、空显示名、未知默认 key、空集合及新旧表示混用均明确拒绝；
+- ElementSnapshot capture/apply/restore、复制粘贴和撤销/重做必须携带同一完整备选表集合；
 - 非法或截断列表明确拒绝，不生成部分定义。
 
 ### XMILE
 
-- 独立 Lookup 导出为 `<gf name>`，内联定义导出为所属 aux/flow 的 `<gf>`；
+- 单备选表独立 Lookup 导出为 `<gf name>`，内联定义导出为所属 aux/flow 的 `<gf>`；多备选表无法无损表示时明确拒绝整个导出，不静默只写默认表；
 - 优先使用 xpts+ypts 保留精确输入；导入 xscale+ypts 时按等间隔生成 x 容器；xpts/ypts 支持 `sep` 指定的单字符列表分隔符；
 - kind 由 `<gf>` 的 type 属性映射，缺省为 continuous；不能识别的类型明确报错；
 - yscale 属于显示范围，本阶段不进入核心计算模型；不把它误当作 y 数据；
@@ -105,7 +98,7 @@ Lookup Model Parameter 的目标语义应与 Apply/Compare Parameters 一致：A
 - 三种模式的端点、域内插值、域外夹取/外推、离散阶梯和非法定义；
 - 独立 Lookup 调用、内联 aux/flow、数组逐元素、Euler/RK4、取消及非有限输入；
 - 调用依赖、独立 Lookup 不单独输出、已有定义修改后复用 Plan 生效，内联添加/移除实际重编；
-- QDS 往返、复制粘贴、undo/redo、XMILE xscale/xpts、独立/内联和损坏输入；
+- QDS 多备选表与旧单表往返、非法选择身份、复制粘贴、undo/redo、XMILE xscale/xpts、独立/内联、多备选表导出拒绝和损坏输入；
 - 开启 XMILE corpus，使用 SDXorg lookups、lookups_inline 等真实模型；
 - 在 SimulationProfile 增加固定 Lookup 调用负载，比较 checksum、样本数、每步/每求值耗时，不设置超出需求的极限门槛。
 

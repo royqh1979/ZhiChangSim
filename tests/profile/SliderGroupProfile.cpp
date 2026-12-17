@@ -1,14 +1,18 @@
 #include "DiagramScene.h"
 #include "DocumentController.h"
+#include "ModelParameterChoice.h"
+#include "ModelParameterControl.h"
 #include "ModelParameterSlider.h"
 #include "SliderGroupItem.h"
 #include "SliderGroupWidget.h"
 #include <io/DocumentFile.h>
 
 #include <QApplication>
+#include <QComboBox>
 #include <QElapsedTimer>
 #include <QGraphicsProxyWidget>
 #include <QSettings>
+#include <QSlider>
 #include <QTemporaryDir>
 #include <QTextStream>
 
@@ -38,7 +42,7 @@ QList<SliderGroupItem *> panels(DiagramScene &scene)
     return result;
 }
 
-int sliderCount(const QList<SliderGroupItem *> &panels)
+int controlCount(const QList<SliderGroupItem *> &panels)
 {
     int result = 0;
     for (const SliderGroupItem *item : panels)
@@ -51,8 +55,24 @@ int refreshCount(const QList<SliderGroupItem *> &panels, int row)
     int result = 0;
     for (const SliderGroupItem *item : panels) {
         if (item->widget()->rowCount() > row)
-            result += item->widget()->sliderAt(row)->refreshCount();
+            result += item->widget()->controlAt(row)->refreshCount();
     }
+    return result;
+}
+
+int sliderInputCount(const QList<SliderGroupItem *> &panels)
+{
+    int result = 0;
+    for (const SliderGroupItem *item : panels)
+        result += item->widget()->findChildren<QSlider *>(QStringLiteral("modelParameterSlider")).size();
+    return result;
+}
+
+int choiceInputCount(const QList<SliderGroupItem *> &panels)
+{
+    int result = 0;
+    for (const SliderGroupItem *item : panels)
+        result += item->widget()->findChildren<QComboBox *>(QStringLiteral("modelParameterChoice")).size();
     return result;
 }
 
@@ -83,23 +103,24 @@ struct Measurement {
     int otherRefreshes = 0;
 };
 
-Measurement measure(const QList<SliderGroupItem *> &panels)
+Measurement measure(const QList<SliderGroupItem *> &panels, int row = 0)
 {
-    return {allocationCount.load(), allocationBytes.load(), refreshCount(panels, 0), refreshCount(panels, 1)};
+    return {allocationCount.load(), allocationBytes.load(), refreshCount(panels, row), refreshCount(panels, 1 - row)};
 }
 
 void report(const char *operation, int operations, const QElapsedTimer &timer, const Measurement &before,
-    const QList<SliderGroupItem *> &panels, DiagramScene &scene, quint64 planRevision, quint64 checksum)
+    const QList<SliderGroupItem *> &panels, DiagramScene &scene, quint64 planRevision, quint64 checksum,
+    int refreshedRow = 0)
 {
-    const Measurement after = measure(panels);
+    const Measurement after = measure(panels, refreshedRow);
     const qint64 elapsed = timer.nsecsElapsed();
     QTextStream out(stdout);
     out << operation << ',' << operations << ',' << QString::number(elapsed / 1e6, 'f', 3) << ','
         << QString::number(operations > 0 ? elapsed / 1000.0 / operations : 0.0, 'f', 3) << ','
         << after.allocations - before.allocations << ',' << after.bytes - before.bytes << ','
         << after.targetRefreshes - before.targetRefreshes << ',' << after.otherRefreshes - before.otherRefreshes << ','
-        << sliderCount(panels) << ',' << proxyCount(scene) << ',' << handleCount(scene) << ','
-        << planRevision << ',' << checksum << '\n';
+        << controlCount(panels) << ',' << sliderInputCount(panels) << ',' << choiceInputCount(panels) << ','
+        << proxyCount(scene) << ',' << handleCount(scene) << ',' << planRevision << ',' << checksum << '\n';
 }
 
 }
@@ -149,15 +170,31 @@ int main(int argc, char **argv)
         [&scene](qds::core::ViewId) { scene.rebuildActiveView(); });
     SliderGroupDefinition::Data data;
     for (int index = 0; index < parametersPerPanel; ++index) {
-        const EntityId id = controller.createVariable(ElementKind::Variable, QPointF(index * 180.0, 0.0));
-        controller.renameElement(id, QStringLiteral("Input %1").arg(index));
-        controller.setEquation(id, "2");
-        if (!controller.setModelParameter(id, true))
-            return 1;
+        EntityId id = 0;
+        if (index % 2 == 0) {
+            id = controller.createVariable(ElementKind::Variable, QPointF(index * 180.0, 0.0));
+            controller.renameElement(id, QStringLiteral("Input %1").arg(index));
+            controller.setEquation(id, "2");
+            if (!controller.setModelParameter(id, true))
+                return 1;
+        } else {
+            id = controller.createLookup(QPointF(index * 180.0, 0.0));
+            controller.renameElement(id, QStringLiteral("Choice %1").arg(index));
+            const auto base = LookupDefinition::create({0.0, 1.0}, {2.0, 2.0}, LookupKind::Continuous);
+            const auto high = LookupDefinition::create({0.0, 1.0}, {3.0, 3.0}, LookupKind::Continuous);
+            const auto alternatives = base && high
+                ? LookupAlternatives::create({LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *base),
+                      LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *high)},
+                    QStringLiteral("base")) : std::nullopt;
+            if (!alternatives || !controller.setLookupAlternatives(id, *alternatives)
+                || !controller.setModelParameter(id, true))
+                return 1;
+        }
         data.parameterIds.push_back(id);
     }
     QTextStream(stdout) << "operation,operations,total_ms,per_operation_us,allocations,allocation_bytes,"
-                           "target_refreshes,other_refreshes,sliders,proxies,handles,compilation_revisions,checksum\n";
+                           "target_refreshes,other_refreshes,controls,sliders,choices,proxies,handles,"
+                           "compilation_revisions,checksum\n";
     QElapsedTimer timer;
     timer.start();
     Measurement before = measure({});
@@ -166,9 +203,11 @@ int main(int argc, char **argv)
             return 3;
     }
     QList<SliderGroupItem *> items = panels(scene);
-    if (items.size() != panelCount || sliderCount(items) != panelCount * parametersPerPanel)
+    if (items.size() != panelCount || controlCount(items) != panelCount * parametersPerPanel
+        || choiceInputCount(items) != panelCount * (parametersPerPanel / 2)
+        || sliderInputCount(items) != panelCount * (parametersPerPanel - parametersPerPanel / 2))
         return 4;
-    const quint64 createChecksum = quint64(items.size()) * 100000 + sliderCount(items);
+    const quint64 createChecksum = quint64(items.size()) * 100000 + controlCount(items);
     report("create_panels", panelCount, timer, before, items, scene, controller.planRevision(), createChecksum);
 
     const quint64 planRevision = controller.planRevision();
@@ -183,8 +222,23 @@ int main(int argc, char **argv)
     if (afterUpdate.targetRefreshes - before.targetRefreshes != expectedRefreshes
         || afterUpdate.otherRefreshes != before.otherRefreshes)
         return 6;
-    const quint64 updateChecksum = createChecksum + quint64(expectedRefreshes);
+    quint64 updateChecksum = createChecksum + quint64(expectedRefreshes);
     report("update_parameter", updates, timer, before, items, scene, controller.planRevision(), updateChecksum);
+
+    timer.restart();
+    before = measure(items, 1);
+    for (int index = 0; index < updates; ++index) {
+        if (!controller.setModelParameterChoice(data.parameterIds[1],
+                index % 2 == 0 ? QStringLiteral("high") : QStringLiteral("base")))
+            return 15;
+    }
+    const Measurement afterChoiceUpdate = measure(items, 1);
+    if (controller.planRevision() != planRevision
+        || afterChoiceUpdate.targetRefreshes - before.targetRefreshes != expectedRefreshes
+        || afterChoiceUpdate.otherRefreshes != before.otherRefreshes)
+        return 16;
+    updateChecksum += quint64(expectedRefreshes);
+    report("update_lookup", updates, timer, before, items, scene, controller.planRevision(), updateChecksum, 1);
 
     timer.restart();
     before = measure(items);
@@ -193,7 +247,7 @@ int main(int argc, char **argv)
     resized.height += 20.0;
     if (!controller.resizeSliderGroup(items.front()->id(), resized, QPointF(350.0, 320.0)))
         return 7;
-    if (sliderCount(items) != panelCount * parametersPerPanel)
+    if (controlCount(items) != panelCount * parametersPerPanel)
         return 8;
     report("resize_one", 1, timer, before, items, scene, controller.planRevision(), updateChecksum + 1);
 
@@ -205,7 +259,7 @@ int main(int argc, char **argv)
     if (empty == 0 || !controller.setActiveViewId(kDefaultViewId))
         return 9;
     items = panels(scene);
-    if (items.size() != panelCount || sliderCount(items) != panelCount * parametersPerPanel
+    if (items.size() != panelCount || controlCount(items) != panelCount * parametersPerPanel
         || refreshCount(items, 0) != 2 * panelCount || refreshCount(items, 1) != 2 * panelCount)
         return 10;
     report("view_restore", 1, timer, before, items, scene, controller.planRevision(), updateChecksum + 2);
@@ -222,7 +276,9 @@ int main(int argc, char **argv)
         return 12;
     controller.replaceDocument(std::move(loaded));
     items = panels(scene);
-    if (items.size() != panelCount || sliderCount(items) != panelCount * parametersPerPanel)
+    if (items.size() != panelCount || controlCount(items) != panelCount * parametersPerPanel
+        || choiceInputCount(items) != panelCount * (parametersPerPanel / 2)
+        || sliderInputCount(items) != panelCount * (parametersPerPanel - parametersPerPanel / 2))
         return 13;
     quint64 bindingChecksum = 0;
     for (const SliderGroupItem *item : items) {

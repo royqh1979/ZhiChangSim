@@ -14,6 +14,8 @@
 #include "SimulationController.h"
 #include "SimulationResultsWidget.h"
 #include "SimulationIntegrationPage.h"
+#include "SimulationParametersPage.h"
+#include "SettingsDialog.h"
 #include "SimulationRandomPage.h"
 #include "SimulationTimeBoundsPage.h"
 #include "SimulationTableModel.h"
@@ -24,6 +26,8 @@
 #include <QActionGroup>
 #include <QApplication>
 #include <QChart>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QClipboard>
 #include <QDockWidget>
 #include <QDoubleSpinBox>
@@ -863,7 +867,18 @@ int main(int argc, char **argv)
     }
     const qint64 blankFlowNs = timer.nsecsElapsed();
 
-    const EntityId commentId = ids[5];
+    EntityId commentId = 0;
+    for (const EntityId id : ids) {
+        const DocumentElement *element = controller.document().find(id);
+        if (element && element->kind() == ElementKind::Comment) {
+            commentId = id;
+            break;
+        }
+    }
+    if (commentId == 0)
+        commentId = controller.createComment(QStringLiteral("Note"), QPointF());
+    if (commentId == 0 || !scene.item(commentId))
+        return 10;
     timer.restart();
     for (int index = 0; index < 1000; ++index) {
         controller.setCommentContent(commentId, index % 2 == 0 ? QStringLiteral("After") : QStringLiteral("Before"));
@@ -1156,6 +1171,8 @@ int main(int argc, char **argv)
     const EntityId sessionParameter = sessionModel.createVariable(kDefaultViewId, ElementKind::Variable);
     sessionModel.rename(sessionParameter, "parameter");
     sessionModel.setEquation(sessionParameter, "1");
+    if (!sessionModel.setModelParameter(sessionParameter, true))
+        return 66;
     sessionModel.setInitialEquation(sessionStock, "0");
     sessionModel.setEquation(sessionModel.findByName("Flow1")->id(), "1");
     sessionModel.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
@@ -1261,15 +1278,15 @@ int main(int argc, char **argv)
     const qint64 causesStripNs = timer.nsecsElapsed();
     resultsWidget.showRunsCompare();
     auto *runsCompareTable = resultsWidget.findChild<QTableView *>(QStringLiteral("runsCompareTable"));
-    if (!runsCompareTable || runsCompareTable->model()->rowCount() != 0)
+    if (!runsCompareTable || runsCompareTable->model()->rowCount() != 1)
         return 66;
     RunsCompareModel runsCompareModel;
     timer.restart();
     int runsCompareCount = 0;
     for (int index = 0; index < count; ++index) {
-        runsCompareModel.setRuns({result, result});
-        if (runsCompareModel.rowCount() != 1
-            || runsCompareModel.data(runsCompareModel.index(0, 4)).toString() != QStringLiteral("0"))
+        runsCompareModel.setRuns({result, result}, sessionDocument.document(), session);
+        if (runsCompareModel.rowCount() != 1 || runsCompareModel.columnCount() != 4
+            || runsCompareModel.headerData(0, Qt::Horizontal).toString() != QStringLiteral("Parameter"))
             return 67;
         ++runsCompareCount;
     }
@@ -1334,6 +1351,20 @@ int main(int argc, char **argv)
     DocumentController definitionController;
     const EntityId definitionLookup = definitionController.createLookup(QPointF());
     const EntityId definitionData = definitionController.createVariable(ElementKind::Data, QPointF());
+    const auto definitionLow = LookupDefinition::create({0.0, 1.0}, {0.0, 0.5}, LookupKind::Continuous);
+    const auto definitionBase = LookupDefinition::create({0.0, 1.0}, {0.0, 1.0}, LookupKind::Continuous);
+    const auto definitionHigh = LookupDefinition::create({0.0, 1.0}, {0.0, 2.0}, LookupKind::Extrapolate);
+    if (!definitionLow || !definitionBase || !definitionHigh)
+        return 96;
+    const auto definitionAlternatives = LookupAlternatives::create({
+        LookupAlternative(QStringLiteral("low"), QStringLiteral("Low"), *definitionLow),
+        LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *definitionBase),
+        LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *definitionHigh)}, QStringLiteral("base"));
+    if (!definitionAlternatives
+        || !definitionController.setLookupAlternatives(definitionLookup, *definitionAlternatives)
+        || !definitionController.setModelParameter(definitionLookup, true)) {
+        return 96;
+    }
     MacroDefinitionData definitionMacro;
     definitionMacro.displayName = "Macro1";
     definitionMacro.equations = {{"Macro1", "0"}};
@@ -1341,9 +1372,28 @@ int main(int argc, char **argv)
         return 82;
     timer.restart();
     int definitionDialogCount = 0;
+    int lookupEditorChoiceCount = 0;
+    qint64 lookupEditorNs = 0;
     for (int index = 0; index < count; ++index) {
+        const quint64 beforeDefinitionRevision = definitionController.definitionRevision();
+        const quint64 beforePlanRevision = definitionController.planRevision();
+        const qint64 lookupStarted = timer.nsecsElapsed();
         ModelElementEditorDialog lookupDialog(&definitionController, definitionLookup);
+        auto *alternatives = lookupDialog.findChild<QComboBox *>(QStringLiteral("lookupAlternative"));
+        auto *currentChoice = lookupDialog.findChild<QCheckBox *>(QStringLiteral("lookupDefaultChoice"));
+        if (!alternatives || !currentChoice || alternatives->count() != 3)
+            return 97;
+        const int choiceIndex = index % alternatives->count();
+        alternatives->setCurrentIndex(choiceIndex);
+        emit alternatives->activated(choiceIndex);
+        currentChoice->setChecked(true);
         lookupDialog.accept();
+        if (definitionController.definitionRevision() != beforeDefinitionRevision
+            || definitionController.planRevision() != beforePlanRevision) {
+            return 102;
+        }
+        lookupEditorNs += timer.nsecsElapsed() - lookupStarted;
+        ++lookupEditorChoiceCount;
         ModelElementEditorDialog dataDialog(&definitionController, definitionData);
         dataDialog.accept();
         MacroEditorDialog macroDialog(&definitionController, MacroSignature {"macro1", 0, 1});
@@ -1354,6 +1404,35 @@ int main(int argc, char **argv)
         ++definitionDialogCount;
     }
     const qint64 definitionDialogNs = timer.nsecsElapsed();
+    const quint64 lookupSettingsDefinitionRevision = definitionController.definitionRevision();
+    const quint64 lookupSettingsPlanRevision = definitionController.planRevision();
+
+    SettingsDialog lookupSettings;
+    auto *lookupParametersPage = new SimulationParametersPage(&definitionController);
+    lookupSettings.addPage(lookupParametersPage);
+    timer.restart();
+    int lookupSettingsApplyCount = 0;
+    int lookupSettingsControlCount = 0;
+    for (int index = 0; index < count; ++index) {
+        lookupParametersPage->load();
+        const auto choices = lookupParametersPage->findChildren<QComboBox *>(
+            QStringLiteral("modelParameterLookupChoice"));
+        if (choices.size() != 1 || choices.front()->count() != 3)
+            return 98;
+        QComboBox *choice = choices.front();
+        const int choiceIndex = index % choice->count();
+        choice->setCurrentIndex(choiceIndex);
+        emit choice->activated(choiceIndex);
+        if (!lookupSettings.applyPages())
+            return 99;
+        ++lookupSettingsApplyCount;
+        lookupSettingsControlCount += choices.size();
+    }
+    const qint64 lookupSettingsNs = timer.nsecsElapsed();
+    if (definitionController.definitionRevision() != lookupSettingsDefinitionRevision
+        || definitionController.planRevision() != lookupSettingsPlanRevision) {
+        return 101;
+    }
 
     Document chartDocument;
     for (int index = 0; index < 10; ++index) {
@@ -1679,6 +1758,13 @@ int main(int argc, char **argv)
                         << "about_dialog_metadata_checks," << aboutMetadataCheckCount << ",,\n"
                         << "definition_editor_dialogs," << definitionDialogCount << "," << definitionDialogNs / 1e6 << ","
                         << definitionDialogNs / 1000.0 / definitionDialogCount << "\n"
+                        << "lookup_alternative_editor_choices," << lookupEditorChoiceCount << "," << lookupEditorNs / 1e6 << ","
+                        << lookupEditorNs / 1000.0 / lookupEditorChoiceCount << "\n"
+                        << "lookup_parameter_settings_applies," << lookupSettingsApplyCount << "," << lookupSettingsNs / 1e6 << ","
+                        << lookupSettingsNs / 1000.0 / lookupSettingsApplyCount << "\n"
+                        << "lookup_parameter_settings_controls," << lookupSettingsControlCount << ",,\n"
+                        << "lookup_parameter_definition_revisions,0,,\n"
+                        << "lookup_parameter_plan_revisions,0,,\n"
                         << "model_parameter_slider_updates," << parameterUpdateCount << "," << parameterUpdateNs / 1e6 << ","
                         << parameterUpdateNs / 1000.0 / parameterUpdateCount << "\n"
                         << "model_parameter_range_edits," << parameterRangeCount << "," << parameterRangeNs / 1e6 << ","
@@ -1728,7 +1814,8 @@ int main(int argc, char **argv)
         && sessionCount == count && sessionSamples == count * 2 && tableRowCount == count * 2
         && resultsRefreshCount == count && showCurrentCount == count && interactiveVisibilityCount == count && settingsDialogCount == count
         && appSettingsDialogCount == count && aboutDialogCount == count && aboutMetadataCheckCount == count * 3
-        && definitionDialogCount == count
+        && definitionDialogCount == count && lookupEditorChoiceCount == count
+        && lookupSettingsApplyCount == count && lookupSettingsControlCount == count
         && parameterUpdateCount == 1000 && parameterRangeCount == 1000
         && parameterValueDiagramUpdateCount == 1000 && parameterRangeDiagramUpdateCount == 0
         && sliderScene && sliderScene->editingLocked()
@@ -1737,7 +1824,7 @@ int main(int argc, char **argv)
         && windowLifetimeCount == lifetimeIterations && controllerSceneLifetimeCount == lifetimeIterations
         && documentResetLifetimeCount == lifetimeIterations && endpointLifetimeCount == lifetimeIterations
         && chartSeriesCount == 10 && chartImageValid && chartPngWritten
-        && elementCount(loaded) == static_cast<std::size_t>(count) + connectionIds.size();
+        && elementCount(loaded) == elementCount(controller.document());
     if (!valid) {
         QTextStream(stderr) << "validation failed: commands=" << commands << ", points=" << pointCount
                             << ", arrows=" << arrowCount << ", loaded=" << elementCount(loaded) << "\n";

@@ -284,7 +284,7 @@ void profileDerived(int iterations, QTextStream &out)
     for (int iteration = 0; iteration < iterations; ++iteration) {
         const DataCompilationResult compiled = compileDataSeries(document);
         if (!compiled.issues.isEmpty() || compiled.series.value(cumulative).isEmpty()
-            || compiled.preparedDerivedCount != 5 || compiled.reusedDerivedCount != 0)
+            || compiled.preparedDerivedCount != 5)
             std::abort();
         actual += checksum(compiled.series.value(cumulative).values().back());
     }
@@ -297,6 +297,30 @@ void profileDerived(int iterations, QTextStream &out)
         << QString::number(actual / iterations, 'g', 17) << ','
         << allocationCount.load(std::memory_order_relaxed) - allocationBase << ','
         << allocationBytes.load(std::memory_order_relaxed) - byteBase << ",5,0\n";
+
+    const SimulationCompileResult compiled = compileSimulation(document);
+    if (!compiled.plan)
+        std::abort();
+    const quint64 runAllocationBase = allocationCount.load(std::memory_order_relaxed);
+    const quint64 runByteBase = allocationBytes.load(std::memory_order_relaxed);
+    timer.start();
+    double runActual = 0.0;
+    for (int iteration = 0; iteration < iterations; ++iteration) {
+        const SimulationRun run = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions,
+            *compiled.lookupValues).run();
+        if (run.status() != SimulationRunStatus::Completed)
+            std::abort();
+        runActual += run.series("result").back();
+    }
+    const qint64 runElapsedNs = timer.nsecsElapsed();
+    if (std::abs(runActual / iterations - 256.0) > 1e-9)
+        std::abort();
+    out << "derived_data_run," << iterations << ",64,1,"
+        << QString::number(runElapsedNs / 1e6, 'f', 6) << ','
+        << QString::number(runElapsedNs / double(iterations), 'f', 3) << ','
+        << QString::number(runActual / iterations, 'g', 17) << ','
+        << allocationCount.load(std::memory_order_relaxed) - runAllocationBase << ','
+        << allocationBytes.load(std::memory_order_relaxed) - runByteBase << ",5,0\n";
 }
 
 double snapshotChecksum(const DataSnapshot &snapshot)
@@ -312,7 +336,7 @@ double snapshotChecksum(const DataSnapshot &snapshot)
     return result;
 }
 
-void profileIncrementalPreparation(int iterations, QTextStream &out)
+void profileRawPreparation(int iterations, QTextStream &out)
 {
     Document document;
     const auto addData = [&document](const QString &name) {
@@ -349,26 +373,15 @@ void profileIncrementalPreparation(int iterations, QTextStream &out)
     const auto changed = DataSeries::create(original.times(), std::move(changedValues));
     if (!changed)
         std::abort();
-    const char *names[] = {"derived_prepare_full", "derived_prepare_unchanged", "derived_prepare_leaf"};
-    const int preparedCounts[] = {6, 0, 5};
-    const int reusedCounts[] = {0, 6, 1};
+    const char *names[] = {"raw_prepare_full", "raw_prepare_unchanged", "raw_prepare_leaf"};
     for (int scenario = 0; scenario < 3; ++scenario) {
         if (scenario == 2 && !document.setRawSeries(a, *changed))
             std::abort();
-        const auto options = prepareSimulationDataOptions(*compiled.plan, document);
-        const auto lookups = prepareSimulationLookupValues(*compiled.plan, document);
-        const SimulationLiteralValues literals;
-        if (!options || !lookups)
-            std::abort();
-        const SimulationDataPreparationBaseline baseline {compiled.dataSnapshot.get(), compiled.dataOptions.get(),
-            compiled.lookupValues.get(), &literals};
-        SimulationDataPreparationContext context {nullptr, options.get(), lookups.get(), &literals,
-            scenario == 0 ? nullptr : &baseline};
-        const SimulationDataPreparationContext fullContext {nullptr, options.get(), lookups.get(), &literals};
+        const SimulationDataPreparationContext context;
+        const SimulationDataPreparationContext fullContext;
         const SimulationDataPreparationResult expected = prepareSimulationDataSnapshot(*compiled.plan, document, fullContext);
         const SimulationDataPreparationResult initial = prepareSimulationDataSnapshot(*compiled.plan, document, context);
-        if (!expected.dataSnapshot || !initial.dataSnapshot || initial.preparedDerivedCount != preparedCounts[scenario]
-            || initial.reusedDerivedCount != reusedCounts[scenario])
+        if (!expected.dataSnapshot || !initial.dataSnapshot)
             std::abort();
         const double expectedChecksum = snapshotChecksum(*expected.dataSnapshot);
         if (std::abs(snapshotChecksum(*initial.dataSnapshot) - expectedChecksum) > 1e-9 * std::max(1.0, std::abs(expectedChecksum)))
@@ -381,8 +394,7 @@ void profileIncrementalPreparation(int iterations, QTextStream &out)
         double actual = 0.0;
         for (int iteration = 0; iteration < iterations; ++iteration) {
             const SimulationDataPreparationResult prepared = prepareSimulationDataSnapshot(*compiled.plan, document, context);
-            if (!prepared.dataSnapshot || prepared.preparedDerivedCount != preparedCounts[scenario]
-                || prepared.reusedDerivedCount != reusedCounts[scenario])
+            if (!prepared.dataSnapshot)
                 std::abort();
             actual += snapshotChecksum(*prepared.dataSnapshot);
         }
@@ -394,8 +406,7 @@ void profileIncrementalPreparation(int iterations, QTextStream &out)
             << QString::number(elapsedNs / double(iterations), 'f', 3) << ','
             << QString::number(actual / iterations, 'g', 17) << ','
             << allocationCount.load(std::memory_order_relaxed) - allocationBase << ','
-            << allocationBytes.load(std::memory_order_relaxed) - byteBase << ','
-            << preparedCounts[scenario] << ',' << reusedCounts[scenario] << '\n';
+            << allocationBytes.load(std::memory_order_relaxed) - byteBase << ",0,0\n";
     }
 }
 
@@ -484,6 +495,6 @@ int main(int argc, char **argv)
     profileArrayQueries(iterations, out);
     profileBoundQueries(iterations, out);
     profileDerived(iterations, out);
-    profileIncrementalPreparation(iterations, out);
+    profileRawPreparation(iterations, out);
     return 0;
 }

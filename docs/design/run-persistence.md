@@ -19,9 +19,9 @@ Vensim 语义：每个命名 Run 一个文件，Run 完成即写盘，跨会话�
 ## 2. 文件格式与目录
 
 - 每个命名 Run 一个 `.qdsrun` 文件，采用**未压缩 ZIP 容器**，恰好包含 `metadata.xml` 和 `series.csv`。普通 CSV 导出是后续独立功能，本阶段不再把裸 CSV 当完整历史 Run。
-- `metadata.xml` 保存格式版本、SimulationSettings、原 modelDefinitionRevision（外部文件仅作 provenance）、状态、endTime/issues、变量 displayName/nameKey/unit/kind/Literal、Causes、完整 Literal Values、Interactive Snapshot 的有序编辑日志和数组 dimensions/shape/列映射。RunId 不写盘；显示名由目录文件名持有，加载/改名时通过不可变元数据副本绑定当前名称。
+- `metadata.xml` 保存格式版本、SimulationSettings、原 modelDefinitionRevision（外部文件仅作 provenance）、状态、endTime/issues、变量 displayName/nameKey/unit/kind/Literal、Causes、完整 Literal Values、Lookup Model Parameters 的有序选择记录、Interactive Snapshot 的有序编辑日志和数组 dimensions/shape/列映射。Lookup 选择使用 `<lookup-choices><choice lookup="nameKey" lookup-name="displayName" key="choiceKey" name="choiceDisplayName"/></lookup-choices>`；旧文件缺少该节表示没有记录，不推测选择。重复 Lookup nameKey、空身份或空显示名拒绝读取。RunId 不写盘；显示名由目录文件名持有，加载/改名时通过不可变元数据副本绑定当前名称。
 - `series.csv` 为 UTF-8 宽表，首列 `Time`。标量每变量一列；数组每逻辑元素一列，表头为 `nameKey[1-based-indices]`，实际恢复严格使用 metadata 列映射而不猜测 nameKey 语法。double 使用 17 位有效数字，NA 使用 `:NA:`。I/O 通过受控 Core 值 DTO/工厂恢复不可变 SimulationRun，不访问 StateSlot 内部布局，不重新编译模型或修改数值。
-- 文件仍是历史结果而非完整可重现实验：首版不内嵌模型 Document，加载后按 §3 标记 External/Unknown。
+- 文件仍是历史结果而非完整可重现实验：首版不内嵌模型 Document，也不内嵌外部原始 Data、文件内容、ODBC 结果集或完整派生 DataSeries。`series.csv` 只保存已经输出的历史样本；即使其中包含某个 Data 变量的输出，也不是外部数据源归档。来源公式等轻量元数据只作 provenance，不保证文件、数据库或其它外部来源在重新运行时返回相同内容。加载后按 §3 标记 External/Unknown。
 - 默认目录为 `<model-file-base>.runs/`；自定义目录在 Simulation Settings → Results 设置，保存于 `qds::io::Workspace`，不进入 Document undo、SimulationSettings 数值语义或 XMILE。QDS 始终显式保存 `run-directory-mode`（default/custom）和 `run-directory`（默认模式为空字符串），读取旧文件缺省时采用默认目录；保存不比较默认值。
 - 默认目录且文档未保存时，Run 仅保留内存。保存文档后补写内存 Run；自定义目录按明确配置工作，相对路径以已保存模型目录为基准。
 - Run 显示名 trim 后非空，并在目录内大小写不敏感唯一。文件名使用可逆 UTF-8 百分号转义，`%`、路径分隔符、Windows 保留字符和末尾空格/点必须转义；不得用简单替换造成 `a/b` 与 `a\b` 碰撞。目录内大小写不敏感文件冲突必须拒绝。
@@ -106,7 +106,7 @@ Simulation → Manage Runs... 打开模态对话框；后续 Chart 图例按钮�
 - Profile：200 个 Run 文件的扫描/hash/列表、单文件加载与写盘、Refresh 外部变化；记录字节数、文件数、分配和分阶段耗时，不把 inclusive 子阶段相加。
 - 完成后先 Release 后 Debug 全量回归并自审停止；未经后续授权不进入逐 Chart 图例或画布 Chart。
 
-## 9. 从 Run 应用 Model Parameters（已定稿，待实施）
+## 9. 从 Run 应用 Model Parameters（已实现）
 
 非 Interactive 的普通 Run 也应能作为 Model Parameters 的来源。入口位于分析结果界面的 Run 列表右键菜单，名称为 **Apply Model Parameters from Run**，统一使用 Model Parameters 术语，不使用 Initial Inputs、Literal Values 或 Replay 代替。RunManagerDialog 继续只负责驻留、文件和目录管理，不重复提供 Apply 动作，也不新增 Source Run Combo。
 
@@ -115,29 +115,29 @@ Simulation → Manage Runs... 打开模态对话框；后续 Chart 图例按钮�
 ### 9.1 用户语义
 
 - 将选中 Run 记录的 Model Parameters 应用到当前 Document，便于从已有结果建立新的普通 Run 或 What-if 基准。
-- 覆盖无维度 Literal Variable 的公式值、数值 Stock 初值和数值 Literal Flow，沿用 Model Parameters 的三类目标及现有写入路径。
+- 覆盖无维度 Literal Variable 的公式值、数值 Stock 初值、数值 Literal Flow 和 Lookup Model Parameter 的 Current choice，沿用统一批量写入路径。
 - 不修改 Interactive 当前值、External Shock Timeline、仿真设置、随机种子或来源 Run。
 - 应用后仍停留在当前模型编辑状态，不自动开始 Run；新结果由用户显式运行。
 - 整个应用是一个原子 Document 编辑、一个 undo/redo 步骤和一次 ChangeNotification；不得逐项发送通知导致 Live 重复启动。来源 Run 与其曲线、日志和元数据保持不可变。
 
 ### 9.2 校验与边界
 
-Run 当前保存执行与追溯所需的完整 `literalValues`，但不保存来源文档的 Model Parameter 角色；角色由当前 Document 持有。本操作以**当前 Document 显式声明的 Model Parameters**为过滤条件，从来源 Run 的完整 Literal Values 中取匹配值，不恢复或猜测来源参数角色。
+Run 当前保存执行与追溯所需的完整 `literalValues` 和 Lookup 选择记录，但不保存来源文档的 Model Parameter 角色；角色由当前 Document 持有。本操作以**当前 Document 显式声明的 Model Parameters**为过滤条件，从来源 Run 的完整 Literal Values 中取匹配值，不恢复或猜测来源参数角色。
 
 - 入口仅对单个已 Loaded 且 Current 的 Run 可用；Discovered/未载入条目没有已解析的完整 Literal Values。右键某一行时以该行 Run 为目标，不要求预先选择，也不受其它行的选择状态影响。
 - Current 只表示来源 Run 的 modelDefinitionRevision 与当前 Document 的 definitionRevision 一致；纯 Model Parameters 数值差异不影响 Current。非参数 Literal 数值和 Model Parameter 角色变化都会推进定义修订并禁止 Apply。Outdated 或 External/Unknown 一律禁止，不做逐项兼容性推断。Compare Parameters 使用同一定义一致性门禁，详见 simulation-ui.md §4.3。
-- 只应用“当前 Model Parameters ∩ 来源 Run 中具有相同 nameKey/inputKind 的记录值”。当前未被声明为 Model Parameter 的固定 Literal 定义保持原值，即使来源 Run 记录了它。
-- 当前 Model Parameter 在来源 Run 中没有匹配值时保持不变；来源中的其它 Literal Values 不应用到当前非参数目标。
+- 数值只应用“当前 Model Parameters ∩ 来源 Run 中具有相同 nameKey/inputKind 的记录值”；Lookup 按 nameKey 取稳定 choiceKey，并验证它仍存在于当前集合。当前未被声明为 Model Parameter 的固定 Literal 定义保持原值，即使来源 Run 记录了它。
+- 当前 Model Parameter 在来源 Run 中没有匹配值/选择记录时保持不变；来源中的其它 Literal Values 不应用到当前非参数目标。已记录但当前不存在的 Lookup choiceKey 使整个 Apply 失败，不写入部分数值。
 - 不自动切换任何目标的 Model Parameter 角色，也不要求来源 Run 额外保存该角色。
 - 全部值已经相同时不创建 undo 命令，并显示无实际变化；应用成功时报告实际修改数量，未匹配项目保持不变。
 - 参数范围、公式 Literal 约束和修订通知复用现有 Model Parameters 规则，不建立第二套公式写入逻辑。
 - Worker/Live/Interactive 活动或 Document 其它锁定状态下遵循现有编辑禁止规则。
 - 模型定义变化使来源 Run 成为 Outdated 并禁止 Apply；不再允许向变化后的模型写入旧参数。外部文件重载后仍为 External/Unknown，也不允许 Apply。
 - 不做细粒度兼容性、公式签名或单位推断；简单门禁就是 Current。纯 Model Parameters 数值变化不推进 modelDefinitionRevision，因此不会把来源 Run 错误变成 Outdated。
-- Apply 本身只修改 Model Parameter 数值，modelDefinitionRevision 保持不变；来源 Run 与其它同定义 Run 继续保持 Current，并通过 evaluationRequired 正常刷新 Live。
+- Apply 本身只修改 Model Parameter 数值和 Current choice，modelDefinitionRevision 保持不变；来源 Run 与其它同定义 Run 继续保持 Current，并通过 evaluationRequired 正常刷新 Live。
 
 ### 9.3 验证预留
 
-测试至少覆盖三类 Model Parameters、普通 Current Run、External/Unknown 禁止、未记录项目不变、来源额外 Literal Values 与当前非参数目标不变、无匹配/空差异无命令、原子 undo/redo、来源 Run 不变及不自动运行。GUI 验证 Run results 的 Run 列表右键入口、Loaded/Discovered、Current/Outdated/Unknown 和锁定状态；RunManagerDialog 不设置平行 Apply 入口。
+测试至少覆盖三类数值 Model Parameters 与 Lookup 选择、普通 Current Run、External/Unknown 禁止、未记录项目不变、来源额外 Literal Values 与当前非参数目标不变、无匹配/空差异无命令、原子 undo/redo、来源 Run 不变及不自动运行。GUI 验证 Run results 的 Run 列表右键入口、Loaded/Discovered、Current/Outdated/Unknown 和锁定状态；RunManagerDialog 不设置平行 Apply 入口。
 
 Profile 复用 RunCatalog 场景，分别测量全值应用与全值相同的 no-op，记录实际参数数、Document 编辑命令数和修订次数，审查是否逐项重复扫描 Document 或重复编译。实现必须在独立功能分支完成测试、profile、Release 后 Debug 全量回归和自审，不自动提交或合并。

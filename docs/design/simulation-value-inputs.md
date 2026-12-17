@@ -1,6 +1,6 @@
 # 仿真执行结构、运行值与数据快照顶层设计
 
-状态：顶层方案已评审，阶段 0–5 均已完成；全部专项测试、Profile、自我审核和 Release/Debug 全量门禁通过，计划已通过最终用户审核。当前版本已将 DataSeries、DataInterpolationMode 和 LookupDefinition 移出 SimulationPlan，分别由 DataSnapshot、SimulationDataOptions、SimulationLookupValues 固定到 Request；外部文件可通过显式 Reload 形成新快照，普通缓存命中不读取文件。现阶段行为见 [Lookup 设计](lookup.md)、[Data 与 NA 设计](data-and-na.md) 和 [外部数据设计](external-data.md)。实施记录见 [仿真执行结构与运行值重构完成记录](../history/2026-12-16-simulation-value-inputs-done.md)。
+状态：顶层方案已评审，阶段 0–5 均已完成；全部专项测试、Profile、自我审核和 Release/Debug 全量门禁通过，计划已通过最终用户审核。当前版本已将 DataSeries、DataInterpolationMode 和 LookupDefinition 移出 SimulationPlan，分别由 DataSnapshot、SimulationDataOptions、SimulationLookupValues 固定到 Request；后续生命周期阶段 A 已把外部文件改为按分析自动加载并移除手动 Reload，阶段 B 已把派生 Data 迁移到 Run DataInitializer。当前规则见 [分析数据生命周期设计](analysis-data-lifecycle.md)；[Lookup 参数目标](lookup-parameters.md) 的独立命名备选表/QDS/普通 Run，以及 Lookup Model Parameter 初始 Current choice/定义与设置 UI 已实施，单元素 ComboBox、混合 Parameter Panel 与 Live 选择已实施，Run 选择持久化与 Apply/Compare 已实施，LookupShock 和分类实验尚未实施。本文第 7 节以后保留各历史阶段的实施约定，其中显式 Reload、编译期派生结果和增量准备基线不再代表现行行为。现阶段行为见 [Lookup 设计](lookup.md)、[Data 与 NA 设计](data-and-na.md) 和 [外部数据设计](external-data.md)。实施记录见 [仿真执行结构与运行值重构完成记录](../history/2026-12-16-simulation-value-inputs-done.md)。
 
 ## 1. 目标与原则
 
@@ -8,7 +8,7 @@
 
 - Plan 始终不可变，只在执行结构或编译选项变化时重建。
 - Document 保存当前模型定义和默认数据；Request 固定一次执行所需的全部对象。
-- 内部、外部和派生 Data 的取得方式不同，但进入 Runner 前必须形成同一种不可变 DataSnapshot。
+- 手工原始和外部分析 Data 的取得方式不同，但进入 Runner 前形成同一种不可变 DataSnapshot；派生 Data 在 Run 初始化时加入该次执行私有快照。
 - 数组形状属于模型结构，数据快照不能修改形状；时间样本数和数值变化不属于形状变化。
 - 运行输入通道不自动等于 Model Parameter 角色，也不自动放开 Apply、Compare、Sensitivity 或 Monte Carlo。
 
@@ -19,7 +19,7 @@
 | Document | 当前模型结构、默认 Lookup/Data、来源定义和受控编辑状态 |
 | SimulationPlanCacheKey | 判断执行结构是否可复用，包括模型 Plan revision 和真实编译选项 |
 | SimulationPlan | 公式 AST、槽位、DataLayout、依赖图、调度和外部来源结构，不保存可写运行状态 |
-| DataSnapshot | 一次准备后不可变的实际 DataSeries 集合，统一承载手工、外部和派生数据 |
+| DataSnapshot | 分析/Request 共享时承载手工原始与外部数据；Run 初始化后由该次执行私有持有并加入派生数据 |
 | SimulationRunRequest | 固定 Plan、DataSnapshot、DataOptions、Lookup/Literal 值和运行选项，保证 Worker 寿命 |
 | Runner | 初始化时一次绑定固定槽位，执行采样、查询和积分 |
 | SimulationRun | 不可变历史结果；本重构不自动扩张为完整输入归档 |
@@ -40,8 +40,8 @@ SimulationPlanCacheKey 的依赖分类应由 Core 的编译使用语义提供权
 | Lookup Continuous/Extrapolate/Discrete | Request 选项 | 否 |
 | 手工原始 DataSeries，包括空序列和 NA | DataSnapshot 内容 | 否 |
 | Data Interpolate/HoldBackward/LookForward/Raw | Request 选项 | 否 |
-| 外部文件实际内容 | DataSnapshot 内容 | 否；显式 Reload 建立新快照 |
-| 派生 DataSeries | DataSnapshot 中的准备结果 | 否；相关输入变化时重新准备 |
+| 外部文件实际内容 | DataSnapshot 内容 | 否；每次新分析建立新快照 |
+| 派生 DataSeries | Run 私有 DataSnapshot 的初始化结果 | 否；每个 Run 使用自己的初始输入生成 |
 | Literal Values、Interactive 当前值等既有运行值 | 各自既有通道 | 否 |
 | 布局、View、Layer、Parameter range、实验界面配置 | 非执行结构 | 否 |
 
@@ -49,12 +49,13 @@ SimulationPlanCacheKey 的依赖分类应由 Core 的编译使用语义提供权
 
 ## 4. DataSnapshot 与形状管理
 
-手工原始 Data、外部文件 Data 和派生 Data 只在准备阶段区分来源：
+手工原始 Data 和外部文件 Data 在分析准备阶段统一校验；派生 Data 在 Run 初始化阶段使用同一布局契约：
 
 ```text
 Document 手工值 ────────────┐
-ExternalDataLoader ─────────┼─→ 统一校验/派生准备 → DataSnapshot
-Data-only 派生计算 ─────────┘
+ExternalDataLoader ─────────┼─→ 原始/外部统一校验 → 分析 DataSnapshot
+                            │          ↓
+Request Literal/Lookup ─────┴─→ Run DataInitializer → Run 私有 DataSnapshot
 ```
 
 - ExternalDataLoader 继续负责路径、解码、区域映射和文件诊断；Core 不反向依赖 IO。
@@ -62,7 +63,7 @@ Data-only 派生计算 ─────────┘
 - 快照形状不兼容时，数据准备失败并给出诊断，不静默改变 Plan，也不以普通 Reload 修改 Document。
 - 文件推导维度、修改数组形状或重新映射模型属于显式结构导入/编辑，必须推进双 revision。
 - 时间样本数量、时间位置和数值变化只产生新快照；现有 DIRECT 固定区域映射协议不因统一接口而自动改成形状推断。
-- 显式 Reload 只替换后续 Request 使用的快照；已发布 Request 和历史 Run 不变。首版不做自动文件监听或仅凭 mtime 宣称内容一致。
+- 新分析只替换后续 Request 使用的快照；已发布 Request 和历史 Run 不变。同一分析内多 Run 共享，不做自动文件监听或仅凭 mtime 宣称内容一致。
 
 ## 5. 统一执行准备与 Plan 重建
 
@@ -70,9 +71,9 @@ Data-only 派生计算 ─────────┘
 
 ```text
 SimulationPlanCacheKey 变化 → 编译新 SimulationPlan
-数据来源变化/显式 Reload/相关输入变化 → 准备新 DataSnapshot
+新分析/数据来源变化/相关输入变化 → 准备新 DataSnapshot
 建立 Request → 固定 Plan + DataSnapshot + DataOptions + Lookup/Literal/选项
-Runner 初始化 → 按固定下标/指针一次绑定
+Runner 初始化 → 必要时生成 Run 私有派生 Data，再按固定下标/指针一次绑定
 ```
 
 - 没有缓存、Document reset 或上次编译失败时仍按无可用 Plan 处理。
@@ -82,7 +83,7 @@ Runner 初始化 → 按固定下标/指针一次绑定
 
 ## 6. 性能与范围边界
 
-- 纯值/选项编辑和外部内容 Reload 应复用执行 Plan，但仍需支付必要的数据读取、校验和派生准备成本。
+- 纯值/选项编辑和外部内容更新应复用执行 Plan；分析启动支付数据读取和原始布局校验成本，含派生 Data 的每个 Run 支付必要初始化成本。
 - 热循环不得新增按名称哈希查找、锁或共享 Plan 写入。
 - 相同 Plan/DataSnapshot/输入应由多个 Request 共享；不得为每个 Run 无条件深复制大型序列。
 - Profile 分别记录 Plan 编译、数据读取/准备、派生计算、积分和内存共享，不以总墙钟时间代替热点证据。
@@ -150,7 +151,7 @@ Runner 初始化 → 按固定下标/指针一次绑定
 - 独立或内联 Lookup 已有定义的 X/Y 表值及 LookupKind 变化：推进 definitionRevision、发出 evaluationRequired，但不推进 planRevision。旧 Run 仍 Outdated，新 Run/Live 使用新值，Plan 编译计数不变。
 - 内联 Lookup 添加或移除改变求值结构，推进双 revision 并重编 Plan；独立 Lookup 元素创建、删除、名称或引用关系变化也仍按结构编辑处理。
 - 相同 Lookup 快照不推进 revision、不请求重新求值。普通编辑和 undo/redo 使用同一规则。
-- 本阶段不实现命名备选表、Lookup Model Parameter、下拉框、Apply/Compare Lookup 或 Sensitivity/Monte Carlo Lookup 扰动。LookupDefinition 仍不进入 `.qdsrun` 输入归档。
+- 独立 Lookup 命名备选表、Lookup Model Parameter、下拉框、Apply/Compare Lookup 均已实施，选择身份和显示名进入 `.qdsrun` 输入归档；LookupDefinition 完整表集合仍不归档，Sensitivity/Monte Carlo Lookup 扰动留待分类实验阶段。
 
 ### 9.3 Request 与派生 Data 准备
 

@@ -100,7 +100,7 @@ class TestExperiment : public QObject
 
 private slots:
     void independentMatrixAndExecution();
-    void dataSnapshotSharedAcrossCases();
+    void runDataInitializationAcrossCases();
     void stockAndConstantFlowParameters();
     void cartesianMatrixOrder();
     void rangeEndpoints();
@@ -143,7 +143,7 @@ void TestExperiment::independentMatrixAndExecution()
     QCOMPARE(result.cases[1].values.value("a"), 3.0);
 }
 
-void TestExperiment::dataSnapshotSharedAcrossCases()
+void TestExperiment::runDataInitializationAcrossCases()
 {
     Document document;
     const EntityId input = document.createVariable(kDefaultViewId, ElementKind::Data);
@@ -154,12 +154,18 @@ void TestExperiment::dataSnapshotSharedAcrossCases()
     const EntityId factor = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(factor, "factor");
     document.setEquation(factor, "1");
-    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
-    document.rename(output, "output");
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Data);
+    document.rename(output, "scaled");
     document.setEquation(output, "input * factor");
+    const EntityId resultVariable = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    document.rename(resultVariable, "output");
+    document.setEquation(resultVariable, "scaled");
     document.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
     const SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan && compiled.dataSnapshot);
+    QVERIFY(compiled.dataSnapshot->series(0) && compiled.dataSnapshot->series(1));
+    QVERIFY(compiled.dataSnapshot->series(0)->isEmpty() || compiled.dataSnapshot->series(1)->isEmpty());
+    QVERIFY(compiled.dataSnapshot->series(0)->size() == 2 || compiled.dataSnapshot->series(1)->size() == 2);
 
     ExperimentSpec spec;
     spec.targets = QStringList {QStringLiteral("output")};

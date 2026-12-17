@@ -4,7 +4,7 @@
 
 ## 1. 范围与当前基础
 
-状态：运行会话、通用 SettingsDialog 的 Time Bounds 页、Run Name/Enter、Run/Cancel、设置撤销和诊断定位已实现；非模态 Run results 对话框已覆盖 Workbench Variable、最新优先 Datasets、加载状态、单变量表格、历史名称和过期提示。Qt Charts 折线图支持多 Run 叠加、Datasets Run 色块、缩放、平移和完整范围复位；Causes Strip 已实现根变量与一级原因的分组曲线、历史原因并集和共享时间轴；Runs Compare 已实现前两个已加载 Run 的数值 Constant 对比。多变量可见性、最近样本提示与结果导出尚未开始。
+状态：运行会话、通用 SettingsDialog 的 Time Bounds 页、Run Name/Enter、Run/Cancel、设置撤销和诊断定位已实现；非模态 Run results 对话框已覆盖 Workbench Variable、最新优先 Datasets、加载状态、单变量表格、历史名称和过期提示。Qt Charts 折线图支持多 Run 叠加、Datasets Run 色块、缩放、平移和完整范围复位；Causes Strip 已实现根变量与一级原因的分组曲线、历史原因并集和共享时间轴；Compare Parameters 已实现当前模型全部数值与 Lookup Model Parameters 的多 Current Run 并列、缺失值和 Outdated/Unknown 说明。多变量可见性、最近样本提示与结果导出尚未开始。
 
 当前 Core 已提供 SimulationSettings、SimulationPlan、同步 SimulationRunner 和不可变 SimulationRun。本设计覆盖建模到运行的完整工作流、命名结果、Workbench Variable、折线图和数据表。命名多 Run 与叠加比较属于基本结果管理；数组、参数扫描、批量实验和蒙特卡洛仍不提前混入首批实现。
 
@@ -29,7 +29,6 @@
 | Action | 默认快捷键 | 作用 |
 | --- | --- | --- |
 | Run | Ctrl+R | 编译当前 Document 并开始一次新 Run |
-| Reload External Data | — | 普通空闲状态下显式重读外部文件并准备新 DataSnapshot，不重编有效 Plan、不自动创建 Run；Live/Interactive 需先停止 |
 | Cancel | — | 结束 Live/Interactive 会话并请求当前 Worker 协作取消；不注册单键 Action 快捷键，编辑器与画布局部 Esc 操作不被抢占 |
 | Sensitivity to all... | — | 全参数敏感性分析；中文统一使用“敏感性”，不使用“敏感度” |
 | Graph | — | 在结果区显示 Workbench Variable 的全部已加载 Run 折线 |
@@ -40,7 +39,7 @@
 | Simulation settings | — | 打开设置对话框 |
 | Lock model | — | 锁定/解锁普通模型编辑 |
 
-菜单严格按表内顺序排列；Canvas Chart 是绘图工具，不进入 Simulation 菜单。
+菜单严格按表内顺序排列；Canvas Chart 是绘图工具，不进入 Simulation 菜单。外部数据没有手动 Reload 菜单：每次新分析自动读取，同一 Live/Interactive 会话或实验内所有 Run 共享，详见 [分析数据生命周期设计](analysis-data-lifecycle.md)。
 
 - 菜单与工具栏不得分别创建行为对象；图标使用统一彩色 SVG 资源，几何和配色规则见应用设置设计。
 - Run 在已有运行进行中禁用；Cancel 在没有在途 Worker 且 Live 未开启时禁用。工具栏顺序为 Run、Live simulation、Cancel、Take snapshot，菜单仍保持 Run、Cancel、Live simulation、Take snapshot。
@@ -139,6 +138,7 @@ UI 不能让 Worker 持有正在编辑的 Document 引用。每次运行创建�
 SimulationRunRequest（不可变、共享所有权）
 ├─ shared_ptr<const SimulationPlan>        自包含 ExpandedModel 和绑定 AST
 ├─ SimulationLiteralValues               本次 Run 的独立标量 Literal 值表
+├─ Lookup choice 元数据                   nameKey、choiceKey 与当时显示名
 ├─ modelDefinitionRevision                 源 Document 的模型定义修订
 ├─ runName：QString                        本次运行的不可变名称
 ├─ QVector<RunVariableInfo>                nameKey、当时 displayName、unit
@@ -292,7 +292,7 @@ QDS 只保存当前 Document，不包含 SimulationRun。当前 Run 只存在于
 3. **非模态结果对话框**：Workbench Variable、命名 Datasets、加载状态、数据表及历史结果过期提示。
 4. **Qt Charts 折线图**：统一 TimeSeriesChartWidget 接口，完成 Workbench/多 Run 叠加交互，并用固定场景 profile 检查回归。
 5. **结果导出与完善**：CSV/PNG、Close All Output、键盘可访问性、翻译、大结果 profile。
-6. **分析工具**：Causes Strip 与既有数值 Constant 的 Runs Compare 为当前实现；Compare Parameters 迁移尚未实施。完整 Runs 差异分析、数组结果、参数实验与敏感性分析界面仍分别独立设计。
+6. **分析工具**：Causes Strip 与 Compare Parameters 均已实现；Compare Parameters 覆盖数值与 Lookup Model Parameters。完整 Runs 差异分析、数组结果、参数实验与敏感性分析界面仍分别独立设计。
 
 每阶段单独提交设计所对应的实现和测试；本文件只记录功能设计，不进入 history。
 
@@ -300,8 +300,8 @@ QDS 只保存当前 Document，不包含 SimulationRun。当前 Run 只存在于
 ## 8. Lock、Slider 与连续运行
 
 - Lock 是 MainWindow 的编辑会话状态，不进入 Document、QDS、undo 或 Run。用户可手动 Lock/Unlock；模拟实际启动时自动 Lock，Compiling/Running/Cancelling 期间禁止 Unlock，完成、取消或失败后保持 Lock。Live simulation 会话从开启到关闭全程强制 Lock 并禁止 Unlock，而不依赖 Worker 的瞬态 busy。其它按钮、工具切换和文档操作均不隐式 Unlock。Lock 工具位于 Select 之前；空白画布、元素右键菜单以及 Model 面板的分类/元素/空白菜单共享同一 Lock QAction；其它 Dock 不提供重复的 Lock 菜单，运行中的解锁请求仍由 MainWindow 拒绝。
-- Lock 禁止普通模型和画布编辑。Slider 例外只接受 `Document::isModelParameter()` 的元素，覆盖 Literal Variable、数值 Stock 初值和 Constant Flow；非参数 Literal 不提供 Slider。运行中的 Slider 只影响后续 Run，不修改正在执行的请求或历史结果。参数角色与交互式当前值编辑资格无关，后者不再使用逐元素属性。
+- Lock 禁止普通模型和画布编辑。参数控件例外只接受 `Document::isModelParameter()` 的元素：Literal Variable、数值 Stock 初值和 Constant Flow 使用 Slider，Lookup Model Parameter 使用 ComboBox；非参数元素不提供值编辑控件。运行中的 Slider 只影响后续 Run，不修改正在执行的请求或历史结果。参数角色与交互式当前值编辑资格无关，后者不再使用逐元素属性。
 - `SimulationRange{minimum,maximum,step}` 作为 Parameter range 数值结构，不进入公式 AST，也不影响结果或编译修订。它只对 Model Parameter 有效，三个数值有限且 min<=max、step>0；当前公式值通过 `setModelParameterValue()` 写入。参数声明和范围通过 ElementSnapshot/ChangeSet 支持 undo/redo、复制和 QDS。声明参数时按当前值生成默认范围，值仍在范围内则保留，超出则重新生成；取消参数角色时删除范围，重新声明时生成新默认值。MDL/XMILE 导入的 Literal Variable 默认参数并生成或保留合法 range，数值 Stock 初值和 Constant Flow 默认非参数，声明时再生成范围。非法参数/range 组合明确拒绝，不自动修复。
-- Constants Dock 已删除，集中参数编辑由 [画布 Slider 面板](slider-groups.md) 承担，不保留等价表格入口。画布在 Lock 且单选 Model Parameter 时显示元素 Slider：Stock/Variable 位于元素下方，Constant Flow 位于名称/数值标签下方；Flow 不使用整条路径的 boundingRect。拖动期间保持手势开始时的范围，避免手柄与 min/max 跳动；其它 Slider 实例通过 documentChanged 同步。Stock/参数 Variable 使用名称+数值两行，Constant Flow 在名称附近显示固定值，未选中时也可见，字号不缩小；非参数不使用参数专用外观。解锁、多选、删除、取消参数角色或 reset 时隐藏元素 Slider。公式编辑器使用 Formula 和 Parameter range 页，Lock 时只读，数值使用去尾随零格式。
+- Constants Dock 已删除，集中参数编辑由 [画布 Parameter Panel](slider-groups.md) 承担，不保留等价表格入口。画布在 Lock 且单选 Model Parameter 时显示元素控件：数值 Stock/Variable 的 Slider 位于元素下方，Constant Flow 位于名称/数值标签下方，Lookup 使用 ComboBox；Flow 不使用整条路径的 boundingRect。拖动期间保持手势开始时的范围，避免手柄与 min/max 跳动；其它 Slider 实例通过 documentChanged 同步。Stock/参数 Variable 使用名称+数值两行，Constant Flow 在名称附近显示固定值，未选中时也可见，字号不缩小；非参数不使用参数专用外观。解锁、多选、删除、取消参数角色或 reset 时隐藏元素 Slider。公式编辑器使用 Formula 和 Parameter range 页，Lock 时只读，数值使用去尾随零格式。
 - 连续 Run 的结构复用、常量输入和编译/结果修订分离按 [仿真引擎设计](simulation.md) 5.2 执行。字面量公式不进入执行 DAG，Run 开始前直接填写 Arena；但变量身份、Slot、输出顺序和结果元数据不能删除。Lock 不是缓存键，也不应使外部数据或结构变化被忽略。
 - 验收覆盖：手动 Lock/Unlock、运行中禁止 Unlock、结束后保持、其它工具不改变状态、Slider 在 Lock/运行中可用、活跃 Run 不被修改，以及第二次 Run 的编译调用次数和新旧常量结果。窗口析构时必须断开 UndoStack 回调，避免 Qt 子对象销毁期间访问已销毁的 MainWindow 成员。

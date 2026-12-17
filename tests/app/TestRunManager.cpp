@@ -107,6 +107,7 @@ struct ParameterModelIds {
     EntityId stock = 0;
     EntityId flow = 0;
     EntityId fixed = 0;
+    EntityId lookup = 0;
 };
 
 ParameterModelIds createParameterModel(DocumentController &document)
@@ -125,7 +126,17 @@ ParameterModelIds createParameterModel(DocumentController &document)
     ids.fixed = document.createVariable(ElementKind::Variable, QPointF(200.0, 0.0));
     document.renameElement(ids.fixed, QStringLiteral("fixed"));
     document.setEquation(ids.fixed, QStringLiteral("7"));
-    for (const EntityId id : {ids.rate, ids.stock, ids.flow})
+    ids.lookup = document.createLookup(QPointF(200.0, 150.0));
+    document.renameElement(ids.lookup, QStringLiteral("scale"));
+    const auto base = LookupDefinition::create({0.0, 1.0}, {2.0, 2.0}, LookupKind::Continuous);
+    const auto high = LookupDefinition::create({0.0, 1.0}, {3.0, 3.0}, LookupKind::Continuous);
+    const auto alternatives = base && high
+        ? LookupAlternatives::create({LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *base),
+              LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *high)}, QStringLiteral("base"))
+        : std::nullopt;
+    if (!alternatives || !document.setLookupAlternatives(ids.lookup, *alternatives))
+        return {};
+    for (const EntityId id : {ids.rate, ids.stock, ids.flow, ids.lookup})
         document.setModelParameter(id, true);
     document.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
     return ids;
@@ -232,6 +243,8 @@ void TestRunManager::applyModelParametersFromRun()
     runAndWait(simulation, QStringLiteral("Baseline"));
     const RunId baselineId = simulation.lastRunId();
     const SimulationRun baseline = simulation.runs().front();
+    QCOMPARE(baseline.lookupChoices().size(), 1);
+    QCOMPARE(baseline.lookupChoice(QStringLiteral("scale"))->choiceKey, QStringLiteral("base"));
     SimulationResultsWidget results(&simulation, &document);
     auto *runs = results.findChild<QListWidget *>(QStringLiteral("datasetsList"));
     auto *status = results.findChild<QLabel *>(QStringLiteral("runStatusLabel"));
@@ -241,6 +254,7 @@ void TestRunManager::applyModelParametersFromRun()
     QVERIFY(document.setModelParameterValue(ids.rate, 5.0));
     QVERIFY(document.setModelParameterValue(ids.stock, 30.0));
     QVERIFY(document.setModelParameterValue(ids.flow, 4.0));
+    QVERIFY(document.setModelParameterChoice(ids.lookup, QStringLiteral("high")));
     const quint64 definitionRevision = document.definitionRevision();
     const int beforeApply = document.undoStack().count();
     QVector<ChangeNotification> notifications;
@@ -252,6 +266,8 @@ void TestRunManager::applyModelParametersFromRun()
     QCOMPARE(document.document().scalarLiteralTargetValue(ids.stock), std::optional<double>(10.0));
     QCOMPARE(document.document().scalarLiteralTargetValue(ids.flow), std::optional<double>(1.0));
     QCOMPARE(document.document().scalarLiteralTargetValue(ids.fixed), std::optional<double>(7.0));
+    QCOMPARE(static_cast<const Lookup *>(document.document().find(ids.lookup))->alternatives().defaultChoiceKey(),
+        QStringLiteral("base"));
     QVERIFY(document.document().isModelParameter(ids.rate));
     QVERIFY(document.document().isModelParameter(ids.stock));
     QVERIFY(document.document().isModelParameter(ids.flow));
@@ -260,21 +276,26 @@ void TestRunManager::applyModelParametersFromRun()
     QCOMPARE(notifications.count(), 1);
     QVERIFY(notifications.back().evaluationRequired);
     QVERIFY(!notifications.back().modelDefinitionChanged);
-    QVERIFY(status->text().contains(QStringLiteral("3")));
+    QVERIFY(status->text().contains(QStringLiteral("4")));
     QCOMPARE(simulation.runEntries().size(), 1);
     QCOMPARE(simulation.runEntries().front().revisionStatus, RunRevisionStatus::Current);
     QCOMPARE(baseline.literalValue(QStringLiteral("rate")), std::optional<double>(2.0));
     QCOMPARE(baseline.literalValue(QStringLiteral("stock")), std::optional<double>(10.0));
     QCOMPARE(baseline.literalValue(QStringLiteral("flow")), std::optional<double>(1.0));
+    QCOMPARE(baseline.lookupChoice(QStringLiteral("scale"))->choiceKey, QStringLiteral("base"));
 
     document.undoStack().undo();
     QCOMPARE(document.document().scalarLiteralTargetValue(ids.rate), std::optional<double>(5.0));
     QCOMPARE(document.document().scalarLiteralTargetValue(ids.stock), std::optional<double>(30.0));
     QCOMPARE(document.document().scalarLiteralTargetValue(ids.flow), std::optional<double>(4.0));
+    QCOMPARE(static_cast<const Lookup *>(document.document().find(ids.lookup))->alternatives().defaultChoiceKey(),
+        QStringLiteral("high"));
     document.undoStack().redo();
     QCOMPARE(document.document().scalarLiteralTargetValue(ids.rate), std::optional<double>(2.0));
     QCOMPARE(document.document().scalarLiteralTargetValue(ids.stock), std::optional<double>(10.0));
     QCOMPARE(document.document().scalarLiteralTargetValue(ids.flow), std::optional<double>(1.0));
+    QCOMPARE(static_cast<const Lookup *>(document.document().find(ids.lookup))->alternatives().defaultChoiceKey(),
+        QStringLiteral("base"));
     QCOMPARE(document.definitionRevision(), definitionRevision);
 
     const int beforeNoOp = document.undoStack().count();
@@ -284,6 +305,15 @@ void TestRunManager::applyModelParametersFromRun()
     QCOMPARE(notifications.count(), beforeNoOpNotifications);
     QCOMPARE(status->text(), QStringLiteral("No Model Parameter values changed."));
     QVERIFY(simulation.isRunLoaded(baselineId));
+
+    const auto invalid = document.applyModelParameterValues({{ids.rate, 9.0}},
+        {{ids.lookup, QStringLiteral("missing")}});
+    QVERIFY(!invalid);
+    QCOMPARE(document.document().scalarLiteralTargetValue(ids.rate), std::optional<double>(2.0));
+    QCOMPARE(static_cast<const Lookup *>(document.document().find(ids.lookup))->alternatives().defaultChoiceKey(),
+        QStringLiteral("base"));
+    QCOMPARE(document.undoStack().count(), beforeNoOp);
+    QCOMPARE(notifications.count(), beforeNoOpNotifications);
 }
 
 void TestRunManager::applyModelParametersRunGates()

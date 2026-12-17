@@ -26,7 +26,7 @@
 #include "SimulationRandomPage.h"
 #include "SimulationResultsPage.h"
 #include "RunManagerDialog.h"
-#include "ModelParameterSlider.h"
+#include "ModelParameterControl.h"
 #include "SliderGroupWidget.h"
 #include "SimulationTimeBoundsPage.h"
 #include "SensitivityDialog.h"
@@ -919,7 +919,7 @@ void MainWindow::createActions()
         DiagramScene::Tool::AddChart, "canvas-chart");
     canvasChartAction->setObjectName(QStringLiteral("canvasChartAction"));
     connect(canvasChartAction, &QAction::triggered, this, &MainWindow::createCanvasChart);
-    QAction *sliderGroupAction = addToolAction(toolGroup, nullptr, editToolBar, tr("Slider Group"),
+    QAction *sliderGroupAction = addToolAction(toolGroup, nullptr, editToolBar, tr("Parameter Panel"),
         DiagramScene::Tool::AddSliderGroup, "slider-group");
     sliderGroupAction->setObjectName(QStringLiteral("sliderGroupAction"));
 
@@ -1075,8 +1075,6 @@ void MainWindow::createActions()
     m_runAction = new QAction(actionIcon("run"), tr("Run"), this);
     m_runAction->setObjectName(QStringLiteral("runAction"));
     m_runAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_R));
-    m_reloadExternalDataAction = new QAction(tr("Reload External Data"), this);
-    m_reloadExternalDataAction->setObjectName(QStringLiteral("reloadExternalDataAction"));
     m_cancelAction = new QAction(actionIcon("cancel"), tr("Cancel"), this);
     m_cancelAction->setObjectName(QStringLiteral("cancelAction"));
     m_liveSimulationAction = new QAction(actionIcon("live-simulation"), tr("Live simulation"), this);
@@ -1096,7 +1094,7 @@ void MainWindow::createActions()
     graphAction->setObjectName(QStringLiteral("graphAction"));
     QAction *causesStripAction = new QAction(actionIcon("causes-strip"), tr("Causes Strip"), this);
     causesStripAction->setObjectName(QStringLiteral("causesStripAction"));
-    QAction *runsCompareAction = new QAction(actionIcon("runs-compare"), tr("Runs Compare"), this);
+    QAction *runsCompareAction = new QAction(actionIcon("runs-compare"), tr("Compare Parameters"), this);
     runsCompareAction->setObjectName(QStringLiteral("runsCompareAction"));
     QAction *tableAction = new QAction(actionIcon("table"), tr("Table"), this);
     tableAction->setObjectName(QStringLiteral("tableAction"));
@@ -1125,7 +1123,7 @@ void MainWindow::createActions()
         RunManagerDialog dialog(m_simulation, this);
         dialog.exec();
     });
-    for (QAction *action : {m_runAction, m_reloadExternalDataAction, m_cancelAction, m_liveSimulationAction, m_snapshotAction,
+    for (QAction *action : {m_runAction, m_cancelAction, m_liveSimulationAction, m_snapshotAction,
              m_interactiveSimulationAction, m_assertionCheckingAction, m_sensitivityAction, m_monteCarloAction, graphAction, tableAction, causesStripAction, runsCompareAction,
              m_manageRunsAction, m_simulationSettingsAction, m_lockAction})
         simulationMenu->addAction(action);
@@ -1165,11 +1163,6 @@ void MainWindow::createActions()
         m_simulation->advanceInteractive(m_simulation->interactiveTotalSteps() - m_simulation->interactiveCurrentStep());
     });
     connect(m_runAction, &QAction::triggered, this, &MainWindow::runSimulation);
-    connect(m_reloadExternalDataAction, &QAction::triggered, this, [this]() {
-        const QString baseDirectory = m_fileName.isEmpty() ? QString() : QFileInfo(m_fileName).absolutePath();
-        if (m_simulation->reloadExternalData(baseDirectory))
-            statusBar()->showMessage(tr("External Data reload completed."), 5000);
-    });
     connect(m_runName->lineEdit(), &QLineEdit::returnPressed, this, &MainWindow::runSimulation);
     connect(m_cancelAction, &QAction::triggered, this, [this]() {
         if (m_simulation->liveSimulationEnabled())
@@ -1806,7 +1799,7 @@ void MainWindow::positionResultsDialogAvoidingSliders()
     QVector<QRect> obstacles;
     const QWidgetList widgets = QApplication::allWidgets();
     for (QWidget *widget : widgets) {
-        if (!qobject_cast<ModelParameterSlider *>(widget) && !qobject_cast<SliderGroupWidget *>(widget))
+        if (!qobject_cast<ModelParameterControl *>(widget) && !qobject_cast<SliderGroupWidget *>(widget))
             continue;
         QGraphicsProxyWidget *proxy = widget->graphicsProxyWidget();
         if (!proxy || proxy->scene() != m_scene || !widget->isVisible())
@@ -2055,8 +2048,6 @@ void MainWindow::updateSimulationControls()
     const bool interactive = m_simulation->interactiveSimulationEnabled();
     if (m_runAction)
         m_runAction->setEnabled(!busy && !interactive);
-    if (m_reloadExternalDataAction)
-        m_reloadExternalDataAction->setEnabled(!busy && !interactive && !m_simulation->liveSimulationEnabled());
     if (m_cancelAction)
         m_cancelAction->setEnabled(busy || m_simulation->liveSimulationEnabled() || interactive);
     if (m_liveSimulationAction)
@@ -2268,7 +2259,7 @@ bool MainWindow::exportXmile()
     for (const qds::core::DocumentElement &element : m_controller->document().elements()) {
         if (element.kind() == qds::core::ElementKind::Chart || element.kind() == qds::core::ElementKind::SliderGroup) {
             QMessageBox::information(this, tr("Export XMILE"),
-                tr("Canvas charts and slider groups are view-specific and are not included in the XMILE export."));
+                tr("Canvas charts and parameter panels are view-specific and are not included in the XMILE export."));
             break;
         }
     }
@@ -2394,7 +2385,7 @@ void MainWindow::setTool(DiagramScene::Tool tool)
         statusBar()->showMessage(tr("Click on the canvas to create a chart"));
         break;
     case DiagramScene::Tool::AddSliderGroup:
-        statusBar()->showMessage(tr("Click on the canvas to create a slider group"));
+        statusBar()->showMessage(tr("Click on the canvas to create a parameter panel"));
         break;
     case DiagramScene::Tool::Connect:
         statusBar()->showMessage(tr("Drag from source to target to create an arrow; right-click to cancel"));

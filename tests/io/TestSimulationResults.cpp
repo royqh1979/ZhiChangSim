@@ -323,7 +323,7 @@ void TestSimulationResults::naModel()
     Document restoredLookup;
     QVERIFY2(DocumentFile::fromXml(lookupXml, restoredLookup, workspace, &error), qPrintable(error));
     const auto restoredDefinition = restoredLookup.model().findByName("lookup1")->lookup();
-    QVERIFY(restoredDefinition.has_value());
+    QVERIFY(restoredDefinition != nullptr);
     QCOMPARE(restoredDefinition->y()[1], missingValue());
 }
 

@@ -60,7 +60,7 @@ private slots:
     void horizontalVerticalAndUtf8();
     void directArraysAndMissingValues();
     void cacheAndPlanIsolation();
-    void reloadSnapshotPreparation();
+    void runDataInitializationFromAnalysisData();
     void stringsAndPersistence();
     void cancellation();
     void diagnostics();
@@ -184,7 +184,7 @@ void TestExternalData::cacheAndPlanIsolation()
     QCOMPARE(oldRun.series("first"), (QVector<double> {3.0, 5.0}));
 }
 
-void TestExternalData::reloadSnapshotPreparation()
+void TestExternalData::runDataInitializationFromAnalysisData()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -206,22 +206,16 @@ void TestExternalData::reloadSnapshotPreparation()
     document.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
     const ExternalDataCompileResult compiled = compileExternalDataSimulation(document, {directory.path(), {}});
     QVERIFY(compiled.compiled.plan);
-    const SimulationLiteralValues literals;
 
     writeFile(path, "Time,0,1\nData,30,\n");
     ExternalDataLoadResult loaded = loadExternalData(document, {directory.path(), {}});
     QVERIFY(loaded.issues.isEmpty());
     QCOMPARE(loaded.fileReads, 1);
     QCOMPARE(loaded.fileParses, 1);
-    const SimulationDataPreparationBaseline initialBaseline {compiled.compiled.dataSnapshot.get(),
-        compiled.compiled.dataOptions.get(), compiled.compiled.lookupValues.get(), &literals};
-    const SimulationDataPreparationContext changedContext {&loaded.series, compiled.compiled.dataOptions.get(),
-        compiled.compiled.lookupValues.get(), &literals, &initialBaseline};
+    const SimulationDataPreparationContext changedContext {&loaded.series};
     const SimulationDataPreparationResult changed = prepareSimulationDataSnapshot(*compiled.compiled.plan,
         document, changedContext);
     QVERIFY(changed.dataSnapshot);
-    QCOMPARE(changed.preparedDerivedCount, 2);
-    QCOMPARE(changed.reusedDerivedCount, 1);
     const SimulationRun changedRun = SimulationRunner(*compiled.compiled.plan, *changed.dataSnapshot,
         *compiled.compiled.dataOptions, *compiled.compiled.lookupValues).run();
     QCOMPARE(changedRun.series("input"), (QVector<double> {30.0, missingValue()}));
@@ -231,15 +225,10 @@ void TestExternalData::reloadSnapshotPreparation()
 
     loaded = loadExternalData(document, {directory.path(), {}});
     QVERIFY(loaded.issues.isEmpty());
-    const SimulationDataPreparationBaseline changedBaseline {changed.dataSnapshot.get(),
-        compiled.compiled.dataOptions.get(), compiled.compiled.lookupValues.get(), &literals};
-    const SimulationDataPreparationContext unchangedContext {&loaded.series, compiled.compiled.dataOptions.get(),
-        compiled.compiled.lookupValues.get(), &literals, &changedBaseline};
+    const SimulationDataPreparationContext unchangedContext {&loaded.series};
     const SimulationDataPreparationResult unchanged = prepareSimulationDataSnapshot(*compiled.compiled.plan,
         document, unchangedContext);
     QVERIFY(unchanged.dataSnapshot);
-    QCOMPARE(unchanged.preparedDerivedCount, 0);
-    QCOMPARE(unchanged.reusedDerivedCount, 3);
 
     const SimulationRun retained = SimulationRunner(*compiled.compiled.plan, *compiled.compiled.dataSnapshot,
         *compiled.compiled.dataOptions, *compiled.compiled.lookupValues).run();

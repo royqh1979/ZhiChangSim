@@ -7,6 +7,7 @@ cmake --build <RELEASE_BUILD_DIR> --target all-profile-targets --parallel
 <RELEASE_BUILD_DIR>/tests/profile/profile-core.exe 10000
 <RELEASE_BUILD_DIR>/tests/profile/profile-examples.exe 20
 <RELEASE_BUILD_DIR>/tests/profile/profile-editor.exe 1000
+<RELEASE_BUILD_DIR>/tests/profile/profile-editor.exe 2
 <RELEASE_BUILD_DIR>/tests/profile/profile-icons.exe
 <RELEASE_BUILD_DIR>/tests/profile/profile-loop-identifiers.exe 500
 <RELEASE_BUILD_DIR>/tests/profile/profile-layers.exe
@@ -57,7 +58,7 @@ cmake --build <RELEASE_BUILD_DIR> --target all-profile-targets --parallel
 python tests/profile/check_random_samples.py random-samples.csv
 ```
 
-输出以 CSV 为主；MDL profile 另含模型元素数和 warning 数。核心 profile 覆盖创建、连接、ID/nameKey 查找、移动和删除；编辑器 profile 覆盖命令/Scene 创建、点击创建的跟随预览、放置/连线工具右键取消、连接、移动、撤销/重做、空格平移与窗口焦点状态重置、Cloud 轮廓与边界、贝塞尔原始路径裁剪与缓存、Run results 表格绑定与加载刷新、Qt Charts 大结果集绘制/缩放/PNG、空白 Flow 原子创建循环、Flow 双线路径、箭头、名称区域及中心边界几何、直角自动布线点属性、Connector 端点线型、ModelPanel 分类刷新、过滤与选择联动、公式/显示属性对话框、Comment 正文编辑、QDS 保存/打开、XMILE 导出/导入及 SIR 真实模型连续导入。生命周期场景覆盖真实 MainWindow 销毁、Controller/Scene 交替销毁顺序、选中连接线时文档重置和普通 Scene 中独立删除连接端点；`profile-editor 1000` 各执行 100 次。Lock/Slider 场景另执行 1000 次锁定切换、1000 次标量 Literal 更新和 1000 次 Simulation range 编辑，并验证编译修订不增加。
+输出以 CSV 为主；MDL profile 另含模型元素数和 warning 数。`profile-editor` 的 count 最小为 2；小计数运行用于全场景功能冒烟，不作为大模型性能基线。核心 profile 覆盖创建、连接、ID/nameKey 查找、移动和删除；编辑器 profile 覆盖命令/Scene 创建、点击创建的跟随预览、放置/连线工具右键取消、连接、移动、撤销/重做、空格平移与窗口焦点状态重置、Cloud 轮廓与边界、贝塞尔原始路径裁剪与缓存、Run results 表格绑定与加载刷新、Qt Charts 大结果集绘制/缩放/PNG、空白 Flow 原子创建循环、Flow 双线路径、箭头、名称区域及中心边界几何、直角自动布线点属性、Connector 端点线型、ModelPanel 分类刷新、过滤与选择联动、公式/显示属性对话框、Comment 正文编辑、QDS 保存/打开、XMILE 导出/导入及 SIR 真实模型连续导入。生命周期场景覆盖真实 MainWindow 销毁、Controller/Scene 交替销毁顺序、选中连接线时文档重置和普通 Scene 中独立删除连接端点；`profile-editor 1000` 各执行 100 次。Lock/Slider 场景另执行 1000 次锁定切换、1000 次标量 Literal 更新和 1000 次 Simulation range 编辑，并验证编译修订不增加。
 
 结果记录：
 
@@ -72,6 +73,8 @@ python tests/profile/check_random_samples.py random-samples.csv
 - [Model Parameters 与 Plan/画布 Slider 面板](model-parameters.md)：三类固定输入的 Plan 复用、checksum 和多面板刷新计数。
 - [Model Definition / Plan Revision](model-definition-revisions.md)：双 revision、Literal 值通知、普通积分与 Live latest-wins 的同场景基线和复核。
 - [仿真执行结构与运行值重构](simulation-value-inputs.md)：Euler/RK4、数组、Lookup、宏、随机和状态函数积分主基线，以及 Plan 缓存和 Live 辅助计数。
+- [分析数据生命周期](analysis-data-lifecycle.md)：每分析文件读取、changed/unchanged 快照准备、30 Run 共享外部分析数据及 Live 不变量。
+- [Lookup 命名备选表与参数 UI](lookup-parameters.md)：单表/三备选表选择解析、派生 Data Run、分配，定义编辑器/Model Parameters 页，以及混合 Parameter Panel、Live choice、Run 持久化、混合 Apply 和 Compare Parameters 的控件、刷新、DataInitializer、revision 与外部读取不变量。
 - [双向 Flow 箭头](bidirectional-flow.md)：Boundary minimum 驱动的单/双向几何、双端管线裁剪和刷新计数。
 - [应用设置对话框](app-settings.md)。
 - [About 对话框](about-dialog.md)：真实对话框构造、完整版本/Qt/链接校验计数及模态交互测试边界。
@@ -85,11 +88,11 @@ python tests/profile/check_random_samples.py random-samples.csv
 - [因果树、使用树与因果链性能](causal-analysis.md)：500 个分层变量、25 节点树和 BFS 最短链。
 - [多 View 核心与 Scene 生命周期](views.md)：5 View、3000 投影、500 Connector 的切换、Duplicate、Delete/undo、QDS Workspace 和重复 Reset 审查。
 - [Model 面板与 View 集成](model-panel-integration.md)：精确选择集合、Cloud 例外、无隐式 Connector、Add/Show/undo 与环境异常对照。
-- [RunCatalog 与 qdsrun](run-catalog.md)：200 Run 的写盘、SHA-256 扫描、目录对账、200 行列表、单 Run 加载和外部变化 Refresh。
+- [RunCatalog 与 qdsrun](run-catalog.md)：200 Run 的写盘、SHA-256 扫描、目录对账、200 行列表、单 Run 加载、外部变化 Refresh、Lookup choice、混合 Apply 和 Compare Parameters。
 - [画布 Chart 与 Flow Run 图例](canvas-charts.md)：10 Chart、200 Run、2000 勾选项的创建、独立切换、Flow 重排、改名和 View 恢复；消除新增图重复重建。
 - [交互式仿真画布](interactive-simulation-ui.md)：100 标量元素、200 次 Forward 的值投影、几何变化、真实 paint 和长期 ProxyWidget 审查。
 - [实时仿真](live-simulation.md)：30 次串行/突发 Literal 输入、2001 样本 Live Run、活动 Chart 端到端延迟、latest-wins 发布计数和 Plan 复用。
-- [画布 Slider 面板](slider-groups.md)：10 面板×20 Literal 的创建、目标刷新、缩放、View 恢复和 QDS 往返。
+- [画布 Parameter Panel](slider-groups.md)：10 面板×20 数值/Lookup 混合参数的创建、目标刷新、缩放、View 恢复和 QDS 往返。
 - [会话恢复与布局性能](recovery-layout.md)：100 次真实打开、中心恢复和结果面板显隐检查。
 - [单位分析性能](unit-analysis.md)：500 个带单位变量的完整检查、诊断计数和单位字符串缓存审查。
 - [Loop 分析性能](loop-analysis.md)：500 元素的依赖分析、极性映射、Johnson 回路枚举、scope、结果截断及纯 Connector 的 Sketch 对照。

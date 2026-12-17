@@ -35,9 +35,9 @@
 | QDS | 业务背景 | 主要覆盖 |
 | --- | --- | --- |
 | `teacup.qds` | 茶汤在室温下冷却，并可由恒温加热器补偿热量损失 | 三类 Model Parameters、元素/面板 Slider、Canvas Chart、Euler/RK4、Live、Snapshot、单位 |
-| `workforce-inventory.qds` | 销售阶跃后，企业通过招聘和库存调整恢复交付能力 | 完整 SFD、STEP、Connector/反馈环、多 View/Layer、Run 管理与持久化、Apply Model Parameters、现有 Runs Compare（Compare Parameters 迁移后沿用）、Interactive、Causes/Loop/Units、Sensitivity、预配置 Monte Carlo |
+| `workforce-inventory.qds` | 销售阶跃后，企业通过招聘和库存调整恢复交付能力 | 完整 SFD、STEP、Connector/反馈环、多 View/Layer、Run 管理与持久化、Apply Model Parameters、Compare Parameters、Interactive、Causes/Loop/Units、Sensitivity、预配置 Monte Carlo |
 | `assertion-checking.qds` | 库存与服务能力的业务约束 | Boundary/Conditional Assertions、开关、通过与违例诊断；沿用现有模型 |
-| `lookup-demand.qds` | 需求随时间按非线性曲线变化，并叠加政策阶跃和随机扰动 | 独立 Lookup、Continuous/域外行为、STEP、随机函数与固定种子、图表 |
+| `lookup-demand.qds` | 需求随时间按非线性曲线变化，并叠加政策阶跃和随机扰动 | Base/High 命名备选表、Lookup Model Parameter/Current choice、数值/Lookup 混合 Parameter Panel、Live ComboBox、Run 选择持久化/tooltip/Apply/Compare Parameters、Continuous/Extrapolate、STEP、固定随机种子、图表 |
 | `external-sales.qds` + `external-sales.csv` | 导入带缺失记录的历史销售序列 | Data、GET DIRECT DATA、相对路径、插值、NA 及结果展示 |
 | `supply-chain.qds` | 订单阶跃后，生产延迟和出货平滑影响库存 | Stock/Flow、DELAY1、SMOOTH、动态反馈与积分 |
 | `market-allocation.qds` | 多地区需求在有限供给下按优先级分配 | 数组、ALLOC P、MARKETP、ALLOCATE BY PRIORITY、总量守恒 |

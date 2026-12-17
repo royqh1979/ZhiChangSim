@@ -1,4 +1,4 @@
-# 画布 Slider 面板 Profile
+# 画布 Parameter Panel Profile
 
 ## 目的与固定负载
 
@@ -9,7 +9,7 @@ cmake --build <RELEASE_BUILD_DIR> --target profile-slider-groups --parallel
 <RELEASE_BUILD_DIR>/tests/profile/profile-slider-groups.exe 10 20 100
 ```
 
-三个参数依次为面板数、每面板 Literal 数和单值更新次数。固定场景为 10 个面板、每面板 20 个 Literal、100 次同一值更新；全部控件位于同一活动 Scene，使用真实 DocumentController、SliderGroupItem 和 QDS XML 往返。
+三个参数依次为面板数、每面板参数数和单值更新次数。当前固定场景为 10 个面板、每面板 10 个数值参数与 10 个 Lookup 参数、分别执行 100 次数值和 choice 更新；全部控件位于同一活动 Scene，使用真实 DocumentController、SliderGroupItem 和 QDS XML 往返。2026-12-17 混合场景结果见 [Lookup 参数 UI Profile](lookup-parameters.md#6-混合-parameter-panel-与-live第-2-步)。
 
 ## 场景与输出
 

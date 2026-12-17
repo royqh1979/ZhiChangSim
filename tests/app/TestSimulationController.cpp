@@ -27,6 +27,7 @@
 #include <QSpinBox>
 #include <QTableView>
 #include <QTimer>
+#include <QTreeWidget>
 #include <QtTest>
 
 #include <algorithm>
@@ -80,12 +81,16 @@ private slots:
     void modelParameterPlanReuse();
     void definitionAndRoleRevisionRules();
     void lookupDefinitionRevisionRules();
+    void lookupAlternativesRevisionRules();
+    void lookupParameterChoiceRevisionRules();
+    void lookupParameterSettingsPage();
     void dataDefinitionRevisionRules();
     void revisionsAndReset();
     void compilationFailure();
     void stockDiagnosticSourceMapping();
     void externalData();
-    void externalDataReloadFailureAndSessionGuards();
+    void externalDataFailure();
+    void externalDataAnalysisScopes();
     void cancellation();
     void sensitivityWorkerLifecycle();
     void missingValuePresentation();
@@ -412,7 +417,12 @@ void TestSimulationController::definitionTypeUndoRedo()
     lookup.kind = ElementKind::Lookup;
     lookup.dataInterpolation = DataInterpolationMode::Interpolate;
     lookup.rawSeries = {};
-    lookup.lookup = LookupDefinition::create({0.0, 1.0}, {0.0, 1.0}, LookupKind::Continuous);
+    const auto lookupDefinition = LookupDefinition::create({0.0, 1.0}, {0.0, 1.0}, LookupKind::Continuous);
+    QVERIFY(lookupDefinition);
+    lookup.lookup.reset();
+    lookup.lookupAlternatives = LookupAlternatives::create({
+        LookupAlternative(QStringLiteral("default"), QStringLiteral("Default"), *lookupDefinition)},
+        QStringLiteral("default"));
     QVERIFY(document.applyDefinition(lookup));
     QVERIFY(dynamic_cast<const Lookup *>(document.document().find(id)));
     document.undoStack().undo();
@@ -510,6 +520,7 @@ void TestSimulationController::modelParameterPlanReuse()
     QVERIFY(controller.start("changed"));
     waitCompleted(controller);
     QCOMPARE(controller.compilationCount(), quint64(1));
+    QCOMPARE(controller.dataPreparationCount(), quint64(1));
     const SimulationRun changed = controller.runs().front();
     QCOMPARE(changed.series("stock"), (QVector<double> {3.0, 7.0, 11.0}));
     QCOMPARE(changed.literalValue("rate").value_or(0.0), 4.0);
@@ -765,6 +776,213 @@ void TestSimulationController::lookupDefinitionRevisionRules()
     QCOMPARE(inlineSimulation.lastRun()->series(QStringLiteral("output")), (QVector<double> {0.0, 1.0, 2.0}));
 }
 
+void TestSimulationController::lookupAlternativesRevisionRules()
+{
+    DocumentController document;
+    const EntityId table = document.createLookup(QPointF());
+    document.renameElement(table, QStringLiteral("Rate Table"));
+    const auto base = LookupDefinition::create({0.0, 2.0}, {0.0, 2.0}, LookupKind::Continuous);
+    const auto high = LookupDefinition::create({0.0, 1.0, 2.0}, {4.0, 6.0, 6.0}, LookupKind::Discrete);
+    QVERIFY(base && high);
+    const QVector<LookupAlternative> choices {
+        LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *base),
+        LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *high)
+    };
+    const auto baseAlternatives = LookupAlternatives::create(choices, QStringLiteral("base"));
+    QVERIFY(baseAlternatives);
+    QVERIFY(document.setLookupAlternatives(table, *baseAlternatives));
+    const EntityId output = document.createVariable(ElementKind::Variable, QPointF(200.0, 0.0));
+    document.renameElement(output, QStringLiteral("output"));
+    document.setEquation(output, QStringLiteral("\"Rate Table\"(TIME)"));
+    QVERIFY(document.setSimulationSettings({0.0, 2.0, 1.0, 1.0}));
+
+    SimulationController simulation(&document);
+    QVERIFY(simulation.start(QStringLiteral("Baseline")));
+    waitCompleted(simulation);
+    QCOMPARE(simulation.compilationCount(), quint64(1));
+    QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")), (QVector<double> {0.0, 1.0, 2.0}));
+    const SimulationRun baseline = simulation.runs().front();
+    quint64 definitionRevision = document.definitionRevision();
+    const quint64 planRevision = document.planRevision();
+
+    QVERIFY(document.setLookupAlternatives(table, *baseAlternatives));
+    QCOMPARE(document.definitionRevision(), definitionRevision);
+    QCOMPARE(document.planRevision(), planRevision);
+    QVERIFY(!simulation.isOutdated(baseline));
+
+    const auto highAlternatives = LookupAlternatives::create(choices, QStringLiteral("high"));
+    QVERIFY(highAlternatives);
+    QVERIFY(document.setLookupAlternatives(table, *highAlternatives));
+    QCOMPARE(document.definitionRevision(), ++definitionRevision);
+    QCOMPARE(document.planRevision(), planRevision);
+    QVERIFY(simulation.isOutdated(baseline));
+    QVERIFY(simulation.start(QStringLiteral("High")));
+    waitCompleted(simulation);
+    QCOMPARE(simulation.compilationCount(), quint64(1));
+    QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")), (QVector<double> {4.0, 6.0, 6.0}));
+
+    document.undoStack().undo();
+    QCOMPARE(document.definitionRevision(), ++definitionRevision);
+    QCOMPARE(document.planRevision(), planRevision);
+    QVERIFY(simulation.start(QStringLiteral("Undone")));
+    waitCompleted(simulation);
+    QCOMPARE(simulation.compilationCount(), quint64(1));
+    QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")), baseline.series(QStringLiteral("output")));
+
+    document.undoStack().redo();
+    QCOMPARE(document.definitionRevision(), ++definitionRevision);
+    QCOMPARE(document.planRevision(), planRevision);
+    QVector<LookupAlternative> renamedChoices = choices;
+    renamedChoices[0] = LookupAlternative(QStringLiteral("base"), QStringLiteral("Baseline"), *base);
+    const auto renamed = LookupAlternatives::create(renamedChoices, QStringLiteral("high"));
+    QVERIFY(renamed);
+    QVERIFY(document.setLookupAlternatives(table, *renamed));
+    QCOMPARE(document.definitionRevision(), ++definitionRevision);
+    QCOMPARE(document.planRevision(), planRevision);
+    QVERIFY(simulation.start(QStringLiteral("Renamed")));
+    waitCompleted(simulation);
+    QCOMPARE(simulation.compilationCount(), quint64(1));
+    QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")), (QVector<double> {4.0, 6.0, 6.0}));
+}
+
+void TestSimulationController::lookupParameterChoiceRevisionRules()
+{
+    DocumentController document;
+    const EntityId table = document.createLookup(QPointF());
+    document.renameElement(table, QStringLiteral("Rate Table"));
+    const auto base = LookupDefinition::create({0.0, 2.0}, {0.0, 2.0}, LookupKind::Continuous);
+    const auto high = LookupDefinition::create({0.0, 2.0}, {4.0, 8.0}, LookupKind::Continuous);
+    QVERIFY(base && high);
+    const auto alternatives = LookupAlternatives::create({
+        LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *base),
+        LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *high)}, QStringLiteral("base"));
+    QVERIFY(alternatives && document.setLookupAlternatives(table, *alternatives));
+    QVERIFY(document.setModelParameter(table, true));
+    const EntityId output = document.createVariable(ElementKind::Variable, QPointF(200.0, 0.0));
+    document.renameElement(output, QStringLiteral("output"));
+    document.setEquation(output, QStringLiteral("\"Rate Table\"(TIME)"));
+    QVERIFY(document.setSimulationSettings({0.0, 2.0, 1.0, 1.0}));
+
+    SimulationController simulation(&document);
+    QVERIFY(simulation.start(QStringLiteral("Base")));
+    waitCompleted(simulation);
+    QCOMPARE(simulation.compilationCount(), quint64(1));
+    QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")), (QVector<double> {0.0, 1.0, 2.0}));
+    const SimulationRun baseline = simulation.runs().front();
+    const quint64 definitionRevision = document.definitionRevision();
+    const quint64 planRevision = document.planRevision();
+    const int commandCount = document.undoStack().count();
+
+    QVERIFY(document.setModelParameterChoice(table, QStringLiteral("base")));
+    QCOMPARE(document.undoStack().count(), commandCount);
+    QVERIFY(document.setModelParameterChoice(table, QStringLiteral("high")));
+    QCOMPARE(document.undoStack().count(), commandCount + 1);
+    QCOMPARE(document.definitionRevision(), definitionRevision);
+    QCOMPARE(document.planRevision(), planRevision);
+    QVERIFY(!simulation.isOutdated(baseline));
+    QVERIFY(simulation.start(QStringLiteral("High")));
+    waitCompleted(simulation);
+    QCOMPARE(simulation.compilationCount(), quint64(1));
+    QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")), (QVector<double> {4.0, 6.0, 8.0}));
+
+    document.undoStack().undo();
+    QCOMPARE(document.definitionRevision(), definitionRevision);
+    QCOMPARE(document.planRevision(), planRevision);
+    QCOMPARE(dynamic_cast<const Lookup *>(document.document().find(table))->alternatives().defaultChoiceKey(),
+        QStringLiteral("base"));
+    document.undoStack().redo();
+    QCOMPARE(dynamic_cast<const Lookup *>(document.document().find(table))->alternatives().defaultChoiceKey(),
+        QStringLiteral("high"));
+
+    QVERIFY(document.setModelParameter(table, false));
+    QCOMPARE(document.definitionRevision(), definitionRevision + 1);
+    QCOMPARE(document.planRevision(), planRevision);
+    QVERIFY(simulation.isOutdated(*simulation.lastRun()));
+}
+
+void TestSimulationController::lookupParameterSettingsPage()
+{
+    DocumentController document;
+    const EntityId table = document.createLookup(QPointF());
+    document.renameElement(table, QStringLiteral("Rate Table"));
+    const auto base = LookupDefinition::create({0.0, 1.0}, {0.0, 1.0}, LookupKind::Continuous);
+    const auto high = LookupDefinition::create({0.0, 1.0}, {2.0, 4.0}, LookupKind::Continuous);
+    QVERIFY(base && high);
+    const auto alternatives = LookupAlternatives::create({
+        LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *base),
+        LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *high)}, QStringLiteral("base"));
+    QVERIFY(alternatives && document.setLookupAlternatives(table, *alternatives));
+    const EntityId rate = document.createVariable(ElementKind::Variable, QPointF());
+    document.setEquation(rate, QStringLiteral("2"));
+
+    SettingsDialog dialog;
+    auto *page = new SimulationParametersPage(&document);
+    dialog.addPage(page);
+    auto *tree = page->findChild<QTreeWidget *>(QStringLiteral("modelParameterList"));
+    QVERIFY(tree);
+    QTreeWidgetItem *lookupGroup = nullptr;
+    QTreeWidgetItem *numericGroup = nullptr;
+    for (int index = 0; index < tree->topLevelItemCount(); ++index) {
+        QTreeWidgetItem *group = tree->topLevelItem(index);
+        if (group->text(0) == QStringLiteral("Lookup Tables"))
+            lookupGroup = group;
+        if (group->text(0) == QStringLiteral("Literal Variables"))
+            numericGroup = group;
+    }
+    QVERIFY(lookupGroup && numericGroup);
+    QCOMPARE(lookupGroup->childCount(), 1);
+    QTreeWidgetItem *item = lookupGroup->child(0);
+    QCOMPARE(item->text(1), QStringLiteral("Base"));
+    QVERIFY(page->findChildren<QComboBox *>(QStringLiteral("modelParameterLookupChoice")).isEmpty());
+
+    item->setCheckState(0, Qt::Checked);
+    const auto combos = page->findChildren<QComboBox *>(QStringLiteral("modelParameterLookupChoice"));
+    QCOMPARE(combos.size(), 1);
+    QComboBox *choice = combos.front();
+    QCOMPARE(choice->count(), 2);
+    choice->setCurrentIndex(1);
+    emit choice->activated(1);
+    QVERIFY(!document.document().isModelParameter(table));
+    QCOMPARE(dynamic_cast<const Lookup *>(document.document().find(table))->alternatives().defaultChoiceKey(),
+        QStringLiteral("base"));
+
+    QCOMPARE(item->checkState(0), Qt::Checked);
+    QCOMPARE(static_cast<EntityId>(item->data(0, Qt::UserRole).toULongLong()), table);
+    QCOMPARE(dialog.pageCount(), 1);
+    QVERIFY(dialog.applyPages());
+    QVERIFY(document.document().isModelParameter(table));
+    QCOMPARE(dynamic_cast<const Lookup *>(document.document().find(table))->alternatives().defaultChoiceKey(),
+        QStringLiteral("high"));
+
+    page->load();
+    QCOMPARE(page->findChildren<QComboBox *>(QStringLiteral("modelParameterLookupChoice")).size(), 1);
+    lookupGroup = tree->topLevelItem(tree->topLevelItemCount() - 1);
+    numericGroup = tree->topLevelItem(0);
+    item = lookupGroup->child(0);
+    choice = page->findChildren<QComboBox *>(QStringLiteral("modelParameterLookupChoice")).front();
+    choice->setCurrentIndex(0);
+    emit choice->activated(0);
+    item->setCheckState(0, Qt::Unchecked);
+    QVERIFY(dialog.applyPages());
+    QVERIFY(!document.document().isModelParameter(table));
+    QCOMPARE(dynamic_cast<const Lookup *>(document.document().find(table))->alternatives().defaultChoiceKey(),
+        QStringLiteral("high"));
+
+    auto *filter = page->findChild<QComboBox *>(QStringLiteral("modelParameterKindFilter"));
+    filter->setCurrentIndex(filter->count() - 1);
+    QVERIFY(!lookupGroup->isHidden());
+    QVERIFY(numericGroup->isHidden());
+
+    item->setCheckState(0, Qt::Checked);
+    choice = page->findChildren<QComboBox *>(QStringLiteral("modelParameterLookupChoice")).front();
+    choice->setCurrentIndex(0);
+    emit choice->activated(0);
+    dialog.reject();
+    QVERIFY(!document.document().isModelParameter(table));
+    QCOMPARE(dynamic_cast<const Lookup *>(document.document().find(table))->alternatives().defaultChoiceKey(),
+        QStringLiteral("high"));
+}
+
 void TestSimulationController::dataDefinitionRevisionRules()
 {
     DocumentController document;
@@ -949,8 +1167,8 @@ void TestSimulationController::externalData()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QFile file(directory.filePath("input.csv"));
+    QByteArray content("Time,0,1\nData,3,5\n");
     QVERIFY(file.open(QIODevice::WriteOnly));
-    const QByteArray content("Time,0,1\nData,3,5\n");
     QCOMPARE(file.write(content), content.size());
     file.close();
 
@@ -983,67 +1201,50 @@ void TestSimulationController::externalData()
     QVERIFY(controller.start("external", false, directory.path()));
     waitCompleted(controller);
     QCOMPARE(controller.lastRun()->series("input"), (QVector<double> {3.0, 5.0}));
-    QCOMPARE(controller.lastRun()->series("scaled"), (QVector<double> {2.0, 2.0}));
     QCOMPARE(controller.lastRun()->series("combined"), (QVector<double> {4.0, 7.0}));
     QCOMPARE(controller.compilationCount(), quint64(1));
     QCOMPARE(controller.dataPreparationCount(), quint64(1));
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(1));
+    QCOMPARE(controller.externalFileReadCount(), quint64(1));
 
+    content = "Time,0,1\nData,100,200\n";
     QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
-    const QByteArray changedContent("Time,0,1\nData,100,200\n");
-    QCOMPARE(file.write(changedContent), changedContent.size());
+    QCOMPARE(file.write(content), content.size());
     file.close();
     QVERIFY(document.setLookup(table, *changed));
     QVERIFY(controller.start("changed lookup", false, directory.path()));
     waitCompleted(controller);
-    QCOMPARE(controller.lastRun()->series("input"), (QVector<double> {3.0, 5.0}));
-    QCOMPARE(controller.lastRun()->series("scaled"), (QVector<double> {3.0, 3.0}));
+    QCOMPARE(controller.lastRun()->series("input"), (QVector<double> {100.0, 200.0}));
+    QCOMPARE(controller.lastRun()->series("combined"), (QVector<double> {101.0, 202.0}));
     QCOMPARE(controller.compilationCount(), quint64(1));
     QCOMPARE(controller.dataPreparationCount(), quint64(2));
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(2));
+    QCOMPARE(controller.externalFileReadCount(), quint64(2));
+    const SimulationRun previous = *controller.lastRun();
+
     QVERIFY(controller.start("unchanged", false, directory.path()));
     waitCompleted(controller);
-    QCOMPARE(controller.dataPreparationCount(), quint64(2));
+    QCOMPARE(controller.lastRun()->series("input"), previous.series("input"));
+    QCOMPARE(controller.dataPreparationCount(), quint64(3));
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(3));
 
     QVERIFY(document.setDataDefinition(manual, QString(), DataInterpolationMode::Interpolate, *changedManual));
     QVERIFY(controller.start("changed manual", false, directory.path()));
     waitCompleted(controller);
-    QCOMPARE(controller.lastRun()->series("input"), (QVector<double> {3.0, 5.0}));
-    QCOMPARE(controller.lastRun()->series("scaled"), (QVector<double> {3.0, 3.0}));
-    QCOMPARE(controller.lastRun()->series("combined"), (QVector<double> {13.0, 25.0}));
-    QCOMPARE(controller.compilationCount(), quint64(1));
-    QCOMPARE(controller.dataPreparationCount(), quint64(3));
-
-    const SimulationRun beforeReload = *controller.lastRun();
-    const quint64 definitionRevision = document.definitionRevision();
-    const quint64 planRevision = document.planRevision();
-    const int undoCount = document.undoStack().count();
-    QVERIFY(controller.reloadExternalData(directory.path()));
-    QCOMPARE(controller.compilationCount(), quint64(1));
-    QCOMPARE(controller.dataPreparationCount(), quint64(4));
-    QCOMPARE(document.definitionRevision(), definitionRevision);
-    QCOMPARE(document.planRevision(), planRevision);
-    QCOMPARE(document.undoStack().count(), undoCount);
-    QVERIFY(!controller.isOutdated(beforeReload));
-    QCOMPARE(controller.lastRun()->series("input"), beforeReload.series("input"));
-    QVERIFY(controller.start("reloaded", false, directory.path()));
-    waitCompleted(controller);
     QCOMPARE(controller.lastRun()->series("input"), (QVector<double> {100.0, 200.0}));
     QCOMPARE(controller.lastRun()->series("combined"), (QVector<double> {110.0, 220.0}));
-    QCOMPARE(controller.compilationCount(), quint64(1));
     QCOMPARE(controller.dataPreparationCount(), quint64(4));
-    QCOMPARE(beforeReload.series("input"), (QVector<double> {3.0, 5.0}));
-    QCOMPARE(beforeReload.series("combined"), (QVector<double> {13.0, 25.0}));
+    QCOMPARE(previous.series("combined"), (QVector<double> {101.0, 202.0}));
 
-    QVERIFY(controller.reloadExternalData(directory.path()));
-    QCOMPARE(controller.compilationCount(), quint64(1));
-    QCOMPARE(controller.dataPreparationCount(), quint64(5));
     QVERIFY(document.setDataDefinition(input, QStringLiteral("GET_DIRECT_DATA('input.csv', ',', '1', 'B2')"),
         DataInterpolationMode::Interpolate, {}));
-    QVERIFY(controller.reloadExternalData(directory.path()));
-    QCOMPARE(controller.compilationCount(), quint64(2));
-    QCOMPARE(controller.dataPreparationCount(), quint64(6));
     QVERIFY(controller.start("structural source", false, directory.path()));
     waitCompleted(controller);
     QCOMPARE(controller.lastRun()->series("input"), (QVector<double> {100.0, 200.0}));
+    QCOMPARE(controller.compilationCount(), quint64(2));
+    QCOMPARE(controller.dataPreparationCount(), quint64(5));
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(5));
+    QCOMPARE(controller.externalFileReadCount(), quint64(5));
 
     DocumentController noExternalDocument;
     createModel(noExternalDocument);
@@ -1051,22 +1252,16 @@ void TestSimulationController::externalData()
     QVERIFY(noExternal.start("baseline"));
     waitCompleted(noExternal);
     QCOMPARE(noExternal.dataPreparationCount(), quint64(1));
-    QVERIFY(noExternal.reloadExternalData());
-    QCOMPARE(noExternal.compilationCount(), quint64(1));
+    QCOMPARE(noExternal.externalDataAnalysisCount(), quint64(1));
+    QCOMPARE(noExternal.externalFileReadCount(), quint64(0));
+    QVERIFY(noExternal.start("second"));
+    waitCompleted(noExternal);
     QCOMPARE(noExternal.dataPreparationCount(), quint64(1));
-
-    SimulationController fresh(&document);
-    QVERIFY(fresh.reloadExternalData(directory.path()));
-    QVERIFY(fresh.runs().isEmpty());
-    QCOMPARE(fresh.compilationCount(), quint64(1));
-    QCOMPARE(fresh.dataPreparationCount(), quint64(1));
-    QVERIFY(fresh.start("after fresh reload", false, directory.path()));
-    waitCompleted(fresh);
-    QCOMPARE(fresh.lastRun()->series("input"), (QVector<double> {100.0, 200.0}));
-    QCOMPARE(fresh.compilationCount(), quint64(1));
+    QCOMPARE(noExternal.externalDataAnalysisCount(), quint64(2));
+    QCOMPARE(noExternal.externalFileReadCount(), quint64(0));
 }
 
-void TestSimulationController::externalDataReloadFailureAndSessionGuards()
+void TestSimulationController::externalDataFailure()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -1094,52 +1289,145 @@ void TestSimulationController::externalDataReloadFailureAndSessionGuards()
     QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
     QCOMPARE(file.write(content), content.size());
     file.close();
-    QVERIFY(!controller.reloadExternalData(directory.path()));
+    QVERIFY(!controller.start("bad", false, directory.path()));
     QCOMPARE(failures.count(), 1);
     QCOMPARE(controller.compilationCount(), quint64(1));
     QCOMPARE(controller.dataPreparationCount(), quint64(1));
-    QVERIFY(controller.start("old cache", false, directory.path()));
-    waitCompleted(controller);
-    QCOMPARE(controller.lastRun()->series("input"), (QVector<double> {3.0, 5.0}));
-    QCOMPARE(controller.dataPreparationCount(), quint64(1));
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(2));
+    QCOMPARE(controller.externalFileReadCount(), quint64(2));
 
     content = "Time,0,1\nData,30,50\n";
     QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
     QCOMPARE(file.write(content), content.size());
     file.close();
-    QVERIFY(controller.reloadExternalData(directory.path()));
     QVERIFY(controller.start("recovered", false, directory.path()));
     waitCompleted(controller);
     QCOMPARE(controller.lastRun()->series("input"), (QVector<double> {30.0, 50.0}));
-    QCOMPARE(controller.compilationCount(), quint64(1));
-    QCOMPARE(controller.dataPreparationCount(), quint64(2));
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(3));
+    QCOMPARE(controller.externalFileReadCount(), quint64(3));
 
     QVERIFY(QFile::remove(path));
-    QVERIFY(!controller.reloadExternalData(directory.path()));
+    QVERIFY(!controller.start("missing", false, directory.path()));
     QCOMPARE(failures.count(), 2);
-    QVERIFY(controller.start("cached after missing", false, directory.path()));
-    waitCompleted(controller);
     QCOMPARE(controller.lastRun()->series("input"), (QVector<double> {30.0, 50.0}));
-    QCOMPARE(controller.dataPreparationCount(), quint64(2));
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(4));
+    QCOMPARE(controller.externalFileReadCount(), quint64(4));
+}
 
-    DocumentController sessionDocument;
-    createModel(sessionDocument);
-    SimulationController sessions(&sessionDocument);
-    QVERIFY(sessions.setLiveSimulationEnabled(true));
-    QTRY_VERIFY(!sessions.isBusy());
-    QVERIFY(!sessions.reloadExternalData());
-    QVERIFY(sessions.setLiveSimulationEnabled(false));
-    QVERIFY(sessions.setInteractiveSimulationEnabled(true));
-    QVERIFY(!sessions.reloadExternalData());
-    QVERIFY(sessions.setInteractiveSimulationEnabled(false));
+void TestSimulationController::externalDataAnalysisScopes()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath("input.csv");
+    QFile file(path);
+    QByteArray content("Time,0,1\nData,3,5\n");
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(content), content.size());
+    file.close();
 
-    DocumentController busyDocument;
-    createModel(busyDocument, 100000.0);
-    SimulationController busy(&busyDocument);
-    QVERIFY(busy.start("long"));
-    QVERIFY(!busy.reloadExternalData());
-    busy.cancel();
-    QTRY_VERIFY(!busy.isBusy());
+    Document model;
+    const EntityId input = model.createVariable(kDefaultViewId, ElementKind::Data);
+    model.rename(input, "input");
+    const QString sourcePath = QDir::fromNativeSeparators(path);
+    model.setEquation(input, QStringLiteral("GET_DIRECT_DATA('%1', '', '1', 'B2')").arg(sourcePath));
+    const EntityId rate = model.createVariable(kDefaultViewId, ElementKind::Variable);
+    model.rename(rate, "rate");
+    model.setEquation(rate, "2");
+    model.setModelParameter(rate, true);
+    model.setParameterRange(rate, SimulationRange {0.0, 10.0, 1.0});
+    const EntityId output = model.createVariable(kDefaultViewId, ElementKind::Variable);
+    model.rename(output, "output");
+    model.setEquation(output, "input * rate");
+    model.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
+    DocumentController document;
+    document.replaceDocument(std::move(model));
+    SimulationController controller(&document);
+
+    QVERIFY(controller.setLiveSimulationEnabled(true));
+    QTRY_VERIFY(!controller.isBusy());
+    QCOMPARE(controller.liveRun()->series("output"), (QVector<double> {6.0, 10.0}));
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(1));
+    QCOMPARE(controller.externalFileReadCount(), quint64(1));
+
+    content = "Time,0,1\nData,100,200\n";
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QCOMPARE(file.write(content), content.size());
+    file.close();
+    QVERIFY(document.setModelParameterValue(rate, 3.0));
+    QTRY_VERIFY(!controller.isBusy());
+    QTRY_VERIFY(controller.liveRun()->literalValue(QStringLiteral("rate")).value_or(0.0) == 3.0);
+    QCOMPARE(controller.liveRun()->series("output"), (QVector<double> {9.0, 15.0}));
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(1));
+    QCOMPARE(controller.externalFileReadCount(), quint64(1));
+
+    QVERIFY(controller.setLiveSimulationEnabled(false));
+    QVERIFY(controller.setLiveSimulationEnabled(true));
+    QTRY_VERIFY(!controller.isBusy());
+    QCOMPARE(controller.liveRun()->series("output"), (QVector<double> {300.0, 600.0}));
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(2));
+    QCOMPARE(controller.externalFileReadCount(), quint64(2));
+    QVERIFY(controller.setLiveSimulationEnabled(false));
+
+    content = "Time,0,1\nData,30,50\n";
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QCOMPARE(file.write(content), content.size());
+    file.close();
+    QVERIFY(controller.setInteractiveSimulationEnabled(true));
+    QCOMPARE(controller.interactiveRun()->series("output"), (QVector<double> {90.0}));
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(3));
+    content = "Time,0,1\nData,300,500\n";
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QCOMPARE(file.write(content), content.size());
+    file.close();
+    QVERIFY(controller.advanceInteractive(1));
+    QCOMPARE(controller.interactiveRun()->series("output"), (QVector<double> {90.0, 150.0}));
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(3));
+    QCOMPARE(controller.externalFileReadCount(), quint64(3));
+    QVERIFY(controller.setInteractiveSimulationEnabled(false));
+    QVERIFY(controller.setInteractiveSimulationEnabled(true));
+    QCOMPARE(controller.interactiveRun()->series("output"), (QVector<double> {900.0}));
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(4));
+    QCOMPARE(controller.externalFileReadCount(), quint64(4));
+    QVERIFY(controller.setInteractiveSimulationEnabled(false));
+
+    QVERIFY(controller.startSensitivity({output}, directory.path()));
+    QTRY_VERIFY(!controller.isBusy());
+    QCOMPARE(controller.status(), SimulationSessionStatus::Completed);
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(5));
+    QCOMPARE(controller.externalFileReadCount(), quint64(5));
+
+    ExperimentSpec spec;
+    spec.mode = ExperimentMode::Independent;
+    spec.parameters = {{QStringLiteral("rate"), QStringLiteral("rate"), ParameterValues {1.0, 2.0}}};
+    spec.targets = QStringList {QStringLiteral("output")};
+    const auto result = controller.runExperimentSync(spec, directory.path());
+    QVERIFY(result);
+    QCOMPARE(result->status, SimulationRunStatus::Completed);
+    QCOMPARE(controller.externalDataAnalysisCount(), quint64(6));
+    QCOMPARE(controller.externalFileReadCount(), quint64(6));
+
+    SimulationController recovery(&document);
+    QVERIFY(recovery.setLiveSimulationEnabled(true));
+    QTRY_VERIFY(!recovery.isBusy());
+    QCOMPARE(recovery.liveRun()->series("output"), (QVector<double> {900.0, 1500.0}));
+    QVERIFY(recovery.setLiveSimulationEnabled(false));
+    content = "Time,0,1\nData,3,bad\n";
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QCOMPARE(file.write(content), content.size());
+    file.close();
+    QVERIFY(!recovery.setLiveSimulationEnabled(true));
+    QVERIFY(recovery.liveSimulationEnabled());
+    QCOMPARE(recovery.externalDataAnalysisCount(), quint64(2));
+    content = "Time,0,1\nData,30,50\n";
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QCOMPARE(file.write(content), content.size());
+    file.close();
+    QVERIFY(recovery.requestLiveRun());
+    QTRY_VERIFY(!recovery.isBusy());
+    QCOMPARE(recovery.liveRun()->series("output"), (QVector<double> {90.0, 150.0}));
+    QCOMPARE(recovery.externalDataAnalysisCount(), quint64(3));
+    QCOMPARE(recovery.externalFileReadCount(), quint64(3));
+    QVERIFY(recovery.setLiveSimulationEnabled(false));
 }
 
 void TestSimulationController::cancellation()

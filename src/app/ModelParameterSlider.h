@@ -1,28 +1,28 @@
 #pragma once
 
+#include "ModelParameterControl.h"
+
 #include <core/ChangeSet.h>
-#include <core/Document.h>
 
 #include <QPointer>
-#include <QWidget>
 
 class DocumentController;
 class QHBoxLayout;
 class QLabel;
 class QSlider;
 
-class ModelParameterSlider : public QWidget
+class ModelParameterSlider : public ModelParameterControl
 {
     Q_OBJECT
 
 public:
     explicit ModelParameterSlider(DocumentController *controller, QWidget *parent = nullptr);
     ~ModelParameterSlider() override;
-    void selectParameter(qds::core::EntityId id);
-    void setCompactMode(bool compact);
-    void setReadOnly(bool readOnly);
-    qds::core::EntityId parameterId() const { return m_id; }
-    int refreshCount() const { return m_refreshCount; }
+    void selectParameter(qds::core::EntityId id) override;
+    void setCompactMode(bool compact) override;
+    void setReadOnly(bool readOnly) override;
+    qds::core::EntityId parameterId() const override { return m_id; }
+    int refreshCount() const override { return m_refreshCount; }
 
 private:
     void refresh(const qds::core::ChangeNotification &notification = {});
@@ -31,6 +31,7 @@ private:
     void updateSlider(double value);
     void beginSliderMacro();
     void endSliderMacro();
+    void controllerDestroyed();
 
     QPointer<DocumentController> m_controller;
     QSlider *m_slider;

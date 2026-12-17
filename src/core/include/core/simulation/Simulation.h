@@ -146,26 +146,13 @@ struct SimulationCompileResult {
     bool cancelled = false;
 };
 
-struct SimulationDataPreparationBaseline {
-    const DataSnapshot *dataSnapshot = nullptr;
-    const SimulationDataOptions *dataOptions = nullptr;
-    const SimulationLookupValues *lookupValues = nullptr;
-    const SimulationLiteralValues *literalValues = nullptr;
-};
-
 struct SimulationDataPreparationContext {
     const QHash<QString, DataSeries> *externalSeries = nullptr;
-    const SimulationDataOptions *dataOptions = nullptr;
-    const SimulationLookupValues *lookupValues = nullptr;
-    const SimulationLiteralValues *literalValues = nullptr;
-    const SimulationDataPreparationBaseline *baseline = nullptr;
 };
 
 struct SimulationDataPreparationResult {
     std::shared_ptr<const DataSnapshot> dataSnapshot;
     QVector<ModelIssue> issues;
-    int preparedDerivedCount = 0;
-    int reusedDerivedCount = 0;
 };
 
 SimulationDataPreparationResult prepareSimulationDataSnapshot(const SimulationPlan &plan, const Document &document,
@@ -193,6 +180,19 @@ struct SimulationRunVariableData {
     QVector<ArrayValue> arrayValues;
 };
 
+struct SimulationRunLookupChoice {
+    QString lookupDisplayName;
+    QString lookupNameKey;
+    QString choiceKey;
+    QString choiceDisplayName;
+
+    bool operator==(const SimulationRunLookupChoice &other) const
+    {
+        return lookupDisplayName == other.lookupDisplayName && lookupNameKey == other.lookupNameKey
+            && choiceKey == other.choiceKey && choiceDisplayName == other.choiceDisplayName;
+    }
+};
+
 struct SimulationRunData {
     RunId id = 0;
     QString name;
@@ -205,6 +205,7 @@ struct SimulationRunData {
     QVector<ModelIssue> issues;
     std::optional<double> endTime;
     QHash<QString, double> literalValues;
+    QVector<SimulationRunLookupChoice> lookupChoices;
     QVector<InteractiveEditEntry> interactiveEditLog;
 };
 
@@ -218,6 +219,7 @@ public:
     QVector<QString> causes(const QString &nameKey) const;
     static std::optional<SimulationRun> fromData(SimulationRunData data);
     SimulationRun withMetadata(SimulationRunMetadata metadata) const;
+    SimulationRun withLookupChoices(QVector<SimulationRunLookupChoice> choices) const;
     SimulationRun withInteractiveEditLog(QVector<InteractiveEditEntry> entries) const;
 
     SimulationRunStatus status() const { return m_status; }
@@ -229,6 +231,8 @@ public:
     QVector<ArrayValue> arraySeries(const QString &nameKey) const;
     bool isArraySeries(const QString &nameKey) const;
     std::optional<double> literalValue(const QString &nameKey) const;
+    const QVector<SimulationRunLookupChoice> &lookupChoices() const { return m_lookupChoices; }
+    std::optional<SimulationRunLookupChoice> lookupChoice(const QString &nameKey) const;
     const QVector<InteractiveEditEntry> &interactiveEditLog() const { return m_interactiveEditLog; }
 
 private:
@@ -257,6 +261,7 @@ private:
     QVector<ModelIssue> m_issues;
     std::optional<double> m_endTime;
     QHash<QString, double> m_literalValues;
+    QVector<SimulationRunLookupChoice> m_lookupChoices;
     QVector<InteractiveEditEntry> m_interactiveEditLog;
 };
 

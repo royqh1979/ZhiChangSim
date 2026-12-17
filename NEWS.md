@@ -2,9 +2,14 @@
 
 ## Unreleased
 
-- 已有独立/内联 Lookup 的表值与 Continuous/Extrapolate/Discrete 类型编辑现在复用 SimulationPlan，不再触发完整重编；普通公式、Lookup 运算、Random Lookup、Conveyor/Queue profile 和派生 Data 统一使用本次 Request 的不可变表值。Live 与 undo/redo 继续即时刷新，外部原始 Data 在 Lookup 变化时重新准备派生结果但不重读文件；内联 Lookup 添加/移除仍按结构变化重编。
-- 手工 Data 原始序列与 Interpolate/HoldBackward/LookForward/Raw 取数方式编辑现在复用 SimulationPlan，新 Request 固定不可变 DataOptions 与 DataSnapshot；派生 Data 仅重算输入实际变化的分支，未变化序列共享。普通 Run、Live、Interactive、Sensitivity 和 Experiment 使用同一输入通道，旧 Run/Worker 不受影响，外部文件不因手工 Data 编辑重读。
-- Simulation 菜单新增 Reload External Data：普通空闲状态下可显式重读外部文件，有效 Plan 保持不变，仅更新 DataSnapshot 和受影响派生分支；后续 Run/Sensitivity/Experiment 使用新值，历史 Run 不变。加载或布局失败保留旧缓存，无外部来源为 no-op；Live/Interactive 需先停止，不自动监听文件或改写模型。
+- Run 现在持久化 Lookup Model Parameter 的 choiceKey/displayName，普通 Run、Live、Interactive 初始输入、Snapshot 和 `.qdsrun` 重载使用同一不可变记录。Chart 图例、Run results 和 Run Manager 的输入 tooltip 新增 Lookup parameters 及当前选择差异；Apply Model Parameters from Run 将数值和 Lookup 选择作为一个原子 undo/redo 事务应用，未知 choice 整体拒绝。原 Runs Compare 已迁移为 Compare Parameters：按当前模型列出全部数值与 Lookup Model Parameters，支持多个 Current Run 并列，无基准或 Difference，Outdated/Unknown 仅说明原因且不列值。
+- 画布 Slider Group 统一更名为 Parameter Panel，并支持数值 Slider 与 Lookup 备选表 ComboBox 混合布局；单选 Lookup 参数在 Lock/Live 下提供同一选择控件，未选中元素持续显示 Current choice。多个面板同步更新，Layer/Global Lock、角色移除和 QDS 重开沿用统一门禁；Live 选择复用 latest-wins、固定会话随机种子和每 Run 派生 Data 初始化，不重编 Plan 或重读外部文件。`lookup-demand.qds` 已提供可直接操作的混合面板示例。
+- 独立 Lookup 可声明为 Model Parameter：Definition Editor 支持 Add/Rename/Remove 备选表及 Default/Current choice，Model Parameters 设置页新增 Lookup Tables 分组和命名选择 ComboBox；参数 Current choice 变化不推进双 revision、不使旧 Run 过期并复用 Plan。数值 Sensitivity/Monte Carlo 继续只处理数值参数，Lookup 分类配置留待后续阶段。
+- 独立 Lookup 新增有序命名备选表与稳定 choiceKey/defaultChoiceKey：QDS 完整保存各表名称、X/Y、类型和默认选择，普通公式与每次 Run 的派生 Data 使用同一默认表，备选表/默认选择/显示名变化只推进 definitionRevision 并复用 Plan。旧单表 QDS、MDL/XMILE 导入自动迁移为单项集合；XMILE 遇到多备选表明确拒绝导出，不再可能静默只保留默认表。既有表格编辑器仅修改当前默认表并保留其它备选表；`examples/lookup-demand.qds` 提供 Base/High 可运行示例。
+- 已有独立/内联 Lookup 的表值与 Continuous/Extrapolate/Discrete 类型编辑现在复用 SimulationPlan，不再触发完整重编；普通公式、Lookup 运算、Random Lookup、Conveyor/Queue profile 和派生 Data 统一使用本次 Request 的不可变表值。Live 与 undo/redo 继续即时刷新，Lookup 变化不重读外部文件；内联 Lookup 添加/移除仍按结构变化重编。
+- 手工 Data 原始序列与 Interpolate/HoldBackward/LookForward/Raw 取数方式编辑现在复用 SimulationPlan，新 Request 固定不可变 DataOptions 与原始/外部 DataSnapshot。普通 Run、Live、Interactive、Sensitivity 和 Experiment 使用同一输入通道，旧 Run/Worker 不受影响，外部文件不因手工 Data 编辑重读。
+- 外部数据改为按分析自动加载：每次普通 Run、每次开启 Live/Interactive、每次启动 Sensitivity/Experiment 都重新读取外部来源；同一 Live/Interactive 会话及同一实验的所有 Run/Case 共享分析级数据，不因参数重算、步进或回放重读文件。文件变化在下一分析生效，加载失败不启动新分析，历史 Run 不变；手动 Reload External Data 入口已移除。
+- 派生 Data 改为每次 Run 在普通变量初值之前生成完整时间序列：编译和分析准备快照只保留原始/外部输入，不再维护增量派生结果或准备基线；普通 Run、Live 重算及实验 Case 分别使用自己的 Literal/Lookup 初始输入，避免复用基准 Case 的派生结果。无派生 Data 的模型直接共享原始快照，不增加 DataInitializer 分配。
 - 统一模型编辑的 Core 结构影响分类与 SimulationPlanCacheKey；修复仅修改 Boundary Check 时旧 Run 不过期、Checking 开启后仍复用旧 Plan 的问题，undo/redo 和 Assertion Checking ON/OFF 变体现在具有一致的重编语义。
 - 修复独立/内联 Lookup 表以及 Data 原始序列、取数方式编辑未使旧 Run 过期或不刷新 Live 的问题；实际定义变化统一推进 definitionRevision 并重新求值，Plan 是否重编按各自结构边界判断，相同定义不触发冗余准备或 Worker，undo/redo 使用同一规则。
 - 形成 13 个带业务背景、操作步骤和预期结果的正式 QDS 示例（新增 12 个并补充既有 Assertions 示例说明），覆盖参数控制、Live/Interactive、Run 管理、Assertions、Lookup、外部数据、状态函数、Monte Carlo/敏感性、宏、数组、市场分配、财务和代数求解；提供可重复生成器、全示例运行/QDS 重开测试、真实 MainWindow 验收和 profile-examples。

@@ -1,5 +1,7 @@
 # 敏感性分析与龙卷风图设计
 
+Lookup 分类情景对照及每分析外部数据共享见已评审的 [Lookup 参数设计](lookup-parameters.md) 和 [分析数据生命周期设计](analysis-data-lifecycle.md)；当前实现仍只支持本文的数值 Literal 扰动。
+
 ## 1. 范围与参考
 
 实现 Sensitive2All 风格的、多目标可选的全 Scalar Literal 敏感性分析。以当前 Document 和当前字面量为基准，逐个独立扰动普通标量 Literal，比较用户选中的模型元素受到的影响。

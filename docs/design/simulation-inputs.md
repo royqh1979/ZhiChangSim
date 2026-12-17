@@ -35,11 +35,11 @@
 - 实际 Model Parameter 数值变化只需建立新的 `literalValues` 快照并复用 Plan，不推进任何 revision，也不使旧 Run 过期；`evaluationRequired` 通知驱动 Live。
 - 非参数 Literal 数值变化推进 `definitionRevision` 并使旧 Run 过期，但 `planRevision` 可保持不变并复用值槽；同样发出 `evaluationRequired`。
 
-### 1.2 Lookup 参数扩展（方向已确认，未实施）
+### 1.2 Lookup 参数扩展
 
 Model Parameter 的长期语义不限于数值 Literal：具有多组命名备选表的 Lookup 也可声明为 Model Parameter，其输入值是当前选中的表，用户通过下拉框切换。这样数值参数使用 Slider、Lookup 参数使用命名表选择，公式和逻辑 Lookup 身份均不改变。
 
-该扩展依赖 [Lookup 的 Run 级值通道与命名备选表设计](lookup.md#42-命名备选表与-lookup-model-parameter方向已确认未实施)。当前版本仍只支持上述三类标量 Literal；Parameter range、Sensitivity/Monte Carlo 数值扰动及现有 Apply/Compare 实现不因该方向而自动扩张。
+该扩展依赖 [Lookup 参数与交互选择顶层设计](lookup-parameters.md)。独立 Lookup 的 Model Parameter 角色、Current choice、备选表管理编辑器和 Model Parameters 设置页已实现；仅 Current choice 变化与数值参数值变化一样不推进双 revision。Lookup 不使用数值 Parameter range，Sensitivity/Monte Carlo 分类扰动、Live/Parameter Panel 和 Apply/Compare 仍属后续阶段。
 
 ## 2. 核心不变量
 
@@ -151,14 +151,15 @@ Model Parameter = false
 - Stock/Flow 的外部 range 语法不在本功能中转换，现有未保留警告不得静默吞掉。
 - XMILE 导出不写私有 parameter/range 字段；重读时按上表重新应用默认规则，因此参数声明只保证 QDS 往返。
 
-## 7. Slider、Sensitivity 与 Monte Carlo
+## 7. 参数控件、Sensitivity 与 Monte Carlo
 
-### 7.1 元素 Slider 与画布 Slider 面板
+### 7.1 元素控件与画布 Parameter Panel
 
 - 元素 Slider 只对 Model Parameter 在 Lock + 单选时显示。它采用两行布局：上行为 Slider，下行为 Minimum / Current value / Maximum；选中元素自身已经显示名称和参数值，因此 Slider 内不再显示名称或第二份紧凑当前值。画布面板专用的名称/紧凑当前值控件在元素 Slider 模式中必须隐藏，不能作为未加入主布局但仍可见的子控件叠加显示。
-- 画布 Slider 面板新建和 Settings 只列出 Model Parameters；其“名称 + 当前值 / Slider”的紧凑两行布局不受元素 Slider 模式影响。
-- 同一参数可出现在元素 Slider、多个面板和多个 View 中，共享同一 Document 值和 range。
-- 取消参数声明后，既有画布 Slider 面板成员保留但显示不可用并禁止编辑；恢复声明后可重新使用，不静默删除成员。
+- Lookup Model Parameter 在相同 Lock + 单选门禁下使用元素 ComboBox；未选中元素持续显示重名消歧后的 Current choice，不使用数值 range 或 min/max 文本。
+- 画布 Parameter Panel 新建和 Settings 只列出 Model Parameters；数值成员使用“名称 + 当前值 / Slider”的紧凑两行布局，Lookup 成员使用单行“名称 + ComboBox”，均不受元素控件模式影响。
+- 同一参数可出现在元素控件、多个面板和多个 View 中，共享同一 Document 当前值；数值参数另共享 range，Lookup 使用稳定 choiceKey。
+- 取消参数声明后，既有 Parameter Panel 成员保留但显示不可用并禁止编辑；恢复声明后可重新使用，不静默删除成员。
 - 参数 Stock/Constant Flow 在普通画布上以现有参数强调色持续显示初始值/固定流量，未选中时也可见，数值字号不缩小；非参数元素不使用参数专用外观。
 - 非参数元素没有任何绕过入口。
 
@@ -176,16 +177,16 @@ Model Parameter = false
 - Parameter range 修改不改变普通 Run 数值语义，不使 Plan/Run 失效，也不触发 Live。
 - 三类 Model Parameter 的纯 Literal 值变化均复用 Plan，不推进任何 revision，也不使旧 Run 过期；`evaluationRequired` 通知触发 Live。
 - 非参数 Literal 数值变化属于模型固定定义编辑：推进 `definitionRevision`、旧 Run 过期，`planRevision` 可保持不变并复用 Literal 值槽；同样发出 `evaluationRequired`。
-- 普通 Worker 的请求不可变，Slider 只影响后续 Run。
-- Live 修改任何 Model Parameter 都从 initialTime 完整重算。
+- 普通 Worker 的请求不可变，元素控件和 Parameter Panel 只影响后续 Run。
+- Live 修改数值或 Lookup Model Parameter 都从 initialTime 完整重算，并为新 Run 准备对应派生 Data；分类 Sensitivity/Monte Carlo 仍属后续阶段。
 
 ## 8. Run 与结果解释
 
 - Runner 仍需要本功能三类目标中的全部无维度有限数值 Literal 固定值，包括非参数 Literal，以保证计算和复现；Model Parameters 只是可扰动子集。数组和其它 Literal 继续走各自既有执行路径，不被此集合隐含扩张。
 - Stock 初值只在初始化时应用一次；Constant Flow 在整个 Run 固定。
-- Run、Snapshot 和 `.qdsrun` 保存完整实际 Literal Values 及其类型，用于结果解释和追溯。
+- Run、Snapshot 和 `.qdsrun` 保存完整实际 Literal Values 及其类型，以及 Lookup Model Parameters 的稳定 choiceKey/displayName，用于结果解释和追溯。
 - Tooltip 可以展示全部 Literal Values；Sensitivity/Monte Carlo 结果明确哪些 Model Parameters 被扰动。
-- Compare Parameters 对 Current Run 比较当前 Document 声明的全部三类 Model Parameters，包括 Literal Variable、Stock 初值和 Constant Flow；非参数 Literal、Outdated 和 External/Unknown 不列值。
+- Compare Parameters 对 Current Run 比较当前 Document 声明的全部数值与 Lookup Model Parameters，包括 Literal Variable、Stock 初值、Constant Flow 和命名 Lookup 选择；非参数 Literal、Outdated 和 External/Unknown 不列值。
 
 ## 9. 顶层验收场景
 

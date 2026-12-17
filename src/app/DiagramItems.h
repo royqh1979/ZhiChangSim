@@ -64,8 +64,9 @@ public:
     qds::core::EntityId id() const override { return m_id; }
     QString name() const { return m_name; }
     qds::core::ElementKind elementKind() const { return m_kind; }
-    bool isModelParameter() const { return m_parameterValue.has_value(); }
+    bool isModelParameter() const { return m_parameterValue.has_value() || !m_parameterChoiceText.isEmpty(); }
     std::optional<double> parameterValue() const { return m_parameterValue; }
+    QString parameterDisplayText() const;
     QRectF labelRect() const override;
     QRectF valueRect() const;
     std::optional<double> currentDisplayValue() const;
@@ -78,11 +79,13 @@ public:
 
 private:
     QRectF bodyRect() const;
+    std::optional<QString> currentDisplayText() const;
 
     qds::core::EntityId m_id;
     QString m_name;
     qds::core::ElementKind m_kind;
     std::optional<double> m_parameterValue;
+    QString m_parameterChoiceText;
     std::optional<double> m_simulationValue;
     bool m_simulationActive = false;
     bool m_valueHeld = false;

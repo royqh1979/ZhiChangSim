@@ -2,6 +2,7 @@
 
 #include "DocumentController.h"
 #include "EquationEditor.h"
+#include "LookupChoicePresentation.h"
 #include "NumericSpinBox.h"
 #include "SeriesTable.h"
 
@@ -18,6 +19,7 @@
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -28,6 +30,7 @@
 #include <QVBoxLayout>
 
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 
 using namespace qds::core;
@@ -136,6 +139,15 @@ bool fileDataEquation(const QString &source)
     return call && call->nameKey() == QStringLiteral("get_direct_data");
 }
 
+QString nextLookupChoiceKey(const LookupAlternatives &alternatives)
+{
+    for (int serial = 1;; ++serial) {
+        const QString key = QStringLiteral("choice-%1").arg(serial);
+        if (!alternatives.find(key))
+            return key;
+    }
+}
+
 } // namespace
 
 ModelElementEditorDialog::ModelElementEditorDialog(DocumentController *controller, EntityId id, QWidget *parent)
@@ -170,6 +182,11 @@ ModelElementEditorDialog::ModelElementEditorDialog(DocumentController *controlle
     , m_firstCell(new QLineEdit(this))
     , m_preview(new SeriesTable(this))
     , m_previewStatus(new QLabel(this))
+    , m_lookupAlternative(new QComboBox(this))
+    , m_addLookupAlternative(new QPushButton(tr("Add..."), this))
+    , m_renameLookupAlternative(new QPushButton(tr("Rename..."), this))
+    , m_removeLookupAlternative(new QPushButton(tr("Remove"), this))
+    , m_lookupDefaultChoice(new QCheckBox(this))
     , m_lookupKind(new QComboBox(this))
     , m_lookupPoints(definitionTable(this, QStringLiteral("lookupPoints"), {tr("X"), tr("Y")}))
 {
@@ -200,6 +217,11 @@ ModelElementEditorDialog::ModelElementEditorDialog(DocumentController *controlle
     m_dataMode->setObjectName(QStringLiteral("dataMode"));
     m_dataTabs->setObjectName(QStringLiteral("dataTabs"));
     m_dataEquation->setObjectName(QStringLiteral("dataEquation"));
+    m_lookupAlternative->setObjectName(QStringLiteral("lookupAlternative"));
+    m_addLookupAlternative->setObjectName(QStringLiteral("addLookupAlternative"));
+    m_renameLookupAlternative->setObjectName(QStringLiteral("renameLookupAlternative"));
+    m_removeLookupAlternative->setObjectName(QStringLiteral("removeLookupAlternative"));
+    m_lookupDefaultChoice->setObjectName(QStringLiteral("lookupDefaultChoice"));
     m_lookupKind->setObjectName(QStringLiteral("lookupKind"));
 
     const ModelElement *model = m_controller ? dynamic_cast<const ModelElement *>(m_controller->document().find(id)) : nullptr;
@@ -420,27 +442,35 @@ ModelElementEditorDialog::ModelElementEditorDialog(DocumentController *controlle
     m_lookupKind->addItem(tr("Continuous"));
     m_lookupKind->addItem(tr("Extrapolate"));
     m_lookupKind->addItem(tr("Discrete"));
-    LookupKind initialLookupKind = model && model->lookup() ? model->lookup()->kind() : LookupKind::Continuous;
-    m_lookupKind->setCurrentIndex(initialLookupKind == LookupKind::Extrapolate ? 1
-        : initialLookupKind == LookupKind::Discrete ? 2 : 0);
-    QVector<double> x {0.0, 1.0};
-    QVector<double> y {0.0, 1.0};
-    if (model && model->lookup()) {
-        x = model->lookup()->x();
-        y = model->lookup()->y();
+    if (const auto *independent = dynamic_cast<const Lookup *>(model)) {
+        m_lookupDraft = independent->alternatives();
+    } else {
+        const auto fallback = LookupDefinition::create({0.0, 1.0}, {0.0, 1.0}, LookupKind::Continuous);
+        const LookupDefinition *initial = model && model->lookup() ? model->lookup() : &*fallback;
+        m_lookupDraft = LookupAlternatives::create({
+            LookupAlternative(QStringLiteral("default"), QStringLiteral("Default"), *initial)},
+            QStringLiteral("default"));
     }
-    QVector<QStringList> lookupPoints;
-    for (int row = 0; row < x.size(); ++row)
-        lookupPoints.push_back({QString::number(x[row], 'g', 15), QString::number(y[row], 'g', 15)});
-    m_lookupPoints->setRows(lookupPoints);
+    if (!m_lookupDraft)
+        std::abort();
+    m_lookupChoiceKey = m_lookupDraft->defaultChoiceKey();
+
     auto *lookupPage = new QWidget(this);
     lookupPage->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     auto *lookupLayout = new QVBoxLayout(lookupPage);
     auto *lookupForm = new QFormLayout;
+    auto *alternativeRow = new QHBoxLayout;
+    alternativeRow->addWidget(m_lookupAlternative, 1);
+    alternativeRow->addWidget(m_addLookupAlternative);
+    alternativeRow->addWidget(m_renameLookupAlternative);
+    alternativeRow->addWidget(m_removeLookupAlternative);
+    lookupForm->addRow(tr("Alternative"), alternativeRow);
     lookupForm->addRow(tr("Kind"), m_lookupKind);
+    lookupForm->addRow(m_lookupDefaultChoice);
     lookupLayout->addLayout(lookupForm);
     lookupLayout->addWidget(m_lookupPoints, 1);
     lookupLayout->addLayout(tableFileButtons(this, m_lookupPoints));
+    refreshLookupAlternatives(m_lookupChoiceKey);
 
     m_editors->addWidget(m_formulaTabs);
     m_editors->addWidget(dataPage);
@@ -456,6 +486,13 @@ ModelElementEditorDialog::ModelElementEditorDialog(DocumentController *controlle
     resize(600, 360);
     connect(m_type, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &ModelElementEditorDialog::changeType);
     connect(m_modelParameter, &QCheckBox::toggled, this, &ModelElementEditorDialog::updateFormulaPageAvailability);
+    connect(m_modelParameter, &QCheckBox::toggled, this, &ModelElementEditorDialog::updateLookupAlternativeControls);
+    connect(m_lookupAlternative, QOverload<int>::of(&QComboBox::activated),
+        this, &ModelElementEditorDialog::switchLookupAlternative);
+    connect(m_addLookupAlternative, &QPushButton::clicked, this, &ModelElementEditorDialog::addLookupAlternative);
+    connect(m_renameLookupAlternative, &QPushButton::clicked, this, &ModelElementEditorDialog::renameLookupAlternative);
+    connect(m_removeLookupAlternative, &QPushButton::clicked, this, &ModelElementEditorDialog::removeLookupAlternative);
+    connect(m_lookupDefaultChoice, &QCheckBox::toggled, this, &ModelElementEditorDialog::changeLookupDefaultChoice);
     connect(m_boundaryMinimumEnabled, &QCheckBox::toggled, this, &ModelElementEditorDialog::updateFormulaPageAvailability);
     connect(m_boundaryMaximumEnabled, &QCheckBox::toggled, this, &ModelElementEditorDialog::updateFormulaPageAvailability);
     connect(m_equation, &QPlainTextEdit::textChanged, this, [this]() {
@@ -512,7 +549,8 @@ void ModelElementEditorDialog::updateFormulaPageAvailability()
         && literal && std::isfinite(*literal);
     const bool parameter = m_modelParameter->isChecked();
     const bool boundaryAvailable = supported && (kind != ElementKind::Variable || !literalAvailable);
-    m_modelParameter->setEnabled(!m_readOnly && (parameter || (supported && literalAvailable)));
+    m_modelParameter->setEnabled(!m_readOnly
+        && (parameter || kind == ElementKind::Lookup || (supported && literalAvailable)));
     m_formulaTabs->setTabEnabled(1, boundaryAvailable);
     m_formulaTabs->setTabEnabled(2, literalAvailable && parameter);
     for (NumericSpinBox *spin : {m_minimum, m_maximum, m_step})
@@ -550,6 +588,7 @@ void ModelElementEditorDialog::setReadOnly(bool readOnly)
     }
     m_buttons->button(QDialogButtonBox::Ok)->setEnabled(!readOnly);
     updateFormulaPageAvailability();
+    updateLookupAlternativeControls();
 }
 
 QString ModelElementEditorDialog::fileEquation() const
@@ -589,6 +628,190 @@ void ModelElementEditorDialog::updateFilePreview()
         m_previewStatus->setText(tr("Preview limited to the first 64 rows and 256 KiB."));
 }
 
+bool ModelElementEditorDialog::storeLookupAlternative()
+{
+    if (!m_lookupDraft)
+        return false;
+    const LookupAlternative *current = m_lookupDraft->find(m_lookupChoiceKey);
+    if (!current)
+        return false;
+    const QVector<QStringList> points = m_lookupPoints->rows();
+    QVector<double> x;
+    QVector<double> y;
+    x.reserve(points.size());
+    y.reserve(points.size());
+    for (int row = 0; row < points.size(); ++row) {
+        if (cell(m_lookupPoints, row, 0).isEmpty() && cell(m_lookupPoints, row, 1).isEmpty())
+            continue;
+        double xv = 0.0;
+        double yv = 0.0;
+        if (!numberCell(m_lookupPoints, row, 0, xv) || !numberCell(m_lookupPoints, row, 1, yv)) {
+            QMessageBox::warning(this, tr("Invalid points"), tr("Every X and Y cell must contain a finite number."));
+            return false;
+        }
+        x.push_back(xv);
+        y.push_back(yv);
+    }
+    const LookupKind kind = m_lookupKind->currentIndex() == 1 ? LookupKind::Extrapolate
+        : m_lookupKind->currentIndex() == 2 ? LookupKind::Discrete : LookupKind::Continuous;
+    const auto definition = LookupDefinition::create(std::move(x), std::move(y), kind);
+    if (!definition) {
+        QMessageBox::warning(this, tr("Invalid points"), tr("The lookup points are invalid."));
+        return false;
+    }
+    QVector<LookupAlternative> choices = m_lookupDraft->choices();
+    for (LookupAlternative &choice : choices) {
+        if (choice.choiceKey() == m_lookupChoiceKey) {
+            choice = LookupAlternative(choice.choiceKey(), choice.displayName(), *definition);
+            break;
+        }
+    }
+    auto updated = LookupAlternatives::create(std::move(choices), m_lookupDraft->defaultChoiceKey());
+    if (!updated)
+        return false;
+    m_lookupDraft = std::move(*updated);
+    return true;
+}
+
+void ModelElementEditorDialog::refreshLookupAlternatives(const QString &choiceKey)
+{
+    if (!m_lookupDraft)
+        return;
+    m_updatingLookup = true;
+    m_lookupAlternative->clear();
+    for (const LookupAlternative &choice : m_lookupDraft->choices())
+        m_lookupAlternative->addItem(lookupChoiceDisplayText(*m_lookupDraft, choice), choice.choiceKey());
+    const QString selected = m_lookupDraft->find(choiceKey) ? choiceKey : m_lookupDraft->defaultChoiceKey();
+    m_lookupChoiceKey = selected;
+    m_lookupAlternative->setCurrentIndex(m_lookupAlternative->findData(selected));
+    const LookupAlternative *choice = m_lookupDraft->find(selected);
+    m_lookupKind->setCurrentIndex(choice->definition().kind() == LookupKind::Extrapolate ? 1
+        : choice->definition().kind() == LookupKind::Discrete ? 2 : 0);
+    QVector<QStringList> points;
+    const QVector<double> &x = choice->definition().x();
+    const QVector<double> &y = choice->definition().y();
+    for (int row = 0; row < x.size(); ++row)
+        points.push_back({QString::number(x[row], 'g', 15), QString::number(y[row], 'g', 15)});
+    m_lookupPoints->setRows(points);
+    m_lookupDefaultChoice->setChecked(selected == m_lookupDraft->defaultChoiceKey());
+    m_updatingLookup = false;
+    updateLookupAlternativeControls();
+}
+
+void ModelElementEditorDialog::switchLookupAlternative(int index)
+{
+    if (m_updatingLookup || !m_lookupDraft || index < 0)
+        return;
+    const QString next = m_lookupAlternative->itemData(index).toString();
+    if (next == m_lookupChoiceKey)
+        return;
+    if (!storeLookupAlternative()) {
+        m_updatingLookup = true;
+        m_lookupAlternative->setCurrentIndex(m_lookupAlternative->findData(m_lookupChoiceKey));
+        m_updatingLookup = false;
+        return;
+    }
+    refreshLookupAlternatives(next);
+}
+
+void ModelElementEditorDialog::addLookupAlternative()
+{
+    if (!storeLookupAlternative())
+        return;
+    const LookupAlternative *current = m_lookupDraft->find(m_lookupChoiceKey);
+    bool accepted = false;
+    const QString name = QInputDialog::getText(this, tr("Add alternative"), tr("Alternative name:"),
+        QLineEdit::Normal, current->displayName() + tr(" Copy"), &accepted).trimmed();
+    if (!accepted)
+        return;
+    if (name.isEmpty()) {
+        QMessageBox::warning(this, tr("Invalid alternative"), tr("The alternative name cannot be empty."));
+        return;
+    }
+    const QString key = nextLookupChoiceKey(*m_lookupDraft);
+    QVector<LookupAlternative> choices = m_lookupDraft->choices();
+    choices.push_back(LookupAlternative(key, name, current->definition()));
+    auto updated = LookupAlternatives::create(std::move(choices), m_lookupDraft->defaultChoiceKey());
+    if (!updated)
+        return;
+    m_lookupDraft = std::move(*updated);
+    refreshLookupAlternatives(key);
+}
+
+void ModelElementEditorDialog::renameLookupAlternative()
+{
+    if (!storeLookupAlternative())
+        return;
+    const LookupAlternative *current = m_lookupDraft->find(m_lookupChoiceKey);
+    bool accepted = false;
+    const QString name = QInputDialog::getText(this, tr("Rename alternative"), tr("Alternative name:"),
+        QLineEdit::Normal, current->displayName(), &accepted).trimmed();
+    if (!accepted)
+        return;
+    if (name.isEmpty()) {
+        QMessageBox::warning(this, tr("Invalid alternative"), tr("The alternative name cannot be empty."));
+        return;
+    }
+    QVector<LookupAlternative> choices = m_lookupDraft->choices();
+    for (LookupAlternative &choice : choices) {
+        if (choice.choiceKey() == m_lookupChoiceKey) {
+            choice = LookupAlternative(choice.choiceKey(), name, choice.definition());
+            break;
+        }
+    }
+    auto updated = LookupAlternatives::create(std::move(choices), m_lookupDraft->defaultChoiceKey());
+    if (!updated)
+        return;
+    m_lookupDraft = std::move(*updated);
+    refreshLookupAlternatives(m_lookupChoiceKey);
+}
+
+void ModelElementEditorDialog::removeLookupAlternative()
+{
+    if (!m_lookupDraft || m_lookupDraft->choices().size() <= 1)
+        return;
+    if (m_lookupChoiceKey == m_lookupDraft->defaultChoiceKey()) {
+        QMessageBox::warning(this, tr("Remove alternative"),
+            tr("Select another Default or Current choice before removing this alternative."));
+        return;
+    }
+    if (!storeLookupAlternative())
+        return;
+    QVector<LookupAlternative> choices;
+    for (const LookupAlternative &choice : m_lookupDraft->choices()) {
+        if (choice.choiceKey() != m_lookupChoiceKey)
+            choices.push_back(choice);
+    }
+    auto updated = LookupAlternatives::create(std::move(choices), m_lookupDraft->defaultChoiceKey());
+    if (!updated)
+        return;
+    m_lookupDraft = std::move(*updated);
+    refreshLookupAlternatives(m_lookupDraft->defaultChoiceKey());
+}
+
+void ModelElementEditorDialog::changeLookupDefaultChoice(bool checked)
+{
+    if (!checked || m_updatingLookup || !m_lookupDraft)
+        return;
+    auto updated = m_lookupDraft->withDefaultChoice(m_lookupChoiceKey);
+    if (!updated)
+        return;
+    m_lookupDraft = std::move(*updated);
+    updateLookupAlternativeControls();
+}
+
+void ModelElementEditorDialog::updateLookupAlternativeControls()
+{
+    if (!m_lookupDraft)
+        return;
+    const bool current = m_lookupChoiceKey == m_lookupDraft->defaultChoiceKey();
+    m_lookupDefaultChoice->setText(m_modelParameter->isChecked() ? tr("Current choice") : tr("Default choice"));
+    m_lookupDefaultChoice->setEnabled(!m_readOnly && !current);
+    m_addLookupAlternative->setEnabled(!m_readOnly);
+    m_renameLookupAlternative->setEnabled(!m_readOnly);
+    m_removeLookupAlternative->setEnabled(!m_readOnly && m_lookupDraft->choices().size() > 1);
+}
+
 bool ModelElementEditorDialog::discardsOriginalContent(const ElementSnapshot &target) const
 {
     if (!m_controller)
@@ -599,7 +822,7 @@ bool ModelElementEditorDialog::discardsOriginalContent(const ElementSnapshot &ta
     const ElementSnapshot original = *m_controller->document().capture(m_id);
     if (original.kind == target.kind)
         return false;
-    if (original.lookup && target.kind != ElementKind::Lookup)
+    if ((original.lookup || original.lookupAlternatives) && target.kind != ElementKind::Lookup)
         return true;
     if (!original.rawSeries.isEmpty() && target.kind != ElementKind::Data)
         return true;
@@ -641,6 +864,7 @@ void ModelElementEditorDialog::accept()
         }
         if (target.kind != ElementKind::Variable || m_originalKind != target.kind) {
             target.lookup.reset();
+            target.lookupAlternatives.reset();
             target.rawSeries = {};
             target.dataInterpolation = DataInterpolationMode::Interpolate;
         }
@@ -679,31 +903,10 @@ void ModelElementEditorDialog::accept()
             target.boundaryCheck = BoundaryCheck {m_boundaryEnabled->isChecked(), minimum, maximum};
         }
     } else if (target.kind == ElementKind::Lookup) {
-        const QVector<QStringList> points = m_lookupPoints->rows();
-        QVector<double> x;
-        QVector<double> y;
-        x.reserve(points.size());
-        y.reserve(points.size());
-        for (int row = 0; row < points.size(); ++row) {
-            if (cell(m_lookupPoints, row, 0).isEmpty() && cell(m_lookupPoints, row, 1).isEmpty())
-                continue;
-            double xv = 0.0;
-            double yv = 0.0;
-            if (!numberCell(m_lookupPoints, row, 0, xv) || !numberCell(m_lookupPoints, row, 1, yv)) {
-                QMessageBox::warning(this, tr("Invalid points"), tr("Every X and Y cell must contain a finite number."));
-                return;
-            }
-            x.push_back(xv);
-            y.push_back(yv);
-        }
-        const LookupKind kind = m_lookupKind->currentIndex() == 1 ? LookupKind::Extrapolate
-            : m_lookupKind->currentIndex() == 2 ? LookupKind::Discrete : LookupKind::Continuous;
-        const auto definition = LookupDefinition::create(std::move(x), std::move(y), kind);
-        if (!definition) {
-            QMessageBox::warning(this, tr("Invalid points"), tr("The lookup points are invalid."));
+        if (!storeLookupAlternative())
             return;
-        }
-        target.lookup = *definition;
+        target.lookupAlternatives = *m_lookupDraft;
+        target.lookup.reset();
         target.equation.clear();
         target.rawSeries = {};
         target.dataInterpolation = DataInterpolationMode::Interpolate;
@@ -765,6 +968,7 @@ void ModelElementEditorDialog::accept()
         target.rawSeries = series;
         target.dataInterpolation = static_cast<DataInterpolationMode>(m_dataMode->currentIndex());
         target.lookup.reset();
+        target.lookupAlternatives.reset();
         target.parameterRange.reset();
         target.boundaryCheck.reset();
     }

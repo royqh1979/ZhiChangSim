@@ -158,7 +158,7 @@ double snapshotChecksum(const DataSnapshot &snapshot)
     return result;
 }
 
-Document makeReloadDocument()
+Document makeAnalysisDocument()
 {
     Document document = makeDocument(1);
     const EntityId scaled = document.createVariable(kDefaultViewId, ElementKind::Data);
@@ -175,12 +175,10 @@ Document makeReloadDocument()
     return document;
 }
 
-Metrics profileReload(const Document &document, const ExternalDataCompileResult &compiled,
+Metrics profileAnalysis(const Document &document, const ExternalDataCompileResult &compiled,
     const QString &baseDirectory, int iterations, bool changed)
 {
     Metrics result;
-    std::shared_ptr<const DataSnapshot> previous = compiled.compiled.dataSnapshot;
-    const SimulationLiteralValues literals;
     QElapsedTimer timer;
     for (int iteration = 0; iteration < iterations; ++iteration) {
         if (changed)
@@ -190,21 +188,14 @@ Metrics profileReload(const Document &document, const ExternalDataCompileResult 
         result.loadNs += timer.nsecsElapsed();
         if (loaded.cancelled || !loaded.issues.isEmpty())
             std::abort();
-        const SimulationDataPreparationBaseline baseline {previous.get(), compiled.compiled.dataOptions.get(),
-            compiled.compiled.lookupValues.get(), &literals};
-        const SimulationDataPreparationContext context {&loaded.series, compiled.compiled.dataOptions.get(),
-            compiled.compiled.lookupValues.get(), &literals, &baseline};
+        const SimulationDataPreparationContext context {&loaded.series};
         timer.restart();
         const SimulationDataPreparationResult prepared = prepareSimulationDataSnapshot(*compiled.compiled.plan,
             document, context);
         result.prepareNs += timer.nsecsElapsed();
-        const int expectedPrepared = changed ? 1 : 0;
-        const int expectedReused = changed ? 1 : 2;
-        if (!prepared.dataSnapshot || prepared.preparedDerivedCount != expectedPrepared
-            || prepared.reusedDerivedCount != expectedReused)
+        if (!prepared.dataSnapshot)
             std::abort();
-        const SimulationDataPreparationContext fullContext {&loaded.series, compiled.compiled.dataOptions.get(),
-            compiled.compiled.lookupValues.get(), &literals};
+        const SimulationDataPreparationContext fullContext {&loaded.series};
         const SimulationDataPreparationResult expected = prepareSimulationDataSnapshot(*compiled.compiled.plan,
             document, fullContext);
         const double actualChecksum = snapshotChecksum(*prepared.dataSnapshot);
@@ -214,11 +205,39 @@ Metrics profileReload(const Document &document, const ExternalDataCompileResult 
         result.checksum += actualChecksum;
         result.reads += loaded.fileReads;
         result.parses += loaded.fileParses;
-        result.preparedDerived = expectedPrepared;
-        result.reusedDerived = expectedReused;
-        previous = prepared.dataSnapshot;
     }
     result.elapsedNs = result.loadNs + result.prepareNs;
+    return result;
+}
+
+Metrics profileSharedAnalysisRuns(const Document &document, const ExternalDataCompileResult &compiled,
+    const QString &baseDirectory, int iterations, int runsPerAnalysis)
+{
+    Metrics result;
+    QElapsedTimer timer;
+    for (int iteration = 0; iteration < iterations; ++iteration) {
+        timer.start();
+        const ExternalDataLoadResult loaded = loadExternalData(document, {baseDirectory, {}});
+        if (loaded.cancelled || !loaded.issues.isEmpty())
+            std::abort();
+        const SimulationDataPreparationContext context {&loaded.series};
+        const SimulationDataPreparationResult prepared = prepareSimulationDataSnapshot(*compiled.compiled.plan,
+            document, context);
+        if (!prepared.dataSnapshot)
+            std::abort();
+        double analysisChecksum = 0.0;
+        for (int runIndex = 0; runIndex < runsPerAnalysis; ++runIndex) {
+            const SimulationRun run = SimulationRunner(*compiled.compiled.plan, *prepared.dataSnapshot,
+                *compiled.compiled.dataOptions, *compiled.compiled.lookupValues).run();
+            if (run.status() != SimulationRunStatus::Completed || run.series("input1").back() != 64.0)
+                std::abort();
+            analysisChecksum += run.series("input1").back();
+        }
+        result.elapsedNs += timer.nsecsElapsed();
+        result.checksum += analysisChecksum / runsPerAnalysis;
+        result.reads += loaded.fileReads;
+        result.parses += loaded.fileParses;
+    }
     return result;
 }
 
@@ -285,11 +304,18 @@ int main(int argc, char **argv)
     print("array_16_plan_run", iterations, arrayRunMetrics, out);
 
     writeInput(directory.filePath("input.csv"));
-    const Document reload = makeReloadDocument();
-    const ExternalDataCompileResult reloadCompiled = compileExternalDataSimulation(reload, {directory.path(), {}});
-    if (!reloadCompiled.compiled.plan)
+    const Document analysis = makeAnalysisDocument();
+    const ExternalDataCompileResult analysisCompiled = compileExternalDataSimulation(analysis, {directory.path(), {}});
+    if (!analysisCompiled.compiled.plan)
         return 10;
-    print("reload_unchanged", iterations, profileReload(reload, reloadCompiled, directory.path(), iterations, false), out);
-    print("reload_changed", iterations, profileReload(reload, reloadCompiled, directory.path(), iterations, true), out);
+    print("analysis_unchanged", iterations, profileAnalysis(analysis, analysisCompiled, directory.path(), iterations, false), out);
+    print("analysis_changed", iterations, profileAnalysis(analysis, analysisCompiled, directory.path(), iterations, true), out);
+    writeInput(directory.filePath("input.csv"));
+    const Document sharedAnalysis = makeDocument(1);
+    const ExternalDataCompileResult sharedCompiled = compileExternalDataSimulation(sharedAnalysis, {directory.path(), {}});
+    if (!sharedCompiled.compiled.plan)
+        return 11;
+    print("analysis_30_shared_runs", iterations,
+        profileSharedAnalysisRuns(sharedAnalysis, sharedCompiled, directory.path(), iterations, 30), out);
     return 0;
 }

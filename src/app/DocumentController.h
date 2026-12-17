@@ -69,7 +69,8 @@ public:
     bool renameElement(qds::core::EntityId id, const QString &name);
     void setEquation(qds::core::EntityId id, const QString &equation);
     bool setModelParameterValue(qds::core::EntityId id, double value);
-    std::optional<int> applyModelParameterValues(const QVector<QPair<qds::core::EntityId, double>> &values);
+    std::optional<int> applyModelParameterValues(const QVector<QPair<qds::core::EntityId, double>> &values,
+        const QVector<QPair<qds::core::EntityId, QString>> &choices = {});
     void setInitialEquation(qds::core::EntityId id, const QString &equation);
     void setUnit(qds::core::EntityId id, const QString &unit);
     void setComment(qds::core::EntityId id, const QString &comment);
@@ -77,6 +78,8 @@ public:
     bool setLoopIdentifier(qds::core::EntityId id, qds::core::LoopKind kind,
         qds::core::LoopDirection direction, const QString &name);
     bool setLookup(qds::core::EntityId id, const std::optional<qds::core::LookupDefinition> &lookup);
+    bool setLookupAlternatives(qds::core::EntityId id, const qds::core::LookupAlternatives &alternatives);
+    bool setModelParameterChoice(qds::core::EntityId id, const QString &choiceKey);
     bool setDataDefinition(qds::core::EntityId id, const QString &equation,
         qds::core::DataInterpolationMode mode, const qds::core::DataSeries &series);
     bool applyDefinition(const qds::core::ElementSnapshot &data);

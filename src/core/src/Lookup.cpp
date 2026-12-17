@@ -1,6 +1,8 @@
 #include <core/Lookup.h>
 #include <core/MissingValue.h>
 
+#include <QSet>
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -27,6 +29,54 @@ std::optional<LookupDefinition> LookupDefinition::create(QVector<double> x, QVec
     if (kind == LookupKind::Discrete && y.back() != y[y.size() - 2])
         return std::nullopt;
     return LookupDefinition(std::move(x), std::move(y), kind);
+}
+
+std::optional<LookupAlternatives> LookupAlternatives::create(
+    QVector<LookupAlternative> choices, QString defaultChoiceKey)
+{
+    if (choices.isEmpty())
+        return std::nullopt;
+    QSet<QString> choiceKeys;
+    bool hasDefault = false;
+    for (const LookupAlternative &choice : choices) {
+        if (choice.choiceKey().isEmpty() || choice.choiceKey().trimmed() != choice.choiceKey()
+            || choice.displayName().trimmed().isEmpty() || choiceKeys.contains(choice.choiceKey())) {
+            return std::nullopt;
+        }
+        choiceKeys.insert(choice.choiceKey());
+        hasDefault = hasDefault || choice.choiceKey() == defaultChoiceKey;
+    }
+    if (!hasDefault)
+        return std::nullopt;
+    return LookupAlternatives(std::move(choices), std::move(defaultChoiceKey));
+}
+
+const LookupAlternative *LookupAlternatives::find(const QString &choiceKey) const
+{
+    for (const LookupAlternative &choice : m_choices) {
+        if (choice.choiceKey() == choiceKey)
+            return &choice;
+    }
+    return nullptr;
+}
+
+LookupAlternatives LookupAlternatives::withDefaultDefinition(const LookupDefinition &definition) const
+{
+    QVector<LookupAlternative> choices = m_choices;
+    for (LookupAlternative &choice : choices) {
+        if (choice.choiceKey() == m_defaultChoiceKey) {
+            choice = LookupAlternative(choice.choiceKey(), choice.displayName(), definition);
+            break;
+        }
+    }
+    return LookupAlternatives(std::move(choices), m_defaultChoiceKey);
+}
+
+std::optional<LookupAlternatives> LookupAlternatives::withDefaultChoice(const QString &choiceKey) const
+{
+    if (!find(choiceKey))
+        return std::nullopt;
+    return LookupAlternatives(m_choices, choiceKey);
 }
 
 double LookupDefinition::evaluate(double input) const

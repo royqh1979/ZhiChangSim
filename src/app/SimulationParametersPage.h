@@ -4,6 +4,8 @@
 
 #include <core/Model.h>
 
+#include <QHash>
+
 class DocumentController;
 class QComboBox;
 class QLineEdit;
@@ -21,11 +23,13 @@ public:
 
 private:
     void updateVisibility();
+    void updateLookupChoiceEditor(QTreeWidgetItem *item);
     static QString kindTitle(qds::core::ScalarLiteralTargetKind kind);
 
     DocumentController *m_controller;
     QLineEdit *m_filter;
     QComboBox *m_kindFilter;
     QTreeWidget *m_parameters;
+    QHash<qds::core::EntityId, QString> m_lookupChoices;
     bool m_loading = false;
 };

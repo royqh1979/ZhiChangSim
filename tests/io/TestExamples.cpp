@@ -171,13 +171,39 @@ void TestExamples::lookupAndExternalDataExamples()
     const ModelElement *table = lookup.findByName(QStringLiteral("Demand Curve"));
     QVERIFY(table && table->lookup());
     QCOMPARE(table->lookup()->kind(), LookupKind::Continuous);
+    const auto *alternatives = dynamic_cast<const Lookup *>(table);
+    QVERIFY(alternatives);
+    QVERIFY(alternatives->isModelParameter());
+    QCOMPARE(alternatives->alternatives().choices().size(), 2);
+    QCOMPARE(alternatives->alternatives().defaultChoiceKey(), QStringLiteral("base"));
+    QCOMPARE(alternatives->alternatives().choices()[0].displayName(), QStringLiteral("Base"));
+    QCOMPARE(alternatives->alternatives().choices()[1].displayName(), QStringLiteral("High"));
+    QCOMPARE(alternatives->alternatives().choices()[1].definition().kind(), LookupKind::Extrapolate);
     QCOMPARE(lookup.noiseSeed(), std::optional<quint32>(12345));
+    QCOMPARE(elementCount(lookup, ElementKind::SliderGroup), 1);
+    const ModelElement *scale = lookup.findByName(QStringLiteral("Demand Scale"));
+    QVERIFY(scale && lookup.isModelParameter(scale->id()));
+    bool panelContainsLookup = false;
+    bool panelContainsScale = false;
+    for (const DocumentElement *element : lookup.view(kDefaultViewId).projectedElements()) {
+        if (element->kind() != ElementKind::SliderGroup)
+            continue;
+        const auto &bindings = static_cast<const SliderGroupDefinition *>(element)->data().parameterIds;
+        panelContainsLookup = panelContainsLookup || bindings.contains(table->id());
+        panelContainsScale = panelContainsScale || bindings.contains(scale->id());
+    }
+    QVERIFY(panelContainsLookup && panelContainsScale);
     const std::optional<SimulationRun> demand = runExample(QStringLiteral("lookup-demand.qds"), lookup);
     QVERIFY(demand);
     QCOMPARE(demand->series(QStringLiteral("curve_demand"))[0], 0.0);
     QCOMPARE(demand->series(QStringLiteral("curve_demand"))[5], 30.0);
     QCOMPARE(demand->series(QStringLiteral("curve_demand")).last(), 100.0);
     QCOMPARE(demand->series(QStringLiteral("policy_step")).last(), 20.0);
+    QVERIFY(lookup.setModelParameterChoice(table->id(), QStringLiteral("high")));
+    const std::optional<SimulationRun> highDemand = runExample(QStringLiteral("lookup-demand.qds"), lookup);
+    QVERIFY(highDemand);
+    QCOMPARE(highDemand->series(QStringLiteral("curve_demand"))[5], 50.0);
+    QCOMPARE(highDemand->series(QStringLiteral("curve_demand")).last(), 120.0);
 
     Document external;
     QVERIFY(openExample(QStringLiteral("external-sales.qds"), external));

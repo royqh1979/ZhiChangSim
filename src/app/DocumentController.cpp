@@ -249,7 +249,7 @@ bool diagramChanged(const ElementSnapshot &before, const ElementSnapshot &after)
             && (scalarLiteralTargetKind(before) || scalarLiteralTargetKind(after)))
         || (before.initialEquation != after.initialEquation
             && (scalarLiteralTargetKind(before) || scalarLiteralTargetKind(after)))
-        || before.modelParameter != after.modelParameter
+        || before.modelParameter != after.modelParameter || before.lookupAlternatives != after.lookupAlternatives
         || before.loopKind != after.loopKind || before.loopDirection != after.loopDirection
         || before.loopName != after.loopName || before.loopSerial != after.loopSerial
         || !(before.chartData == after.chartData) || !(before.sliderGroupData == after.sliderGroupData)
@@ -906,11 +906,19 @@ bool DocumentController::setModelParameterValue(EntityId id, double value)
     return true;
 }
 
-std::optional<int> DocumentController::applyModelParameterValues(const QVector<QPair<EntityId, double>> &values)
+std::optional<int> DocumentController::applyModelParameterValues(const QVector<QPair<EntityId, double>> &values,
+    const QVector<QPair<EntityId, QString>> &choices)
 {
     QSet<EntityId> unique;
     for (const auto &entry : values) {
         if (!std::isfinite(entry.second) || !m_document.isModelParameter(entry.first)
+            || !m_document.scalarLiteralTargetKind(entry.first) || unique.contains(entry.first))
+            return std::nullopt;
+        unique.insert(entry.first);
+    }
+    for (const auto &entry : choices) {
+        const auto *lookup = dynamic_cast<const Lookup *>(m_document.find(entry.first));
+        if (!lookup || !lookup->isModelParameter() || !lookup->alternatives().find(entry.second)
             || unique.contains(entry.first))
             return std::nullopt;
         unique.insert(entry.first);
@@ -930,6 +938,23 @@ std::optional<int> DocumentController::applyModelParameterValues(const QVector<Q
             ? m_document.setInitialEquation(entry.first, text)
             : m_document.setEquation(entry.first, text);
         if (!applied) {
+            for (auto it = changes.records.rbegin(); it != changes.records.rend(); ++it)
+                m_document.apply(*it->before);
+            return std::nullopt;
+        }
+        record.after = m_document.capture(entry.first);
+        if (*record.before != *record.after)
+            changes.records.push_back(std::move(record));
+    }
+    for (const auto &entry : choices) {
+        const auto *lookup = static_cast<const Lookup *>(m_document.find(entry.first));
+        if (lookup->alternatives().defaultChoiceKey() == entry.second)
+            continue;
+        ElementChangeRecord record;
+        record.id = entry.first;
+        record.kind = ElementKind::Lookup;
+        record.before = m_document.capture(entry.first);
+        if (!m_document.setModelParameterChoice(entry.first, entry.second)) {
             for (auto it = changes.records.rbegin(); it != changes.records.rend(); ++it)
                 m_document.apply(*it->before);
             return std::nullopt;
@@ -1029,6 +1054,39 @@ bool DocumentController::setLookup(EntityId id, const std::optional<LookupDefini
     record.kind = m_document.find(id)->kind();
     record.before = m_document.capture(id);
     if (!m_document.setLookup(id, lookup))
+        return false;
+    record.after = m_document.capture(id);
+    pushChanges(ChangeSet {{std::move(record)}}, true);
+    return true;
+}
+
+bool DocumentController::setLookupAlternatives(EntityId id, const LookupAlternatives &alternatives)
+{
+    if (!m_document.find(id))
+        return false;
+    ElementChangeRecord record;
+    record.id = id;
+    record.kind = m_document.find(id)->kind();
+    record.before = m_document.capture(id);
+    if (!m_document.setLookupAlternatives(id, alternatives))
+        return false;
+    record.after = m_document.capture(id);
+    pushChanges(ChangeSet {{std::move(record)}}, true);
+    return true;
+}
+
+bool DocumentController::setModelParameterChoice(EntityId id, const QString &choiceKey)
+{
+    const auto *lookup = dynamic_cast<const Lookup *>(m_document.find(id));
+    if (!lookup || !lookup->isModelParameter())
+        return false;
+    if (lookup->alternatives().defaultChoiceKey() == choiceKey)
+        return true;
+    ElementChangeRecord record;
+    record.id = id;
+    record.kind = ElementKind::Lookup;
+    record.before = m_document.capture(id);
+    if (!m_document.setModelParameterChoice(id, choiceKey))
         return false;
     record.after = m_document.capture(id);
     pushChanges(ChangeSet {{std::move(record)}}, true);

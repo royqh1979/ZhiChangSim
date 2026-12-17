@@ -388,6 +388,15 @@ QByteArray metadataXml(const SimulationRun &run, const QVector<VariableColumns> 
         writer.writeAttribute(QStringLiteral("value"), number(*value));
     }
     writer.writeEndElement();
+    writer.writeStartElement(QStringLiteral("lookup-choices"));
+    for (const SimulationRunLookupChoice &choice : run.lookupChoices()) {
+        writer.writeEmptyElement(QStringLiteral("choice"));
+        writer.writeAttribute(QStringLiteral("lookup"), choice.lookupNameKey);
+        writer.writeAttribute(QStringLiteral("lookup-name"), choice.lookupDisplayName);
+        writer.writeAttribute(QStringLiteral("key"), choice.choiceKey);
+        writer.writeAttribute(QStringLiteral("name"), choice.choiceDisplayName);
+    }
+    writer.writeEndElement();
     writer.writeStartElement(QStringLiteral("interactive-log"));
     for (const InteractiveEditEntry &entry : run.interactiveEditLog()) {
         writer.writeEmptyElement(QStringLiteral("entry"));
@@ -615,6 +624,24 @@ bool parseMetadata(const QByteArray &xml, SimulationRunData &data, QStringList &
                 if (!valid || !value || isMissingValue(*value))
                     return false;
                 data.literalValues.insert(reader.attributes().value(QStringLiteral("name")).toString(), *value);
+                reader.skipCurrentElement();
+            }
+        } else if (reader.name() == QStringLiteral("lookup-choices")) {
+            while (reader.readNext() != QXmlStreamReader::Invalid) {
+                if (reader.isEndElement() && reader.name() == QStringLiteral("lookup-choices"))
+                    break;
+                if (!reader.isStartElement() || reader.name() != QStringLiteral("choice"))
+                    continue;
+                const QXmlStreamAttributes attributes = reader.attributes();
+                SimulationRunLookupChoice choice;
+                choice.lookupNameKey = attributes.value(QStringLiteral("lookup")).toString();
+                choice.lookupDisplayName = attributes.value(QStringLiteral("lookup-name")).toString();
+                choice.choiceKey = attributes.value(QStringLiteral("key")).toString();
+                choice.choiceDisplayName = attributes.value(QStringLiteral("name")).toString();
+                if (choice.lookupNameKey.isEmpty() || choice.lookupDisplayName.isEmpty()
+                    || choice.choiceKey.isEmpty() || choice.choiceDisplayName.isEmpty())
+                    return false;
+                data.lookupChoices.push_back(std::move(choice));
                 reader.skipCurrentElement();
             }
         } else if (reader.name() == QStringLiteral("interactive-log")) {

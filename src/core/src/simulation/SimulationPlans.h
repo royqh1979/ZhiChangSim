@@ -96,6 +96,7 @@ struct PlanData {
     QVector<LookupLayout> m_lookupLayouts;
     QHash<EntityId, std::size_t> m_lookupIndices;
     QVector<DataLayout> m_dataLayouts;
+    bool m_hasDerivedData = false;
     QVector<DelayPlan> m_delays;
     std::size_t m_delaySlots = 0;
     QVector<CachedValuePlan> m_cachedValues;

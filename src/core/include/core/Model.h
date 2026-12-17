@@ -84,7 +84,7 @@ public:
     const std::vector<ArrayElementFormula> &elementEquations() const { return m_elementFormulas; }
     const QString &unit() const { return m_unit; }
     const QString &comment() const { return m_comment; }
-    const std::optional<LookupDefinition> &lookup() const { return m_lookup; }
+    virtual const LookupDefinition *lookup() const { return m_lookup ? &*m_lookup : nullptr; }
     const std::optional<SimulationRange> &parameterRange() const { return m_parameterRange; }
     const std::optional<BoundaryCheck> &boundaryCheck() const { return m_boundaryCheck; }
     bool isModelParameter() const { return m_modelParameter; }
@@ -208,10 +208,24 @@ private:
 class Lookup final : public ModelElement
 {
 public:
-    explicit Lookup(EntityId id)
+    Lookup(EntityId id, LookupAlternatives alternatives)
         : ModelElement(id, ElementKind::Lookup)
+        , m_alternatives(std::move(alternatives))
     {
     }
+
+    const LookupAlternatives &alternatives() const { return m_alternatives; }
+    const LookupDefinition *lookup() const override
+    {
+        const LookupAlternative *choice = m_alternatives.defaultAlternative();
+        return choice ? &choice->definition() : nullptr;
+    }
+
+private:
+    friend class Document;
+    void setAlternatives(LookupAlternatives alternatives) { m_alternatives = std::move(alternatives); }
+
+    LookupAlternatives m_alternatives;
 };
 
 struct FlowEndpoints {
