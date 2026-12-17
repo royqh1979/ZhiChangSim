@@ -65,6 +65,9 @@ target_include_directories(qds-eigen INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/3rdp
 
 add_subdirectory(src/core)
 add_subdirectory(src/io)
+add_subdirectory(src/document)
+add_subdirectory(src/analysis)
+add_subdirectory(src/ai)
 add_subdirectory(src/app)
 
 include(CTest)

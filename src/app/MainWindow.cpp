@@ -187,13 +187,13 @@ MainWindow::MainWindow(QWidget *parent)
     createDockWidgets();
     applyAppearanceSettings(loadAppearanceSettings());
 
-    connect(&m_controller->undoStack(), &QUndoStack::cleanChanged, this, [this](bool clean) {
-        setDirty(!clean);
+    connect(m_controller, &DocumentController::dirtyChanged, this, [this](bool dirty) {
+        setDirty(dirty);
     });
-    connect(&m_controller->undoStack(), &QUndoStack::canUndoChanged, this, [this](bool) {
+    connect(m_controller, &DocumentController::canUndoChanged, this, [this](bool) {
         updateEditingControls();
     });
-    connect(&m_controller->undoStack(), &QUndoStack::canRedoChanged, this, [this](bool) {
+    connect(m_controller, &DocumentController::canRedoChanged, this, [this](bool) {
         updateEditingControls();
     });
     connect(m_controller, &DocumentController::documentChanged, this, &MainWindow::refreshValidation);
@@ -346,7 +346,7 @@ MainWindow::MainWindow(QWidget *parent)
 MainWindow::~MainWindow()
 {
     if (m_controller) {
-        disconnect(&m_controller->undoStack(), nullptr, this, nullptr);
+        disconnect(m_controller, nullptr, this, nullptr);
         disconnect(m_controller, nullptr, this, nullptr);
     }
     if (m_simulation) {
@@ -666,22 +666,21 @@ bool MainWindow::openFile(const QString &fileName)
 {
     if (m_editingLocked)
         return false;
-    qds::core::Document document;
-    qds::io::Workspace workspace;
     QString error;
-    bool nativeFormat = false;
-    if (!qds::io::DocumentFile::open(fileName, document, workspace, &error, &nativeFormat)) {
+    const QString suffix = QFileInfo(fileName).suffix().toLower();
+    const bool nativeFormat = suffix == QStringLiteral("qds");
+    const bool opened = nativeFormat ? m_controller->load(fileName, &error)
+        : m_controller->importDocument(fileName, &error);
+    if (!opened) {
         QMessageBox::warning(this, tr("Open failed"), error);
         return false;
     }
 
-    m_controller->replaceDocument(std::move(document));
     setCurrentFile(nativeFormat ? fileName : QString(), QFileInfo(fileName).completeBaseName());
-    setDirty(!nativeFormat);
     m_recentFiles.add(fileName);
     updateRecentFiles();
     QFile::remove(recoveryFileName());
-    applyWorkspace(workspace);
+    applyWorkspace(m_controller->workspace());
     updateStatusIndicators();
     return true;
 }
@@ -818,14 +817,20 @@ void MainWindow::createActions()
     QMenu *editMenu = menuBar()->addMenu(tr("&Edit"));
     QToolBar *editToolBar = addToolBar(tr("Edit"));
     editToolBar->setObjectName(QStringLiteral("editToolBar"));
-    QAction *undoAction = m_controller->undoStack().createUndoAction(this, tr("&Undo"));
+    QAction *undoAction = new QAction(tr("&Undo"), this);
     undoAction->setObjectName(QStringLiteral("undoAction"));
     undoAction->setIcon(actionIcon("undo"));
     undoAction->setShortcut(QKeySequence::Undo);
-    QAction *redoAction = m_controller->undoStack().createRedoAction(this, tr("&Redo"));
+    connect(undoAction, &QAction::triggered, this, [this]() {
+        m_controller->undoStack().undo();
+    });
+    QAction *redoAction = new QAction(tr("&Redo"), this);
     redoAction->setObjectName(QStringLiteral("redoAction"));
     redoAction->setIcon(actionIcon("redo"));
     redoAction->setShortcut(QKeySequence::Redo);
+    connect(redoAction, &QAction::triggered, this, [this]() {
+        m_controller->undoStack().redo();
+    });
     editMenu->addAction(undoAction);
     editMenu->addAction(redoAction);
     editMenu->addSeparator();
@@ -1607,7 +1612,7 @@ void MainWindow::applyWorkspace(const qds::io::Workspace &workspace)
     m_controller->setActiveViewId(workspace.activeViewId);
     m_sceneViewId = m_controller->activeViewId();
     restoreViewWorkspace(m_sceneViewId);
-    m_simulation->configureDocument(m_fileName, workspace.customRunDirectory, workspace.runDirectory);
+    m_simulation->configureDocument(m_controller->nativePath(), workspace.customRunDirectory, workspace.runDirectory);
     refreshViewTabs();
 }
 
@@ -1774,7 +1779,7 @@ void MainWindow::runSimulation()
             return;
     }
     m_simulation->start(name, overwrite,
-        m_fileName.isEmpty() ? QString() : QFileInfo(m_fileName).absolutePath());
+        m_controller->nativePath().isEmpty() ? QString() : QFileInfo(m_controller->nativePath()).absolutePath());
 }
 
 bool MainWindow::currentViewHasGraph() const
@@ -1906,7 +1911,7 @@ void MainWindow::showSensitivity()
     m_sensitivityDialog->raise();
     m_sensitivityDialog->activateWindow();
     if (!m_simulation->startSensitivity(targets,
-            m_fileName.isEmpty() ? QString() : QFileInfo(m_fileName).absolutePath()))
+            m_controller->nativePath().isEmpty() ? QString() : QFileInfo(m_controller->nativePath()).absolutePath()))
         m_sensitivityDialog->close();
 }
 
@@ -2202,9 +2207,8 @@ void MainWindow::newFile()
         return;
     if (!maybeSave())
         return;
-    m_controller->replaceDocument(qds::core::Document());
+    m_controller->createBlank();
     setCurrentFile(QString(), nextUntitledTitle());
-    setDirty(false);
 }
 
 void MainWindow::open()
@@ -2222,7 +2226,7 @@ void MainWindow::open()
 
 bool MainWindow::save()
 {
-    return m_fileName.isEmpty() ? saveAs() : saveFile(m_fileName);
+    return m_controller->nativePath().isEmpty() ? saveAs() : saveFile(m_controller->nativePath());
 }
 
 bool MainWindow::saveAs()
@@ -2230,7 +2234,7 @@ bool MainWindow::saveAs()
     QString fileName = QFileDialog::getSaveFileName(
         this,
         tr("Save QDS document"),
-        m_fileName.isEmpty() ? m_documentTitle + QStringLiteral(".qds") : m_fileName,
+        m_controller->nativePath().isEmpty() ? m_documentTitle + QStringLiteral(".qds") : m_controller->nativePath(),
         tr("QDS documents (*.qds);;All files (*)"));
     if (fileName.isEmpty())
         return false;
@@ -2251,7 +2255,7 @@ bool MainWindow::exportXmile()
     if (QFileInfo(fileName).suffix().isEmpty())
         fileName += QStringLiteral(".xmile");
     QString error;
-    if (!qds::io::XmileFile::exportFile(fileName, m_controller->document(), m_controller->activeViewId(), &error)) {
+    if (!m_controller->exportXmile(fileName, m_controller->activeViewId(), &error)) {
         QMessageBox::warning(this, tr("Export failed"), error);
         return false;
     }
@@ -2303,14 +2307,12 @@ void MainWindow::copyPng()
 bool MainWindow::saveFile(const QString &fileName)
 {
     QString error;
-    if (!qds::io::DocumentFile::save(fileName, m_controller->document(), currentWorkspace(), &error)) {
+    if (!m_controller->save(fileName, currentWorkspace(), &error, true)) {
         QMessageBox::warning(this, tr("Save failed"), error);
         return false;
     }
     setCurrentFile(fileName);
     m_simulation->documentSaved(fileName);
-    m_controller->undoStack().setClean();
-    setDirty(false);
     m_recentFiles.add(fileName);
     updateRecentFiles();
     QFile::remove(recoveryFileName());
@@ -2320,7 +2322,7 @@ bool MainWindow::saveFile(const QString &fileName)
 
 bool MainWindow::maybeSave()
 {
-    if (!m_dirty)
+    if (!m_controller->isDirty())
         return true;
     const QMessageBox::StandardButton choice = QMessageBox::warning(
         this,
@@ -2335,10 +2337,8 @@ bool MainWindow::maybeSave()
 
 void MainWindow::setCurrentFile(const QString &fileName, const QString &documentTitle)
 {
-    m_fileName = fileName;
     m_documentTitle = fileName.isEmpty() ? documentTitle : QFileInfo(fileName).completeBaseName();
     setWindowTitle(tr("%1[*] - ZhiChangSim %2").arg(m_documentTitle, QStringLiteral(QDS_APPLICATION_VERSION)));
-    setWindowModified(false);
 }
 
 QString MainWindow::nextUntitledTitle()
@@ -2349,7 +2349,6 @@ QString MainWindow::nextUntitledTitle()
 
 void MainWindow::setDirty(bool dirty)
 {
-    m_dirty = dirty;
     setWindowModified(dirty);
 }
 
@@ -2419,7 +2418,7 @@ QString MainWindow::recoveryFileName() const
 
 void MainWindow::autoSave()
 {
-    if (!m_autoSaveEnabled || !m_dirty)
+    if (!m_autoSaveEnabled || !m_controller->isDirty())
         return;
     const QString path = recoveryFileName();
     if (!QDir().mkpath(QFileInfo(path).absolutePath()))
@@ -2447,10 +2446,9 @@ void MainWindow::offerRecovery()
         QMessageBox::warning(this, tr("Restore failed"), error);
         return;
     }
-    m_controller->replaceDocument(std::move(document));
-    applyWorkspace(workspace);
+    m_controller->restoreDocument(std::move(document), workspace, true);
+    applyWorkspace(m_controller->workspace());
     setCurrentFile(QString(), nextUntitledTitle());
-    setDirty(true);
 }
 
 

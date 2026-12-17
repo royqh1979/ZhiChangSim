@@ -101,6 +101,7 @@ public:
     const QVector<Dimension> &dimensions() const { return m_dimensions; }
     bool defineDimension(const QString &displayName, std::size_t size);
     bool defineDimension(const QString &displayName, const QVector<QString> &elements);
+    bool removeDimension(const QString &nameKey);
     bool defineMacro(MacroDefinitionData macro);
     bool setMacro(MacroDefinitionData macro);
     bool removeMacro(const MacroSignature &signature);
@@ -162,6 +163,7 @@ public:
     QVector<EntityId> cascade(EntityId id) const;
     QVector<EntityId> remove(EntityId id);
     bool restore(const ElementSnapshot &data);
+    EntityId restoreElement(const ElementSnapshot &data);
     bool replaceDefinition(const ElementSnapshot &data);
     bool apply(const ElementSnapshot &data);
     std::optional<ElementSnapshot> capture(EntityId id) const;

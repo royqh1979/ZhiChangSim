@@ -414,6 +414,24 @@ bool Document::defineDimension(const QString &displayName, const QVector<QString
     return defineDimensionData(std::move(dimension));
 }
 
+bool Document::removeDimension(const QString &nameKey)
+{
+    for (const ModelElement &element : m_model.elements()) {
+        if (element.dimensions().contains(nameKey))
+            return false;
+    }
+    for (int index = 0; index < m_dimensions.size(); ++index) {
+        if (m_dimensions[index].nameKey != nameKey)
+            continue;
+        m_dimensions.removeAt(index);
+        m_namedIndex.remove(nameKey);
+        for (int dimension = 0; dimension < m_dimensions.size(); ++dimension)
+            m_namedIndex[m_dimensions[dimension].nameKey].dimension = dimension;
+        return true;
+    }
+    return false;
+}
+
 bool Document::defineDimensionData(Dimension dimension)
 {
     if (hasExplicitLineBreak(dimension.displayName) || dimension.nameKey.isEmpty()
@@ -1546,6 +1564,12 @@ bool Document::restore(const ElementSnapshot &data)
     m_elements.emplace(id, std::move(element));
     m_nextId = std::max(m_nextId, id + 1);
     return true;
+}
+
+EntityId Document::restoreElement(const ElementSnapshot &data)
+{
+    const EntityId id = data.id == 0 ? m_nextId : data.id;
+    return restore(data) ? id : 0;
 }
 
 bool Document::replaceDefinition(const ElementSnapshot &data)
