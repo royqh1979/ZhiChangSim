@@ -26,6 +26,7 @@ struct Scenario {
     bool array = false;
     bool stateMacro = false;
     double expected = std::numeric_limits<double>::quiet_NaN();
+    bool manualExpansion = false;
 };
 
 } // namespace
@@ -94,6 +95,18 @@ Document integratedDocument(const Scenario &scenario, int steps, int arraySize, 
         smooth.equations = {{"VSMOOTH", "INTEG((input - VSMOOTH) / time, input)"}};
         document.defineMacro(std::move(smooth));
     }
+    if (scenario.manualExpansion) {
+        const auto addVariable = [&](const QString &name, const QString &equation) {
+            const EntityId variable = document.createVariable(kDefaultViewId, ElementKind::Variable);
+            document.rename(variable, name);
+            if (scenario.array)
+                document.setDimensions(variable, {"N"});
+            document.setEquation(variable, equation);
+        };
+        addVariable("input_alias", "input");
+        addVariable("smoothing_time", "2");
+        addVariable("smooth_state", "INTEG((input_alias - smooth_state) / smoothing_time, input_alias)");
+    }
     document.setEquation(output, scenario.equation);
     const double timeStep = 0.01;
     const double stop = steps * timeStep;
@@ -159,6 +172,7 @@ int main(int argc, char **argv)
     const int steps = argc > 2 ? QString(argv[2]).toInt() : 1000;
     const int arraySize = argc > 3 ? QString(argv[3]).toInt() : 16;
     const QString scenarioFilter = argc > 4 ? QString::fromLocal8Bit(argv[4]) : QString();
+    const int arrayFilter = argc > 5 ? QString(argv[5]).toInt() : -1;
     if (runs <= 0 || steps <= 0 || arraySize <= 0)
         return 2;
 
@@ -179,10 +193,14 @@ int main(int argc, char **argv)
                 {"smooth_direct" + suffix, array ? "N + TIME" : "TIME",
                     "INTEG((input - output) / 2, input)", method, array},
                 {"smooth_macro" + suffix, array ? "N + TIME" : "TIME",
-                    "VSMOOTH(input, 2)", method, array, true}
+                    "VSMOOTH(input, 2)", method, array, true},
+                {"smooth_manual" + suffix, array ? "N + TIME" : "TIME",
+                    "smooth_state", method, array, false, std::numeric_limits<double>::quiet_NaN(), true}
             };
             for (const Scenario &scenario : scenarios) {
                 if (!scenarioFilter.isEmpty() && !scenario.name.contains(scenarioFilter))
+                    continue;
+                if (arrayFilter >= 0 && scenario.array != (arrayFilter != 0))
                     continue;
                 int elements = 1;
                 const Document document = integratedDocument(scenario, steps, arraySize, elements);
@@ -223,8 +241,11 @@ int main(int argc, char **argv)
 #ifdef QDS_PROFILE_SIMULATION_TIMING
                 const QVector<QString> phases {"run", "setup", "initialization", "evaluation", "rates", "history", "advance"};
                 const QVector<quint64> times = simulationProfileTimes();
-                for (int index = 0; index < phases.size(); ++index)
-                    out << scenario.name << ",timing_" << phases[index] << ',' << times[index] << '\n';
+                for (int index = 0; index < phases.size(); ++index) {
+                    out << scenario.name << ",timing_" << phases[index] << ",cycles," << times[index]
+                        << ",cycles_per_element_step,"
+                        << QString::number(times[index] / double(runs * steps * elements), 'f', 6) << '\n';
+                }
 #endif
             }
         }
