@@ -70,6 +70,7 @@ The `examples/` directory contains runnable native QDS models with business back
 src/app/                 Qt Widgets application and diagram editor
 src/core/                UI-independent model and simulation core
 src/io/                  QtCore-based document and external-data I/O
+src/document/            Shared DocumentEditor, history, and file lifecycle
 examples/                Runnable QDS models and operating instructions
 docs/design/             Architecture and module designs
 translations/            Qt Linguist sources; QM files are embedded at build time

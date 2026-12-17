@@ -52,8 +52,6 @@ add_library(qds-editor STATIC
     DefinitionEditorDialogs.h
     DocumentController.cpp
     DocumentController.h
-    ProjectionAdditionPlan.cpp
-    ProjectionAdditionPlan.h
     EditingSettingsPage.cpp
     EditingSettingsPage.h
     ElementPropertyDialogs.cpp
@@ -145,6 +143,7 @@ target_link_libraries(qds-editor
     PUBLIC
         QDS::Core
         QDS::IO
+        QDS::Document
         Qt5::Widgets
         Qt5::Svg
         Qt5::Charts

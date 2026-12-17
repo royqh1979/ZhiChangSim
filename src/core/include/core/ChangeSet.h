@@ -38,11 +38,54 @@ struct ViewChangeRecord {
     int afterIndex = -1;
 };
 
+struct MacroChangeRecord {
+    MacroSignature beforeSignature;
+    MacroSignature afterSignature;
+    std::optional<MacroDefinitionData> before;
+    std::optional<MacroDefinitionData> after;
+};
+
+struct AssertionChangeRecord {
+    QString beforeNameKey;
+    QString afterNameKey;
+    std::optional<ConditionalAssertionData> before;
+    std::optional<ConditionalAssertionData> after;
+    int beforeIndex = -1;
+    int afterIndex = -1;
+};
+
+struct SimulationSettingsChangeRecord {
+    SimulationSettings before;
+    SimulationSettings after;
+};
+
+struct InteractiveSimulationSettingsChangeRecord {
+    InteractiveSimulationSettings before;
+    InteractiveSimulationSettings after;
+};
+
+struct MonteCarloSettingsChangeRecord {
+    MonteCarloSettings before;
+    MonteCarloSettings after;
+};
+
 struct ChangeSet {
     QVector<ElementChangeRecord> records;
     QVector<ElementViewChangeRecord> projectionRecords;
     QVector<LayerChangeRecord> layerRecords;
     QVector<ViewChangeRecord> viewRecords;
+    QVector<MacroChangeRecord> macroRecords;
+    QVector<AssertionChangeRecord> assertionRecords;
+    QVector<SimulationSettingsChangeRecord> simulationSettingsRecords;
+    QVector<InteractiveSimulationSettingsChangeRecord> interactiveSettingsRecords;
+    QVector<MonteCarloSettingsChangeRecord> monteCarloSettingsRecords;
+
+    bool isEmpty() const
+    {
+        return records.isEmpty() && projectionRecords.isEmpty() && layerRecords.isEmpty() && viewRecords.isEmpty()
+            && macroRecords.isEmpty() && assertionRecords.isEmpty() && simulationSettingsRecords.isEmpty()
+            && interactiveSettingsRecords.isEmpty() && monteCarloSettingsRecords.isEmpty();
+    }
 };
 
 struct ChangeNotification {

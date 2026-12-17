@@ -1,6 +1,6 @@
 # DocumentEditor 与 GUI Controller 职责设计
 
-状态：顶层目标模型已形成并进入整体评审，尚未实施。本文是 [AI Headless App](ai-headless-app.md) 的前置架构；迁移计划见 [DocumentEditor 重构计划](../history/2026-12-17-document-editor.md)。目标是建立 GUI 与 AI 共用的唯一 Document 编辑和生命周期权威。
+状态：阶段 A 已实施：QDS::Document、完整 ChangeSet、可配置历史、dirty/保存点、双 revision、Qt 信号和 native 文件生命周期均已迁移；Release、Debug 全量 CTest 均为 61/61。AI app 与协议属于后续阶段。本文是 [AI Headless App](ai-headless-app.md) 的前置架构；迁移计划见 [DocumentEditor 重构计划](../history/2026-12-17-document-editor.md)。目标是建立 GUI 与 AI 共用的唯一 Document 编辑和生命周期权威。
 
 ## 1. 当前问题
 
@@ -25,8 +25,8 @@ QDS::Document
         ↑
  ┌──────────────┴──────────────┐
 GUI DocumentController      AI Document Service
-活动 View/Layer、画布政策     MCP documentId、路径授权
-QAction/QPointF/QFont 适配    JSON 与强类型请求转换
+画布选择/锁定、QAction       MCP documentId、路径授权
+QPointF/QFont 适配            JSON 与强类型请求转换
 文件对话框、最近文件          不复制 dirty/文件状态
 ```
 
@@ -59,7 +59,7 @@ IO 不决定当前文档是否替换、dirty 是否清除、历史是否重置�
 
 ### 4.1 编辑与 revision
 
-- 提供显式 target View/Layer 的强类型 EditRequest，不接受 JSON 或 std::function 命令。
+- 持有当前编辑 View/Layer 上下文并提供强类型编辑操作，不接受 JSON 或 std::function 命令。该上下文同时服务 GUI 与 AI，不是 Scene 选择集合；历史通知需要同一上下文，避免 GUI/AI 各保存一份。
 - 每次操作形成完整 ChangeSet，原子执行直接和间接变化。
 - 初次编辑、undo、redo 共用同一 Apply 路径。
 - 每次实际事务统一计算 EditEffects，并分别最多推进一次 definitionRevision/planRevision。
@@ -142,7 +142,7 @@ void redoTextChanged(const QString &text);
 DocumentController：
 
 - 持有 DocumentEditor，委托 document、Workspace、dirty、revision 和历史查询。
-- 维护活动 View/Layer、画布锁定、占位和选择，将显式 ID 传给 Editor。
+- 维护画布锁定、占位和选择；活动 View/Layer 直接委托 Editor，不保存第二份编辑上下文。
 - 将 QPointF/QFont 转为 Core Vec2/FontStyle，将 Editor 信号适配给现有 Scene/Dialog。
 - 用普通 QAction 连接 Editor undo/redo，不再拥有 QUndoStack。
 - UI 撤销分组和标签仍由 GUI 发起，但历史存储与保存点归 Editor。

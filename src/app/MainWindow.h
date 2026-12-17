@@ -212,9 +212,7 @@ private:
     QVector<QAction *> m_creationToolActions;
     QComboBox *m_runName = nullptr;
     RecentFiles m_recentFiles;
-    QString m_fileName;
     QString m_documentTitle;
-    bool m_dirty = false;
     bool m_editingLocked = false;
     bool m_autoSaveEnabled = true;
 };

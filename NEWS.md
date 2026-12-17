@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 新增独立 QDS::Document 文档层：DocumentEditor 统一模型编辑、完整 ChangeSet、可选 undo/redo、dirty 保存点、双 revision、Qt 信号和 QDS/导入导出生命周期；GUI Controller/MainWindow 不再持有平行 Document、历史或文件状态，AI 可禁用历史而保持相同编辑语义。
 - 正式示例补齐派生 Data、Lookup 分类 Monte Carlo/Sensitivity 和表格型分布操作：`external-sales.qds` 演示 Sales Scale 逐 Run 重算，`lookup-demand.qds` 预置 Base/High 加权选择，新增 `demand-distributions.qds` 覆盖 Frequency Table、ECDF、Piecewise PDF 及 RANDOM 函数的 Lookup/直接数组形式；真实 MainWindow 验收实际启动保存的 Monte Carlo 与 Lookup Sensitivity。
 - Sensitivity to all 新增 Lookup Model Parameter 分类情景对照：以 Current choice 为基准，每个非基准备选表执行一次并分别计算五种指标。结果采用单参数多情景行，显示 Base choice 和命名备选表，按所有情景最大绝对指标与数值行合并排序；Copy report 保留全部 Base/Alternative/Metric/Score，普通公式与派生 Data 使用同一情景，目标增加不重复执行 Run。
 - 公式新增 RANDOM FREQUENCY、RANDOM ECDF 和 RANDOM PIECEWISE PDF：每种函数同时支持 7 参数一维 X/Y 数组表格与 6 参数模型 Lookup 引用，复用统一随机流、stretch/shift/truncate、Euler/RK4 和数组输出协议。直接表格不参与输出广播，LookupKind 不改变新函数解释；既有 RANDOM LOOKUP 保持兼容，公式与 Monte Carlo 共用表格抽样算法。

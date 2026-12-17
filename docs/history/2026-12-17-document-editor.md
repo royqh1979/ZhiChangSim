@@ -2,7 +2,7 @@
 
 创建时间：2026-12-17 21:52:16 +0800
 
-状态：顶层设计与迁移边界评审中，尚未实施。当前权威设计见 [DocumentEditor 与 GUI Controller 职责设计](../design/document-editor.md)。
+状态：阶段 A（DocumentEditor 结构迁移）已实施，Release、Debug 全量 CTest 均为 61/61，专项 Profile 已记录；阶段 B/C 尚未开始。当前权威设计见 [DocumentEditor 与 GUI Controller 职责设计](../design/document-editor.md)。
 
 ## 1. 背景与问题
 
@@ -78,3 +78,4 @@ AI 原生 headless app 需要创建、打开、编辑和保存 QDS。当前 Docu
 - 曾使用 DocumentSession 名称；统一更名为 DocumentEditor。
 - 初稿曾把 Editor 放在 Core 并把 dirty/load/save 留给前端；经生命周期评审，调整为独立 QDS::Document 层。Editor 协调 IO 并统一 dirty/nativePath/sourceToken，Core/IO 职责不倒置。
 - 初稿曾保留 GUI QUndoStack；为统一 dirty 保存点与 undo/redo，历史归入 Editor。构造选项允许 AI 禁用历史，Qt 信号始终保留。
+- 实施核对历史通知后，将当前编辑 View/Layer 上下文也归 Editor；它不是 Scene 选择状态，GUI/AI 共用可避免通知与操作各持一份上下文。
