@@ -5,12 +5,19 @@
 #include "ModelParameterChoice.h"
 #include "ModelParameterSlider.h"
 #include "MonteCarloDialog.h"
+#include "SensitivityDialog.h"
+#include "SimulationController.h"
 #include "SliderGroupItem.h"
 #include "SliderGroupWidget.h"
 
 #include <QAction>
 #include <QDir>
+#include <QPushButton>
+#include <QSignalSpy>
 #include <QSpinBox>
+#include <QTableWidget>
+#include <QTabWidget>
+#include <QTimer>
 #include <QtTest>
 
 using namespace qds::core;
@@ -100,6 +107,69 @@ void TestExamples::comprehensiveExamplesOpenInMainWindow()
     }
     QCOMPARE(choiceControls, 1);
     QCOMPARE(numericControls, 1);
+
+    auto *lookupController = lookup.findChild<DocumentController *>();
+    auto *lookupScene = lookup.findChild<DiagramScene *>();
+    auto *lookupSimulation = lookup.findChild<SimulationController *>();
+    QVERIFY(lookupController && lookupScene && lookupSimulation);
+    const ModelElement *totalDemand = lookupController->document().findByName(QStringLiteral("Total Demand"));
+    QVERIFY(totalDemand);
+    lookupScene->clearSelection();
+    lookupScene->item(totalDemand->id())->setSelected(true);
+    QSignalSpy sensitivityFinished(lookupSimulation, &SimulationController::sensitivityTerminated);
+    QTimer::singleShot(0, &lookup, []() {
+        if (auto *dialog = qobject_cast<SensitivityTargetDialog *>(QApplication::activeModalWidget()))
+            dialog->accept();
+    });
+    lookup.findChild<QAction *>(QStringLiteral("sensitivityAction"))->trigger();
+    QTRY_COMPARE(lookupSimulation->status(), SimulationSessionStatus::Completed);
+    QTRY_VERIFY(!lookupSimulation->isBusy());
+    QCOMPARE(sensitivityFinished.count(), 1);
+    const auto sensitivity = sensitivityFinished.front().front().value<std::shared_ptr<const SensitivityResult>>();
+    QVERIFY(sensitivity);
+    QCOMPARE(sensitivity->status, SimulationRunStatus::Completed);
+    QCOMPARE(sensitivity->targets.size(), 1);
+    QCOMPARE(sensitivity->targets.front().choiceBars.size(), 1);
+    QCOMPARE(sensitivity->targets.front().choiceBars.front().baseChoiceKey, QStringLiteral("base"));
+    QCOMPARE(sensitivity->targets.front().choiceBars.front().scenarios.size(), 1);
+    QCOMPARE(sensitivity->targets.front().choiceBars.front().scenarios.front().choiceKey, QStringLiteral("high"));
+
+    auto *lookupMonteCarloAction = lookup.findChild<QAction *>(QStringLiteral("monteCarloAction"));
+    QVERIFY(lookupMonteCarloAction);
+    lookupMonteCarloAction->trigger();
+    auto *lookupMonteCarlo = lookup.findChild<MonteCarloDialog *>(QStringLiteral("monteCarloDialog"));
+    QVERIFY(lookupMonteCarlo);
+    QCOMPARE(lookupMonteCarlo->findChild<QSpinBox *>(QStringLiteral("sampleCount"))->value(), 200);
+    QCOMPARE(lookupMonteCarlo->findChild<QTableWidget *>(QStringLiteral("lookupParametersTable"))->rowCount(), 1);
+    auto *lookupStart = lookupMonteCarlo->findChild<QPushButton *>(QStringLiteral("monteCarloStart"));
+    QVERIFY(lookupStart);
+    lookupStart->click();
+    QCOMPARE(lookupMonteCarlo->findChild<QTabWidget *>(QStringLiteral("monteCarloPages"))->currentIndex(), 1);
+    QVERIFY(lookupMonteCarlo->findChild<QTableWidget *>(QStringLiteral("monteCarloSummary"))->rowCount() > 0);
+
+    MainWindow distributions;
+    QVERIFY(distributions.openFile(examplePath(QStringLiteral("demand-distributions.qds"))));
+    distributions.show();
+    QApplication::processEvents();
+    verifyCanvasDefinitions(distributions, false);
+    auto *distributionAction = distributions.findChild<QAction *>(QStringLiteral("monteCarloAction"));
+    QVERIFY(distributionAction);
+    distributionAction->trigger();
+    auto *distributionMonteCarlo = distributions.findChild<MonteCarloDialog *>(QStringLiteral("monteCarloDialog"));
+    QVERIFY(distributionMonteCarlo);
+    QCOMPARE(distributionMonteCarlo->findChild<QSpinBox *>(QStringLiteral("sampleCount"))->value(), 200);
+    QCOMPARE(distributionMonteCarlo->findChild<QTableWidget *>(QStringLiteral("parametersTable"))->rowCount(), 3);
+    auto *distributionStart = distributionMonteCarlo->findChild<QPushButton *>(QStringLiteral("monteCarloStart"));
+    QVERIFY(distributionStart);
+    distributionStart->click();
+    QCOMPARE(distributionMonteCarlo->findChild<QTabWidget *>(QStringLiteral("monteCarloPages"))->currentIndex(), 1);
+    QVERIFY(distributionMonteCarlo->findChild<QTableWidget *>(QStringLiteral("monteCarloSummary"))->rowCount() > 0);
+
+    MainWindow external;
+    QVERIFY(external.openFile(examplePath(QStringLiteral("external-sales.qds"))));
+    external.show();
+    QApplication::processEvents();
+    verifyCanvasDefinitions(external, false);
 }
 
 } // namespace
