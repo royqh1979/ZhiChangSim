@@ -1,6 +1,6 @@
 # 主要功能示例设计
 
-状态：长期约定与本轮覆盖清单已确认；13 个正式示例、说明、生成器、专项测试和 profile 已完成双配置验收，当前在独立分支等待审核，尚未提交或合并。
+状态：14 个正式示例、说明、生成器、专项测试和 Profile 已完成；派生 Data、Lookup 分类实验、三种表格型 MC 分布及六种表格随机公式形式均有实际可运行示例。Release、Debug 全量 CTest 均为 60/60，当前在独立分支等待审核，尚未提交、合并或推送。
 
 ## 1. 目的与范围
 
@@ -37,8 +37,9 @@
 | `teacup.qds` | 茶汤在室温下冷却，并可由恒温加热器补偿热量损失 | 三类 Model Parameters、元素/面板 Slider、Canvas Chart、Euler/RK4、Live、Snapshot、单位 |
 | `workforce-inventory.qds` | 销售阶跃后，企业通过招聘和库存调整恢复交付能力 | 完整 SFD、STEP、Connector/反馈环、多 View/Layer、Run 管理与持久化、Apply Model Parameters、Compare Parameters、Interactive、Causes/Loop/Units、Sensitivity、预配置 Monte Carlo |
 | `assertion-checking.qds` | 库存与服务能力的业务约束 | Boundary/Conditional Assertions、开关、通过与违例诊断；沿用现有模型 |
-| `lookup-demand.qds` | 需求随时间按非线性曲线变化，并叠加政策阶跃和随机扰动 | Base/High 命名备选表、Lookup Model Parameter/Current choice、数值/Lookup 混合 Parameter Panel、Live ComboBox、Run 选择持久化/tooltip/Apply/Compare Parameters、Continuous/Extrapolate、STEP、固定随机种子、图表 |
-| `external-sales.qds` + `external-sales.csv` | 导入带缺失记录的历史销售序列 | Data、GET DIRECT DATA、相对路径、插值、NA 及结果展示 |
+| `lookup-demand.qds` | 需求随时间按非线性曲线变化，并叠加政策阶跃和随机扰动 | Base/High 命名备选表、Lookup Model Parameter/Current choice、数值/Lookup 混合 Parameter Panel、Live ComboBox、Run 选择持久化/tooltip/Apply/Compare Parameters、Monte Carlo Fixed/Weighted Choices、Sensitivity 分类情景、Continuous/Extrapolate、STEP、固定随机种子、图表 |
+| `external-sales.qds` + `external-sales.csv` | 导入带缺失记录的历史销售序列，并按业务比例形成调整序列 | Data、GET DIRECT DATA、相对路径、插值、NA、派生 Data 按 Run 初始参数重算及结果展示 |
+| `demand-distributions.qds` | 配送中心把历史需求、合同批次和定制需求合成补货量，并比较经验分布的不同抽样表达 | Monte Carlo Frequency Table/ECDF/Piecewise PDF、InlineTable/ModelLookup、RANDOM FREQUENCY/ECDF/PIECEWISE PDF 的 Lookup 与直接数组形式、独立 Stream ID、统计结果与图表 |
 | `supply-chain.qds` | 订单阶跃后，生产延迟和出货平滑影响库存 | Stock/Flow、DELAY1、SMOOTH、动态反馈与积分 |
 | `market-allocation.qds` | 多地区需求在有限供给下按优先级分配 | 数组、ALLOC P、MARKETP、ALLOCATE BY PRIORITY、总量守恒 |
 | `financial-investment.qds` | 项目投资、阶段现金流和折现评价 | NPV、NPVE、INTERNAL RATE OF RETURN、时间输入 |
@@ -51,8 +52,8 @@
 ## 5. 制作与验收工具
 
 - `example-generator` 是显式运行的可重复生成工具，使用 Core/IO 正式 API 创建或导入模型并保存 QDS；测试和 profile 不调用它，不改写源码目录。
-- `test-io --suite=TestExamples` 逐个打开全部示例，检查专项语义并执行实际仿真；外部 Sales 使用 `compileSimulationWithExternalData` 和示例目录，验证相对资源。另以临时目录执行 QDS 保存/重开验收。
+- `test-io --suite=TestExamples` 逐个打开全部示例，检查专项语义并执行实际仿真；外部 Sales 使用 `compileSimulationWithExternalData` 和示例目录，验证相对资源及 Sales Scale 改变后的派生序列。Lookup Demand 验证保存的 Weighted Choices；Demand Distributions 验证三种 MC 分布及表格来源、两种随机公式形式的支撑值和独立 Stream ID 复现。另以临时目录执行 QDS 保存/重开验收。
 - `profile-examples` 对全部示例重复执行打开、编译和 Run，逐模型输出样本数、checksum、状态及分阶段耗时/计数，用于发现异常解析、编译和结果复制；不设置脱离示例验收需要的性能阈值。固定结果见 [示例 Profile](../profile/examples.md)。
-- 主综合示例还需在真实 MainWindow 中验收 Chart、Slider 面板、View/Layer 和 Model 面板可见语义，不能只凭 Core 编译推断 UI 可用。
+- 主综合示例还需在真实 MainWindow 中验收 Chart、Slider 面板、View/Layer 和 Model 面板可见语义，不能只凭 Core 编译推断 UI 可用。Lookup Demand 与 Demand Distributions 还需打开真实 Monte Carlo 对话框，确认保存的样本数和参数配置已进入正式 UI；Lookup 分类 Sensitivity 通过现有正式执行路径验证情景结果。
 
 实施时不借补示例顺带修改生产功能；发现功能 bug 时先记录并报告根因，由用户决定是否另立修复工作。完成后执行适用的自动化验证和全量回归，停止等待审核，不自动提交、合并或推送。

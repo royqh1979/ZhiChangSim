@@ -87,14 +87,32 @@
 7. 在 Simulation Settings → Model Parameters 的 Lookup Tables 分组中，把 `Demand Curve` 的 Current choice 改为 High 并 Apply；再次 Run 后 `Curve Demand` 在 TIME=2.5、10 分别为 50、120。切回 Base 可恢复原结果。
 8. 画布下方的混合 Parameter Panel 同时包含数值 `Demand Scale` Slider 和 `Demand Curve` ComboBox。开启 Live 后切换 Base/High 或调整比例，图表从 initialTime 重新计算；未选中的 `Demand Curve` 元素也持续显示当前 choice。
 9. 分别以 Base/High 创建命名 Run 或 Snapshot，在 **Compare Parameters** 中并列查看 `Demand Scale` 数值和 `Demand Curve` 选择；Run 输入 tooltip 显示 Lookup parameters。对一个 Current Run 执行 **Apply Model Parameters from Run** 可同时恢复数值和 Lookup choice，保存的 `.qdsrun` 重载后仍保留选择记录。
+10. 打开 **Monte Carlo...**。模型已保存 200 次样本：`Demand Scale` 为 Fixed=1，`Demand Curve` 为 Weighted Choices，Base/High 权重为 3/1。启动后选择 `Total Demand`，查看分类选择与随机扰动共同形成的 Summary、Histogram 和 Time bands。把 `Demand Curve` 改为 Fixed=High 再运行，可对照固定表与加权抽表；Cases CSV 的 Lookup 列记录每个 Case 实际选择。
+11. 在画布选中 `Total Demand`，启动 **Sensitivity to all...** 并确认目标。结果中的 `Demand Curve` 行标明 Base: Base，并显示 High 情景带；它不是虚构的 lower/upper 数值扰动。`Demand Scale` 仍按普通数值参数扰动，全部情景共享同一随机批次种子。
 
-## 5. External Sales：外部 CSV 与缺失数据
+## 5. Demand Distributions：经验需求与补货分布
+
+文件：`demand-distributions.qds`
+
+### 业务背景
+
+配送中心把三类需求合成为每日补货量：历史订单形成 ECDF，合同批次形成离散频数分布，定制订单形成连续分段线性 PDF。三个数值 Model Parameters 分别是 `Base Demand`、`Contract Demand` 和 `Custom Demand`，`Total Replenishment` 为三者之和。模型另用随机公式生成三组样本，便于在同一张图上观察分布形状。
+
+### 操作与预期
+
+1. **Monte Carlo...** 中已保存 200 次样本：`Base Demand` 使用 ECDF + Model Lookup `Observed Demand Table`，`Contract Demand` 使用 Frequency Table + Inline table，`Custom Demand` 使用 Piecewise PDF + Model Lookup `Custom Demand Table`。这三种数学分布与表格来源是两个独立选择。
+2. 启动 Monte Carlo 并选择 `Total Replenishment`。历史需求取 1、2、4，累计概率为 0.2、0.5、1；合同批次取 1、2、5，权重为 1、2、1；定制需求在 0–2 上按三角形密度变化。理论均值合计约为 6.3，200 次样本的 Summary 不必恰好等于该值。
+3. 在参数编辑对话框中切换 Inline table 与 Model Lookup，可比较持久化表格草稿和模型表引用；普通 Run 不消耗这些 MC 配置，只有 Start Simulation 才执行实验。
+4. 六个随机输出分别使用独立 Stream ID 1–6。`Lookup Frequency Sample` 与 `Direct Frequency Sample` 只取 1、2、5；两个 ECDF Sample 只取 1、2、4；两个 PDF Sample 位于 0–2。每对公式分布相同，但使用不同随机流，因此不要求逐点数值相同。
+5. 三个 Lookup Sample 使用 6 参数形式，首参引用模型 Lookup；三个 Direct Sample 使用 7 参数形式，前两参引用 `Sample` 维度数组。画布 `Formula Total` Chart 显示三种 Lookup 形式之和；独立 Stream ID 使求值顺序变化不会重新分配随机子序列，重开 QDS 或重复 Run 可复现同一序列。
+
+## 6. External Sales：外部 CSV、缺失数据与派生序列
 
 文件：`external-sales.qds`、`external-sales.csv`
 
 ### 业务背景
 
-历史销售记录存放在模型同目录的 CSV 中，TIME=2 的记录缺失。模型用 `GET DIRECT DATA` 读取文件，`Observed Sales` 引用该 Data。
+历史销售记录存放在模型同目录的 CSV 中，TIME=2 的记录缺失。模型用 `GET DIRECT DATA` 读取文件，`Observed Sales` 引用原始 Data；派生 Data `Scaled Sales := Historical Sales * Sales Scale` 按每个 Run 的初始业务比例生成调整序列。
 
 ### 操作与预期
 
@@ -102,8 +120,9 @@
 2. `Observed Sales` 在 TIME=0…4 分别为 100、120、NA、150、170。
 3. 默认取数方式为 Raw，因此缺失点保持 NA。将 `Historical Sales` 的 Interpolation 改为 Interpolate 后，TIME=2 会使用相邻点插值 135。
 4. 修改 CSV 后重新运行，检查外部输入变化；不要把 CSV 移走，除非同时修改 Data 文件路径。
+5. 默认 `Scaled Sales` 与 `Observed Sales` 相同。在 Parameter Panel 或 Simulation Settings 中把 `Sales Scale` 改为 2 并重新 Run，调整序列应为 200、240、NA、300、340；原始 CSV 和既有历史 Run 不被改写。该变化来自新 Run 初始化时重算派生 Data，不是把派生结果存回 Document。
 
-## 6. Supply Chain：生产延迟与出货平滑
+## 7. Supply Chain：生产延迟与出货平滑
 
 文件：`supply-chain.qds`
 
@@ -117,7 +136,7 @@
 2. 初始库存为 200，初始生产为 100；订单改变后生产连续渐近到 150，而不是在第 8 时刻瞬时跳变。
 3. 切换 Euler/RK4 或改变 DELAY1、SMOOTH 的时间常数，观察库存响应差异。
 
-## 7. Market Allocation：有限供给的地区分配
+## 8. Market Allocation：有限供给的地区分配
 
 文件：`market-allocation.qds`
 
@@ -132,7 +151,7 @@ Boston、Dayton、Fresno 三个地区具有不同需求和优先级。供给随 
 3. 自动化验收逐时刻比较 `shipments` 与 `direct allocation`，数值容差为 1e-9。
 4. 修改地区需求、优先级或供给曲线可调试分配边界。当前数组逐元素结果的 UI 展示能力有限，但数组计算真实执行。
 
-## 8. Financial Investment：投资现金流与回报
+## 9. Financial Investment：投资现金流与回报
 
 文件：`financial-investment.qds`
 
@@ -147,7 +166,7 @@ Boston、Dayton、Fresno 三个地区具有不同需求和优先级。供给随 
 3. `Investment Return` 的初始值为 0.2，即 20%。
 4. 修改现金流时点、金额或折现率，观察指标变化。
 
-## 9. Asset Depreciation：多财期折旧计划
+## 10. Asset Depreciation：多财期折旧计划
 
 文件：`asset-depreciation.qds`
 
@@ -160,7 +179,7 @@ Boston、Dayton、Fresno 三个地区具有不同需求和优先级。供给随 
 - Run 后 `Depreciation` 在 TIME=0 和 12 分别为 0.4 和 0.55。
 - 可修改 schedule 数组，观察后续财期折旧；自动化验收同时覆盖 QDS 重开后的相同结果。
 
-## 10. Macro Reporting：多产线汇总宏
+## 11. Macro Reporting：多产线汇总宏
 
 文件：`macro-reporting.qds`
 
@@ -173,7 +192,7 @@ Boston、Dayton、Fresno 三个地区具有不同需求和优先级。供给随 
 - Run 后 `TotalOutput=60`、`LowestLine=10`、`HighestLine=30`。
 - 在 Model 面板的 Macros 分类打开宏，修改 Declaration 或 Equations，再检查调用方输出。
 
-## 11. Array Operations：公司收入排序与排名
+## 12. Array Operations：公司收入排序与排名
 
 文件：`array-operations.qds`
 
@@ -187,7 +206,7 @@ Boston、Dayton、Fresno 三个地区具有不同需求和优先级。供给随 
 - Run 验证 VECTOR SORT ORDER、VECTOR RANK 和 VECTOR REORDER；自动化测试检查完整数组。
 - 当前数组逐元素结果的 UI 展示能力有限，不能把首个元素当作整组结果。
 
-## 12. Matrix Analysis：批量逆矩阵
+## 13. Matrix Analysis：批量逆矩阵
 
 文件：`matrix-analysis.qds`
 
@@ -200,7 +219,7 @@ Boston、Dayton、Fresno 三个地区具有不同需求和优先级。供给随 
 - 首个矩阵为 [[4,7],[2,6]]，逆矩阵按行主序为 0.6、-0.7、-0.2、0.4。
 - 可修改矩阵元素观察批量结果；奇异矩阵诊断由既有核心规则处理。
 
-## 13. Market Equilibrium：代数环与求根
+## 14. Market Equilibrium：代数环与求根
 
 文件：`market-equilibrium.qds`
 

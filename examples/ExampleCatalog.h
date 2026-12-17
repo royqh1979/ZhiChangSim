@@ -11,6 +11,7 @@ inline const QStringList &fileNames()
         QStringLiteral("teacup.qds"),
         QStringLiteral("workforce-inventory.qds"),
         QStringLiteral("lookup-demand.qds"),
+        QStringLiteral("demand-distributions.qds"),
         QStringLiteral("external-sales.qds"),
         QStringLiteral("supply-chain.qds"),
         QStringLiteral("market-allocation.qds"),

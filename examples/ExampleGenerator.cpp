@@ -61,6 +61,16 @@ bool setParameter(Document &document, const QString &name, double minimum, doubl
     return false;
 }
 
+bool setCalculatedEquation(Document &document, const QString &name, const QString &equation)
+{
+    const ModelElement *element = document.findByName(name);
+    if (element && document.setModelParameter(element->id(), false)
+        && document.setEquation(element->id(), equation))
+        return true;
+    QTextStream(stderr) << "Invalid calculated equation: " << name << '\n';
+    return false;
+}
+
 bool addChart(Document &document, const QString &variableName, const QString &title, Vec2 position)
 {
     const ModelElement *variable = document.findByName(variableName);
@@ -72,6 +82,14 @@ bool addChart(Document &document, const QString &variableName, const QString &ti
     data.width = 420.0;
     data.height = 260.0;
     return document.createChart(kDefaultViewId, data, position) != 0;
+}
+
+bool addLookup(Document &document, const QString &name, const QVector<double> &x, const QVector<double> &y)
+{
+    const EntityId id = document.createLookup(kDefaultViewId);
+    document.rename(id, name);
+    const auto definition = LookupDefinition::create(x, y, LookupKind::Continuous);
+    return definition && document.setLookup(id, *definition);
 }
 
 bool addSliderGroup(Document &document, const QStringList &parameterNames, Vec2 position, double height)
@@ -216,7 +234,89 @@ bool generateLookupDemand()
         || !addSliderGroup(document, {QStringLiteral("Demand Scale"), QStringLiteral("Demand Curve")},
             {760.0, 360.0}, 110.0))
         return false;
+    MonteCarloSettings monteCarlo;
+    monteCarlo.sampleCount = 200;
+    monteCarlo.parameters.insert(QStringLiteral("demand_scale"),
+        {DistributionKind::Fixed, {1.0}});
+    monteCarlo.lookupParameters.insert(QStringLiteral("demand_curve"), LookupChoiceDistributionSpec {
+        WeightedLookupChoices {{QStringLiteral("base"), 3.0}, {QStringLiteral("high"), 1.0}}});
+    if (!document.setMonteCarloSettings(monteCarlo))
+        return false;
     return save(document, QStringLiteral("lookup-demand.qds"));
+}
+
+bool generateDemandDistributions()
+{
+    Document document;
+    if (!importText(QStringLiteral(
+            "Sample: s1,s2,s3 ~~|\n"
+            "Observed X[Sample] = 1,2,4 ~~|\n"
+            "Observed CDF[Sample] = 0.2,0.5,1 ~~|\n"
+            "Contract X[Sample] = 1,2,5 ~~|\n"
+            "Contract Weight[Sample] = 1,2,1 ~~|\n"
+            "Custom X[Sample] = 0,1,2 ~~|\n"
+            "Custom Density[Sample] = 0,2,0 ~~|\n"
+            "Base Demand = 2 ~~|\n"
+            "Contract Demand = 2 ~~|\n"
+            "Custom Demand = 1 ~~|\n"
+            "Total Replenishment = Base Demand + Contract Demand + Custom Demand ~~|\n"
+            "Lookup Frequency Sample = 0 ~~|\n"
+            "Direct Frequency Sample = 0 ~~|\n"
+            "Lookup ECDF Sample = 0 ~~|\n"
+            "Direct ECDF Sample = 0 ~~|\n"
+            "Lookup PDF Sample = 0 ~~|\n"
+            "Direct PDF Sample = 0 ~~|\n"
+            "Formula Total = Lookup Frequency Sample + Lookup ECDF Sample + Lookup PDF Sample ~~|\n"
+            "FINAL TIME = 999 ~~|\nINITIAL TIME = 0 ~~|\nTIME STEP = 1 ~~|\nSAVEPER = 1 ~~|\n"),
+            document))
+        return false;
+    if (!addLookup(document, QStringLiteral("Observed Demand Table"), {1.0, 2.0, 4.0}, {0.2, 0.5, 1.0})
+        || !addLookup(document, QStringLiteral("Contract Lot Table"), {1.0, 2.0, 5.0}, {1.0, 2.0, 1.0})
+        || !addLookup(document, QStringLiteral("Custom Demand Table"), {0.0, 1.0, 2.0}, {0.0, 2.0, 0.0})
+        || !setCalculatedEquation(document, QStringLiteral("Lookup Frequency Sample"),
+            QStringLiteral("RANDOM FREQUENCY(contract_lot_table,0,10,0,1,1)"))
+        || !setCalculatedEquation(document, QStringLiteral("Direct Frequency Sample"),
+            QStringLiteral("RANDOM FREQUENCY(contract_x,contract_weight,0,10,0,1,2)"))
+        || !setCalculatedEquation(document, QStringLiteral("Lookup ECDF Sample"),
+            QStringLiteral("RANDOM ECDF(observed_demand_table,0,10,0,1,3)"))
+        || !setCalculatedEquation(document, QStringLiteral("Direct ECDF Sample"),
+            QStringLiteral("RANDOM ECDF(observed_x,observed_cdf,0,10,0,1,4)"))
+        || !setCalculatedEquation(document, QStringLiteral("Lookup PDF Sample"),
+            QStringLiteral("RANDOM PIECEWISE PDF(custom_demand_table,0,2,0,1,5)"))
+        || !setCalculatedEquation(document, QStringLiteral("Direct PDF Sample"),
+            QStringLiteral("RANDOM PIECEWISE PDF(custom_x,custom_density,0,2,0,1,6)"))
+        || !setParameter(document, QStringLiteral("Base Demand"), 0.0, 10.0, 1.0)
+        || !setParameter(document, QStringLiteral("Contract Demand"), 0.0, 10.0, 1.0)
+        || !setParameter(document, QStringLiteral("Custom Demand"), 0.0, 5.0, 0.25))
+        return false;
+
+    DistributionSpec observed;
+    observed.kind = DistributionKind::Ecdf;
+    observed.parameters = {1.0, 0.0};
+    observed.table = DistributionLookupReference {QStringLiteral("observed_demand_table")};
+    DistributionSpec contract;
+    contract.kind = DistributionKind::FrequencyTable;
+    contract.parameters = {1.0, 0.0};
+    contract.table = DistributionTable {{1.0, 2.0, 5.0}, {1.0, 2.0, 1.0}};
+    DistributionSpec custom;
+    custom.kind = DistributionKind::PiecewisePdf;
+    custom.parameters = {1.0, 0.0};
+    custom.table = DistributionLookupReference {QStringLiteral("custom_demand_table")};
+    MonteCarloSettings monteCarlo;
+    monteCarlo.sampleCount = 200;
+    monteCarlo.parameters.insert(QStringLiteral("base_demand"), observed);
+    monteCarlo.parameters.insert(QStringLiteral("contract_demand"), contract);
+    monteCarlo.parameters.insert(QStringLiteral("custom_demand"), custom);
+    if (!document.setMonteCarloSettings(monteCarlo))
+        return false;
+
+    layoutModel(document);
+    if (!addChart(document, QStringLiteral("Formula Total"), QStringLiteral("Samples from three demand distributions"), {1000.0, 60.0})
+        || !addSliderGroup(document,
+            {QStringLiteral("Base Demand"), QStringLiteral("Contract Demand"), QStringLiteral("Custom Demand")},
+            {1000.0, 360.0}, 170.0))
+        return false;
+    return save(document, QStringLiteral("demand-distributions.qds"));
 }
 
 bool generateExternalSales()
@@ -224,14 +324,22 @@ bool generateExternalSales()
     Document document;
     if (!importText(QStringLiteral(
             "Historical Sales := GET DIRECT DATA('external-sales.csv',',','A','B2') ~~|\n"
+            "Sales Scale = 1 ~~|\n"
             "Observed Sales = Historical Sales ~~|\n"
+            "Scaled Sales := Historical Sales * Sales Scale ~~|\n"
             "FINAL TIME = 4 ~~|\nINITIAL TIME = 0 ~~|\nTIME STEP = 1 ~~|\nSAVEPER = 1 ~~|\n"),
             document))
         return false;
     const ModelElement *data = document.findByName(QStringLiteral("Historical Sales"));
-    if (!data || !document.setDataInterpolationMode(data->id(), DataInterpolationMode::Raw))
+    const ModelElement *scaled = document.findByName(QStringLiteral("Scaled Sales"));
+    if (!data || !scaled || !document.setDataInterpolationMode(data->id(), DataInterpolationMode::Raw)
+        || !document.setDataInterpolationMode(scaled->id(), DataInterpolationMode::Raw)
+        || !setParameter(document, QStringLiteral("Sales Scale"), 0.5, 2.0, 0.25))
         return false;
     layoutModel(document);
+    if (!addChart(document, QStringLiteral("Scaled Sales"), QStringLiteral("Sales adjusted by the current scale"), {760.0, 60.0})
+        || !addSliderGroup(document, {QStringLiteral("Sales Scale")}, {760.0, 360.0}, 70.0))
+        return false;
     return save(document, QStringLiteral("external-sales.qds"));
 }
 
@@ -355,6 +463,7 @@ int main()
     const bool ok = generateTeacup()
         && generateWorkforceInventory()
         && generateLookupDemand()
+        && generateDemandDistributions()
         && generateExternalSales()
         && generateSupplyChain()
         && generateMarketAllocation()

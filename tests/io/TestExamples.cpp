@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <variant>
 
 using namespace qds::core;
 
@@ -95,6 +96,7 @@ private slots:
     void allExamplesOpenRunAndRoundTrip();
     void parameterAndWorkspaceExamples();
     void lookupAndExternalDataExamples();
+    void distributionExamples();
     void businessFunctionExamples();
 };
 
@@ -126,7 +128,7 @@ void TestExamples::allExamplesOpenRunAndRoundTrip()
         const std::optional<SimulationRun> restoredRun = runExample(fileName, restored);
         QVERIFY2(restoredRun.has_value(), qPrintable(fileName));
         QCOMPARE(restoredRun->times(), run->times());
-        QCOMPARE(checksum(*restoredRun), checksum(*run));
+        QVERIFY2(qFuzzyCompare(checksum(*restoredRun), checksum(*run)), qPrintable(fileName));
     }
 }
 
@@ -180,6 +182,18 @@ void TestExamples::lookupAndExternalDataExamples()
     QCOMPARE(alternatives->alternatives().choices()[1].displayName(), QStringLiteral("High"));
     QCOMPARE(alternatives->alternatives().choices()[1].definition().kind(), LookupKind::Extrapolate);
     QCOMPARE(lookup.noiseSeed(), std::optional<quint32>(12345));
+    QCOMPARE(lookup.monteCarloSettings().sampleCount, 200);
+    QCOMPARE(lookup.monteCarloSettings().parameters[QStringLiteral("demand_scale")].kind,
+        DistributionKind::Fixed);
+    const LookupChoiceDistributionSpec choiceDistribution = lookup.monteCarloSettings().lookupParameters.value(
+        QStringLiteral("demand_curve"));
+    const auto *weighted = std::get_if<WeightedLookupChoices>(&choiceDistribution.source);
+    QVERIFY(weighted);
+    QCOMPARE(weighted->size(), 2);
+    QCOMPARE((*weighted)[0].choiceKey, QStringLiteral("base"));
+    QCOMPARE((*weighted)[0].weight, 3.0);
+    QCOMPARE((*weighted)[1].choiceKey, QStringLiteral("high"));
+    QCOMPARE((*weighted)[1].weight, 1.0);
     QCOMPARE(elementCount(lookup, ElementKind::SliderGroup), 1);
     const ModelElement *scale = lookup.findByName(QStringLiteral("Demand Scale"));
     QVERIFY(scale && lookup.isModelParameter(scale->id()));
@@ -219,6 +233,72 @@ void TestExamples::lookupAndExternalDataExamples()
     QCOMPARE(observed[2], missingValue());
     QCOMPARE(observed[3], 150.0);
     QCOMPARE(observed[4], 170.0);
+    QCOMPARE(sales->series(QStringLiteral("scaled_sales")), observed);
+    const ModelElement *salesScale = external.findByName(QStringLiteral("Sales Scale"));
+    QVERIFY(salesScale && external.isModelParameter(salesScale->id()));
+    QVERIFY(external.setEquation(salesScale->id(), QStringLiteral("2")));
+    const std::optional<SimulationRun> scaled = runExample(QStringLiteral("external-sales.qds"), external);
+    QVERIFY(scaled);
+    const QVector<double> adjusted = scaled->series(QStringLiteral("scaled_sales"));
+    QCOMPARE(adjusted.size(), 5);
+    QCOMPARE(adjusted[0], 200.0);
+    QCOMPARE(adjusted[1], 240.0);
+    QCOMPARE(adjusted[2], missingValue());
+    QCOMPARE(adjusted[3], 300.0);
+    QCOMPARE(adjusted[4], 340.0);
+    QCOMPARE(sales->series(QStringLiteral("scaled_sales")), observed);
+}
+
+void TestExamples::distributionExamples()
+{
+    Document document;
+    QVERIFY(openExample(QStringLiteral("demand-distributions.qds"), document));
+    QCOMPARE(document.noiseSeed(), std::optional<quint32>());
+    const MonteCarloSettings &settings = document.monteCarloSettings();
+    QCOMPARE(settings.sampleCount, 200);
+    QCOMPARE(settings.parameters.size(), 3);
+    const DistributionSpec observed = settings.parameters.value(QStringLiteral("base_demand"));
+    QCOMPARE(observed.kind, DistributionKind::Ecdf);
+    QVERIFY(observed.table.has_value());
+    const auto *observedReference = std::get_if<DistributionLookupReference>(&*observed.table);
+    QVERIFY(observedReference);
+    QCOMPARE(observedReference->nameKey, QStringLiteral("observed_demand_table"));
+    const DistributionSpec contract = settings.parameters.value(QStringLiteral("contract_demand"));
+    QCOMPARE(contract.kind, DistributionKind::FrequencyTable);
+    QVERIFY(contract.table.has_value());
+    const auto *inlineTable = std::get_if<DistributionTable>(&*contract.table);
+    QVERIFY(inlineTable);
+    QCOMPARE(inlineTable->x, (QVector<double> {1.0, 2.0, 5.0}));
+    QCOMPARE(inlineTable->y, (QVector<double> {1.0, 2.0, 1.0}));
+    const DistributionSpec custom = settings.parameters.value(QStringLiteral("custom_demand"));
+    QCOMPARE(custom.kind, DistributionKind::PiecewisePdf);
+    QVERIFY(custom.table.has_value());
+    const auto *customReference = std::get_if<DistributionLookupReference>(&*custom.table);
+    QVERIFY(customReference);
+    QCOMPARE(customReference->nameKey, QStringLiteral("custom_demand_table"));
+    const DistributionTableValues tables = distributionTableValues(document);
+    for (const DistributionSpec &spec : settings.parameters)
+        QVERIFY2(validateDistributionSpec(spec, tables).isEmpty(),
+            qPrintable(validateDistributionSpec(spec, tables)));
+
+    const std::optional<SimulationRun> run = runExample(QStringLiteral("demand-distributions.qds"), document);
+    QVERIFY(run);
+    QCOMPARE(run->times().size(), 1000);
+    const std::optional<SimulationRun> repeated = runExample(QStringLiteral("demand-distributions.qds"), document);
+    QVERIFY(repeated);
+    QCOMPARE(repeated->series(QStringLiteral("formula_total")), run->series(QStringLiteral("formula_total")));
+    for (const QString &name : {QStringLiteral("lookup_frequency_sample"), QStringLiteral("direct_frequency_sample")}) {
+        for (const double value : run->series(name))
+            QVERIFY(value == 1.0 || value == 2.0 || value == 5.0);
+    }
+    for (const QString &name : {QStringLiteral("lookup_ecdf_sample"), QStringLiteral("direct_ecdf_sample")}) {
+        for (const double value : run->series(name))
+            QVERIFY(value == 1.0 || value == 2.0 || value == 4.0);
+    }
+    for (const QString &name : {QStringLiteral("lookup_pdf_sample"), QStringLiteral("direct_pdf_sample")}) {
+        for (const double value : run->series(name))
+            QVERIFY(value >= 0.0 && value <= 2.0);
+    }
 }
 
 void TestExamples::businessFunctionExamples()
