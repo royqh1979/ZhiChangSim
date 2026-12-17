@@ -264,6 +264,12 @@ add_executable(profile-ai-simulation
 target_link_libraries(profile-ai-simulation PRIVATE QDS::AI QDS::Analysis Qt5::Core)
 add_dependencies(all-profile-targets profile-ai-simulation)
 
+add_executable(profile-ai-monte-carlo
+    AiMonteCarloProfile.cpp
+)
+target_link_libraries(profile-ai-monte-carlo PRIVATE QDS::AI Qt5::Core)
+add_dependencies(all-profile-targets profile-ai-monte-carlo)
+
 add_executable(profile-slider-groups
     SliderGroupProfile.cpp
 )

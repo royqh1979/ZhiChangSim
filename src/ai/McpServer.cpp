@@ -100,7 +100,8 @@ void McpServer::handleRequest(const QJsonObject &request)
         const QString name = params.value(QStringLiteral("name")).toString();
         const QJsonObject arguments = params.value(QStringLiteral("arguments")).toObject();
         const QString key = requestKey(id);
-        if (name == QStringLiteral("zhichangsim.run_simulation") && !id.isUndefined()) {
+        if ((name == QStringLiteral("zhichangsim.run_simulation")
+            || name == QStringLiteral("zhichangsim.run_monte_carlo")) && !id.isUndefined()) {
             m_runRequests.insert(key, arguments.value(QStringLiteral("documentId")).toString());
         }
         const AiToolResult result = m_documents.call(name, arguments);
@@ -131,7 +132,9 @@ QJsonArray McpServer::tools() const
         QStringLiteral("zhichangsim.validate_document"), QStringLiteral("zhichangsim.save_document"),
         QStringLiteral("zhichangsim.close_document"), QStringLiteral("zhichangsim.run_simulation"),
         QStringLiteral("zhichangsim.list_runs"), QStringLiteral("zhichangsim.describe_run"),
-        QStringLiteral("zhichangsim.get_run_series"), QStringLiteral("zhichangsim.delete_run")};
+        QStringLiteral("zhichangsim.get_run_series"), QStringLiteral("zhichangsim.delete_run"),
+        QStringLiteral("zhichangsim.run_monte_carlo"), QStringLiteral("zhichangsim.describe_monte_carlo"),
+        QStringLiteral("zhichangsim.get_monte_carlo_cases"), QStringLiteral("zhichangsim.delete_monte_carlo")};
     QJsonArray result;
     for (const QString &name : names) {
         result.push_back(QJsonObject {{QStringLiteral("name"), name}, {QStringLiteral("title"), name},

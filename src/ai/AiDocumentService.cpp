@@ -102,6 +102,44 @@ ConditionalAssertionData assertionFromJson(const QJsonObject &object)
     return assertion;
 }
 
+ExperimentSpec monteCarloSpec(const Document &document, const MonteCarloSettings &settings,
+    const QStringList &targets)
+{
+    ExperimentSpec spec;
+    spec.mode = ExperimentMode::MonteCarlo;
+    spec.sampleCount = settings.sampleCount;
+    spec.targets = targets;
+    spec.distributionTables = distributionTableValues(document);
+    for (const ModelElement &element : document.model().elements()) {
+        const std::optional<double> value = document.scalarLiteralTargetValue(element.id());
+        if (value) {
+            DistributionSpec distribution = settings.parameters.value(element.nameKey(),
+                DistributionSpec {DistributionKind::Fixed, {*value}});
+            spec.parameters.push_back({element.nameKey(), element.displayName(), distribution});
+        }
+        if (element.kind() == ElementKind::Lookup) {
+            const auto &lookup = static_cast<const Lookup &>(element);
+            spec.lookupAlternatives.insert(element.nameKey(), lookup.alternatives());
+            if (lookup.isModelParameter()) {
+                LookupChoiceDistributionSpec distribution = settings.lookupParameters.value(element.nameKey(),
+                    LookupChoiceDistributionSpec {FixedLookupChoice {lookup.alternatives().defaultChoiceKey()}});
+                spec.lookupParameters.push_back({element.nameKey(), element.displayName(), distribution});
+            }
+        }
+    }
+    return spec;
+}
+
+QJsonObject distributionStatisticsToJson(const DistributionStatistics &stats)
+{
+    return {{QStringLiteral("count"), stats.count}, {QStringLiteral("mean"), stats.mean},
+        {QStringLiteral("standardDeviation"), stats.standardDeviation}, {QStringLiteral("standardError"), stats.standardError},
+        {QStringLiteral("minimum"), stats.minimum}, {QStringLiteral("p05"), stats.p05},
+        {QStringLiteral("p25"), stats.p25}, {QStringLiteral("p50"), stats.p50},
+        {QStringLiteral("p75"), stats.p75}, {QStringLiteral("p95"), stats.p95},
+        {QStringLiteral("maximum"), stats.maximum}};
+}
+
 QJsonArray arrayDimensionsToJson(const ArrayValue &value)
 {
     QJsonArray dimensions;
@@ -189,6 +227,10 @@ AiToolResult AiDocumentService::call(const QString &name, const QJsonObject &arg
     if (name == QStringLiteral("zhichangsim.describe_run")) return describeRun(arguments);
     if (name == QStringLiteral("zhichangsim.get_run_series")) return getRunSeries(arguments);
     if (name == QStringLiteral("zhichangsim.delete_run")) return deleteRun(arguments);
+    if (name == QStringLiteral("zhichangsim.run_monte_carlo")) return runMonteCarlo(arguments);
+    if (name == QStringLiteral("zhichangsim.describe_monte_carlo")) return describeMonteCarlo(arguments);
+    if (name == QStringLiteral("zhichangsim.get_monte_carlo_cases")) return getMonteCarloCases(arguments);
+    if (name == QStringLiteral("zhichangsim.delete_monte_carlo")) return deleteMonteCarlo(arguments);
     return failure(QStringLiteral("invalid_arguments"), QStringLiteral("Unknown tool: %1").arg(name));
 }
 
@@ -760,6 +802,175 @@ AiToolResult AiDocumentService::deleteRun(const QJsonObject &arguments)
     if (!session->runs.remove(runId))
         return failure(QStringLiteral("unknown_run"), QStringLiteral("Unknown Run handle."));
     return success({{QStringLiteral("deleted"), true}, {QStringLiteral("runId"), runId}},
+        QStringLiteral("qds.ai-simulation/v1"));
+}
+
+AiToolResult AiDocumentService::runMonteCarlo(const QJsonObject &arguments)
+{
+    AiToolResult error;
+    Session *session = this->session(arguments, &error);
+    if (!session)
+        return error;
+    if (session->coordinator->isBusy())
+        return failure(QStringLiteral("analysis_busy"), QStringLiteral("Another analysis is active for this document."));
+    MonteCarloSettings settings = session->editor->document().monteCarloSettings();
+    if (arguments.value(QStringLiteral("settings")).isObject()) {
+        QString message;
+        if (!monteCarloSettingsFromJson(arguments.value(QStringLiteral("settings")).toObject(), &settings, &message))
+            return failure(QStringLiteral("invalid_arguments"), message);
+    }
+    if (arguments.value(QStringLiteral("sampleCount")).isDouble())
+        settings.sampleCount = arguments.value(QStringLiteral("sampleCount")).toInt();
+    if (settings.sampleCount <= 0)
+        return failure(QStringLiteral("invalid_arguments"), QStringLiteral("Sample count must be positive."));
+    QStringList targets;
+    for (const QJsonValue &target : arguments.value(QStringLiteral("targets")).toArray())
+        targets.push_back(target.toString());
+    if (targets.isEmpty()) {
+        for (const ModelElement &element : session->editor->document().model().elements()) {
+            if (element.dimensions().isEmpty() && (element.kind() == ElementKind::Stock
+                || element.kind() == ElementKind::Variable || element.kind() == ElementKind::Flow)) {
+                targets.push_back(element.nameKey());
+                break;
+            }
+        }
+    }
+    ExperimentSpec spec = monteCarloSpec(session->editor->document(), settings, targets);
+    if (arguments.value(QStringLiteral("designSeed")).isDouble())
+        spec.designSeed = static_cast<quint32>(arguments.value(QStringLiteral("designSeed")).toDouble());
+    if (arguments.value(QStringLiteral("runSeed")).isDouble())
+        spec.runSeed = static_cast<quint32>(arguments.value(QStringLiteral("runSeed")).toDouble());
+    qds::analysis::RunOptions options;
+    options.assertionsEnabled = arguments.value(QStringLiteral("assertionsEnabled")).toBool();
+    const QString base = session->editor->nativePath().isEmpty() ? m_workspaceRoot
+        : QFileInfo(session->editor->nativePath()).absolutePath();
+    QString message;
+    if (!session->coordinator->startExperiment(spec, options, base, &message))
+        return failure(QStringLiteral("validation_failed"), message);
+    const quint64 definitionRevision = session->editor->definitionRevision();
+    QEventLoop loop;
+    std::shared_ptr<const ExperimentResult> completed;
+    const QMetaObject::Connection connection = QObject::connect(session->coordinator.get(),
+        &qds::analysis::RunCoordinator::experimentFinished, &loop,
+        [&completed, &loop](std::shared_ptr<const ExperimentResult> result, quint64) {
+            completed = std::move(result);
+            loop.quit();
+        });
+    loop.exec();
+    QObject::disconnect(connection);
+    if (!completed)
+        return failure(QStringLiteral("internal_error"), QStringLiteral("Monte Carlo finished without a result."));
+    QJsonObject response {{QStringLiteral("status"), runStatusName(completed->status)},
+        {QStringLiteral("runCount"), completed->runCount}, {QStringLiteral("dirty"), session->editor->isDirty()}};
+    if (completed->status != SimulationRunStatus::Cancelled) {
+        const QString id = newId(QStringLiteral("mc_"));
+        const DistributionResult distribution = analyzeDistribution(*completed, targets);
+        session->experiments.insert(id, StoredExperiment {id, completed, spec, distribution, definitionRevision});
+        response.insert(QStringLiteral("experimentId"), id);
+        int succeeded = 0;
+        int failed = 0;
+        for (const ExperimentCase &item : completed->cases) {
+            succeeded += item.status == SimulationRunStatus::Completed ? 1 : 0;
+            failed += item.status == SimulationRunStatus::Failed ? 1 : 0;
+        }
+        response.insert(QStringLiteral("successfulCases"), succeeded);
+        response.insert(QStringLiteral("failedCases"), failed);
+        QJsonArray summaries;
+        for (const TargetDistribution &target : distribution.targets) {
+            summaries.push_back(QJsonObject {{QStringLiteral("nameKey"), target.nameKey},
+                {QStringLiteral("displayName"), target.displayName}, {QStringLiteral("unit"), target.unit},
+                {QStringLiteral("statistics"), distributionStatisticsToJson(target.finalStatistics)}});
+        }
+        response.insert(QStringLiteral("summaries"), summaries);
+    }
+    return success(response, QStringLiteral("qds.ai-simulation/v1"));
+}
+
+AiToolResult AiDocumentService::describeMonteCarlo(const QJsonObject &arguments)
+{
+    AiToolResult error;
+    Session *session = this->session(arguments, &error);
+    if (!session)
+        return error;
+    const auto found = session->experiments.constFind(arguments.value(QStringLiteral("experimentId")).toString());
+    if (found == session->experiments.constEnd())
+        return failure(QStringLiteral("unknown_experiment"), QStringLiteral("Unknown Monte Carlo handle."));
+    const StoredExperiment &stored = found.value();
+    QJsonArray targets;
+    const QString selected = arguments.value(QStringLiteral("target")).toString();
+    for (const TargetDistribution &target : stored.distribution.targets) {
+        if (!selected.isEmpty() && selected != target.nameKey)
+            continue;
+        QJsonObject item {{QStringLiteral("nameKey"), target.nameKey}, {QStringLiteral("displayName"), target.displayName},
+            {QStringLiteral("unit"), target.unit}, {QStringLiteral("statistics"), distributionStatisticsToJson(target.finalStatistics)}};
+        if (!selected.isEmpty()) {
+            QJsonArray points;
+            for (const DistributionTimePoint &point : target.timePoints) {
+                points.push_back(QJsonObject {{QStringLiteral("time"), point.time}, {QStringLiteral("count"), point.count},
+                    {QStringLiteral("mean"), point.mean}, {QStringLiteral("p05"), point.p05},
+                    {QStringLiteral("p25"), point.p25}, {QStringLiteral("p50"), point.p50},
+                    {QStringLiteral("p75"), point.p75}, {QStringLiteral("p95"), point.p95}});
+            }
+            item.insert(QStringLiteral("timePoints"), points);
+        }
+        targets.push_back(item);
+    }
+    return success({{QStringLiteral("experimentId"), stored.id}, {QStringLiteral("status"), runStatusName(stored.result->status)},
+        {QStringLiteral("runCount"), stored.result->runCount}, {QStringLiteral("targets"), targets},
+        {QStringLiteral("issues"), issuesToJson(stored.distribution.issues)},
+        {QStringLiteral("outdated"), stored.definitionRevision != session->editor->definitionRevision()}},
+        QStringLiteral("qds.ai-simulation/v1"));
+}
+
+AiToolResult AiDocumentService::getMonteCarloCases(const QJsonObject &arguments)
+{
+    AiToolResult error;
+    Session *session = this->session(arguments, &error);
+    if (!session)
+        return error;
+    const auto found = session->experiments.constFind(arguments.value(QStringLiteral("experimentId")).toString());
+    if (found == session->experiments.constEnd())
+        return failure(QStringLiteral("unknown_experiment"), QStringLiteral("Unknown Monte Carlo handle."));
+    const int offset = arguments.value(QStringLiteral("offset")).toInt();
+    const int pageSize = arguments.value(QStringLiteral("pageSize")).toInt(100);
+    if (offset < 0 || pageSize < 1 || pageSize > 200)
+        return failure(QStringLiteral("invalid_arguments"), QStringLiteral("Invalid Case page."));
+    const QVector<ExperimentCase> &cases = found.value().result->cases;
+    QJsonArray items;
+    const int end = std::min(cases.size(), offset + pageSize);
+    for (int index = offset; index < end; ++index) {
+        const ExperimentCase &item = cases[index];
+        QJsonObject values;
+        for (auto it = item.values.constBegin(); it != item.values.constEnd(); ++it)
+            values.insert(it.key(), it.value());
+        QJsonObject summaries;
+        for (auto it = item.summaries.constBegin(); it != item.summaries.constEnd(); ++it)
+            summaries.insert(it.key(), it.value().finalValue);
+        QJsonArray choices;
+        for (const SimulationRunLookupChoice &choice : item.lookupChoices) {
+            choices.push_back(QJsonObject {{QStringLiteral("lookupNameKey"), choice.lookupNameKey},
+                {QStringLiteral("choiceKey"), choice.choiceKey}, {QStringLiteral("choiceDisplayName"), choice.choiceDisplayName}});
+        }
+        items.push_back(QJsonObject {{QStringLiteral("caseIndex"), item.caseIndex},
+            {QStringLiteral("status"), runStatusName(item.status)}, {QStringLiteral("caseRunSeed"), static_cast<double>(item.caseRunSeed)},
+            {QStringLiteral("values"), values}, {QStringLiteral("lookupChoices"), choices},
+            {QStringLiteral("targets"), summaries}, {QStringLiteral("issues"), issuesToJson(item.issues)}});
+    }
+    return success({{QStringLiteral("offset"), offset},
+        {QStringLiteral("nextOffset"), end < cases.size() ? QJsonValue(end) : QJsonValue::Null}, {QStringLiteral("items"), items}},
+        QStringLiteral("qds.ai-simulation/v1"));
+}
+
+AiToolResult AiDocumentService::deleteMonteCarlo(const QJsonObject &arguments)
+{
+    AiToolResult error;
+    Session *session = this->session(arguments, &error);
+    if (!session)
+        return error;
+    const QString id = arguments.value(QStringLiteral("experimentId")).toString();
+    if (!session->experiments.remove(id))
+        return failure(QStringLiteral("unknown_experiment"), QStringLiteral("Unknown Monte Carlo handle."));
+    return success({{QStringLiteral("deleted"), true}, {QStringLiteral("experimentId"), id}},
         QStringLiteral("qds.ai-simulation/v1"));
 }
 

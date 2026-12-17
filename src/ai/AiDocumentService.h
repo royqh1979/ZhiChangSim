@@ -2,6 +2,7 @@
 
 #include <DocumentEditor.h>
 #include <RunCoordinator.h>
+#include <core/experiment/Distribution.h>
 
 #include <QHash>
 #include <QJsonObject>
@@ -36,11 +37,19 @@ private:
         std::shared_ptr<const qds::core::SimulationRun> run;
         std::shared_ptr<const qds::analysis::RunRequest> request;
     };
+    struct StoredExperiment {
+        QString id;
+        std::shared_ptr<const qds::core::ExperimentResult> result;
+        qds::core::ExperimentSpec spec;
+        qds::core::DistributionResult distribution;
+        quint64 definitionRevision = 0;
+    };
     struct Session {
         std::unique_ptr<DocumentEditor> editor;
         std::unique_ptr<qds::analysis::RunCoordinator> coordinator;
         QHash<QString, Cursor> cursors;
         QHash<QString, StoredRun> runs;
+        QHash<QString, StoredExperiment> experiments;
     };
 
     AiToolResult createDocument();
@@ -57,6 +66,10 @@ private:
     AiToolResult describeRun(const QJsonObject &arguments);
     AiToolResult getRunSeries(const QJsonObject &arguments);
     AiToolResult deleteRun(const QJsonObject &arguments);
+    AiToolResult runMonteCarlo(const QJsonObject &arguments);
+    AiToolResult describeMonteCarlo(const QJsonObject &arguments);
+    AiToolResult getMonteCarloCases(const QJsonObject &arguments);
+    AiToolResult deleteMonteCarlo(const QJsonObject &arguments);
 
     Session *session(const QJsonObject &arguments, AiToolResult *error) const;
     QString resolvePath(const QString &path, bool mustExist, AiToolResult *error) const;

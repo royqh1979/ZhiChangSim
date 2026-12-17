@@ -104,6 +104,42 @@ private:
     quint64 m_generation;
 };
 
+class ExperimentWorker : public QObject
+{
+    Q_OBJECT
+
+public:
+    ExperimentWorker(std::shared_ptr<const RunRequest> request, std::shared_ptr<const ExperimentSpec> spec,
+        std::shared_ptr<std::atomic_bool> cancelled, quint64 generation)
+        : m_request(std::move(request))
+        , m_spec(std::move(spec))
+        , m_cancelled(std::move(cancelled))
+        , m_generation(generation)
+    {
+    }
+
+    void execute()
+    {
+        const auto progress = [this](int completed) {
+            emit experimentProgress(completed, m_spec->sampleCount);
+        };
+        const ExperimentResult result = evaluateExperiment(*m_request->plan, *m_request->dataSnapshot,
+            *m_request->dataOptions, *m_request->lookupValues, *m_spec, m_request->literalValues,
+            [this]() { return m_cancelled->load(); }, progress);
+        emit finished(std::make_shared<const ExperimentResult>(result), m_generation);
+    }
+
+signals:
+    void experimentProgress(int completed, int total);
+    void finished(std::shared_ptr<const ExperimentResult> result, quint64 generation);
+
+private:
+    std::shared_ptr<const RunRequest> m_request;
+    std::shared_ptr<const ExperimentSpec> m_spec;
+    std::shared_ptr<std::atomic_bool> m_cancelled;
+    quint64 m_generation;
+};
+
 } // namespace
 
 bool RunCoordinator::CacheKey::operator==(const CacheKey &other) const
@@ -118,6 +154,8 @@ RunCoordinator::RunCoordinator(DocumentEditor *editor, QObject *parent)
 {
     qRegisterMetaType<std::shared_ptr<const SimulationRun>>("std::shared_ptr<const SimulationRun>");
     qRegisterMetaType<std::shared_ptr<const SimulationRun>>("std::shared_ptr<const qds::core::SimulationRun>");
+    qRegisterMetaType<std::shared_ptr<const ExperimentResult>>("std::shared_ptr<const ExperimentResult>");
+    qRegisterMetaType<std::shared_ptr<const ExperimentResult>>("std::shared_ptr<const qds::core::ExperimentResult>");
 }
 
 RunCoordinator::~RunCoordinator()
@@ -144,6 +182,7 @@ void RunCoordinator::reset()
         m_thread->wait(3000);
     m_thread.clear();
     m_activeRequest.reset();
+    m_activeExperiment.reset();
     m_cancelRequested.reset();
     m_busy = false;
     m_cachedPlan.reset();
@@ -328,6 +367,34 @@ bool RunCoordinator::start(const RunOptions &options, const QString &externalDat
     return true;
 }
 
+bool RunCoordinator::startExperiment(const ExperimentSpec &spec, const RunOptions &options,
+    const QString &externalDataBaseDirectory, QString *errorMessage)
+{
+    if (!prepare(options, externalDataBaseDirectory, errorMessage))
+        return false;
+    m_activeExperiment = std::make_shared<ExperimentSpec>(spec);
+    m_cancelRequested = std::make_shared<std::atomic_bool>(false);
+    const quint64 generation = ++m_generation;
+    auto *thread = new QThread(this);
+    auto *worker = new ExperimentWorker(m_activeRequest, m_activeExperiment, m_cancelRequested, generation);
+    worker->moveToThread(thread);
+    connect(thread, &QThread::started, worker, &ExperimentWorker::execute);
+    connect(worker, &ExperimentWorker::experimentProgress, this, &RunCoordinator::experimentProgress);
+    connect(worker, &ExperimentWorker::finished, this,
+        [this](std::shared_ptr<const ExperimentResult> result, quint64 value) {
+            experimentWorkerFinished(std::move(result), value);
+        });
+    connect(worker, &ExperimentWorker::finished, thread, &QThread::quit, Qt::DirectConnection);
+    connect(thread, &QThread::finished, worker, &QObject::deleteLater);
+    connect(thread, &QThread::finished, this, [this, generation]() { threadFinished(generation); });
+    connect(thread, &QThread::finished, thread, &QObject::deleteLater);
+    m_thread = thread;
+    m_busy = true;
+    emit busyChanged(true);
+    thread->start();
+    return true;
+}
+
 void RunCoordinator::workerFinished(std::shared_ptr<const SimulationRun> run, quint64 generation)
 {
     if (generation != m_generation)
@@ -337,12 +404,22 @@ void RunCoordinator::workerFinished(std::shared_ptr<const SimulationRun> run, qu
     emit busyChanged(false);
 }
 
+void RunCoordinator::experimentWorkerFinished(std::shared_ptr<const ExperimentResult> result, quint64 generation)
+{
+    if (generation != m_generation)
+        return;
+    m_busy = false;
+    emit experimentFinished(std::move(result), generation);
+    emit busyChanged(false);
+}
+
 void RunCoordinator::threadFinished(quint64 generation)
 {
     if (generation != m_generation)
         return;
     m_thread.clear();
     m_activeRequest.reset();
+    m_activeExperiment.reset();
     m_cancelRequested.reset();
 }
 

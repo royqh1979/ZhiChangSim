@@ -11,6 +11,7 @@ cmake --build <RELEASE_BUILD_DIR> --target all-profile-targets --parallel
 <RELEASE_BUILD_DIR>/tests/profile/profile-document-editor.exe 100
 <RELEASE_BUILD_DIR>/tests/profile/profile-ai-editing.exe 50
 <RELEASE_BUILD_DIR>/tests/profile/profile-ai-simulation.exe 50
+<RELEASE_BUILD_DIR>/tests/profile/profile-ai-monte-carlo.exe 200
 <RELEASE_BUILD_DIR>/tests/profile/profile-icons.exe
 <RELEASE_BUILD_DIR>/tests/profile/profile-loop-identifiers.exe 500
 <RELEASE_BUILD_DIR>/tests/profile/profile-layers.exe
@@ -70,6 +71,7 @@ python tests/profile/check_random_samples.py random-samples.csv
 - [DocumentEditor 历史开关与文件生命周期](document-editor.md)。
 - [AI 编辑服务与 MCP 传输](ai-editing.md)。
 - [AI 普通 Run 与结果查询](ai-simulation.md)。
+- [AI Monte Carlo 分布与 Cases](ai-monte-carlo.md)。
 - [公式分析性能基线](formula-analysis.md)。
 - [仿真设置与引擎性能](simulation.md)。
 - [Simulation Assertions Core](simulation-assertions.md)：标量 Boundary/Conditional 的检查计数、Euler/RK4、违例中止与环境异常轮次。

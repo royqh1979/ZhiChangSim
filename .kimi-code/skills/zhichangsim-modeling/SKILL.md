@@ -73,4 +73,11 @@ QDS 由本服务创建。README、CSV 等文本伴生文件可使用宿主提供
 - 取消使用 MCP `notifications/cancelled` 关联原请求；取消没有部分 Run。结果不再需要时显式 `delete_run`。
 - Run 成功不等于业务结论正确；必须保留诊断、单位、外部数据和随机性边界。
 
-不提供 AI undo/redo、Live/Interactive；Monte Carlo/Sensitivity 只有在对应工具真实出现在 `tools/list` 后才可使用。不要把配置或普通单次 Run 描述成分布/敏感性分析。
+## 6. Monte Carlo 分布计算
+
+- `run_monte_carlo` 使用当前 QDS 的 MonteCarloSettings，可覆盖 `sampleCount/settings/designSeed/runSeed/targets`。N 是总 Case 数，不执行基准 Run。
+- 结果先读 `summaries` 的 count/mean/stddev/分位数；需要时间变化时用 `describe_monte_carlo` 指定 target，逐 Case 输入/种子/状态用 `get_monte_carlo_cases` 分页。
+- 固定 designSeed/runSeed 的相同配置可复现；普通单次 Run 不能代替分布结论，分位数带不是置信区间。
+- 保留 successfulCases/failedCases 和 Issue，不把失败 Case 当零值。结果不再需要时 `delete_monte_carlo`。
+
+不提供 AI undo/redo、Live/Interactive；Sensitivity 只有在对应工具真实出现在 `tools/list` 后才可使用。不要把配置或普通单次 Run 描述成分布/敏感性分析。

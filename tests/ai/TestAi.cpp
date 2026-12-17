@@ -64,6 +64,7 @@ private slots:
     void jsonRoundTrip();
     void runOutdatedAndCancellation();
     void mcpCancellation();
+    void monteCarloDistribution();
 };
 
 void TestAi::serviceEditingLifecycle()
@@ -164,7 +165,7 @@ void TestAi::mcpEditingLifecycle()
         QVERIFY(!response.isEmpty());
         QVERIFY(response.contains(QStringLiteral("result")));
         response = processRequest(process, mcpCall(2, QStringLiteral("tools/list"), {}, modern));
-        QCOMPARE(response.value(QStringLiteral("result")).toObject().value(QStringLiteral("tools")).toArray().size(), 14);
+        QCOMPARE(response.value(QStringLiteral("result")).toObject().value(QStringLiteral("tools")).toArray().size(), 18);
         response = processRequest(process, mcpCall(3, QStringLiteral("tools/call"), {
             {QStringLiteral("name"), QStringLiteral("zhichangsim.create_document")},
             {QStringLiteral("arguments"), QJsonObject {}}}, modern));
@@ -274,6 +275,58 @@ void TestAi::mcpCancellation()
     QCOMPARE(response.value(QStringLiteral("id")).toInt(), 5);
     process.closeWriteChannel();
     QVERIFY(process.waitForFinished(10000));
+}
+
+void TestAi::monteCarloDistribution()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    AiDocumentService service(directory.path());
+    const QString documentId = service.call(QStringLiteral("zhichangsim.create_document"), {})
+        .data.value(QStringLiteral("documentId")).toString();
+    QVERIFY(service.call(QStringLiteral("zhichangsim.edit_document"),
+        editElement(documentId, variable(QStringLiteral("Demand"), QStringLiteral("100")))).succeeded());
+    const QJsonObject uniform {{QStringLiteral("kind"), QStringLiteral("uniform")},
+        {QStringLiteral("parameters"), QJsonArray {80.0, 120.0}}};
+    const QJsonObject parameters {{QStringLiteral("demand"), uniform}};
+    const QJsonObject monteCarlo {{QStringLiteral("sampleCount"), 20},
+        {QStringLiteral("parameters"), parameters}, {QStringLiteral("lookupParameters"), QJsonObject {}}};
+    QVERIFY(service.call(QStringLiteral("zhichangsim.edit_document"), {{QStringLiteral("documentId"), documentId},
+        {QStringLiteral("change"), QJsonObject {{QStringLiteral("type"), QStringLiteral("set_monte_carlo_settings")},
+            {QStringLiteral("settings"), monteCarlo}}}}).succeeded());
+    const QJsonObject request {{QStringLiteral("documentId"), documentId}, {QStringLiteral("designSeed"), 42},
+        {QStringLiteral("runSeed"), 7}, {QStringLiteral("targets"), QJsonArray {QStringLiteral("demand")}}};
+    AiToolResult result = service.call(QStringLiteral("zhichangsim.run_monte_carlo"), request);
+    QVERIFY2(result.succeeded(), qPrintable(QString::fromUtf8(QJsonDocument(result.data).toJson())));
+    QCOMPARE(result.data.value(QStringLiteral("status")).toString(), QStringLiteral("completed"));
+    QCOMPARE(result.data.value(QStringLiteral("runCount")).toInt(), 20);
+    QCOMPARE(result.data.value(QStringLiteral("successfulCases")).toInt(), 20);
+    const QString experimentId = result.data.value(QStringLiteral("experimentId")).toString();
+    QVERIFY(!experimentId.isEmpty());
+    const QJsonObject statistics = result.data.value(QStringLiteral("summaries")).toArray().first().toObject()
+        .value(QStringLiteral("statistics")).toObject();
+    QCOMPARE(statistics.value(QStringLiteral("count")).toInt(), 20);
+    const double mean = statistics.value(QStringLiteral("mean")).toDouble();
+    QVERIFY(mean >= 80.0 && mean <= 120.0);
+    AiToolResult described = service.call(QStringLiteral("zhichangsim.describe_monte_carlo"),
+        {{QStringLiteral("experimentId"), experimentId}, {QStringLiteral("documentId"), documentId},
+            {QStringLiteral("target"), QStringLiteral("demand")}});
+    QVERIFY(described.succeeded());
+    QVERIFY(!described.data.value(QStringLiteral("targets")).toArray().first().toObject()
+        .value(QStringLiteral("timePoints")).toArray().isEmpty());
+    AiToolResult cases = service.call(QStringLiteral("zhichangsim.get_monte_carlo_cases"),
+        {{QStringLiteral("experimentId"), experimentId}, {QStringLiteral("documentId"), documentId},
+            {QStringLiteral("pageSize"), 10}});
+    QCOMPARE(cases.data.value(QStringLiteral("items")).toArray().size(), 10);
+    const double sample = cases.data.value(QStringLiteral("items")).toArray().first().toObject()
+        .value(QStringLiteral("values")).toObject().value(QStringLiteral("demand")).toDouble();
+    QVERIFY(sample >= 80.0 && sample <= 120.0);
+    AiToolResult repeated = service.call(QStringLiteral("zhichangsim.run_monte_carlo"), request);
+    QVERIFY(repeated.succeeded());
+    QCOMPARE(repeated.data.value(QStringLiteral("summaries")).toArray().first().toObject()
+        .value(QStringLiteral("statistics")).toObject().value(QStringLiteral("mean")).toDouble(), mean);
+    QVERIFY(service.call(QStringLiteral("zhichangsim.delete_monte_carlo"), {{QStringLiteral("documentId"), documentId},
+        {QStringLiteral("experimentId"), experimentId}}).succeeded());
 }
 
 } // namespace
