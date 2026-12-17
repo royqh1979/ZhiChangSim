@@ -179,8 +179,6 @@ Metrics profileAnalysis(const Document &document, const ExternalDataCompileResul
     const QString &baseDirectory, int iterations, bool changed)
 {
     Metrics result;
-    std::shared_ptr<const DataSnapshot> previous = compiled.compiled.dataSnapshot;
-    const SimulationLiteralValues literals;
     QElapsedTimer timer;
     for (int iteration = 0; iteration < iterations; ++iteration) {
         if (changed)
@@ -190,21 +188,14 @@ Metrics profileAnalysis(const Document &document, const ExternalDataCompileResul
         result.loadNs += timer.nsecsElapsed();
         if (loaded.cancelled || !loaded.issues.isEmpty())
             std::abort();
-        const SimulationDataPreparationBaseline baseline {previous.get(), compiled.compiled.dataOptions.get(),
-            compiled.compiled.lookupValues.get(), &literals};
-        const SimulationDataPreparationContext context {&loaded.series, compiled.compiled.dataOptions.get(),
-            compiled.compiled.lookupValues.get(), &literals, &baseline};
+        const SimulationDataPreparationContext context {&loaded.series};
         timer.restart();
         const SimulationDataPreparationResult prepared = prepareSimulationDataSnapshot(*compiled.compiled.plan,
             document, context);
         result.prepareNs += timer.nsecsElapsed();
-        const int expectedPrepared = changed ? 1 : 0;
-        const int expectedReused = changed ? 1 : 2;
-        if (!prepared.dataSnapshot || prepared.preparedDerivedCount != expectedPrepared
-            || prepared.reusedDerivedCount != expectedReused)
+        if (!prepared.dataSnapshot)
             std::abort();
-        const SimulationDataPreparationContext fullContext {&loaded.series, compiled.compiled.dataOptions.get(),
-            compiled.compiled.lookupValues.get(), &literals};
+        const SimulationDataPreparationContext fullContext {&loaded.series};
         const SimulationDataPreparationResult expected = prepareSimulationDataSnapshot(*compiled.compiled.plan,
             document, fullContext);
         const double actualChecksum = snapshotChecksum(*prepared.dataSnapshot);
@@ -214,9 +205,6 @@ Metrics profileAnalysis(const Document &document, const ExternalDataCompileResul
         result.checksum += actualChecksum;
         result.reads += loaded.fileReads;
         result.parses += loaded.fileParses;
-        result.preparedDerived = expectedPrepared;
-        result.reusedDerived = expectedReused;
-        previous = prepared.dataSnapshot;
     }
     result.elapsedNs = result.loadNs + result.prepareNs;
     return result;
@@ -226,17 +214,13 @@ Metrics profileSharedAnalysisRuns(const Document &document, const ExternalDataCo
     const QString &baseDirectory, int iterations, int runsPerAnalysis)
 {
     Metrics result;
-    const SimulationLiteralValues literals;
     QElapsedTimer timer;
     for (int iteration = 0; iteration < iterations; ++iteration) {
         timer.start();
         const ExternalDataLoadResult loaded = loadExternalData(document, {baseDirectory, {}});
         if (loaded.cancelled || !loaded.issues.isEmpty())
             std::abort();
-        const SimulationDataPreparationBaseline baseline {compiled.compiled.dataSnapshot.get(),
-            compiled.compiled.dataOptions.get(), compiled.compiled.lookupValues.get(), &literals};
-        const SimulationDataPreparationContext context {&loaded.series, compiled.compiled.dataOptions.get(),
-            compiled.compiled.lookupValues.get(), &literals, &baseline};
+        const SimulationDataPreparationContext context {&loaded.series};
         const SimulationDataPreparationResult prepared = prepareSimulationDataSnapshot(*compiled.compiled.plan,
             document, context);
         if (!prepared.dataSnapshot)

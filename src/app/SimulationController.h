@@ -213,7 +213,6 @@ private:
     std::shared_ptr<const qds::core::SimulationDataOptions> m_cachedDataOptions;
     std::shared_ptr<const qds::core::SimulationLookupValues> m_cachedLookupValues;
     QHash<QString, qds::core::DataSeries> m_cachedExternalSeries;
-    qds::core::SimulationLiteralValues m_cachedDataLiteralValues;
     QVector<qds::core::RunVariableInfo> m_cachedVariables;
     QHash<QString, QVector<QString>> m_cachedCauses;
     std::optional<SimulationPlanCacheKey> m_cachedPlanKey;

@@ -511,6 +511,7 @@ void TestSimulationController::modelParameterPlanReuse()
     QVERIFY(controller.start("changed"));
     waitCompleted(controller);
     QCOMPARE(controller.compilationCount(), quint64(1));
+    QCOMPARE(controller.dataPreparationCount(), quint64(1));
     const SimulationRun changed = controller.runs().front();
     QCOMPARE(changed.series("stock"), (QVector<double> {3.0, 7.0, 11.0}));
     QCOMPARE(changed.literalValue("rate").value_or(0.0), 4.0);

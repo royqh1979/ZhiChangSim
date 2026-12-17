@@ -1,6 +1,6 @@
 # 分析级外部数据与 Run 级派生 Data 生命周期设计
 
-状态：目标设计已评审；阶段 A（分析级外部数据）已完成专项测试、Profile、自我审核和 Release/Debug 全量门禁，等待用户审核。Run DataInitializer 和 Lookup 参数仍未实施。阶段 A 已实现外部分析级自动加载；当前原始/外部/派生 Data 仍共同存入 DataSnapshot，继续以 [仿真执行结构、运行值与数据快照设计](simulation-value-inputs.md) 为派生数据现状依据。本文定义后续迁移目标，不把目标语义描述成当前已支持行为。参数化 Lookup 的衔接见 [Lookup 参数与交互选择设计](lookup-parameters.md)，实施边界见 [分析数据生命周期重构计划](../history/2026-12-16-analysis-data-lifecycle.md)。
+状态：目标设计已评审；阶段 A（分析级外部数据）已提交为 `00d6fb9`，阶段 B（Run DataInitializer）已实施并完成专项测试、Profile 和最终自审，Release、Debug 全量均为 60/60。当前编译/准备快照只包含原始与外部 Data；每个 Run 在普通初值之前生成自己的完整派生 Data。持续型 LookupShock 和 Lookup 参数仍未实施。参数化 Lookup 的衔接见 [Lookup 参数与交互选择设计](lookup-parameters.md)，实施边界见 [分析数据生命周期重构计划](../history/2026-12-16-analysis-data-lifecycle.md)。
 
 ## 1. 目标与核心判断
 
@@ -108,7 +108,7 @@ Runtime Interventions
 
 ### 5.1 Data 初始化不是普通 INITIAL 求值
 
-派生 Data 生成完整时间序列，不是在 initialTime 求一个标量。目标执行顺序：
+派生 Data 生成完整时间序列，不是在 initialTime 求一个标量。执行顺序：
 
 ```text
 分析级外部原始数据 + 本 Run 手工原始 Data + 本 Run 初始 Literal/Lookup
@@ -141,6 +141,14 @@ DataInitializer 继续使用既有样本时间并集、NA、X IF MISSING、TIME 
 - Live 改变参数后建立新 Run，因此整个派生 Data 按新参数重新生成。
 - Sensitivity/MC 的每个 Case 使用自己的初始参数；外部原始数据仍是分析级共享快照。
 - 不能复用基准 Case 的派生 Data，同时又让普通公式使用扰动后的 Lookup/Literal。
+
+### 5.4 当前实现边界
+
+- DataCompiler 使用同一套 Data-only DAG、诊断和 derive 算法提供 Definitions 与 Evaluate 两种模式。Definitions 在 Plan 编译和分析快照准备时校验结构及原始/外部布局，派生槽保持为空；Evaluate 只在 Run 初始化时生成完整序列。分析快照准备不接收 DataOptions/Lookup/Literal，取数方式和运行值只由 Request 与 DataInitializer 使用。
+- Run 初始化视图只读引用 Plan 的 ExpandedModel、当前 Request 的原始/外部 DataSnapshot、DataOptions、LookupValues 和 LiteralValues。初始化成功后按既有 DataLayout 发布该次执行私有快照，普通求值和 GET DATA 仍按固定下标读取。
+- 初始化诊断产生 Failed Run，不发布半成品快照；已经发布的历史 Run、Request 和外部分析数据不变。
+- Plan 记录是否存在派生 Data。没有派生节点时直接使用原始/外部分析快照，不建立运行时 DataModel，也不增加 Run 初始化分配。
+- 当前普通 Run 和既有 Interactive 路径都在每次初始化时建立自己的派生数据。持续型 Shock 的覆盖与 Checkpoint 日志重算仍属于后续 Lookup 参数功能，不在阶段 B 提前实现。
 
 ## 6. Interactive 冲击与当前派生 Data
 

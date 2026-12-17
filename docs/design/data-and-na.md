@@ -1,6 +1,6 @@
 # Data 与 NA 目标设计
 
-运行值输入重构已有[顶层方案](simulation-value-inputs.md)；阶段 0–4 均已完成。Plan 中的 DataSeries、DataInterpolationMode 和 LookupDefinition 已分别迁移到 Request 固定的不可变 DataSnapshot、SimulationDataOptions 和 SimulationLookupValues；手工值和派生分支增量准备均已实施，外部数据已改为分析级自动加载并移除手动 Reload。后续 [Run DataInitializer 生命周期目标](analysis-data-lifecycle.md) 尚未实施，本文其余派生 Data/DataSnapshot 内容仍描述当前行为。
+运行值输入重构已有[顶层方案](simulation-value-inputs.md)；阶段 0–4 均已完成。Plan 中的 DataSeries、DataInterpolationMode 和 LookupDefinition 已分别迁移到 Request 固定的不可变 DataSnapshot、SimulationDataOptions 和 SimulationLookupValues；外部数据按分析自动加载，编译/准备快照只承载原始与外部输入，派生 Data 已由 [Run DataInitializer](analysis-data-lifecycle.md) 在每次执行初始化时生成，不再使用编译期增量派生结果或准备基线。
 
 状态：阶段 A（NA 基础）、B（原始 DataSeries/DataLayout）、C（DataCompiler 与派生序列）和 D（NA 相关函数）已完成；阶段 E 已完成 GET DATA 查询、DIRECT 文本加载、DAT 导入 API、DIRECT 多维数组映射及数组 AT TIME/BETWEEN TIMES 查询。DAT 暂无 UI，其它数组统计查询、VDF/VDFX 和 Excel 仍未实施。性能见 [NA Profile](../profile/na.md)、[Data Profile](../profile/data.md) 和 [外部数据 Profile](../profile/external-data.md)。
 
@@ -45,7 +45,7 @@ DataVariable 拥有：
 约束：
 
 1. 原始 Data 的公式为空；派生 Data 的公式非空且不保存原始序列。不能同时存在两个可写数据源。
-2. 派生序列不存回 Document，避免原始定义与派生结果双写；它由 DataCompiler 生成并由编译结果发布的 DataSnapshot 持有。
+2. 派生序列不存回 Document，避免原始定义与派生结果双写；它由 Run DataInitializer 生成并由该次执行私有的 DataSnapshot 持有。
 3. 数据类型、取数方式、原始序列和方程都经过 Document 编辑接口，参与 Capture/Apply/Restore、撤销/重做、复制粘贴和 QDS 持久化。
 4. Data 类型、公式、维度、来源及原始/派生切换推进 modelDefinitionRevision/planRevision；方程不变而仅取数方式或原始序列变化只推进 modelDefinitionRevision 并请求重新求值，Plan 保持可复用。相同定义不推进 revision，也不请求重新求值；仅不影响数据或仿真的布局变化不推进。
 5. DataVariable 的取数方式和原始序列变更后旧 Plan 继续使用，但旧 Run Outdated；后续 Run 与 Live 通过新的 DataOptions/DataSnapshot 使用当前输入。普通编辑和 undo/redo 共用同一规则，结构变化仍必须实际重建 Plan。
@@ -125,38 +125,40 @@ Plan 中的 DataLayout 保存固定槽位、维度和形状，Request 的 Simula
 
 ## 6. 派生 Data 与 DataCompiler
 
-### 6.1 独立编译阶段
+### 6.1 结构编译与 Run 初始化
 
-在普通仿真绑定之前增加职责单一的 DataCompiler：
+DataCompiler 以同一套 Data-only DAG、诊断和 derive 算法承担两种职责：
 
 ```text
 Document / 原始 DataSeries、Data 方程和普通仿真定义
   ↓
-DataCompiler
-  ├─ 校验 Data 类型、原始序列和公式
-  ├─ 建立 Data-only 依赖图并诊断环
-  └─ 按原始样本时间求值派生 DataSeries
+DataCompiler Definitions
+  ├─ 校验 Data 类型、公式和 Data-only 依赖图并诊断环
+  └─ 校验原始/外部序列布局，不求值派生 Data
   ↓
 MacroExpander → Optimizer（普通仿真公式，不改变 Data 语义）
   ↓
 DataLayout 登记：保存形状、owner 和 ownerSlot，分配稳定索引
   ↓
-DataOptions 固定当前取数策略；DataSnapshot 按 DataLayout 下标排列原始或派生 series
+DataOptions 固定取数策略；分析 DataSnapshot 按 DataLayout 下标排列原始/外部 series
   ↓
-Simulation Binder：把 Data 引用绑定到 DataLayout 索引
+Simulation Binder / DependencyAnalyzer / ExecutionScheduler
   ↓
-DependencyAnalyzer：Data 只进入外生 Causes，不进入普通求值拓扑
+不可变 SimulationPlan + Request 输入
   ↓
-ExecutionScheduler：只调度普通初始化/运行期任务
+Run DataInitializer（DataCompiler Evaluate）
+  ├─ 固定本 Run 的 Literal/Lookup 初始输入
+  ├─ 按原始样本时间求值完整派生 DataSeries
+  └─ 发布本 Run 私有 DataSnapshot
   ↓
-不可变 SimulationPlan
+普通 Stock/Variable 初值与 Euler/RK4/Interactive 执行
 ```
 
-- 派生 Data 只能引用 Data 和编译期常量；普通 Auxiliary、Stock、Flow、TIME、随机函数和状态函数不得进入，除非官方协议明确允许并另行审计。
+- 派生 Data 只能引用 Data 和数值 Literal；普通 Auxiliary、Stock、Flow、TIME、随机函数和状态函数不得进入，除非官方协议明确允许并另行审计。
 - Data-only 图与 Simulation 初始化/运行期图分离，不通过把 Data 塞进普通变量拓扑来伪造执行顺序。
-- DataCompiler 只负责数据 DAG、派生序列和诊断，不读取外部文件，不做宏展开，也不创建运行期状态。
-- DataCompiler 的输出由编译入口排列成 DataSnapshot，再与 Plan 一起发布；Binder 不再次计算派生序列，ExpandedModel 也不保留原始序列副本。
-- 同一 Plan 的值准备可携带旧 Snapshot/DataOptions/Lookup/Literal 只读基线。DataCompiler 仍使用本节的同一 DAG 和 derive 路径：依赖序列与依赖 mode 未变的派生节点共享旧结果，输入变化的下游重算；Lookup/Literal 变化保守重算全部派生节点。节点自身 mode 不改变其派生序列，但会使下游失效。增量状态只在允许复用时的准备调用内存在，不进入完整编译或 Run。
+- DataCompiler 不读取外部文件、不做宏展开；Evaluate 由 Run 初始化调用，Definitions 由 Plan 编译和分析快照准备调用。
+- 编译/准备入口只排列原始/外部 DataSnapshot，派生槽为空。Run DataInitializer 使用 Plan 的 ExpandedModel 和 Request 输入生成私有快照；Binder、普通初始化和热循环不再次计算派生序列。
+- 已删除旧 Snapshot/DataOptions/Lookup/Literal 增量准备基线及派生复用计数。不同 Run/Case 不共享可能依赖不同初始输入的派生结果；无派生 Data 的 Plan 跳过运行时视图建立，直接共享原始/外部快照。
 
 ### 6.2 时间轴与可用性
 
@@ -192,8 +194,9 @@ Document
 ├─ DataVariable::rawSeries       原始输入，允许为空
 └─ Formula                      派生 Data 定义，不保存派生结果
 
-DataCompiler 输出
-└─ 原始/派生 DataSeries           由编译入口校验并排列成 DataSnapshot
+分析 DataSnapshot / Run DataInitializer
+├─ 原始/外部 DataSeries           分析内共享，由准备入口校验并排列
+└─ 派生 DataSeries                每次 Run 初始化生成并加入执行私有快照
 
 SimulationPlan::DataLayout
 ├─ dimensions / shape           Data 样本布局契约
@@ -210,8 +213,8 @@ SimulationRun / Runner
 ```
 
 - DataSnapshot 可以 COW 共享原始 DataSeries；Document 后续编辑不得修改旧快照可见内容。Plan 和 ExpandedModel 不保存 DataSeries。
-- DataSeries 不存入可变 Run 状态。每个 Run 有自己的 ValueArena，Data 当前值在该 Arena 的 ownerSlot 中。
-- 每次初始化或 Euler/RK 阶段先选择当前状态，再按该阶段 time 从 Request 固定的 DataSnapshot 采样 Data 并写入 ownerSlot，然后才执行普通任务。普通公式因此不会读到上一个阶段或未初始化的 Data。
+- DataSeries 在 Run 初始化发布后不作为逐阶段可变状态。每个 Run 有自己的 ValueArena，Data 当前值在该 Arena 的 ownerSlot 中。
+- 每次初始化或 Euler/RK 阶段先选择当前状态，再按该阶段 time 从该次执行私有的 DataSnapshot 采样 Data 并写入 ownerSlot，然后才执行普通任务。普通公式因此不会读到上一个阶段或未初始化的 Data。
 - Run 历史在输出点记录采样结果，发布后不可变；多个 Run 只读共享 Plan，不共享游标、插值临时结果或可变 DataSeries。
 - Euler/RK4 各阶段按各自时间取数，取消和短末步不改变原始序列。
 
@@ -226,7 +229,7 @@ EvaluationContext::readData(index, time)
 ```
 
 - DataLayout 索引在编译期分配并同时建立 EntityId → 索引映射；运行期不再查名称或哈希。
-- `readData` 直接按索引取得 DataSnapshot 序列，并从 Request 的 DataOptions 读取同下标取数策略；EvaluationContext 复用当前阶段 time，返回 Value，数组共享不可变数据。
+- `readData` 直接按索引取得当前执行的 DataSnapshot 序列，并从 Request 的 DataOptions 读取同下标取数策略；EvaluationContext 复用当前阶段 time，返回 Value，数组共享不可变数据。
 - Data 是普通公式中的外生输入，不需要逐阶段 Data 公式任务；DependencyAnalyzer 把引用放入外生 Causes，不进入普通求值拓扑。
 - 调用方仍使用普通变量名、`series()` 和 `arraySeries()` 读取 Data 结果，不需要另一套展示或历史接口。
 

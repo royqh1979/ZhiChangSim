@@ -2,7 +2,7 @@
 
 创建时间：2026-12-16 22:40:56 +08:00
 
-状态：整体目标设计已评审。阶段 A（AnalysisContext 外部数据）已完成专项测试、Profile、自我审核和 Release/Debug 各 60/60 全量门禁，当前未提交并等待用户审核；阶段 B 和 Lookup 参数功能尚未授权实施。目标语义见 [分析级外部数据与 Run 级派生 Data 生命周期设计](../design/analysis-data-lifecycle.md)；后续 Lookup 功能衔接见 [Lookup 参数与交互选择顶层设计](../design/lookup-parameters.md)。
+状态：整体目标设计已评审。阶段 A（AnalysisContext 外部数据）已提交为 `00d6fb9`。阶段 B（Run DataInitializer）已实施并完成专项测试、前台 Profile 和最终自审，Release、Debug 全量均为 60/60。Lookup 参数功能尚未实施。目标语义见 [分析级外部数据与 Run 级派生 Data 生命周期设计](../design/analysis-data-lifecycle.md)；后续 Lookup 功能衔接见 [Lookup 参数与交互选择顶层设计](../design/lookup-parameters.md)。
 
 ## 1. 背景与问题
 
@@ -89,3 +89,14 @@
 - 阶段 A 以 `3d4d740` 临时 Release worktree 完成 A→B→B→A 前台 Profile。普通积分、Data、外部 Run 和 Live 的 checksum、分配、编译/发布计数保持；analysis_unchanged 为 0/2 派生/复用，analysis_changed 为 1/1，analysis_30_shared_runs 每分析 30 Run 仍只读取/解析一次。墙钟环境波动不作性能归因，结果见 [分析数据生命周期 Profile](../profile/analysis-data-lifecycle.md)。
 - Release all-test-targets/all-profile-targets 构建及完整 CTest 60/60 通过；Debug all-test-targets 构建及完整 CTest 60/60 通过。临时 Profile 目录已清理。
 - 阶段 A 最终自审确认：每次新分析都实际加载，分析内重算/步进/实验 Case 不重复读取；失败准备使 analysisDataValid 失效，重试不会回退到旧外部数据。Plan、Request/Worker、历史 Run 和 Snapshot 寿命保持，Snapshot 不内嵌外部数据。没有实现 DataInitializer、LookupShock、动态历史 Data、自动监听或 ODBC 新能力。阶段 A 未提交、未合并、未推送，停止等待用户审核。
+
+## 8. 阶段 B 实施记录
+
+- DataCompiler 以内部只读 DataModel 统一 Document 与 Plan ExpandedModel 输入，Definitions 负责 Data-only 结构和原始/外部布局，Evaluate 复用同一 DAG/derive 算法在 Run 初始化生成完整序列；没有复制第二套派生算法。
+- 删除 SimulationDataPreparationBaseline、旧派生增量复用状态、准备结果派生/复用计数和 Controller 基线入口。编译/准备 DataSnapshot 的派生槽为空，SimulationExecution 以值语义持有并发布自己的完整 DataSnapshot，DataInitializer 先于普通非 Literal 初值执行。
+- Plan 记录是否含派生 Data，无派生模型跳过运行时 DataModel。100 次 raw-only Run 的分配从迁移初版 1300 次/124800 字节恢复为基线 300 次/32800 字节；Evaluate 不建立 Definitions 专用派生 ID 集合。
+- 最终自审删除准备上下文中的 DataOptions/Lookup/Literal、Controller 的 Literal 准备缓存及 DataCompilationInput。分析准备只接收外部序列，不再因 Model Parameter 数值变化重建原始快照；每次原始准备由 40 次分配进一步降为 38 次，modelParameterPlanReuse 增加准备数不变的正式断言。
+- TestDataCompiler 10/10、TestExternalData 9/9、TestInteractiveSimulation 97/97 通过；新增实验场景证明基准和两个不同 Case 分别得到 `{2,4}`、`{2,4}`、`{4,8}`，不会复用基准派生 Data。Controller 外部数据三项、Live Lookup/Data 刷新和 MainWindow 自动加载入口均通过。
+- 以 `00d6fb9` 临时 Release worktree 完成 Data、普通积分、外部数据和 Live/Interactive 的 A→B→C→D 前台 Profile。raw_prepare 不再计算派生节点；derived_data_run checksum 为 256，每 Run 初始化成本与分配已单列；raw-only 分配、外部读取次数、Live 编译数、Interactive 回放 checksum/分配保持。结果见 [分析数据生命周期 Profile](../profile/analysis-data-lifecycle.md)。
+- 最终代码重新构建 Release all-test-targets/all-profile-targets 和 Debug all-test-targets。Debug CTest 60/60 通过。Release 最初两轮均为 58/60，仅 editor-commands 与 editor-sensitivity-dialog 因 `OpenClipboard`/`Unable to obtain clipboard` 失败；剪贴板环境恢复后，TestEditor 三个场景与 TestSensitivityDialog 场景顺序复测通过，最终 Release CTest 60/60 通过。未修改测试或关闭用户程序规避。
+- 临时 Profile worktree 与构建目录已清理。阶段 B 未合并或推送，未实现 Lookup 参数、LookupShock、跨 Run 派生缓存或动态历史 Data。

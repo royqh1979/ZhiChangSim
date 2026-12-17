@@ -146,26 +146,13 @@ struct SimulationCompileResult {
     bool cancelled = false;
 };
 
-struct SimulationDataPreparationBaseline {
-    const DataSnapshot *dataSnapshot = nullptr;
-    const SimulationDataOptions *dataOptions = nullptr;
-    const SimulationLookupValues *lookupValues = nullptr;
-    const SimulationLiteralValues *literalValues = nullptr;
-};
-
 struct SimulationDataPreparationContext {
     const QHash<QString, DataSeries> *externalSeries = nullptr;
-    const SimulationDataOptions *dataOptions = nullptr;
-    const SimulationLookupValues *lookupValues = nullptr;
-    const SimulationLiteralValues *literalValues = nullptr;
-    const SimulationDataPreparationBaseline *baseline = nullptr;
 };
 
 struct SimulationDataPreparationResult {
     std::shared_ptr<const DataSnapshot> dataSnapshot;
     QVector<ModelIssue> issues;
-    int preparedDerivedCount = 0;
-    int reusedDerivedCount = 0;
 };
 
 SimulationDataPreparationResult prepareSimulationDataSnapshot(const SimulationPlan &plan, const Document &document,

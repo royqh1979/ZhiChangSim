@@ -50,18 +50,14 @@ struct CurrentDataPreparation {
     SimulationLiteralValues literals;
 };
 
-CurrentDataPreparation prepareCurrentData(const SimulationCompileResult &compiled, const Document &document,
+CurrentDataPreparation prepareRunData(const SimulationCompileResult &compiled, const Document &document,
     SimulationLiteralValues literals)
 {
     CurrentDataPreparation current;
     current.options = prepareSimulationDataOptions(*compiled.plan, document);
     current.lookups = prepareSimulationLookupValues(*compiled.plan, document);
     current.literals = std::move(literals);
-    const SimulationLiteralValues previousLiterals = compiled.plan->defaultLiteralValues();
-    const SimulationDataPreparationBaseline baseline {compiled.dataSnapshot.get(), compiled.dataOptions.get(),
-        compiled.lookupValues.get(), &previousLiterals};
-    const SimulationDataPreparationContext context {nullptr, current.options.get(), current.lookups.get(),
-        &current.literals, &baseline};
+    const SimulationDataPreparationContext context;
     current.prepared = prepareSimulationDataSnapshot(*compiled.plan, document, context);
     return current;
 }
@@ -76,8 +72,8 @@ private slots:
     void arrays();
     void snapshotLifetimeAndLayout();
     void lookupValuesAndDerivedData();
-    void incrementalPreparationAndDataOptions();
-    void incrementalArrayMissingAndEmptyData();
+    void runDataInitializationAndDataOptions();
+    void runDataInitializationArrayMissingAndEmpty();
     void diagnostics();
 };
 
@@ -226,6 +222,9 @@ void TestDataCompiler::lookupValuesAndDerivedData()
 
     SimulationCompileResult compiled = compileSimulation(document);
     QVERIFY(compiled.plan && compiled.dataSnapshot && compiled.lookupValues);
+    QCOMPARE(compiled.dataSnapshot->size(), 2);
+    QVERIFY(compiled.dataSnapshot->series(0) && compiled.dataSnapshot->series(1));
+    QVERIFY(compiled.dataSnapshot->series(0)->isEmpty() || compiled.dataSnapshot->series(1)->isEmpty());
     const SimulationRun before = SimulationRunner(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions, *compiled.lookupValues).run();
     QCOMPARE(before.series("scaled"), (QVector<double> {2.0, 2.0}));
 
@@ -234,8 +233,7 @@ void TestDataCompiler::lookupValuesAndDerivedData()
         *compiled.plan, document);
     QVERIFY(changedLookups);
     QVERIFY(*changedLookups != *compiled.lookupValues);
-    const SimulationLiteralValues literals;
-    const SimulationDataPreparationContext context {nullptr, compiled.dataOptions.get(), changedLookups.get(), &literals};
+    const SimulationDataPreparationContext context;
     const SimulationDataPreparationResult changedData = prepareSimulationDataSnapshot(*compiled.plan, document, context);
     QVERIFY(changedData.dataSnapshot);
     QVERIFY(changedData.issues.isEmpty());
@@ -247,7 +245,7 @@ void TestDataCompiler::lookupValuesAndDerivedData()
     QCOMPARE(retained.series("scaled"), before.series("scaled"));
 }
 
-void TestDataCompiler::incrementalPreparationAndDataOptions()
+void TestDataCompiler::runDataInitializationAndDataOptions()
 {
     Document document;
     const EntityId a = addRaw(document, "a", {0.0, 1.0, 2.0}, {1.0, 2.0, 3.0});
@@ -274,19 +272,15 @@ void TestDataCompiler::incrementalPreparationAndDataOptions()
     QVERIFY(compiled.plan && compiled.dataSnapshot && compiled.dataOptions && compiled.lookupValues);
     SimulationLiteralValues literals = compiled.plan->defaultLiteralValues();
 
-    CurrentDataPreparation current = prepareCurrentData(compiled, document, literals);
+    CurrentDataPreparation current = prepareRunData(compiled, document, literals);
     QVERIFY(current.options && current.lookups && current.prepared.dataSnapshot);
-    QCOMPARE(current.prepared.preparedDerivedCount, 0);
-    QCOMPARE(current.prepared.reusedDerivedCount, 6);
 
     const auto changedA = DataSeries::create({0.0, 1.0, 2.0}, {2.0, 4.0, 6.0});
     const auto originalA = DataSeries::create({0.0, 1.0, 2.0}, {1.0, 2.0, 3.0});
     QVERIFY(changedA && originalA);
     QVERIFY(document.setRawSeries(a, *changedA));
-    current = prepareCurrentData(compiled, document, literals);
+    current = prepareRunData(compiled, document, literals);
     QVERIFY(current.prepared.dataSnapshot);
-    QCOMPARE(current.prepared.preparedDerivedCount, 4);
-    QCOMPARE(current.prepared.reusedDerivedCount, 2);
     SimulationRun run = SimulationRunner(*compiled.plan, *current.prepared.dataSnapshot, *current.options,
         *current.lookups, current.literals).run();
     QCOMPARE(run.series("a2"), (QVector<double> {4.0, 6.0, 8.0, 10.0, 12.0}));
@@ -297,10 +291,8 @@ void TestDataCompiler::incrementalPreparationAndDataOptions()
 
     QVERIFY(document.setRawSeries(a, *originalA));
     QVERIFY(document.setDataInterpolationMode(a, DataInterpolationMode::HoldBackward));
-    current = prepareCurrentData(compiled, document, literals);
+    current = prepareRunData(compiled, document, literals);
     QVERIFY(current.prepared.dataSnapshot);
-    QCOMPARE(current.prepared.preparedDerivedCount, 3);
-    QCOMPARE(current.prepared.reusedDerivedCount, 3);
     run = SimulationRunner(*compiled.plan, *current.prepared.dataSnapshot, *current.options,
         *current.lookups, current.literals).run();
     QCOMPARE(run.series("a"), (QVector<double> {1.0, 1.0, 2.0, 2.0, 3.0}));
@@ -308,10 +300,8 @@ void TestDataCompiler::incrementalPreparationAndDataOptions()
 
     QVERIFY(document.setDataInterpolationMode(a, DataInterpolationMode::Interpolate));
     QVERIFY(document.setDataInterpolationMode(a2, DataInterpolationMode::HoldBackward));
-    current = prepareCurrentData(compiled, document, literals);
+    current = prepareRunData(compiled, document, literals);
     QVERIFY(current.prepared.dataSnapshot);
-    QCOMPARE(current.prepared.preparedDerivedCount, 1);
-    QCOMPARE(current.prepared.reusedDerivedCount, 5);
     run = SimulationRunner(*compiled.plan, *current.prepared.dataSnapshot, *current.options,
         *current.lookups, current.literals).run();
     QCOMPARE(run.series("total"), (QVector<double> {22.0, 32.0, 44.0, 54.0, 66.0}));
@@ -319,10 +309,8 @@ void TestDataCompiler::incrementalPreparationAndDataOptions()
 
     QVERIFY(document.setDataInterpolationMode(a2, DataInterpolationMode::Interpolate));
     QVERIFY(document.setLookup(multiplier, *changedLookup));
-    current = prepareCurrentData(compiled, document, literals);
+    current = prepareRunData(compiled, document, literals);
     QVERIFY(current.prepared.dataSnapshot);
-    QCOMPARE(current.prepared.preparedDerivedCount, 6);
-    QCOMPARE(current.prepared.reusedDerivedCount, 0);
     run = SimulationRunner(*compiled.plan, *current.prepared.dataSnapshot, *current.options,
         *current.lookups, current.literals).run();
     QCOMPARE(run.series("scaled"), (QVector<double> {3.0, 4.5, 6.0, 7.5, 9.0}));
@@ -330,10 +318,8 @@ void TestDataCompiler::incrementalPreparationAndDataOptions()
     QVERIFY(document.setLookup(multiplier, *initialLookup));
     QVERIFY(document.setEquation(factor, "3"));
     literals.insert(QStringLiteral("factor"), 3.0);
-    current = prepareCurrentData(compiled, document, literals);
+    current = prepareRunData(compiled, document, literals);
     QVERIFY(current.prepared.dataSnapshot);
-    QCOMPARE(current.prepared.preparedDerivedCount, 6);
-    QCOMPARE(current.prepared.reusedDerivedCount, 0);
     run = SimulationRunner(*compiled.plan, *current.prepared.dataSnapshot, *current.options,
         *current.lookups, current.literals).run();
     QCOMPARE(run.series("literal_scaled"), (QVector<double> {3.0, 4.5, 6.0, 7.5, 9.0}));
@@ -344,7 +330,7 @@ void TestDataCompiler::incrementalPreparationAndDataOptions()
     QCOMPARE(retained.series("literal_scaled"), (QVector<double> {2.0, 3.0, 4.0, 5.0, 6.0}));
 }
 
-void TestDataCompiler::incrementalArrayMissingAndEmptyData()
+void TestDataCompiler::runDataInitializationArrayMissingAndEmpty()
 {
     Document arrays;
     QVERIFY(arrays.defineDimension("N", 2));
@@ -363,15 +349,11 @@ void TestDataCompiler::incrementalArrayMissingAndEmptyData()
     arrays.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
     const SimulationCompileResult arrayCompiled = compileSimulation(arrays);
     QVERIFY(arrayCompiled.plan);
-    CurrentDataPreparation current = prepareCurrentData(arrayCompiled, arrays, {});
+    CurrentDataPreparation current = prepareRunData(arrayCompiled, arrays, {});
     QVERIFY(current.prepared.dataSnapshot);
-    QCOMPARE(current.prepared.preparedDerivedCount, 0);
-    QCOMPARE(current.prepared.reusedDerivedCount, 1);
     QVERIFY(arrays.setRawSeries(input, *changedArrays));
-    current = prepareCurrentData(arrayCompiled, arrays, {});
+    current = prepareRunData(arrayCompiled, arrays, {});
     QVERIFY(current.prepared.dataSnapshot);
-    QCOMPARE(current.prepared.preparedDerivedCount, 1);
-    QCOMPARE(current.prepared.reusedDerivedCount, 0);
     const SimulationRun arrayRun = SimulationRunner(*arrayCompiled.plan, *current.prepared.dataSnapshot,
         *current.options, *current.lookups).run();
     QCOMPARE(arrayRun.arraySeries("output").at(0).values(), (QVector<double> {10.0, 12.0}));
@@ -390,10 +372,8 @@ void TestDataCompiler::incrementalArrayMissingAndEmptyData()
     const auto available = DataSeries::create({0.0, 1.0}, {1.0, 3.0});
     QVERIFY(available);
     QVERIFY(missing.setRawSeries(missingInput, *available));
-    current = prepareCurrentData(missingCompiled, missing, {});
+    current = prepareRunData(missingCompiled, missing, {});
     QVERIFY(current.prepared.dataSnapshot);
-    QCOMPARE(current.prepared.preparedDerivedCount, 1);
-    QCOMPARE(current.prepared.reusedDerivedCount, 0);
     const SimulationRun missingRun = SimulationRunner(*missingCompiled.plan, *current.prepared.dataSnapshot,
         *current.options, *current.lookups).run();
     QCOMPARE(missingRun.series("output"), (QVector<double> {2.0, 4.0}));
@@ -408,10 +388,8 @@ void TestDataCompiler::incrementalArrayMissingAndEmptyData()
     const auto populated = DataSeries::create({0.0, 1.0}, {4.0, 6.0});
     QVERIFY(populated);
     QVERIFY(empty.setRawSeries(emptyInput, *populated));
-    current = prepareCurrentData(emptyCompiled, empty, {});
+    current = prepareRunData(emptyCompiled, empty, {});
     QVERIFY(current.prepared.dataSnapshot);
-    QCOMPARE(current.prepared.preparedDerivedCount, 1);
-    QCOMPARE(current.prepared.reusedDerivedCount, 0);
     const SimulationRun populatedRun = SimulationRunner(*emptyCompiled.plan, *current.prepared.dataSnapshot,
         *current.options, *current.lookups).run();
     QCOMPARE(populatedRun.series("output"), (QVector<double> {5.0, 7.0}));

@@ -398,11 +398,7 @@ bool SimulationController::prepareSimulationPlan(const QString &externalDataBase
                 emit errorOccurred(tr("Data or Lookup values do not match the simulation plan."));
                 return false;
             }
-            const SimulationLiteralValues literalValues = currentLiteralValues(m_documentController->document());
-            const SimulationDataPreparationBaseline baseline {m_cachedDataSnapshot.get(), m_cachedDataOptions.get(),
-                m_cachedLookupValues.get(), &m_cachedDataLiteralValues};
-            const SimulationDataPreparationContext context {&loaded.series, dataOptions.get(), lookupValues.get(),
-                &literalValues, &baseline};
+            const SimulationDataPreparationContext context {&loaded.series};
             const SimulationDataPreparationResult prepared = prepareSimulationDataSnapshot(*m_cachedPlan,
                 m_documentController->document(), context);
             if (!prepared.dataSnapshot) {
@@ -414,7 +410,6 @@ bool SimulationController::prepareSimulationPlan(const QString &externalDataBase
             m_cachedDataSnapshot = prepared.dataSnapshot;
             m_cachedDataOptions = std::move(dataOptions);
             m_cachedLookupValues = std::move(lookupValues);
-            m_cachedDataLiteralValues = literalValues;
             m_cachedDataDefinitionRevision = m_documentController->definitionRevision();
             ++m_dataPreparationCount;
         }
@@ -462,7 +457,6 @@ bool SimulationController::prepareSimulationPlan(const QString &externalDataBase
         m_cachedDataOptions = std::move(compiled.dataOptions);
         m_cachedLookupValues = std::move(compiled.lookupValues);
         m_cachedExternalSeries = std::move(externalCompiled.externalSeries);
-        m_cachedDataLiteralValues = currentLiteralValues(m_documentController->document());
         m_cachedDataDefinitionRevision = m_documentController->definitionRevision();
         ++m_dataPreparationCount;
         m_cachedPlanKey = cacheKey;
@@ -474,14 +468,10 @@ bool SimulationController::prepareSimulationPlan(const QString &externalDataBase
         emit errorOccurred(tr("Data or Lookup values do not match the simulation plan."));
         return false;
     }
-    const SimulationLiteralValues literalValues = currentLiteralValues(m_documentController->document());
     const quint64 definitionRevision = m_documentController->definitionRevision();
     if (definitionRevision != m_cachedDataDefinitionRevision || *dataOptions != *m_cachedDataOptions
-        || *lookupValues != *m_cachedLookupValues || literalValues != m_cachedDataLiteralValues) {
-        const SimulationDataPreparationBaseline baseline {m_cachedDataSnapshot.get(), m_cachedDataOptions.get(),
-            m_cachedLookupValues.get(), &m_cachedDataLiteralValues};
-        const SimulationDataPreparationContext context {&m_cachedExternalSeries, dataOptions.get(), lookupValues.get(),
-            &literalValues, &baseline};
+        || *lookupValues != *m_cachedLookupValues) {
+        const SimulationDataPreparationContext context {&m_cachedExternalSeries};
         const SimulationDataPreparationResult prepared = prepareSimulationDataSnapshot(*m_cachedPlan,
             m_documentController->document(), context);
         if (!prepared.dataSnapshot) {
@@ -492,7 +482,6 @@ bool SimulationController::prepareSimulationPlan(const QString &externalDataBase
         m_cachedDataSnapshot = prepared.dataSnapshot;
         m_cachedDataOptions = std::move(dataOptions);
         m_cachedLookupValues = std::move(lookupValues);
-        m_cachedDataLiteralValues = literalValues;
         m_cachedDataDefinitionRevision = definitionRevision;
         ++m_dataPreparationCount;
     }
@@ -950,7 +939,6 @@ void SimulationController::reset()
     m_cachedDataOptions.reset();
     m_cachedLookupValues.reset();
     m_cachedExternalSeries.clear();
-    m_cachedDataLiteralValues.clear();
     m_cachedVariables.clear();
     m_cachedCauses.clear();
     m_cachedPlanKey.reset();

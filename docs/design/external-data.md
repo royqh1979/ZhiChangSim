@@ -1,6 +1,6 @@
 # 外部数据与 GET DATA 协议设计
 
-状态：E1 GET DATA 查询、E2 CSV/TAB/TXT DIRECT 加载、E3 DAT 导入 API 和 E4 DIRECT 多维数组映射已实现；数组 AT TIME/BETWEEN TIMES 查询及分析级外部数据加载已实现，手动 Reload 已移除。DAT 暂无 UI，其它数组统计查询、VDF/VDFX 和 Excel 不在当前实现范围。本文是 [Data 与 NA 目标设计](data-and-na.md) 阶段 E 的展开；外部加载、Data 查询和字符串参数分开推进，不作为一个大功能同时修改。Run DataInitializer 仍为 [后续生命周期目标](analysis-data-lifecycle.md)，尚未实施。
+状态：E1 GET DATA 查询、E2 CSV/TAB/TXT DIRECT 加载、E3 DAT 导入 API 和 E4 DIRECT 多维数组映射已实现；数组 AT TIME/BETWEEN TIMES 查询及分析级外部数据加载已实现，手动 Reload 已移除。DAT 暂无 UI，其它数组统计查询、VDF/VDFX 和 Excel 不在当前实现范围。本文是 [Data 与 NA 目标设计](data-and-na.md) 阶段 E 的展开；外部加载、Data 查询和字符串参数分开推进，不作为一个大功能同时修改。Run DataInitializer 已按 [分析数据生命周期设计](analysis-data-lifecycle.md) 实施；外部输入仍按分析共享，派生结果在每个 Run 初始化时生成。
 
 ## 1. 范围与依据
 
