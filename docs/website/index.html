@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#04070d">
+    <meta name="description" content="ZhiChangSim is an open-source system dynamics workspace for interactive modeling, live simulation, Monte Carlo analysis, and causal understanding.">
+    <title>ZhiChangSim — Interactive System Dynamics</title>
+    <link rel="alternate" hreflang="en" href="./index.html">
+    <link rel="alternate" hreflang="zh-CN" href="./zh-CN.html">
+    <link rel="stylesheet" href="./styles.css">
+    <script src="./script.js" defer></script>
+</head>
+<body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+        <nav class="nav container" aria-label="Primary navigation">
+            <a class="brand" href="#top" aria-label="ZhiChangSim home">
+                <svg class="brand-mark" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+                    <path d="M31.7 12.3A14 14 0 0 0 8 16.5M8.3 27.7A14 14 0 0 0 32 23.5" stroke="#4de8d2" stroke-width="2" stroke-linecap="round"/>
+                    <path d="m27.8 10.8 4.2 1.6-1.3 4.2M12.2 29.2 8 27.6l1.3-4.2" stroke="#4de8d2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    <rect x="12" y="16" width="7" height="8" rx="1.5" stroke="#65a9ff" stroke-width="1.6"/>
+                    <circle cx="27" cy="20" r="4" stroke="#a58bfa" stroke-width="1.6"/>
+                    <path d="M19 20h4" stroke="#eef6ff" stroke-width="1.6"/>
+                </svg>
+                <span>
+                    <span class="brand-name">ZhiChangSim</span>
+                    <span class="brand-subtitle">System Dynamics</span>
+                </span>
+            </a>
+            <button class="nav-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="nav-links">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                </svg>
+            </button>
+            <div class="nav-links" id="nav-links">
+                <a href="#capabilities">Capabilities</a>
+                <a href="#workflow">Workflow</a>
+                <a href="#interoperability">Interoperability</a>
+                <a class="language-link" href="./zh-CN.html" lang="zh-CN" hreflang="zh-CN">中文</a>
+                <a class="nav-github" href="https://github.com/royqh1979/ZhiChangSim" target="_blank" rel="noopener noreferrer">
+                    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .8a11.4 11.4 0 0 0-3.6 22.2c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.8-1.3-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.2 1.2a11.2 11.2 0 0 1 5.8 0C17.1 4 18.1 4.3 18.1 4.3c.7 1.7.3 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A11.4 11.4 0 0 0 12 .8Z"/></svg>
+                    GitHub
+                </a>
+            </div>
+        </nav>
+    </header>
+
+    <main id="main">
+        <section class="hero" id="top">
+            <div class="container hero-layout">
+                <div class="hero-copy">
+                    <div class="eyebrow"><span class="status-dot"></span>Open-source system dynamics</div>
+                    <h1>Understand the system.<span>See change happen.</span></h1>
+                    <p class="hero-lead">Build structure, explore assumptions, and watch behavior unfold. ZhiChangSim connects interactive simulation, rigorous experiments, and causal analysis in one responsive workspace.</p>
+                    <div class="hero-actions">
+                        <a class="button button-primary" href="https://github.com/royqh1979/ZhiChangSim" target="_blank" rel="noopener noreferrer">
+                            Explore on GitHub
+                            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </a>
+                        <a class="button button-secondary" href="#capabilities">Explore capabilities</a>
+                    </div>
+                    <ul class="hero-proof" aria-label="Technology highlights">
+                        <li>C++17 + Qt</li>
+                        <li>Euler / RK4</li>
+                        <li>GPL v3</li>
+                    </ul>
+                </div>
+
+                <div class="hero-visual">
+                    <div class="carousel" data-carousel role="region" aria-roledescription="carousel" aria-label="Product screenshots" tabindex="0">
+                        <div class="carousel-viewport">
+                <figure class="carousel-slide" data-slide role="group" aria-roledescription="slide" aria-label="1 / 5">
+                    <div class="simulation-window">
+                        <div class="window-bar"><span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>MODEL WORKSPACE</span><span class="window-live">01 / 05</span></div>
+                        <img class="app-screenshot" src="./assets/editor-en.png" width="1280" height="800" alt="ZhiChangSim model editor with the WFINV stock-and-flow diagram">
+                    </div>
+                    <figcaption><strong>Model workspace</strong><span>Build and organize stock-and-flow structure.</span></figcaption>
+                </figure>
+                <figure class="carousel-slide" data-slide role="group" aria-roledescription="slide" aria-label="2 / 5" hidden>
+                    <div class="simulation-window">
+                        <div class="window-bar"><span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>LIVE SIMULATION</span><span class="window-live">02 / 05</span></div>
+                        <img class="app-screenshot" src="./assets/live-en.png" width="1280" height="800" alt="Live simulation with Workforce baseline and Live curves">
+                    </div>
+                    <figcaption><strong>Live simulation</strong><span>Compare the latest Live result with a named Run.</span></figcaption>
+                </figure>
+                <figure class="carousel-slide" data-slide role="group" aria-roledescription="slide" aria-label="3 / 5" hidden>
+                    <div class="simulation-window">
+                        <div class="window-bar"><span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>RUN COMPARISON</span><span class="window-live">03 / 05</span></div>
+                        <img class="app-screenshot" src="./assets/runs-en.png" width="1280" height="800" alt="Two persistent Runs compared in an aligned data table">
+                    </div>
+                    <figcaption><strong>Run comparison</strong><span>Inspect aligned time-series data across persistent Runs.</span></figcaption>
+                </figure>
+                <figure class="carousel-slide" data-slide role="group" aria-roledescription="slide" aria-label="4 / 5" hidden>
+                    <div class="simulation-window">
+                        <div class="window-bar"><span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>MONTE CARLO</span><span class="window-live">04 / 05</span></div>
+                        <img class="app-screenshot" src="./assets/monte-carlo-en.png" width="1280" height="800" alt="Monte Carlo Workforce histogram with 2000 successful samples">
+                    </div>
+                    <figcaption><strong>Monte Carlo</strong><span>Explore parameter uncertainty through real distribution results.</span></figcaption>
+                </figure>
+                <figure class="carousel-slide" data-slide role="group" aria-roledescription="slide" aria-label="5 / 5" hidden>
+                    <div class="simulation-window">
+                        <div class="window-bar"><span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>INTERACTIVE SIMULATION</span><span class="window-live">05 / 05</span></div>
+                        <img class="app-screenshot" src="./assets/interactive-en.png" width="1280" height="800" alt="Interactive simulation at step 80 with current values on the canvas">
+                    </div>
+                    <figcaption><strong>Interactive simulation</strong><span>Step through time and inspect current values on the canvas.</span></figcaption>
+                </figure>
+                        </div>
+                        <div class="carousel-controls">
+                            <button class="carousel-arrow" type="button" data-prev aria-label="Previous screenshot"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m15 5-7 7 7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                            <div class="carousel-dots" role="group" aria-label="Choose screenshot"><button class="carousel-dot is-active" type="button" data-slide-to="0" aria-label="Show screenshot 1" aria-current="true"></button>
+<button class="carousel-dot" type="button" data-slide-to="1" aria-label="Show screenshot 2" aria-current="false"></button>
+<button class="carousel-dot" type="button" data-slide-to="2" aria-label="Show screenshot 3" aria-current="false"></button>
+<button class="carousel-dot" type="button" data-slide-to="3" aria-label="Show screenshot 4" aria-current="false"></button>
+<button class="carousel-dot" type="button" data-slide-to="4" aria-label="Show screenshot 5" aria-current="false"></button></div>
+                            <span class="carousel-count" aria-live="polite"><span data-current>1</span> / 5</span>
+                            <button class="carousel-arrow" type="button" data-next aria-label="Next screenshot"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 5 7 7-7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <div class="signal-strip" aria-label="Workflow summary">
+            <div class="container signal-grid">
+                <div class="signal-item">
+                    <span class="signal-index">01</span>
+                    <span><span class="signal-title">Model the structure</span><span class="signal-description">Stocks, flows, feedback, and equations</span></span>
+                </div>
+                <div class="signal-item">
+                    <span class="signal-index">02</span>
+                    <span><span class="signal-title">Explore the behavior</span><span class="signal-description">Live inputs, step control, and experiments</span></span>
+                </div>
+                <div class="signal-item">
+                    <span class="signal-index">03</span>
+                    <span><span class="signal-title">Explain the outcome</span><span class="signal-description">Runs, distributions, causes, and loops</span></span>
+                </div>
+            </div>
+        </div>
+
+        <section class="section" id="capabilities">
+            <div class="container">
+                <div class="section-heading">
+                    <div>
+                        <div class="section-kicker">One connected workspace</div>
+                        <h2>From “what if?” to “here is why.”</h2>
+                    </div>
+                    <p class="section-intro">Move between structure, behavior, and evidence without breaking your train of thought. Every analysis stays connected to the model you are building.</p>
+                </div>
+                <div class="feature-grid">
+                    <article class="feature-card feature-card-wide">
+                        <span class="feature-number">01</span>
+                        <h3>Interactive by design</h3>
+                        <p>Adjust scalar Stocks, Flows, and Variables directly on the canvas. Move forward or backward through time, inspect edit history, and preserve a finished exploration as a Snapshot.</p>
+                        <div class="mini-sliders" aria-hidden="true">
+                            <div class="mini-slider-row"><label>Hiring rate</label><span class="mini-track" style="--value: 64%"></span><output>12.5</output></div>
+                            <div class="mini-slider-row"><label>Adjustment</label><span class="mini-track" style="--value: 38%"></span><output>0.8</output></div>
+                        </div>
+                    </article>
+                    <article class="feature-card feature-card-narrow">
+                        <span class="feature-number">02</span>
+                        <h3>Live simulation</h3>
+                        <p>Drag a slider and let the latest result catch up with your thinking. Named Runs and Live curves stay together, ready for immediate comparison.</p>
+                    </article>
+                    <article class="feature-card feature-card-narrow">
+                        <span class="feature-number">03</span>
+                        <h3>Monte Carlo distributions</h3>
+                        <p>Assign a distribution to each parameter, then inspect summaries, histograms, box plots, and time-quantile bands. Export cases and statistics to CSV.</p>
+                        <div class="distribution" aria-hidden="true">
+                            <i style="--h: 12%"></i><i style="--h: 22%"></i><i style="--h: 40%"></i><i style="--h: 66%"></i><i style="--h: 88%"></i><i style="--h: 100%"></i><i style="--h: 82%"></i><i style="--h: 57%"></i><i style="--h: 32%"></i><i style="--h: 16%"></i>
+                        </div>
+                    </article>
+                    <article class="feature-card feature-card-wide">
+                        <span class="feature-number">04</span>
+                        <h3>Evidence that stays traceable</h3>
+                        <p>Compare persistent named Runs on shared charts and tables. Canvas Charts, run-specific colors, input tooltips, and complete result histories keep every conclusion connected to its inputs.</p>
+                    </article>
+                    <article class="feature-card">
+                        <span class="feature-number">05</span>
+                        <h3>Causal understanding</h3>
+                        <p>Trace causes and uses, inspect causal chains, identify feedback loops, and check units without leaving the model.</p>
+                    </article>
+                    <article class="feature-card">
+                        <span class="feature-number">06</span>
+                        <h3>Multiple perspectives</h3>
+                        <p>Organize independent Views, Layers, Charts, and Slider Groups. Build both stock-and-flow and causal-loop diagrams.</p>
+                    </article>
+                    <article class="feature-card">
+                        <span class="feature-number">07</span>
+                        <h3>A capable engine</h3>
+                        <p>Run scalar and array models with Euler or RK4 integration, rich built-in functions, external data, delays, queues, and lookups.</p>
+                    </article>
+                </div>
+            </div>
+        </section>
+
+        <section class="section workflow-section" id="workflow">
+            <div class="container workflow-layout">
+                <div class="workflow-copy">
+                    <div class="section-kicker">A continuous analysis loop</div>
+                    <h2>The model is not a black box.</h2>
+                    <p class="section-intro">ZhiChangSim keeps structure, inputs, results, and explanations in the same loop. Explore freely without losing the provenance of an answer.</p>
+                </div>
+                <ol class="workflow-steps">
+                    <li class="workflow-step">
+                        <span class="step-index">01</span>
+                        <div><h3>Describe the system</h3><p>Create model elements, connect feedback, define equations, and organize multiple views.</p></div>
+                    </li>
+                    <li class="workflow-step">
+                        <span class="step-index">02</span>
+                        <div><h3>Interrogate assumptions</h3><p>Change inputs live, step through interactive sessions, or sample parameter uncertainty.</p></div>
+                    </li>
+                    <li class="workflow-step">
+                        <span class="step-index">03</span>
+                        <div><h3>Compare what happened</h3><p>Inspect curves, data tables, distributions, and persistent Run histories.</p></div>
+                    </li>
+                    <li class="workflow-step">
+                        <span class="step-index">04</span>
+                        <div><h3>Return to the mechanism</h3><p>Follow causal links and feedback loops back to the structure that produced the behavior.</p></div>
+                    </li>
+                </ol>
+            </div>
+        </section>
+
+        <section class="section" id="interoperability">
+            <div class="container interop-layout">
+                <div class="interop-copy">
+                    <div class="section-kicker">Open formats. Durable work.</div>
+                    <h2>Your models remain yours.</h2>
+                    <p class="section-intro">A native document preserves the complete workspace. Open interchange formats help models move between tools without making the application a closed destination.</p>
+                    <ul class="format-list">
+                        <li><strong>QDS</strong><span>Native model, layout, views, and workspace in one document</span></li>
+                        <li><strong>XMILE</strong><span>Uncompressed XML import and export for interoperability</span></li>
+                        <li><strong>MDL</strong><span>Vensim model import, including equations, sketches, and GAME inputs</span></li>
+                        <li><strong>CSV</strong><span>Persistent Run data, experiment cases, and statistical output</span></li>
+                    </ul>
+                </div>
+                <div class="file-visual" aria-label="Illustration of a native model document">
+                    <div class="file-header"><span>model.qds</span><span>NATIVE DOCUMENT</span></div>
+                    <ul class="file-tree">
+                        <li><span>document.xml</span><small>MODEL + WORKSPACE</small></li>
+                        <li><span>├─ model / equations</span><small>SEMANTICS</small></li>
+                        <li><span>├─ views / layers</span><small>LAYOUT</small></li>
+                        <li><span>├─ charts / sliders</span><small>EXPLORATION</small></li>
+                        <li><span>└─ simulation settings</span><small>EXECUTION</small></li>
+                        <li><span class="file-accent">runs / analysis → CSV</span><small>OPEN OUTPUT</small></li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+
+        <section class="section open-section">
+            <div class="container">
+                <div class="open-panel">
+                    <div class="section-kicker">Free to inspect. Free to extend.</div>
+                    <h2>Open by construction.</h2>
+                    <p>ZhiChangSim is built with C++ and Qt, released under GPL v3. Read the engine, inspect the model format, run the tests, or shape the next capability.</p>
+                    <div class="hero-actions">
+                        <a class="button button-primary" href="https://github.com/royqh1979/ZhiChangSim" target="_blank" rel="noopener noreferrer">
+                            View source on GitHub
+                            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </a>
+                        <a class="button button-secondary" href="https://github.com/royqh1979/ZhiChangSim/blob/master/LICENSE" target="_blank" rel="noopener noreferrer">Read the license</a>
+                    </div>
+                    <div class="license-note">C++17 · Qt 5 Widgets · GNU GPL v3</div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <div class="footer-top">
+                <div>
+                    <a class="brand" href="#top" aria-label="Back to top">
+                        <svg class="brand-mark" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+                            <path d="M31.7 12.3A14 14 0 0 0 8 16.5M8.3 27.7A14 14 0 0 0 32 23.5" stroke="#4de8d2" stroke-width="2" stroke-linecap="round"/>
+                            <path d="m27.8 10.8 4.2 1.6-1.3 4.2M12.2 29.2 8 27.6l1.3-4.2" stroke="#4de8d2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                            <rect x="12" y="16" width="7" height="8" rx="1.5" stroke="#65a9ff" stroke-width="1.6"/>
+                            <circle cx="27" cy="20" r="4" stroke="#a58bfa" stroke-width="1.6"/>
+                            <path d="M19 20h4" stroke="#eef6ff" stroke-width="1.6"/>
+                        </svg>
+                        <span><span class="brand-name">ZhiChangSim</span><span class="brand-subtitle">知常仿真</span></span>
+                    </a>
+                    <p class="footer-tagline">Understanding enduring patterns before acting on the system.</p>
+                </div>
+                <div class="footer-links">
+                    <a href="https://github.com/royqh1979/ZhiChangSim" target="_blank" rel="noopener noreferrer">Source</a>
+                    <a href="https://github.com/royqh1979/ZhiChangSim/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+                    <a href="https://github.com/royqh1979/ZhiChangSim/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+                    <a href="./zh-CN.html" lang="zh-CN" hreflang="zh-CN">中文网站</a>
+                </div>
+            </div>
+            <div class="footer-bottom">
+                <span>© <span data-year>2026</span> ZhiChangSim contributors</span>
+                <span>STRUCTURE → BEHAVIOR → UNDERSTANDING</span>
+            </div>
+        </div>
+    </footer>
+</body>
+</html>
