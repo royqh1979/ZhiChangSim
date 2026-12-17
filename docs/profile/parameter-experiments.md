@@ -73,9 +73,9 @@ Monte Carlo 校验和为：矩阵 `109993.88056474512`，执行摘要 `88935385.
 
 ## Monte Carlo 参数配置持久化 Profile
 
-使用 `profile-monte-carlo-settings <iterations> <parameterCount>` 测量包含指定数量 Literal 的 Document 及其 Monte Carlo 配置 XML 写读。每个参数有独立 Normal 参数和截断，rate0 改为模型 Lookup 分布，覆盖引用恢复与完整设置相等校验。
+使用 `profile-monte-carlo-settings <iterations> <parameterCount>` 测量包含指定数量 Literal 的 Document 及其 Monte Carlo 配置 XML 写读。每个参数有独立 Normal 参数和截断，rate0 改为 Piecewise PDF + ModelLookup，rate1 改为 ECDF + InlineTable，覆盖引用、内联表格恢复与完整设置相等校验。所有数值参数按现行规则显式声明 Model Parameter。
 
-本次 `100 1000` 在 Windows 11、Qt 5.15.18 静态 Release、MinGW GCC 8.1 前台运行：XML 278483 bytes，写入 5.65232 ms/迭代，读取并恢复完整 Document 226.056 ms/迭代，checksum `5174925`。读取包含全部模型元素恢复、公式重建和默认 View/Workspace，不是仅配置节的解析时间。该基线未发现需要在本功能中额外引入配置缓存或平行模型的证据。
+本次 `100 1000` 在 Windows 11、Qt 5.15.18 静态 Release、MinGW GCC 8.1 前台运行：XML 295737 bytes，写入 5.88263 ms/迭代，读取并恢复完整 Document 228.54 ms/迭代，checksum `5174899.8999999911`。读取包含全部模型元素恢复、公式重建和默认 View/Workspace，不是仅配置节的解析时间。该基线未发现需要在本功能中额外引入配置缓存或平行模型的证据。
 
 ## 2026-12-14 零参数与逐 Case 随机种子
 
@@ -86,3 +86,13 @@ Monte Carlo 校验和为：矩阵 `109993.88056474512`，执行摘要 `88935385.
 显式开启 `QDS_PROFILE_EXPERIMENT_TIMING=ON` 后，零参数标准行（5×16 Case、1000 步）总执行 5.99406 ms/迭代，Case self-time 4.97854 ms、摘要 0.01858 ms、分布 0.96236 ms、矩阵 0.00112 ms；无基准，通知 16 次，保存 16016 个序列标量，执行/分布 checksum 分别为 `168.81982334928412` 和 `4969.4033256674502`。
 
 同一插桩构建的 `3 100 2 2 10000` 中，有参数 Monte Carlo 总执行 874.145 ms、Case self-time 553.455 ms、分布 291.436 ms；LHS 总执行 872.518 ms。与历史 Monte Carlo 810.420 ms 和 LHS 823.442 ms 的同向差异不作为当前代码回退证据。零参数内部随机行总执行 534.972 ms、Case self-time 417.769 ms、摘要 2.550 ms、分布 107.266 ms、矩阵 0.025533 ms，10000 Case/通知、无基准，执行/分布 checksum 为 `60129.624286182843` / `309.28724528905468`。没有发现重复编译、额外基准 Run 或新增整条序列复制；系统随机调用没有形成可辨识的异常开销。测量结束后已将插桩恢复为 OFF 并重建。
+
+## 2026-12-17 表格分布与模型 Lookup 来源
+
+`profile-experiment` 新增 `monte_carlo_table_inline` 和 `monte_carlo_table_lookup`。两行使用相同 Frequency Table/ECDF/Piecewise PDF 参数、designSeed=42 和 runSeed=123456；后者只把表格来源替换为模型元素 nameKey。工具逐轮比较完整 Case 矩阵，不一致即以错误码退出，并继续比较执行与分布 checksum。
+
+普通 Release、插桩 OFF 的 `5 1000 8 4` 结果：Inline/Model Lookup 矩阵分别为 0.033620/0.038600 ms 每迭代，总执行 inclusive 为 17.0973/17.1494 ms，分布聚合为 3.30600/3.57086 ms。两者每迭代 16 Case、16 次通知、无基准 Run，矩阵 checksum 均为 `634.67872514267856`，执行 checksum 均为 `15900247.739738107`，分布 checksum 均为 `1588808.35716428`。每轮 128 个数值样本的表格解析没有产生可辨识的矩阵主导成本。
+
+`1 100 2 2 10000` 复测中，Inline/Model Lookup 矩阵为 2.82620/4.72470 ms，总执行 inclusive 为 762.587/760.145 ms，分布聚合为 185.626/181.287 ms；两者均为 10000 Case/通知、保存 6060000 个序列标量，三项 checksum 分别一致为 `19977.799999999937`、`16263261.199999966`、`2527.3317800000409`。引用解析矩阵耗时绝对值仍远低于完整 Run 和聚合，单次墙钟大小关系不作为优化依据。当前按样本构造 Frequency 累计扫描或 Piecewise PDF CDF，没有证据支持提前增加跨 Case CDF 缓存；后续 Lookup 分类选择仍需复测表格来源解析次数。
+
+设置 Profile 同步覆盖 InlineTable/ModelLookup QDS 往返，结果见上一节。所有新场景均保留完整 Case/Run 与精确分布协议，没有引入额外基准 Run、文件读取或第二份 Lookup 权威。最终 Release `all-test-targets`/`all-profile-targets` 构建及 CTest 60/60 通过（99.42 秒），Debug `all-test-targets` 构建及 CTest 60/60 通过（74.71 秒）；翻译 878 finished、0 unfinished。

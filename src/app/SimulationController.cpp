@@ -566,8 +566,10 @@ bool SimulationController::startExperiment(const ExperimentSpec &spec, const QSt
     if (!prepareSimulationPlan(externalDataBaseDirectory, AnalysisPreparation::New))
         return false;
     m_taskKind = TaskKind::Experiment;
-    auto request = std::make_shared<ExperimentRunRequest>(m_cachedPlan, m_cachedDataSnapshot, m_cachedDataOptions, m_cachedLookupValues, spec,
-        currentLiteralValues(m_documentController->document()));
+    ExperimentSpec resolvedSpec = spec;
+    resolvedSpec.distributionTables = distributionTableValues(m_documentController->document());
+    auto request = std::make_shared<ExperimentRunRequest>(m_cachedPlan, m_cachedDataSnapshot, m_cachedDataOptions, m_cachedLookupValues,
+        std::move(resolvedSpec), currentLiteralValues(m_documentController->document()));
     m_cancelRequested = std::make_shared<std::atomic_bool>(false);
     const quint64 generation = ++m_generation;
     auto *thread = new QThread(this);
@@ -594,8 +596,10 @@ std::shared_ptr<const ExperimentResult> SimulationController::runExperimentSync(
     if (!prepareSimulationPlan(externalDataBaseDirectory, AnalysisPreparation::New))
         return {};
     m_taskKind = TaskKind::Experiment;
-    const auto request = std::make_shared<ExperimentRunRequest>(m_cachedPlan, m_cachedDataSnapshot, m_cachedDataOptions, m_cachedLookupValues, spec,
-        currentLiteralValues(m_documentController->document()));
+    ExperimentSpec resolvedSpec = spec;
+    resolvedSpec.distributionTables = distributionTableValues(m_documentController->document());
+    const auto request = std::make_shared<ExperimentRunRequest>(m_cachedPlan, m_cachedDataSnapshot, m_cachedDataOptions, m_cachedLookupValues,
+        std::move(resolvedSpec), currentLiteralValues(m_documentController->document()));
     m_cancelRequested = std::make_shared<std::atomic_bool>(false);
     const quint64 generation = ++m_generation;
     const auto cancelFlag = m_cancelRequested;
@@ -612,8 +616,8 @@ std::shared_ptr<const ExperimentResult> SimulationController::runExperimentSync(
         emit experimentProgress(completed, total);
         QCoreApplication::processEvents();
     };
-    const ExperimentResult result = evaluateExperiment(*request->plan, *request->dataSnapshot, *request->dataOptions, *request->lookupValues, spec,
-        request->literalValues, cancelled, progress);
+    const ExperimentResult result = evaluateExperiment(*request->plan, *request->dataSnapshot, *request->dataOptions, *request->lookupValues,
+        request->spec, request->literalValues, cancelled, progress);
     if (guard.isNull() || generation != m_generation)
         return {};
     m_activeRequest.reset();

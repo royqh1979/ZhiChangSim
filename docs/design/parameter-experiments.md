@@ -1,6 +1,6 @@
 # 参数扫描、分布计算与优化设计
 
-状态：参数扫描执行器已实现（Independent/Cartesian；Core 执行器同时支持 MC/LHS 矩阵与执行），扫描 UI 设计见 [参数扫描 UI 设计](parameter-experiment-ui.md)，待评审。Monte Carlo 数值独立分布主流程已实施；表格型分布来源与 Lookup 分类参数为新增目标设计，尚未实施，见 [Monte Carlo 分布计算设计](monte-carlo-analysis.md)；优化功能未实现。执行器细节见 [参数实验执行器设计](parameter-experiment-executor.md)。
+状态：参数扫描执行器已实现（Independent/Cartesian；Core 执行器同时支持 MC/LHS 矩阵与执行），扫描 UI 设计见 [参数扫描 UI 设计](parameter-experiment-ui.md)，待评审。Monte Carlo 数值独立分布主流程及表格型分布的 InlineTable/ModelLookup 来源已实施；Lookup 分类参数为新增目标设计，尚未实施，见 [Monte Carlo 分布计算设计](monte-carlo-analysis.md)；优化功能未实现。执行器细节见 [参数实验执行器设计](parameter-experiment-executor.md)。
 
 ## 1. 三个功能族的定位
 

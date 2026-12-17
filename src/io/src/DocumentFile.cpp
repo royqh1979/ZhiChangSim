@@ -524,7 +524,9 @@ QString distributionKindName(core::DistributionKind kind)
     case core::DistributionKind::Binomial: return QStringLiteral("binomial");
     case core::DistributionKind::NegativeBinomial: return QStringLiteral("negative-binomial");
     case core::DistributionKind::Poisson: return QStringLiteral("poisson");
-    case core::DistributionKind::Lookup: return QStringLiteral("lookup");
+    case core::DistributionKind::FrequencyTable: return QStringLiteral("frequency-table");
+    case core::DistributionKind::Ecdf: return QStringLiteral("ecdf");
+    case core::DistributionKind::PiecewisePdf: return QStringLiteral("piecewise-pdf");
     }
     return {};
 }
@@ -549,12 +551,19 @@ void writeNativeMonteCarlo(QXmlStreamWriter &writer, const core::Document &docum
             writer.writeAttribute(QStringLiteral("truncate-min"), QString::number(*spec.truncateMinimum, 'g', 17));
         if (spec.truncateMaximum)
             writer.writeAttribute(QStringLiteral("truncate-max"), QString::number(*spec.truncateMaximum, 'g', 17));
-        if (spec.lookup) {
-            for (const core::ModelElement &element : document.model().elements()) {
-                if (element.lookup() && *element.lookup() == *spec.lookup) {
-                    writer.writeAttribute(QStringLiteral("lookup"), element.nameKey());
-                    break;
+        if (spec.table) {
+            if (const auto *reference = std::get_if<core::DistributionLookupReference>(&*spec.table)) {
+                writer.writeAttribute(QStringLiteral("lookup"), reference->nameKey);
+            } else {
+                const auto &table = std::get<core::DistributionTable>(*spec.table);
+                QStringList x;
+                QStringList y;
+                for (int index = 0; index < table.x.size(); ++index) {
+                    x.push_back(QString::number(table.x[index], 'g', 17));
+                    y.push_back(QString::number(table.y[index], 'g', 17));
                 }
+                writer.writeAttribute(QStringLiteral("table-x"), x.join(','));
+                writer.writeAttribute(QStringLiteral("table-y"), y.join(','));
             }
         }
         writer.writeEndElement();
@@ -1331,8 +1340,7 @@ bool parseNativeSimulation(QXmlStreamReader &reader, core::Document &document, Q
     return true;
 }
 
-bool parseNativeMonteCarlo(QXmlStreamReader &reader, core::MonteCarloSettings &settings,
-    QHash<QString, QString> &lookupReferences, QString *errorMessage)
+bool parseNativeMonteCarlo(QXmlStreamReader &reader, core::MonteCarloSettings &settings, QString *errorMessage)
 {
     const QXmlStreamAttributes attributes = reader.attributes();
     bool sampleCountOk = true;
@@ -1356,13 +1364,17 @@ bool parseNativeMonteCarlo(QXmlStreamReader &reader, core::MonteCarloSettings &s
         core::DistributionSpec spec;
         const QString kind = parameter.value(QStringLiteral("kind")).toString();
         bool foundKind = false;
-        for (int raw = 0; raw <= static_cast<int>(core::DistributionKind::Lookup); ++raw) {
+        for (int raw = 0; raw <= static_cast<int>(core::DistributionKind::PiecewisePdf); ++raw) {
             const auto candidate = static_cast<core::DistributionKind>(raw);
             if (distributionKindName(candidate) == kind) {
                 spec.kind = candidate;
                 foundKind = true;
                 break;
             }
+        }
+        if (!foundKind && kind == QStringLiteral("lookup")) {
+            spec.kind = core::DistributionKind::PiecewisePdf;
+            foundKind = true;
         }
         const QString name = parameter.value(QStringLiteral("name")).toString();
         const QStringList values = parameter.value(QStringLiteral("values")).toString().split(',', Qt::SkipEmptyParts);
@@ -1382,8 +1394,26 @@ bool parseNativeMonteCarlo(QXmlStreamReader &reader, core::MonteCarloSettings &s
             spec.truncateMaximum = parameter.value(QStringLiteral("truncate-max")).toDouble(&ok);
             valid = valid && ok;
         }
-        if (parameter.hasAttribute(QStringLiteral("lookup")))
-            lookupReferences.insert(name, parameter.value(QStringLiteral("lookup")).toString());
+        const bool hasInlineTable = parameter.hasAttribute(QStringLiteral("table-x"))
+            || parameter.hasAttribute(QStringLiteral("table-y"));
+        if (hasInlineTable) {
+            core::DistributionTable table;
+            const QStringList x = parameter.value(QStringLiteral("table-x")).toString().split(',', Qt::SkipEmptyParts);
+            const QStringList y = parameter.value(QStringLiteral("table-y")).toString().split(',', Qt::SkipEmptyParts);
+            valid = valid && !x.isEmpty() && x.size() == y.size();
+            for (int index = 0; index < x.size() && index < y.size(); ++index) {
+                bool xOk = false;
+                bool yOk = false;
+                table.x.push_back(x[index].toDouble(&xOk));
+                table.y.push_back(y[index].toDouble(&yOk));
+                valid = valid && xOk && yOk;
+            }
+            spec.table = std::move(table);
+        }
+        if (parameter.hasAttribute(QStringLiteral("lookup"))) {
+            valid = valid && !hasInlineTable;
+            spec.table = core::DistributionLookupReference {parameter.value(QStringLiteral("lookup")).toString()};
+        }
         if (!valid || settings.parameters.contains(name)) {
             setError(errorMessage, translate("The QDS Monte Carlo settings are invalid."));
             return false;
@@ -1976,7 +2006,6 @@ bool parseNativeXmlV2(const QByteArray &xml, core::Document &document, Workspace
     QVector<core::ConditionalAssertionData> assertions;
     bool assertionsSeen = false;
     core::MonteCarloSettings monteCarloSettings;
-    QHash<QString, QString> monteCarloLookupReferences;
     bool monteCarloSeen = false;
     bool interactiveSimulationSeen = false;
     std::unordered_set<quint64> uniqueUids;
@@ -2036,8 +2065,7 @@ bool parseNativeXmlV2(const QByteArray &xml, core::Document &document, Workspace
             continue;
         }
         if (reader.name() == QStringLiteral("monte-carlo")) {
-            if (monteCarloSeen || !parseNativeMonteCarlo(reader, monteCarloSettings,
-                    monteCarloLookupReferences, errorMessage))
+            if (monteCarloSeen || !parseNativeMonteCarlo(reader, monteCarloSettings, errorMessage))
                 return false;
             monteCarloSeen = true;
             continue;
@@ -2107,14 +2135,6 @@ bool parseNativeXmlV2(const QByteArray &xml, core::Document &document, Workspace
             setError(errorMessage, translate("The QDS assertions are invalid."));
             return false;
         }
-    }
-    for (auto it = monteCarloLookupReferences.constBegin(); it != monteCarloLookupReferences.constEnd(); ++it) {
-        const core::ModelElement *lookup = parsed.findByNameKey(it.value());
-        if (!lookup || !lookup->lookup()) {
-            setError(errorMessage, translate("The QDS Monte Carlo settings are invalid."));
-            return false;
-        }
-        monteCarloSettings.parameters[it.key()].lookup = *lookup->lookup();
     }
     if (monteCarloSeen && !parsed.setMonteCarloSettings(monteCarloSettings)) {
         setError(errorMessage, translate("The QDS Monte Carlo settings are invalid."));

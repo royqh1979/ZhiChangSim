@@ -10,6 +10,12 @@
 class QComboBox;
 class QLabel;
 
+struct LookupTableOption {
+    QString nameKey;
+    QString displayName;
+    qds::core::LookupDefinition definition;
+};
+
 class ParameterDistributionEditor : public QWidget
 {
     Q_OBJECT
@@ -19,9 +25,9 @@ public:
         const std::optional<qds::core::SimulationRange> &range = std::nullopt, QWidget *parent = nullptr);
 
     qds::core::DistributionSpec spec() const { return m_spec; }
-    void setSpec(const qds::core::DistributionSpec &spec, const QString &lookupName = {});
+    void setSpec(const qds::core::DistributionSpec &spec);
     QComboBox *takeKindCombo();
-    void setLookupDefinitions(const QVector<QPair<QString, qds::core::LookupDefinition>> &definitions);
+    void setLookupDefinitions(const QVector<LookupTableOption> &definitions);
 
 signals:
     void specChanged();
@@ -37,6 +43,5 @@ private:
     QComboBox *m_kind;
     QLabel *m_summary;
     qds::core::DistributionSpec m_spec;
-    QString m_lookupName;
-    QVector<QPair<QString, qds::core::LookupDefinition>> m_lookupDefinitions;
+    QVector<LookupTableOption> m_lookupDefinitions;
 };

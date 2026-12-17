@@ -146,7 +146,7 @@ MonteCarloDialog::MonteCarloDialog(DocumentController *document, SimulationContr
 
     QVector<const ModelElement *> parameters;
     QVector<const ModelElement *> outputs;
-    QVector<QPair<QString, LookupDefinition>> lookupDefinitions;
+    QVector<LookupTableOption> lookupDefinitions;
     QSet<QString> includedParameters;
     if (m_document) {
         for (const ModelElement &element : m_document->document().model().elements()) {
@@ -160,7 +160,7 @@ MonteCarloDialog::MonteCarloDialog(DocumentController *document, SimulationContr
                 outputs.push_back(&element);
             }
             if (element.lookup())
-                lookupDefinitions.push_back({element.displayName(), *element.lookup()});
+                lookupDefinitions.push_back({element.nameKey(), element.displayName(), *element.lookup()});
         }
     }
     const auto byName = [](const ModelElement *left, const ModelElement *right) {
@@ -198,14 +198,8 @@ MonteCarloDialog::MonteCarloDialog(DocumentController *document, SimulationContr
             available ? element->parameterRange() : std::nullopt, m_parameters);
         editor->setLookupDefinitions(lookupDefinitions);
         const auto saved = m_document->document().monteCarloSettings().parameters.constFind(nameKey);
-        if (saved != m_document->document().monteCarloSettings().parameters.constEnd()) {
-            QString lookupName;
-            for (const auto &definition : lookupDefinitions) {
-                if (saved->lookup && definition.second == *saved->lookup)
-                    lookupName = definition.first;
-            }
-            editor->setSpec(saved.value(), lookupName);
-        }
+        if (saved != m_document->document().monteCarloSettings().parameters.constEnd())
+            editor->setSpec(saved.value());
         connect(editor, &ParameterDistributionEditor::specChanged, this, &MonteCarloDialog::persistSettings);
         m_parameters->setCellWidget(row, 1, editor->takeKindCombo());
         m_parameters->setCellWidget(row, 2, editor);

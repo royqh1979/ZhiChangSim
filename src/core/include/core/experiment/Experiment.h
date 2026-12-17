@@ -35,6 +35,7 @@ struct ExperimentSpec {
     int sampleCount = 0;
     std::optional<quint32> designSeed;
     std::optional<quint32> runSeed;
+    DistributionTableValues distributionTables;
 };
 
 struct ExperimentMatrix {

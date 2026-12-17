@@ -1,14 +1,15 @@
 #pragma once
 
-#include <core/Lookup.h>
-
 #include <QHash>
 #include <QVector>
 
 #include <optional>
 #include <random>
+#include <variant>
 
 namespace qds::core {
+
+class Document;
 
 enum class DistributionKind {
     Fixed,
@@ -25,19 +26,39 @@ enum class DistributionKind {
     Binomial,
     NegativeBinomial,
     Poisson,
-    Lookup
+    FrequencyTable,
+    Ecdf,
+    PiecewisePdf
 };
+
+struct DistributionTable {
+    QVector<double> x;
+    QVector<double> y;
+
+    bool operator==(const DistributionTable &other) const { return x == other.x && y == other.y; }
+    bool operator!=(const DistributionTable &other) const { return !(*this == other); }
+};
+
+struct DistributionLookupReference {
+    QString nameKey;
+
+    bool operator==(const DistributionLookupReference &other) const { return nameKey == other.nameKey; }
+    bool operator!=(const DistributionLookupReference &other) const { return !(*this == other); }
+};
+
+using DistributionTableSource = std::variant<DistributionTable, DistributionLookupReference>;
+using DistributionTableValues = QHash<QString, DistributionTable>;
 
 struct DistributionSpec {
     DistributionKind kind = DistributionKind::Fixed;
     QVector<double> parameters;
-    std::optional<LookupDefinition> lookup;
+    std::optional<DistributionTableSource> table;
     std::optional<double> truncateMinimum;
     std::optional<double> truncateMaximum;
 
     bool operator==(const DistributionSpec &other) const
     {
-        return kind == other.kind && parameters == other.parameters && lookup == other.lookup
+        return kind == other.kind && parameters == other.parameters && table == other.table
             && truncateMinimum == other.truncateMinimum && truncateMaximum == other.truncateMaximum;
     }
     bool operator!=(const DistributionSpec &other) const { return !(*this == other); }
@@ -54,7 +75,9 @@ struct MonteCarloSettings {
     bool operator!=(const MonteCarloSettings &other) const { return !(*this == other); }
 };
 
-QString validateDistributionSpec(const DistributionSpec &spec);
-std::optional<double> sampleDistribution(const DistributionSpec &spec, std::mt19937 &engine);
+DistributionTableValues distributionTableValues(const Document &document);
+QString validateDistributionSpec(const DistributionSpec &spec, const DistributionTableValues &lookupTables = {});
+std::optional<double> sampleDistribution(const DistributionSpec &spec, std::mt19937 &engine,
+    const DistributionTableValues &lookupTables = {});
 
 } // namespace qds::core

@@ -224,13 +224,17 @@ void TestViewFiles::monteCarloSettingsRoundTrip()
     const EntityId rate = document.createVariable(kDefaultViewId, ElementKind::Variable);
     const EntityId tail = document.createVariable(kDefaultViewId, ElementKind::Variable);
     const EntityId pdf = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    const EntityId observed = document.createVariable(kDefaultViewId, ElementKind::Variable);
     document.rename(rate, "rate");
     document.rename(tail, "tail");
     document.rename(pdf, "pdf");
+    document.rename(observed, "observed");
     document.setEquation(rate, "2");
     QVERIFY(document.setModelParameter(rate, true));
     document.setEquation(tail, "3");
     QVERIFY(document.setModelParameter(tail, true));
+    document.setEquation(observed, "4");
+    QVERIFY(document.setModelParameter(observed, true));
     const auto definition = LookupDefinition::create({0.0, 1.0, 2.0}, {0.0, 1.0, 0.0}, LookupKind::Continuous);
     QVERIFY(definition);
     QVERIFY(document.setLookup(pdf, definition));
@@ -238,8 +242,16 @@ void TestViewFiles::monteCarloSettingsRoundTrip()
     settings.sampleCount = 1234;
     settings.parameters.insert(QStringLiteral("rate"),
         DistributionSpec {DistributionKind::Normal, {1.0, 0.25}, std::nullopt, 0.0, 2.0});
-    settings.parameters.insert(QStringLiteral("tail"),
-        DistributionSpec {DistributionKind::Lookup, {1.5, -0.5}, *definition});
+    DistributionSpec reference;
+    reference.kind = DistributionKind::PiecewisePdf;
+    reference.parameters = {1.5, -0.5};
+    reference.table = DistributionLookupReference {QStringLiteral("pdf")};
+    settings.parameters.insert(QStringLiteral("tail"), reference);
+    DistributionSpec inlineTable;
+    inlineTable.kind = DistributionKind::Ecdf;
+    inlineTable.parameters = {1.0, 0.0};
+    inlineTable.table = DistributionTable {{1.0, 2.0, 4.0}, {0.25, 0.75, 1.0}};
+    settings.parameters.insert(QStringLiteral("observed"), inlineTable);
     QVERIFY(document.setMonteCarloSettings(settings));
 
     QString error;
@@ -247,11 +259,20 @@ void TestViewFiles::monteCarloSettingsRoundTrip()
     QVERIFY2(!xml.isEmpty(), qPrintable(error));
     QVERIFY(xml.contains("<monte-carlo sample-count=\"1234\">"));
     QVERIFY(xml.contains("lookup=\"pdf\""));
+    QVERIFY(xml.contains("kind=\"piecewise-pdf\""));
+    QVERIFY(xml.contains("kind=\"ecdf\""));
+    QVERIFY(xml.contains("table-x=\"1,2,4\""));
+    QVERIFY(xml.contains("table-y=\"0.25,0.75,1\""));
     QVERIFY(!xml.contains("design-seed"));
     Document loaded;
     qds::io::Workspace workspace;
     QVERIFY2(qds::io::DocumentFile::fromXml(xml, loaded, workspace, &error), qPrintable(error));
     QCOMPARE(loaded.monteCarloSettings(), settings);
+    QByteArray legacy = xml;
+    legacy.replace("kind=\"piecewise-pdf\"", "kind=\"lookup\"");
+    Document legacyLoaded;
+    QVERIFY2(qds::io::DocumentFile::fromXml(legacy, legacyLoaded, workspace, &error), qPrintable(error));
+    QCOMPARE(legacyLoaded.monteCarloSettings(), settings);
     Document moved = std::move(loaded);
     QCOMPARE(moved.monteCarloSettings(), settings);
     moved.clear();

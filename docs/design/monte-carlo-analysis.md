@@ -1,6 +1,6 @@
 # Monte Carlo 分布计算设计
 
-状态：数值参数独立分布的主流程已定稿并实施。本文新增“数值分布类型与表格来源正交”和“Lookup Model Parameter 分类抽样”目标设计，当前仅完成设计记录，尚未实施。本功能属于 [参数扫描、分布计算与优化设计](parameter-experiments.md) 的分布计算族，复用 [参数实验执行器](parameter-experiment-executor.md)，不复用逐 Case 扫描摘要视图。Lookup 分类选择及每分析外部数据共享见已评审的 [Lookup 参数设计](lookup-parameters.md) 和 [分析数据生命周期设计](analysis-data-lifecycle.md)，不改变当前数值参数实现。
+状态：数值参数独立分布的主流程已定稿并实施。数值分布类型与 InlineTable/ModelLookup 表格来源正交已实施并完成 Core、真实编辑器、QDS 和 Profile 验证，Release、Debug 全量 CTest 均为 60/60；Lookup Model Parameter 分类抽样目标设计仍未实施。本功能属于 [参数扫描、分布计算与优化设计](parameter-experiments.md) 的分布计算族，复用 [参数实验执行器](parameter-experiment-executor.md)，不复用逐 Case 扫描摘要视图。Lookup 分类选择及每分析外部数据共享见已评审的 [Lookup 参数设计](lookup-parameters.md) 和 [分析数据生命周期设计](analysis-data-lifecycle.md)，不改变当前数值参数实现。
 
 ## 1. 定位与范围
 
@@ -21,7 +21,7 @@ Simulation → **Monte Carlo...** 打开独立模态对话框；对话框显示�
 - 两个主页面根布局的 contentsMargins 和 spacing 均为 6px。Results 页的目标 Combo 占用剩余宽度，Export... 紧跟其右；底部按钮区只保留 Close。
 - 数值参数区直接列出全部 Scalar Literal，每行同时显示分布类型和全部字段，不需要先选中变量。默认全部为 Fixed 当前值；每行可独立改为 Uniform、Normal、Lognormal、Exponential、Gamma、Weibull、Beta、Triangular、Pareto、Bounded power law、Binomial、Negative binomial、Poisson、Frequency Table、ECDF 或 Piecewise PDF。**Lookup 不是分布类型**，而是后三种表格型分布可选的表格来源。参数字段按行内类型变化，不使用含义模糊的 A/B/C 列。
 - Distribution parameters 单元格显示当前参数的文本摘要和一个小型 `...` 编辑按钮，不在表格内嵌整排 SpinBox。点击打开该行的参数对话框，接受才应用、取消保留原值；摘要过长时省略并以 tooltip 显示完整文本。可选截断与分布参数在同一对话框设置，只在需要时显示；Normal 等无界分布可设置上下界，Pareto 可设置上限，Fixed/Uniform/Bounded power law 等不需要额外截断的类型不显示冗余字段。
-- Frequency Table、ECDF 和 Piecewise PDF 的参数对话框都包含 **Table source**。`Inline table` 在分布配置中保存表格草稿；`Model Lookup` 显示独立 Lookup 的可筛选 ComboBox，并只保存 nameKey 引用。切换来源不改变分布类型，也不创建隐藏 Lookup 或把引用复制成第二份模型表。配置编辑器的引用预览使用当前 Document choice，并在 Weighted Choices 情况下明确运行时可能逐 Case 变化；实际执行中的表格引用与抽样使用当前 Case 已选择的表。
+- Frequency Table、ECDF 和 Piecewise PDF 的参数对话框都包含 **Table source**。`Inline table` 在分布配置中保存表格草稿；`Model Lookup` 显示含 LookupDefinition 的模型元素（包括独立 Lookup 和变量/Flow 内联 Lookup）的可筛选 ComboBox，并只保存 nameKey 引用。切换来源不改变分布类型，也不创建隐藏 Lookup 或把引用复制成第二份模型表。配置编辑器的引用预览使用当前 Document choice，并在 Weighted Choices 情况下明确运行时可能逐 Case 变化；实际执行中的表格引用与抽样使用当前 Case 已选择的表。
 - Lookup 参数区列出全部 Lookup Model Parameters，每行提供 **Fixed** 或 **Weighted Choices**。Fixed 使用备选表 ComboBox，默认固定当前 choiceKey；Weighted Choices 打开分类权重编辑器，逐行列出 Alternative、Weight 和归一化 Probability。权重为非负有限数且总和大于零，显示名重复时沿用 choiceKey 消歧，不能把备选表位置或显示名当作身份。
 - 抽样复用现有 random_functions 与 std 分布协议，不在 UI 另写算法。Pareto Type I 使用 `Xm / U^(1/alpha)`；有界幂律使用区间逆 CDF，alpha=1 时退化为对数均匀分布。Frequency Table、ECDF 和 Piecewise PDF 共用表格来源解析，但分别按离散权重、累计概率和分段密度解释同一张表，不能共用一个含义模糊的 `Lookup` 分布实现。
 - Results 页顶部使用单一目标 Combo，列出全部无维度 Stock/Variable/Flow，不再使用目标勾选页。默认选择当前 Workbench；没有时选择首个 Stock，否则首个合法变量。执行和导出覆盖全部合法目标，Combo 只控制当前显示目标，切换不重跑。
@@ -62,7 +62,7 @@ LookupChoiceDistributionSpec
 └─ WeightedChoices {{choiceKey, weight}...}
 ```
 
-- InlineTable 属于数值参数的 DistributionSpec；ModelLookup 只保存独立 Lookup 的 nameKey 引用。两者在抽样前形成相同的只读 X/Y 表格视图，但后续解释完全由 DistributionKind 决定。
+- InlineTable 属于数值参数的 DistributionSpec；ModelLookup 只保存含 LookupDefinition 的模型元素 nameKey 引用，保留既有独立/内联 Lookup 引用能力。两者在抽样前形成相同的只读 X/Y 表格视图，但后续解释完全由 DistributionKind 决定。
 - LookupChoiceDistributionSpec 是分类输入的独立类型，不能编码为数值 DistributionSpec、数组下标或浮点 choice。MonteCarloSettings 分别保存数值参数和 Lookup 参数配置。
 - 现有 `DistributionKind::Lookup` 不保留为平行类型。当前 QDS 中的 Lookup 分布在读取边界迁移为 `Piecewise PDF + ModelLookup`；现有 nameKey 引用、stretch/shift 和截断保持不变，写回只使用新表示。
 - 不通过把 ModelLookup 复制成 InlineTable 来规避引用生命周期。普通模型编辑仍以 Document 为表定义权威，实验配置只保存引用或自己的 InlineTable。
@@ -167,7 +167,7 @@ Parameters 主 Tab 为参数/样本配置和 Start Simulation，Results 主 Tab 
 - Document 持有独立 MonteCarloSettings：sampleCount、数值 nameKey→DistributionSpec，以及 Lookup nameKey→LookupChoiceDistributionSpec。保存样本数、数值分布类型/参数/表格来源/截断，以及 Lookup Fixed choiceKey 或 Weighted Choices 权重；不保存目标 Combo、种子、结果或缓存。
 - 参数编辑与样本数修改通过 DocumentController 形成 undo 命令；该配置不是模型结构，不增加 simulation/compilation revision，不使旧 Plan/Run 失效。
 - QDS version 2 在 simulation 后始终写入 `<monte-carlo>` 节，包括默认样本数、空数值参数列表和空 Lookup 参数列表。读取旧文件缺省时使用 Fixed 当前值与 N=10000；旧数值 Lookup 分布按 3.1 节迁移为 Piecewise PDF + ModelLookup，写回不再产生旧类型。
-- InlineTable 完整保存 X/Y；ModelLookup 只保存模型内 nameKey 引用，读取后按当前模型绑定表定义，不复制第二份 Lookup。Lookup 分类配置保存稳定 choiceKey 和权重，不能以显示名或列表位置恢复。
+- InlineTable 完整保存 X/Y；ModelLookup 只保存模型内 nameKey 引用，读取后按当前模型绑定表定义，不复制第二份 Lookup。模型元素改名必须在同一次 Document 编辑及 undo/redo 中同步这些 nameKey 引用；删除元素后保留的失效引用在恢复或 Start 时明确拒绝。Lookup 分类配置保存稳定 choiceKey 和权重，不能以显示名或列表位置恢复。
 - 非法分布/表格、未知数值参数、未知 Lookup、未知 choiceKey、重复分类配置或非法权重使配置恢复失败并给出明确诊断。新数值/Lookup 参数使用各自 Fixed 默认值，已删除参数的配置拒绝恢复。
 - 配置保存到 QDS 需要用户正常保存文档；对话框关闭仍只释放结果，XML/CSV 导出不包含实验结果。
 

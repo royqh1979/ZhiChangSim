@@ -5,6 +5,7 @@
 #include "NumericSpinBox.h"
 #include "ParameterDistributionEditor.h"
 #include "SimulationController.h"
+#include "SeriesTable.h"
 
 #include <QAction>
 #include <QApplication>
@@ -86,6 +87,7 @@ private slots:
     void zeroParameterInternalRandom();
     void lookupParameterIsNotNumericDistribution();
     void parameterDialogAcceptAndCancel();
+    void tableDistributionSources();
     void plotLabelsAndAxisRanges();
     void multipleTargetsAndHistogramBins();
     void exportResults();
@@ -271,6 +273,102 @@ void TestMonteCarloDialog::parameterDialogAcceptAndCancel()
     QCOMPARE(editor->spec().truncateMinimum, std::optional<double>(0.0));
     QCOMPARE(editor->spec().truncateMaximum, std::optional<double>(4.0));
     QVERIFY(editor->findChild<QLabel *>(QStringLiteral("distributionSummary"))->toolTip().contains(QStringLiteral("Truncated")));
+}
+
+void TestMonteCarloDialog::tableDistributionSources()
+{
+    DocumentController document;
+    SimulationController simulation(&document);
+    createModel(document);
+    const EntityId pdf = document.createVariable(ElementKind::Variable, QPointF());
+    document.renameElement(pdf, "Frequency source");
+    document.setEquation(pdf, "0");
+    const auto definition = LookupDefinition::create({0.0, 1.0, 2.0}, {1.0, 1.0, 1.0}, LookupKind::Discrete);
+    QVERIFY(definition);
+    QVERIFY(document.setLookup(pdf, definition));
+    MonteCarloDialog dialog(&document, &simulation);
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    auto *parameters = dialog.findChild<QTableWidget *>(QStringLiteral("parametersTable"));
+    auto *kind = qobject_cast<QComboBox *>(parameters->cellWidget(0, 1));
+    auto *editor = qobject_cast<ParameterDistributionEditor *>(parameters->cellWidget(0, 2));
+    QVERIFY(kind && editor);
+    QCOMPARE(kind->count(), 17);
+    QVERIFY(kind->findText(QStringLiteral("Lookup (custom)")) < 0);
+    kind->setCurrentIndex(static_cast<int>(DistributionKind::FrequencyTable));
+
+    auto *button = editor->findChild<QToolButton *>(QStringLiteral("editDistributionParameters"));
+    QTimer::singleShot(0, editor, []() {
+        auto *parameterDialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        QVERIFY(parameterDialog);
+        auto *source = parameterDialog->findChild<QComboBox *>(QStringLiteral("distributionTableSource"));
+        auto *table = parameterDialog->findChild<SeriesTable *>(QStringLiteral("distributionTable"));
+        QVERIFY(source && table && source->count() == 2 && table->isVisible());
+        table->setRows({{QStringLiteral("1"), QStringLiteral("2")}, {QStringLiteral("2"), QStringLiteral("3")}});
+        parameterDialog->accept();
+    });
+    button->click();
+    const DistributionSpec inlineSpec = editor->spec();
+    const auto *inlineTable = std::get_if<DistributionTable>(&*inlineSpec.table);
+    QVERIFY(inlineTable);
+    QCOMPARE(inlineTable->x, (QVector<double> {1.0, 2.0}));
+    QCOMPARE(inlineTable->y, (QVector<double> {2.0, 3.0}));
+
+    QTimer::singleShot(0, editor, []() {
+        auto *parameterDialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        QVERIFY(parameterDialog);
+        auto *source = parameterDialog->findChild<QComboBox *>(QStringLiteral("distributionTableSource"));
+        source->setCurrentIndex(1);
+        auto *lookup = parameterDialog->findChild<QComboBox *>(QStringLiteral("lookupDistributionCombo"));
+        QVERIFY(lookup && lookup->isVisible());
+        const int selected = lookup->findData(QStringLiteral("frequency_source"));
+        QVERIFY(selected >= 0);
+        lookup->setCurrentIndex(selected);
+        parameterDialog->accept();
+    });
+    button->click();
+    const DistributionSpec referenceSpec = editor->spec();
+    const auto *reference = std::get_if<DistributionLookupReference>(&*referenceSpec.table);
+    QVERIFY(reference);
+    QCOMPARE(reference->nameKey, QStringLiteral("frequency_source"));
+    QVERIFY(editor->findChild<QLabel *>(QStringLiteral("distributionSummary"))->toolTip().contains(
+        QStringLiteral("Frequency source")));
+
+    QTimer::singleShot(0, editor, []() {
+        auto *parameterDialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        QVERIFY(parameterDialog);
+        parameterDialog->findChild<QComboBox *>(QStringLiteral("distributionTableSource"))->setCurrentIndex(0);
+        parameterDialog->reject();
+    });
+    button->click();
+    const DistributionSpec cancelledSpec = editor->spec();
+    QVERIFY(std::holds_alternative<DistributionLookupReference>(*cancelledSpec.table));
+
+    dialog.findChild<QSpinBox *>(QStringLiteral("sampleCount"))->setValue(16);
+    dialog.findChild<QPushButton *>(QStringLiteral("monteCarloStart"))->click();
+    QVERIFY2(simulation.status() == SimulationSessionStatus::Completed,
+        qPrintable(dialog.findChild<QLabel *>(QStringLiteral("monteCarloStatus"))->text()));
+    auto *summary = dialog.findChild<QTableWidget *>(QStringLiteral("monteCarloSummary"));
+    QVERIFY(summary);
+    QVERIFY2(summary->rowCount() == 11,
+        qPrintable(dialog.findChild<QLabel *>(QStringLiteral("monteCarloStatus"))->text()));
+    QVERIFY(summary->item(0, 1));
+    QVERIFY(summary->item(1, 1));
+    QCOMPARE(summary->item(0, 1)->text(), QStringLiteral("16"));
+    dialog.findChild<QComboBox *>(QStringLiteral("monteCarloTarget"))->setCurrentText(QStringLiteral("rate"));
+    const double mean = summary->item(1, 1)->text().toDouble();
+    QVERIFY(mean >= 0.0 && mean <= 2.0);
+    QCOMPARE(simulation.compilationCount(), quint64(1));
+    QCOMPARE(document.document().monteCarloSettings().parameters.value(QStringLiteral("rate")), editor->spec());
+    QVERIFY(document.renameElement(pdf, "Renamed source"));
+    DistributionSpec renamed = document.document().monteCarloSettings().parameters.value(QStringLiteral("rate"));
+    QCOMPARE(std::get<DistributionLookupReference>(*renamed.table).nameKey, QStringLiteral("renamed_source"));
+    document.undoStack().undo();
+    renamed = document.document().monteCarloSettings().parameters.value(QStringLiteral("rate"));
+    QCOMPARE(std::get<DistributionLookupReference>(*renamed.table).nameKey, QStringLiteral("frequency_source"));
+    document.undoStack().redo();
+    renamed = document.document().monteCarloSettings().parameters.value(QStringLiteral("rate"));
+    QCOMPARE(std::get<DistributionLookupReference>(*renamed.table).nameKey, QStringLiteral("renamed_source"));
 }
 
 void TestMonteCarloDialog::plotLabelsAndAxisRanges()

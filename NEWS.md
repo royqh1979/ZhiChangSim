@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Monte Carlo 数值参数新增 Frequency Table、ECDF 和 Piecewise PDF 三类表格分布，每类均可选择 Inline table 或引用模型 Lookup；Lookup 不再作为独立分布类型。Frequency 支持重复值合并与非负频数，ECDF 使用累计概率阶跃反演，Piecewise PDF 沿用分段面积抽样；配置支持 QDS 往返，旧 Lookup 分布自动迁移为 Piecewise PDF + Model Lookup。
 - Run 现在持久化 Lookup Model Parameter 的 choiceKey/displayName，普通 Run、Live、Interactive 初始输入、Snapshot 和 `.qdsrun` 重载使用同一不可变记录。Chart 图例、Run results 和 Run Manager 的输入 tooltip 新增 Lookup parameters 及当前选择差异；Apply Model Parameters from Run 将数值和 Lookup 选择作为一个原子 undo/redo 事务应用，未知 choice 整体拒绝。原 Runs Compare 已迁移为 Compare Parameters：按当前模型列出全部数值与 Lookup Model Parameters，支持多个 Current Run 并列，无基准或 Difference，Outdated/Unknown 仅说明原因且不列值。
 - 画布 Slider Group 统一更名为 Parameter Panel，并支持数值 Slider 与 Lookup 备选表 ComboBox 混合布局；单选 Lookup 参数在 Lock/Live 下提供同一选择控件，未选中元素持续显示 Current choice。多个面板同步更新，Layer/Global Lock、角色移除和 QDS 重开沿用统一门禁；Live 选择复用 latest-wins、固定会话随机种子和每 Run 派生 Data 初始化，不重编 Plan 或重读外部文件。`lookup-demand.qds` 已提供可直接操作的混合面板示例。
 - 独立 Lookup 可声明为 Model Parameter：Definition Editor 支持 Add/Rename/Remove 备选表及 Default/Current choice，Model Parameters 设置页新增 Lookup Tables 分组和命名选择 ComboBox；参数 Current choice 变化不推进双 revision、不使旧 Run 过期并复用 Plan。数值 Sensitivity/Monte Carlo 继续只处理数值参数，Lookup 分类配置留待后续阶段。
