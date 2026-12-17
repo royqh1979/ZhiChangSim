@@ -1,6 +1,6 @@
 # Lookup 模型与求解器设计
 
-运行值输入重构已有[顶层方案](simulation-value-inputs.md)；Run 级 Lookup 值通道已实施。独立 Lookup 已支持命名备选表、稳定默认选择、QDS 和普通 Run；Lookup Model Parameter、Live 选择控件、LookupShock 与分类实验仍属后续功能。
+运行值输入重构已有[顶层方案](simulation-value-inputs.md)；Run 级 Lookup 值通道已实施。独立 Lookup 已支持命名备选表、稳定默认选择、QDS 和普通 Run；Lookup Model Parameter 与 Live 选择控件已实施，分类实验仍属后续功能。Interactive 会话内 Lookup 固定，不提供 LookupShock。
 
 ## 1. 范围与依据
 
@@ -73,7 +73,7 @@ Lookup 编辑统一通过 ElementSnapshot 的 before/after 分类。已有独立
 
 ### 4.2 命名备选表与 Lookup Model Parameter
 
-独立 Lookup 的命名备选表、Model Parameter 角色、Current choice、备选表管理编辑器、Model Parameters 设置页、单元素 ComboBox、混合 Parameter Panel 和 Live 选择已按 [Lookup 参数与交互选择顶层设计](lookup-parameters.md) 实施。Run 选择持久化、输入 tooltip、Apply/Compare 亦已实施；Interactive LookupShock 和 Sensitivity/Monte Carlo 分类选择仍未实施；详细 UI 见 [Lookup 参数与备选表 UI 设计](lookup-parameter-ui.md)，本文不把后续能力视为当前行为。
+独立 Lookup 的命名备选表、Model Parameter 角色、Current choice、备选表管理编辑器、Model Parameters 设置页、单元素 ComboBox、混合 Parameter Panel 和 Live 选择已按 [Lookup 参数与交互选择顶层设计](lookup-parameters.md) 实施。Run 选择持久化、输入 tooltip、Apply/Compare 亦已实施；Sensitivity/Monte Carlo 分类选择仍未实施。Interactive 只在会话开始时固定 Lookup 选择，查表结果的数值干预通过普通变量 Set/Hold/Unhold，不提供 LookupShock；详细 UI 见 [Lookup 参数与备选表 UI 设计](lookup-parameter-ui.md)，本文不把后续能力视为当前行为。
 
 ## 5. 持久化与 XMILE
 

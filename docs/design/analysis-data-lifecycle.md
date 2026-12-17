@@ -1,20 +1,20 @@
 # 分析级外部数据与 Run 级派生 Data 生命周期设计
 
-状态：目标设计已评审；阶段 A（分析级外部数据）已提交为 `00d6fb9`，阶段 B（Run DataInitializer）已实施并完成专项测试、Profile 和最终自审，Release、Debug 全量均为 60/60。当前编译/准备快照只包含原始与外部 Data；每个 Run 在普通初值之前生成自己的完整派生 Data。Lookup Model Parameter 的初始 Current choice 与 Live 选择控件已实施；持续型 LookupShock 和分类实验仍未实施。参数化 Lookup 的衔接见 [Lookup 参数与交互选择设计](lookup-parameters.md)，实施边界见 [分析数据生命周期重构计划](../history/2026-12-16-analysis-data-lifecycle.md)。
+状态：目标设计已评审；阶段 A（分析级外部数据）已提交为 `00d6fb9`，阶段 B（Run DataInitializer）已实施并完成专项测试、Profile 和最终自审，Release、Debug 全量均为 60/60。当前编译/准备快照只包含原始与外部 Data；每个 Run 在普通初值之前生成自己的完整派生 Data。Lookup Model Parameter 的初始 Current choice 与 Live 选择控件已实施；分类实验仍未实施。Interactive 会话内 Lookup 选择和派生 Data 固定，只通过普通数值变量 Set/Hold/Unhold 绕过选定公式，不提供 LookupShock。参数化 Lookup 的衔接见 [Lookup 参数与交互选择设计](lookup-parameters.md)，实施边界见 [分析数据生命周期重构计划](../history/2026-12-16-analysis-data-lifecycle.md)。
 
 ## 1. 目标与核心判断
 
 本设计解决两个相互独立但需要统一生命周期的问题：
 
 1. 外部文件应在每次分析开始时自动读取，而不是依赖用户手动 Reload，也不能在分析内每个 Run 重复读取。
-2. 外部原始 Data 在分析内固定；派生 Data 按当前情景计算。持续型 Interactive Shock 可以重新计算并替换当前派生 Data，但不重写已经产生的仿真历史和状态。
+2. 外部原始 Data 在分析内固定；派生 Data 按当前情景在每个 Run 初始化时计算。Interactive 通过直接控制特定数值变量绕过原公式，不修改 Lookup 映射或派生 Data。
 
 核心原则：
 
 - Plan 只描述执行结构，可跨分析复用。
 - 一次分析只建立一份外部原始数据快照，分析内所有 Run 共享。
 - 每个 Run 固定自己的手工原始 Data 和 Literal/Lookup 初始输入，并计算初始派生 Data。
-- 当前派生 Data 在两次持续型冲击之间只读；冲击后可以用新计算结果替换，GET DATA 只查询当前数据，不要求建立版本实体、版本 ID 或长期版本缓存。
+- 每个 Run 的派生 Data 在初始化成功后只读；Interactive 会话也固定使用开启时初始选择生成的派生 Data，GET DATA 不建立版本实体、版本 ID 或长期版本缓存。
 - 所有运行期 Data 读取和 GET DATA 查询零文件 I/O。
 - 功能语义不由当前 DataSnapshot、Controller 缓存或显式 Reload 的实现方式决定。
 
@@ -59,8 +59,8 @@ RunContext
     本 Run 当前派生 Data
         ↓
 Runtime Interventions
-    Interactive 后续 Set/Hold/LookupShock 等运行时事件
-    持续型选择 Shock 可重新计算并替换当前派生 Data
+    Interactive 后续普通数值变量 Set/Hold/Unhold 事件
+    不改变 Lookup 选择或派生 Data
 ```
 
 | 对象 | 唯一职责 | 生命周期 |
@@ -68,7 +68,7 @@ Runtime Interventions
 | Plan | 执行结构和固定槽位 | 可跨分析、跨 Run 复用 |
 | AnalysisContext | 一次分析共享的外部原始数据和不可变来源事实 | 覆盖该分析全部 Run/Worker |
 | RunContext | 一次 Run 的初始输入和当前派生 Data | 覆盖该 Run 及其交互恢复状态 |
-| Runtime Interventions | 当前 Interactive 分支的运行时变化及持续型派生 Data 重算/覆盖 | 只影响应用事件后的运行时求值和当前查询，不改写更早历史 |
+| Runtime Interventions | 当前 Interactive 分支的普通数值变量干预 | 只影响选定变量及依赖它的后续求值，不修改 Lookup、派生 Data 或更早历史 |
 | SimulationRun | 已产生的不可变历史结果 | 不被后续分析或文件变化修改 |
 
 不允许出现两套可写外部数据权威。AnalysisContext 的外部序列由 Reader 一次性发布后只读，Document 不保存加载结果，Worker 不反向读取当前 Document。
@@ -129,8 +129,8 @@ DataInitializer 继续使用既有样本时间并集、NA、X IF MISSING、TIME 
 
 - Document 只保存派生方程，不保存派生结果。
 - 原始外部 Data 属于 AnalysisContext；手工原始 Data 在建立 RunContext 时固定。
-- 派生 Data 是 Run 执行上下文私有的当前计算结果，不是 Document 中第二份可写输入。普通 Run 在初始化后保持不变；Interactive 的持续型 Shock 可以直接覆盖 Session 私有的当前派生 Data。
-- 历史 SimulationRun 不因这一设计自动保存完整派生 DataSeries；是否作为输出历史保存继续由既有输出协议决定。覆盖当前派生 Data 不得修改已经产生的输出历史。
+- 派生 Data 是 Run 执行上下文私有的计算结果，不是 Document 中第二份可写输入。普通 Run 在初始化后保持不变；Interactive 会话同样固定使用初始 Literal/Lookup 输入生成的派生 Data，数值 Set/Hold/Unhold 不覆盖它。
+- 历史 SimulationRun 不因这一设计自动保存完整派生 DataSeries；是否作为输出历史保存继续由既有输出协议决定。数值干预不得修改已经产生的输出历史。
 - 相同输入的多个 Run 在逻辑上拥有等价计算结果。首版不得为共享而建立长期平行权威；只有 Profile 证明重复初始化是热点后，才可评审共享不可变计算结果。
 
 ### 5.3 参数与 Lookup
@@ -148,30 +148,28 @@ DataInitializer 继续使用既有样本时间并集、NA、X IF MISSING、TIME 
 - Run 初始化视图只读引用 Plan 的 ExpandedModel、当前 Request 的原始/外部 DataSnapshot、DataOptions、LookupValues 和 LiteralValues。初始化成功后按既有 DataLayout 发布该次执行私有快照，普通求值和 GET DATA 仍按固定下标读取。
 - 初始化诊断产生 Failed Run，不发布半成品快照；已经发布的历史 Run、Request 和外部分析数据不变。
 - Plan 记录是否存在派生 Data。没有派生节点时直接使用原始/外部分析快照，不建立运行时 DataModel，也不增加 Run 初始化分配。
-- 当前普通 Run 和既有 Interactive 路径都在每次初始化时建立自己的派生数据。持续型 Shock 的覆盖与 Checkpoint 日志重算仍属于后续 Lookup 参数功能，不在阶段 B 提前实现。
+- 当前普通 Run 和既有 Interactive 路径都在每次初始化时建立自己的派生数据。Interactive 后续数值干预不触发 DataInitializer，Checkpoint/日志恢复也不需要 Lookup 专用数据覆盖路径。
 
-## 6. Interactive 冲击与当前派生 Data
+## 6. Interactive 数值干预与固定派生 Data
 
-外部原始 Data 在分析内固定；派生 Data 由 Interactive Session 私有持有。持续型 LookupShock 生效时，使用同一外部分析数据和新的当前选择重新计算完整派生 Data，并直接覆盖当前结果，不保留旧副本或建立版本管理。
+外部原始 Data 在分析内固定；Interactive Session 在开启时固定初始 Literal/Lookup 输入并生成自己的派生 Data。会话中的交互作用不是修改这些定义，而是通过 Set/Hold/Unhold 直接控制特定无维度 Stock/Variable/Flow，绕过该变量的普通公式。
 
-若会话初始选择 Base，第 20 步切换 Lookup 到 High：
+例如 `rate = Tax Schedule(income)`：对 `rate` Set 或 Hold 后，该变量使用手动值，依赖它的下游按既有规则重算；Unhold 后的下一次推进恢复查表公式。`income` 或其它变量仍按原模型运行。其它未经过 `rate`、而是直接调用 `Tax Schedule` 的公式不被隐式修改，因为干预对象只有用户选定的 `rate`。
 
-- 普通运行时 Lookup 调用从事件生效位置起使用 High。
-- 派生 Data 按 High 重新计算并覆盖当前结果；CUMULATE、TIME SHIFT 等完整序列运算都在这次重算中按同一当前选择执行。
-- 第 20 步后的 GET DATA 查询当前派生 Data，因此查询时间 5 或时间 25 都读取 High 下的结果；它查询的不是“过去仿真实际使用的 Data 历史”。
-- 已经产生的 Stock 状态、输出样本、状态函数历史和其它执行事实不被覆盖；只有 Session 当前派生 Data 和事件后的运行时求值使用新结果。
-- 重算或直接覆盖失败时不得破坏最后一个有效执行状态，旧当前派生 Data 保持到新结果完整可用之后才能被替换。
+- Lookup 和 Data 不是可交互数值状态，不提供 Set/Hold/Unhold 或会话内选择切换。
+- Set/Hold/Unhold 不修改 Document、LookupValues、手工/外部原始 Data 或派生 Data，也不因绕过查表公式而触发 DataInitializer。
+- 所有下游影响仅由既有数值依赖和干预日志传播，不建立 Lookup 专用事件、选择历史或数据替换事务。
 
-Backward 不依赖旧派生 Data 副本：
+Backward、Checkpoint 与分支沿用统一数值干预协议：
 
 1. 选择目标点之前最近的执行 Checkpoint；没有可用点时从初始状态开始。这里的 Checkpoint 不是保存结果的 Run Snapshot。
-2. 恢复该点执行状态和当时输入选择，并按这些输入重新计算当前派生 Data；Checkpoint 不需要保存旧派生 Data 副本。
-3. 重放目标点之前的日志；每次遇到持续型 LookupShock，都按同一 DataInitializer 重新计算并直接覆盖当前派生 Data。
+2. 恢复该点执行状态和数值输入；LookupValues 始终是会话初始集合，派生 Data 始终由这套初始输入确定。
+3. 重放目标点之前的普通 Set/Hold/Unhold 日志，不执行 Lookup choice 事件或派生 Data 覆盖。
 4. 成功后替换当前分支，目标之后的历史、日志和缓存继续按既有规则截断。
 
-恢复和重放不重新读取外部文件。现有单步 SetValue/Hold 是否构成持续型参数 Shock 由各自事件语义决定，不能仅因会修改当前值就自动触发派生 Data 重算。
+恢复和重放不重新读取外部文件。GET DATA 查询会话固定的派生 Data；它既不被数值干预改写，也不承担按时间保存不同 Lookup 情景的历史查询语义。
 
-若未来需要“GET DATA 的过去查询固定返回当时旧选择结果”，则它属于另一套带历史查询语义的数据机制；当前设计明确查询当前派生 Data，不保存这种历史副本。
+若需要另一组 Lookup 映射及其派生 Data，用户应开始新的普通 Run、Live/Interactive 会话或实验 Case，而不是在现有 Interactive 分支中换表。
 
 ## 7. 诊断、持久化与范围边界
 
@@ -190,7 +188,7 @@ Backward 不依赖旧派生 Data 副本：
 
 1. 建立 AnalysisContext 外加快载，覆盖普通 Run、Live、Interactive、Sensitivity 和 Experiment，最后删除手动 Reload 平行语义。
 2. 将派生 Data 迁移到 Run DataInitializer，原始/外部分析数据与 Run 当前派生 Data 分离。
-3. 在后续 Lookup 参数功能中使用上述边界，不在迁移过程中同时实现命名备选表 UI 或新实验类型。
+3. Lookup 参数功能只把上述边界用于普通 Run、Live、实验 Case 和 Interactive 的初始选择，不在迁移过程中同时实现新实验类型或 Lookup 专用交互事件。
 
 每个阶段必须覆盖：
 
@@ -199,5 +197,5 @@ Backward 不依赖旧派生 Data 副本：
 - 文件在分析中途改变：当前分析不变，下一分析更新。
 - 加载失败、取消、Worker/Session 销毁和新旧分析交替：无半成品、悬空指针或旧结果污染。
 - 手工/外部/派生 Data、数组/NA、GET DATA、Euler/RK4、QDS 重开、undo/redo 和既有黄金结果。
-- 参数相关派生 Data 在不同 Run/Case 中使用正确初始输入；Interactive LookupShock 重算并覆盖当前派生 Data，GET DATA 查询当前结果，历史输出不变，Checkpoint/日志回放可重建同一过程。
+- 参数相关派生 Data 在不同 Run/Case 中使用正确初始输入；Interactive 固定初始 Lookup 与派生 Data，普通变量 Set/Hold/Unhold、GET DATA、历史输出及 Checkpoint/数值日志回放均不受 Lookup 专用事件影响。
 - Profile 分别记录每次分析读取/解析次数、DataInitializer 次数和 self-time、派生序列分配、普通重复 Run、多 Case 和 Live；与当前实现同场景比较 checksum、分配和缓存共享成本，不以文件 I/O 总耗时代替 Core 性能结论。

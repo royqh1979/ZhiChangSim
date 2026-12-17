@@ -2,7 +2,7 @@
 
 创建时间：2026-12-16 22:40:56 +08:00
 
-状态：整体目标设计已评审。阶段 A（AnalysisContext 外部数据）已提交为 `00d6fb9`。阶段 B（Run DataInitializer）已实施并完成专项测试、前台 Profile 和最终自审，Release、Debug 全量均为 60/60。Lookup 参数功能尚未实施。目标语义见 [分析级外部数据与 Run 级派生 Data 生命周期设计](../design/analysis-data-lifecycle.md)；后续 Lookup 功能衔接见 [Lookup 参数与交互选择顶层设计](../design/lookup-parameters.md)。
+状态：整体目标设计已评审。阶段 A（AnalysisContext 外部数据）已提交为 `00d6fb9`。阶段 B（Run DataInitializer）已实施并完成专项测试、前台 Profile 和最终自审，Release、Debug 全量均为 60/60。Lookup 参数初始选择与 Live 已实施；后续复审明确取消 LookupShock，Interactive 只通过普通数值变量 Set/Hold/Unhold 绕过选定公式，会话内 Lookup 与派生 Data 固定。目标语义见 [分析级外部数据与 Run 级派生 Data 生命周期设计](../design/analysis-data-lifecycle.md)；后续 Lookup 功能衔接见 [Lookup 参数与交互选择顶层设计](../design/lookup-parameters.md)。
 
 ## 1. 背景与问题
 
@@ -10,7 +10,7 @@
 
 - 每次分析自动取得最新外部数据，分析内多个 Run 共享同一快照；
 - Live、Interactive、Sensitivity 和 Monte Carlo 的“一次分析”包含多个 Run；
-- 派生 Data 是 Run 初始化时由初始参数生成的当前数据；持续型 Interactive Shock 可以重算并直接覆盖它，同时保持更早仿真历史不变。
+- 派生 Data 是 Run 初始化时由初始参数生成的数据；Interactive 的数值变量干预只绕过选定公式，会话内 Lookup 和派生 Data 保持固定。
 
 继续围绕现有缓存增加自动 Reload 或按 Case 特判，会让文件读取和派生数据语义被实现绑架，并形成多套生命周期规则。
 
@@ -20,11 +20,11 @@
 
 1. Plan 拥有执行结构，可跨分析复用。
 2. AnalysisContext 拥有一次分析共享的不可变外部原始数据，启动时读取一次。
-3. RunContext/DataInitializer 拥有本 Run 初始输入和当前派生 Data；普通 Run 初始化后只读，Interactive 持续型 Shock 可按日志语义重算并覆盖。
+3. RunContext/DataInitializer 拥有本 Run 初始输入和派生 Data；普通 Run 与 Interactive 会话均在初始化后保持该数据只读，数值干预不触发重算。
 
 覆盖普通 Run、Live、Interactive、Sensitivity、Experiment/Monte Carlo、取消、销毁、QDS 重开和既有历史结果。迁移完成后删除手动 Reload 的平行语义。
 
-本计划不实现命名备选 Lookup、LookupShock、分类实验、动态 Data、文件监听、新文件格式或完整 Runs 数据归档；这些功能只能使用本计划确认的边界，不能混入迁移提交。
+本计划不实现命名备选 Lookup、分类实验、动态 Data、文件监听、新文件格式或完整 Runs 数据归档；这些功能只能使用本计划确认的边界，不能混入迁移提交。LookupShock 已明确取消，不属于本计划或后续 Lookup 功能的待实施范围。
 
 ## 3. 方法
 
@@ -49,7 +49,7 @@
 
 - 外部分析数据、手工 Run 数据和派生 Data 的职责分离。
 - 派生 Data 在普通非 Literal 初值之前生成完整序列，保留全部 Data 函数和 GET DATA 协议。
-- 每个 Run/Case 使用自己的初始 Literal/Lookup 输入；后续持续型 LookupShock 的设计边界是重算并直接覆盖当前派生 Data，执行 Checkpoint + 日志负责恢复，不保存旧数据副本。
+- 每个 Run/Case 使用自己的初始 Literal/Lookup 输入；Interactive 会话固定初始 Lookup 和派生 Data，后续普通变量 Set/Hold/Unhold 只进入数值干预日志，不重算或覆盖派生 Data。
 - 评估重复 Run 的初始化成本；只有热点证据充分时才增加不可变输入视图共享。
 
 ## 5. 验收矩阵
@@ -70,17 +70,17 @@
 - 普通重复 Run、Live 多 Run、Sensitivity/MC 多 Case 和 Interactive 回放；
 - checksum、样本数、诊断和取消不变量。
 
-不把文件 I/O 总耗时归因于 Core，不通过复用旧文件或错误基准派生 Data 获得性能收益。若实施证据要求改变“每分析读取一次”“GET DATA 查询当前派生 Data”“Shock 覆盖 + Checkpoint/日志恢复”或所有权边界，立即停止并先修订设计、重新评审。
+不把文件 I/O 总耗时归因于 Core，不通过复用旧文件或错误基准派生 Data 获得性能收益。若实施证据要求改变“每分析读取一次”“Interactive 固定 Lookup/派生 Data”或所有权边界，立即停止并先修订设计、重新评审。
 
 ## 7. 文档自检记录
 
 - 已区分当前实现与待评审目标，未修改生产代码、测试或 NEWS，未把自动分析加载写成已支持能力。
 - 已按普通 Run、Live、Interactive、Sensitivity、MC/Experiment 逐项核对分析边界；多 Run 分析和纯结果查看具有不同文件读取规则。
 - 初审补充了分析内结构/来源固定规则：结构或来源修改必须开始新分析，避免 AnalysisContext 内混用不同 Plan。
-- 初审补充了 LookupShock 的实际步边界、RK 阶段一致性和同步选择无顺序语义。复审否定了此前“Interactive 不改写静态 Data”的候选，确认持续型 Shock 重算并直接覆盖 Session 当前派生 Data，GET DATA 查询当前结果，更早输出历史不变。
-- 复审进一步明确不建立版本实体、版本 ID 或旧数据副本；Backward 从目标前最近执行 Checkpoint 恢复当前选择、重算该点派生 Data 并重放日志，重放 Shock 时再次重算/覆盖，没有 Checkpoint 时从初始状态重放。Run Snapshot 不作为执行恢复点。
+- 初审曾补充 LookupShock 的实际步边界、RK 阶段一致性和同步选择无顺序语义，并讨论持续型 Shock 重算派生 Data；后续复审已整体取消该方向。最终边界是 Interactive 只绕过选定普通数值变量的公式，Lookup 选择与派生 Data 在会话内固定，不存在 Lookup 专用冲击或数据覆盖。
+- Backward 从目标前最近执行 Checkpoint 恢复数值状态并重放普通 Set/Hold/Unhold 日志，没有 Checkpoint 时从初始状态重放。会话初始 LookupValues 不变，重放不产生 Lookup choice 事件或 DataInitializer 专用覆盖；Run Snapshot 不作为执行恢复点。
 - 外部原始数据、手工原始数据、派生数据和历史 Run 的所有权及持久化边界分别记录，没有把 AnalysisContext 或 DataInitializer 固化为未评审的类名。
-- 新设计、计划及索引中的相对链接已检查有效；最终用户评审重点是当前数据查询语义、Checkpoint/日志恢复、重开会话获得新文件、删除手动 Reload，以及 LookupShock 不受 Model Parameter 资格限制。
+- 新设计、计划及索引中的相对链接已检查有效；最终用户评审重点是当前数据查询语义、Checkpoint/日志恢复、重开会话获得新文件、删除手动 Reload，以及 Interactive 只提供普通数值变量干预、不提供 LookupShock。
 - 复审明确 Result Snapshot 的可恢复性边界：外部文件、ODBC 等来源引用不能保证未来返回相同数据，且大数据源不应内嵌到 Snapshot。Snapshot 只保存输出历史和轻量 provenance，保证查看已存结果，不保证重算复现；执行 Checkpoint 的恢复保证仅限仍持有 AnalysisContext 的当前会话。
 - 阶段 A 已建立独立 `refactor/analysis-data-lifecycle` 分支。SimulationController 以 New/Existing 准备模式区分新分析和分析内重算：普通 Run、Live/Interactive 开启、Sensitivity 和 Experiment 都加载新外部分析数据；Live 参数重算与 Interactive 步进继续使用当前数据。
 - ExternalDataCompileResult 保留文件读取/解析计数，Controller 提供分析数和文件读取数诊断。普通连续 Run、文件失败恢复、Live 文件中途修改、Interactive 步进/重开、Sensitivity/Experiment 共享读取均有正式数值和计数断言。

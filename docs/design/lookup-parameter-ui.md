@@ -1,6 +1,6 @@
 # Lookup 参数与备选表 UI 设计
 
-状态：整体 UI 设计已评审；第 1 步（备选表管理编辑器、Lookup 参数角色/Current choice 和 Model Parameters 页）、第 2 步（可复用 ComboBox、单元素呈现、混合 Parameter Panel 和 Live）与第 3 步（Run 选择持久化、输入 tooltip、Apply/Compare Parameters）均已实施并完成专项测试、示例和 Profile。第 3 步 Release、Debug 全量均为 60/60。Interactive LookupShock 和后续分类实验尚未实现。本文细化 [Lookup 参数与交互选择顶层设计](lookup-parameters.md) 第 2 阶段的 UI，不改变已经实施的命名备选表核心/QDS/普通 Run 语义。范围包括备选表管理、Lookup Model Parameter 声明与初始选择、基础选择控件、Live/画布呈现、Run tooltip、Apply/Compare。Interactive LookupShock 和 Sensitivity/Monte Carlo 分类配置仍属后续阶段。
+状态：整体 UI 设计已评审；第 1 步（备选表管理编辑器、Lookup 参数角色/Current choice 和 Model Parameters 页）、第 2 步（可复用 ComboBox、单元素呈现、混合 Parameter Panel 和 Live）与第 3 步（Run 选择持久化、输入 tooltip、Apply/Compare Parameters）均已实施并完成专项测试、示例和 Profile。第 3 步 Release、Debug 全量均为 60/60。后续分类实验尚未实施；Interactive 不提供 LookupShock，Lookup 选择在会话内固定，数值干预复用普通变量的 Set/Hold/Unhold。本文细化 [Lookup 参数与交互选择顶层设计](lookup-parameters.md) 第 2 阶段的 UI，不改变已经实施的命名备选表核心/QDS/普通 Run 语义。范围包括备选表管理、Lookup Model Parameter 声明与初始选择、基础选择控件、Live/画布呈现、Run tooltip、Apply/Compare。Sensitivity/Monte Carlo 分类配置仍属后续阶段。
 
 ## 1. 用户目标与主要流程
 
@@ -76,7 +76,7 @@ Lookup Tables
 - ComboBox 的当前草稿参与 Settings OK/Apply/Cancel，不在点击选项时绕过设置对话框写 Document。OK 将角色与选择按既有设置事务提交，Cancel 全部放弃。若最终仍勾选参数则应用其选择；若本次取消参数角色，则忽略选择草稿并保留原默认选择。
 - 三类数值参数的声明和当前值显示保持现状，不顺带把该页改造成另一套 Slider 面板。
 - Lookup 参数与数值参数共享搜索、勾选、undo/redo 和 QDS；筛选只影响可见性，不改变角色或选择。
-- 第 2 阶段中 Sensitivity/Monte Carlo 仍只列数值参数，不为 Lookup 生成空白数值分布行；分类配置在第 4 阶段加入。
+- 本文已实施范围内 Sensitivity/Monte Carlo 仍只列数值参数，不为 Lookup 生成空白数值分布行。后续 Lookup 参数区的 Fixed/Weighted Choices 编辑器、choiceKey 权重和逐 Case 顺序见 [Monte Carlo 分布计算设计](monte-carlo-analysis.md) 与顶层 6.3 节；Lookup 不作为数值 DistributionKind。
 
 ## 5. 可复用参数控件
 
@@ -193,7 +193,7 @@ Demand Curve               Base           High
 | Layer Locked | 禁止选择和面板几何 | Document 不变 |
 | 全局 Lock model，非 Live | 允许选择，禁止结构编辑 | 只修改当前参数值，不自动创建 Run，Plan 不变 |
 | Live | 允许选择，禁止结构编辑 | 每次有效选择触发新 Run latest-wins，Plan 不变 |
-| Interactive | 普通参数控件隐藏 | 不提前实现 LookupShock |
+| Interactive | 普通参数控件隐藏 | Lookup 选择固定；仅普通数值变量使用 Set/Hold/Unhold |
 | 删除非默认项 | 编辑器允许并保留其它草稿 | 集合仍有有效 Default/Current choice |
 | 删除默认项或最后一项 | 编辑器阻止 | 不静默改选，不发布空集合或无默认项集合 |
 | Run choiceKey 缺失 | Apply 整体失败；Compare 显示 `—` | 不写部分参数，不猜测替代表 |
@@ -228,4 +228,4 @@ Demand Curve               Base           High
 2. 可复用选择控件、单元素呈现、混合 Parameter Panel 和 Live。
 3. Run 选择持久化、tooltip、Apply 和 Compare Parameters。
 
-本设计不实现内联 Lookup 多备选表、任意运行时 X/Y 编辑、LookupShock、Sensitivity/Monte Carlo 分类抽样、完整 Runs 差异分析或 Parameter Panel 通用 Widget 容器。
+本设计不实现内联 Lookup 多备选表、任意运行时 X/Y 编辑、Sensitivity/Monte Carlo 分类抽样、完整 Runs 差异分析或 Parameter Panel 通用 Widget 容器。Interactive LookupShock 已明确取消，不属于后续实施范围。

@@ -1,6 +1,6 @@
 # 分析数据生命周期 Profile
 
-日期：2026-12-17。环境：Windows、MinGW GCC 8.1、Qt 5.15.18 静态 Release；所有正式测量均直接前台运行，不在调试器中计时。本文覆盖阶段 A（分析级外部数据）和阶段 B（Run DataInitializer）；Lookup 参数与 LookupShock 尚未实施。
+日期：2026-12-17。环境：Windows、MinGW GCC 8.1、Qt 5.15.18 静态 Release；所有正式测量均直接前台运行，不在调试器中计时。本文覆盖阶段 A（分析级外部数据）和阶段 B（Run DataInitializer）；后续 Lookup 初始选择、Live 和 Run 分析记录见各自 Profile。Interactive 的 LookupShock 已取消，不属于后续待测场景。
 
 ## 1. 工具与固定负载
 

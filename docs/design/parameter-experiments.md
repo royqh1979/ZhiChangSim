@@ -1,6 +1,6 @@
 # 参数扫描、分布计算与优化设计
 
-状态：参数扫描执行器已实现（Independent/Cartesian；Core 执行器同时支持 MC/LHS 矩阵与执行），扫描 UI 设计见 [参数扫描 UI 设计](parameter-experiment-ui.md)，待评审。Monte Carlo 分布计算已定稿并实施中，见 [Monte Carlo 分布计算设计](monte-carlo-analysis.md)；优化功能未实现。执行器细节见 [参数实验执行器设计](parameter-experiment-executor.md)。
+状态：参数扫描执行器已实现（Independent/Cartesian；Core 执行器同时支持 MC/LHS 矩阵与执行），扫描 UI 设计见 [参数扫描 UI 设计](parameter-experiment-ui.md)，待评审。Monte Carlo 数值独立分布主流程已实施；表格型分布来源与 Lookup 分类参数为新增目标设计，尚未实施，见 [Monte Carlo 分布计算设计](monte-carlo-analysis.md)；优化功能未实现。执行器细节见 [参数实验执行器设计](parameter-experiment-executor.md)。
 
 ## 1. 三个功能族的定位
 
@@ -28,9 +28,9 @@
 
 Independent 是"一次一因子"（OFAT）扰动，看不到参数交互；Cartesian 才是网格。两者共享确定性、逐 Case 语义，归为一组。
 
-结果展示取舍（已评审）：不以全参数网格和巨大 Run 表为目标。均匀网格只在实时仿真发现兴趣区域后用于一维指标曲线、二维热图/行为分类和边界分析，点击局部 Case 回到 Live；多参数只显示切片，不堆叠全部曲线。拉丁方属于分层 Monte Carlo 分布计算而非网格寻优。下一项优先实现 [Monte Carlo 分布计算](monte-carlo-analysis.md)，默认整个实验共享 N=10000 个样本行并提供 Run 进度，而不是每个参数各采样 N 次。
+结果展示取舍（已评审）：不以全参数网格和巨大 Run 表为目标。均匀网格只在实时仿真发现兴趣区域后用于一维指标曲线、二维热图/行为分类和边界分析，点击局部 Case 回到 Live；多参数只显示切片，不堆叠全部曲线。拉丁方属于分层 Monte Carlo 分布计算而非网格寻优。[Monte Carlo 分布计算](monte-carlo-analysis.md) 主流程已按整个实验共享 N=10000 个样本行并提供 Run 进度实现，而不是每个参数各采样 N 次；新增表格来源与 Lookup 分类参数沿用同一样本数协议。
 
-### 1.2 分布计算（蒙特卡洛模拟，后续独立功能）
+### 1.2 分布计算（蒙特卡洛模拟）
 
 在输入变量不确定但假定满足特定分布的前提下，计算目标变量的分布。Monte Carlo 与 Latin Hypercube 同属本组：
 
@@ -46,12 +46,13 @@ Independent 是"一次一因子"（OFAT）扰动，看不到参数交互；Carte
 
 本版详细设计见 [Monte Carlo 分布计算设计](monte-carlo-analysis.md)，包括：
 
-- 输入分布定义：每个常量独立 Fixed 或 Uniform/Normal/Lognormal/Exponential/Gamma/Weibull/Beta/Triangular/Pareto/Bounded power law/Binomial/Negative binomial/Poisson/Lookup，共享同一采样协议。
-- 跨 Case 聚合统计：每个目标的 final/指定时刻值的均值、标准差、分位数。
-- 分布视图：直方图、随时间变化的分位数带（置信界）。
-- N 通常为数百到数千；Run 保存完整时间序列的内存占用与 profile 需在实施前重新评估（扫描 profile 只覆盖 ≤256 Case）。
+- 输入分布定义：数值参数独立 Fixed 或 Uniform/Normal/Lognormal/Exponential/Gamma/Weibull/Beta/Triangular/Pareto/Bounded power law/Binomial/Negative binomial/Poisson，共享同一采样协议。新增目标包括 Frequency Table/ECDF/Piecewise PDF，三者分别解释表格，并各自选择 InlineTable 或 ModelLookup 来源；Lookup 不是数值分布类型。
+- Lookup Model Parameter 的新增目标配置为 Fixed 或 Weighted Choices，使用稳定 choiceKey；每个 Case 先确定分类表，再让普通公式、派生 Data 和数值分布表格引用共享该选择。
+- 跨 Case 聚合统计：每个目标的 final/指定时刻值的均值、标准差、分位数；Lookup 分类选择不生成数值均值或分位数。
+- 分布视图：直方图、随时间变化的分位数带（不是置信区间）。
+- 默认 N=10000；Run 保存完整时间序列的内存占用与 profile 已在现有主流程验收，新表格/分类路径继续复用同一场景审查分配与重复计算。
 
-Core 执行器已实现 MC/LHS 的矩阵生成与 Run 编排（第 4 节协议），本功能缺的是聚合统计类型与 UI，届时作为独立功能按门禁实施，不并入扫描结果视图。
+Core 执行器已实现 MC/LHS 的矩阵生成与 Run 编排（第 4 节协议），数值分布聚合统计与 UI 主流程也已完成；新增表格来源和 Lookup 分类参数应按独立功能门禁实施，不并入扫描结果视图。
 
 ### 1.3 优化（暂不实现）
 
@@ -74,17 +75,17 @@ Core 执行器已实现 MC/LHS 的矩阵生成与 Run 编排（第 4 节协议�
 
 ## 2. 参数与取值
 
-- 参数仅限 `Document::isScalarLiteralVariable()` 接受的普通标量 Literal，不包括 Stock、Flow、Data、数组或特殊设置。
+- 数值扫描参数仅限 `Document::isScalarLiteralVariable()` 接受的普通标量 Literal，不包括 Stock、Flow、Data、数组或特殊设置。Monte Carlo 的 Lookup Model Parameter 是独立分类输入，不套用这条数值 Literal 规则。
 - 公开请求和结果使用 nameKey；源画布/表格的 EntityId 只在源 Document 内用于查找元素，不进入 Plan/Run 接口。
 - 未参与本次实验的 Literal 保持当前值。基准 Run 使用全部当前值。
 - 参数扫描的每个参数可使用以下来源：
   - **Range**：读取 Simulation range 的 minimum/maximum/step 的副本。
   - **自定义列表**：按用户输入顺序保存有限 double 列表；重复值仅保留首次出现，避免重复 Run。
-- 分布计算使用独立的参数分布定义：首版 Monte Carlo 和 LHS 均只支持有限 minimum/maximum 上的连续均匀分布；后续其它分布必须共享同一采样协议，不在 UI 另写抽样算法。
+- 分布计算使用独立的参数分布定义：LHS 当前只支持有限 minimum/maximum 上的连续均匀分布；Monte Carlo 已支持多种数值 DistributionSpec。表格型分布与 Lookup 分类参数按新增目标共享同一采样协议，不在 UI 另写抽样算法。
 - Range 要求 `minimum <= maximum`、step>0 且全部有限。`minimum==maximum` 时只有一个值。
 - Range 序列从 minimum 开始，以 step 递增；最后一个区间不足 step 时仍恰好包含 maximum，不越过端点，也不因浮点舍入重复 maximum。
 - 自定义列表保持输入顺序。Cartesian 使用稳定行序：首参数最慢、末参数最快，不使用哈希遍历顺序。
-- 采样不使用 step 或自定义列表，不做参数相关性或离散经验分布。`minimum==maximum` 只会产生重复值，应在参数选择时给出明确警告。
+- 采样不使用 step 或自定义列表。当前主流程假定数值参数彼此独立；新增层次化表格选择只表示“先选 Lookup、再按表抽数值”，不自动扩大为通用参数相关矩阵或 Copula。`minimum==maximum` 只会产生重复值，应在参数选择时给出明确警告。
 
 ## 3. 实验矩阵与 Run 数
 

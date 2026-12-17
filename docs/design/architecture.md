@@ -47,7 +47,7 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [DEPRECIATE 财期折旧设计](depreciation.md)：年龄层资产、schedule 归一化、财期投资归并、边界滚动和完整 DT 提交。
 - [INTERNAL RATE OF RETURN 财期现金流设计](internal-rate-of-return.md)：财期归并、NPV 求根、NA、TIME STEP 输出缓存和独立历史。
 - [Lookup 模型与求解器设计](lookup.md)：不可变 X–Y 定义、独立/内联 Lookup、插值/外推、编译求值与持久化；Run 级值通道、独立命名备选表/QDS/普通 Run、Lookup Model Parameter Current choice、单元素/混合 Parameter Panel 控件、Live 选择及 Run 选择持久化/tooltip/Apply/Compare 已实现。
-- [Lookup 参数与交互选择顶层设计](lookup-parameters.md)：命名备选表、Scenario Selection、Live/Interactive/MC/Sensitivity 分类选择及 Apply/Compare 边界；顶层语义已评审，独立备选表、Scenario Selection、Live/画布选择控件与 Run Apply/Compare 已实现，LookupShock 与分类实验待实施。
+- [Lookup 参数与交互选择顶层设计](lookup-parameters.md)：命名备选表、Scenario Selection、Live/MC/Sensitivity 分类选择及 Apply/Compare 边界；顶层语义已评审，独立备选表、Scenario Selection、Live/画布选择控件与 Run Apply/Compare 已实现，分类实验待实施。Interactive 会话内 Lookup 固定，查表结果通过普通变量 Set/Hold/Unhold 干预，不实现 LookupShock。
 - [Lookup 参数与备选表 UI 设计](lookup-parameter-ui.md)：备选表管理、Model Parameters 页、单元素 ComboBox、混合 Parameter Panel、Live、Run tooltip 与 Apply/Compare；整体设计已评审，第 1 步定义/设置 UI、第 2 步画布/Live 控件和第 3 步 Run 持久化/tooltip/Apply/Compare 均已实现。
 - [分配函数设计](allocation.md)：ALLOCATE BY PRIORITY 的批维映射、优先级分段分配和只读执行协议。
 - [纯时间输入函数设计](time-functions.md)：STEP/PULSE/PULSE TRAIN/RAMP、测试输入冻结、数组广播及参考验证。
@@ -89,7 +89,7 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [多 View 核心与管理详细设计](views.md)：显式 ViewId、ViewProjection、逐 View undo、Add to View 严格选择集合与 Cloud 例外；核心与 Add to View 改造已实现并等待审核。
 - [可视化工作区、Run 管理与多 View](visualization-workspace.md)：三个常驻 Dock、模态 Run 管理器、逐 Chart 图例、Chart/画布 Slider 面板画布对象及共享模型多 View；既有功能、Model 面板 View 集成与 Add to View 新规则已实现并等待审核。
 - [可视化工作区与多 View 重构计划](../history/2026-12-10-visualization-workspace.md)：RunCatalog、画布 Chart/图例、画布 Slider 面板、分析对话框迁移与多 View 的分阶段边界；分阶段实施中。
-- [Monte Carlo 分布计算设计](monte-carlo-analysis.md)：逐参数固定值或随机分布、默认 N=10000、同步进度、lazy 分布结果、时间分位数带、参数配置 QDS 持久化和 CSV 导出；已定稿，实施中。
+- [Monte Carlo 分布计算设计](monte-carlo-analysis.md)：逐参数固定值或随机分布、默认 N=10000、同步进度、lazy 分布结果、时间分位数带、参数配置 QDS 持久化和 CSV 导出；数值独立分布主流程已实施，数值分布类型与 InlineTable/ModelLookup 表格来源正交、Lookup Fixed/Weighted Choices 分类参数 UI 及逐 Case 选择为目标设计，尚未实施。
 - [交互式仿真设计](interactive-simulation.md)：全部合法标量的直接当前值编辑、专用步进工具栏、Checkpoint 日志恢复、分支结果与 Snapshot；逐元素权限已删除，见 [编辑资格重构完成记录](../history/2026-12-14-interactive-editing-eligibility-done.md)；输入 UI 与持续 HOLD 均已实现。
 - [交互式恢复与回放讨论](interactive-replay.md)：复用 Run、Resume 不变量及与外部冲击的边界；讨论暂停，未实施。
 - [画布 Parameter Panel 设计](slider-groups.md)：同 View 多面板、数值紧凑 Slider 与单行 Lookup ComboBox、勾选成员、共享 CanvasWidgetItem、Layer/QDS/undo 和 Live 同步；已实现并完成双构建验收。
