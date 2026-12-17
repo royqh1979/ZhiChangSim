@@ -163,7 +163,7 @@ QSet<QString> currentModelParameters(const Document &document)
 {
     QSet<QString> parameters;
     for (const ModelElement &element : document.model().elements()) {
-        if (document.isModelParameter(element.id()))
+        if (document.isModelParameter(element.id()) && document.scalarLiteralTargetKind(element.id()))
             parameters.insert(element.nameKey());
     }
     return parameters;

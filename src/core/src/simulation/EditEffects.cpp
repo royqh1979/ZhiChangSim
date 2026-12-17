@@ -30,7 +30,12 @@ SimulationEditEffects simulationEditEffects(const ElementChangeRecord &record)
         effects.evaluationRequired = true;
     }
     if (before.lookupAlternatives != after.lookupAlternatives) {
-        effects.definitionChanged = true;
+        const bool parameterChoiceOnly = before.kind == ElementKind::Lookup
+            && before.modelParameter && after.modelParameter
+            && before.lookupAlternatives && after.lookupAlternatives
+            && before.lookupAlternatives->choices() == after.lookupAlternatives->choices()
+            && before.lookupAlternatives->defaultChoiceKey() != after.lookupAlternatives->defaultChoiceKey();
+        effects.definitionChanged = effects.definitionChanged || !parameterChoiceOnly;
         effects.evaluationRequired = true;
     }
     if (before.modelParameter != after.modelParameter)

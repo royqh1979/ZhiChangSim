@@ -459,6 +459,7 @@ void TestXmileFile::lookupAlternativesRoundTrip()
         LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *high)}, QStringLiteral("high"));
     QVERIFY(alternatives);
     QVERIFY(document.setLookupAlternatives(id, *alternatives));
+    QVERIFY(document.setModelParameter(id, true));
 
     QString error;
     const QByteArray xml = qds::io::DocumentFile::toXml(document, {}, &error);
@@ -472,6 +473,7 @@ void TestXmileFile::lookupAlternativesRoundTrip()
     QVERIFY2(qds::io::DocumentFile::fromXml(xml, loaded, workspace, &error), qPrintable(error));
     const auto *loadedLookup = dynamic_cast<const Lookup *>(loaded.findByName(QStringLiteral("demand_curve")));
     QVERIFY(loadedLookup);
+    QVERIFY(loadedLookup->isModelParameter());
     QVERIFY(loadedLookup->alternatives() == *alternatives);
     QVERIFY(loadedLookup->lookup());
     QCOMPARE(loadedLookup->lookup()->evaluate(0.25), 2.0);

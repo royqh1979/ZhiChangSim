@@ -72,6 +72,13 @@ LookupAlternatives LookupAlternatives::withDefaultDefinition(const LookupDefinit
     return LookupAlternatives(std::move(choices), m_defaultChoiceKey);
 }
 
+std::optional<LookupAlternatives> LookupAlternatives::withDefaultChoice(const QString &choiceKey) const
+{
+    if (!find(choiceKey))
+        return std::nullopt;
+    return LookupAlternatives(m_choices, choiceKey);
+}
+
 double LookupDefinition::evaluate(double input) const
 {
     if (!std::isfinite(input))

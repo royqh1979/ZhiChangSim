@@ -45,8 +45,9 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [NPV / NPVE 离散状态协议](npv.md)：现金流与折现因子的完整 DT 递推、当前输出和分阶段验证。
 - [DEPRECIATE 财期折旧设计](depreciation.md)：年龄层资产、schedule 归一化、财期投资归并、边界滚动和完整 DT 提交。
 - [INTERNAL RATE OF RETURN 财期现金流设计](internal-rate-of-return.md)：财期归并、NPV 求根、NA、TIME STEP 输出缓存和独立历史。
-- [Lookup 模型与求解器设计](lookup.md)：不可变 X–Y 定义、独立/内联 Lookup、插值/外推、编译求值与持久化；Run 级值通道和独立命名备选表/QDS/普通 Run 已实现，Lookup Model Parameter 未实施。
-- [Lookup 参数与交互选择顶层设计](lookup-parameters.md)：命名备选表、Scenario Selection、Live/Interactive/MC/Sensitivity 分类选择及 Apply/Compare 边界；顶层语义已评审，后续选择参数与分类实验待实施。
+- [Lookup 模型与求解器设计](lookup.md)：不可变 X–Y 定义、独立/内联 Lookup、插值/外推、编译求值与持久化；Run 级值通道、独立命名备选表/QDS/普通 Run 及 Lookup Model Parameter 初始 Current choice 已实现，Live/Parameter Panel 未实施。
+- [Lookup 参数与交互选择顶层设计](lookup-parameters.md)：命名备选表、Scenario Selection、Live/Interactive/MC/Sensitivity 分类选择及 Apply/Compare 边界；顶层语义已评审，独立备选表阶段已实现，后续选择参数与分类实验待实施。
+- [Lookup 参数与备选表 UI 设计](lookup-parameter-ui.md)：备选表管理、Model Parameters 页、单元素 ComboBox、混合 Parameter Panel、Live、Run tooltip 与 Apply/Compare；整体设计已评审，第 1 步定义/设置 UI 已实现，其余待实施。
 - [分配函数设计](allocation.md)：ALLOCATE BY PRIORITY 的批维映射、优先级分段分配和只读执行协议。
 - [纯时间输入函数设计](time-functions.md)：STEP/PULSE/PULSE TRAIN/RAMP、测试输入冻结、数组广播及参考验证。
 - [随机函数与 Run 随机流设计](random-functions.md)：RANDOM/NORMAL/LOGNORMAL/POISSON/EXPRND、种子、独立 Stream ID 和 Euler/RK4 取样。

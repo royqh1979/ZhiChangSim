@@ -173,6 +173,7 @@ void TestExamples::lookupAndExternalDataExamples()
     QCOMPARE(table->lookup()->kind(), LookupKind::Continuous);
     const auto *alternatives = dynamic_cast<const Lookup *>(table);
     QVERIFY(alternatives);
+    QVERIFY(alternatives->isModelParameter());
     QCOMPARE(alternatives->alternatives().choices().size(), 2);
     QCOMPARE(alternatives->alternatives().defaultChoiceKey(), QStringLiteral("base"));
     QCOMPARE(alternatives->alternatives().choices()[0].displayName(), QStringLiteral("Base"));
@@ -185,6 +186,11 @@ void TestExamples::lookupAndExternalDataExamples()
     QCOMPARE(demand->series(QStringLiteral("curve_demand"))[5], 30.0);
     QCOMPARE(demand->series(QStringLiteral("curve_demand")).last(), 100.0);
     QCOMPARE(demand->series(QStringLiteral("policy_step")).last(), 20.0);
+    QVERIFY(lookup.setModelParameterChoice(table->id(), QStringLiteral("high")));
+    const std::optional<SimulationRun> highDemand = runExample(QStringLiteral("lookup-demand.qds"), lookup);
+    QVERIFY(highDemand);
+    QCOMPARE(highDemand->series(QStringLiteral("curve_demand"))[5], 50.0);
+    QCOMPARE(highDemand->series(QStringLiteral("curve_demand")).last(), 120.0);
 
     Document external;
     QVERIFY(openExample(QStringLiteral("external-sales.qds"), external));

@@ -201,8 +201,10 @@ bool generateLookupDemand()
     const auto alternatives = LookupAlternatives::create({
         LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *base),
         LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *high)}, QStringLiteral("base"));
-    if (!alternatives || !document.setLookupAlternatives(lookup, *alternatives))
+    if (!alternatives || !document.setLookupAlternatives(lookup, *alternatives)
+        || !document.setModelParameter(lookup, true)) {
         return false;
+    }
     if (!document.setEquation(document.findByName(QStringLiteral("Curve Demand"))->id(), "\"Demand Curve\"(TIME)"))
         return false;
     if (!document.setNoiseSeed(12345))

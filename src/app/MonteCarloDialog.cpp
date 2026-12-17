@@ -150,7 +150,8 @@ MonteCarloDialog::MonteCarloDialog(DocumentController *document, SimulationContr
     QSet<QString> includedParameters;
     if (m_document) {
         for (const ModelElement &element : m_document->document().model().elements()) {
-            if (m_document->document().isModelParameter(element.id())) {
+            if (m_document->document().isModelParameter(element.id())
+                && m_document->document().scalarLiteralTargetKind(element.id())) {
                 parameters.push_back(&element);
                 includedParameters.insert(element.nameKey());
             }
@@ -183,7 +184,8 @@ MonteCarloDialog::MonteCarloDialog(DocumentController *document, SimulationContr
     int row = 0;
     for (const QString &nameKey : parameterKeys) {
         const ModelElement *element = m_document->document().findByNameKey(nameKey);
-        const bool available = element && m_document->document().isModelParameter(element->id());
+        const bool available = element && m_document->document().isModelParameter(element->id())
+            && m_document->document().scalarLiteralTargetKind(element->id()).has_value();
         auto *name = new QTableWidgetItem(element ? element->displayName() : nameKey);
         if (!available)
             name->setText(name->text() + tr(" (unavailable)"));

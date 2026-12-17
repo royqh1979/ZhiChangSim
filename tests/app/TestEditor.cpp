@@ -66,6 +66,7 @@
 #include <QHBoxLayout>
 #include <QGraphicsSceneMouseEvent>
 #include <QImageReader>
+#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -439,6 +440,8 @@ private slots:
     void unifiedIdUndoRedo();
     void lookupClipboardUndo();
     void lookupAlternativesEditorAndClipboard();
+    void lookupAlternativesDraftEditor();
+    void lookupParameterChoiceEditorRevision();
     void modifierDragOperations();
     void ctrlDragCopyPreview();
     void fileDropOpen();
@@ -4983,6 +4986,151 @@ void TestEditor::lookupAlternativesEditorAndClipboard()
     controller.undoStack().undo();
     lookup = dynamic_cast<const Lookup *>(controller.document().find(id));
     QVERIFY(lookup && lookup->alternatives() == edited);
+}
+
+void TestEditor::lookupAlternativesDraftEditor()
+{
+    DocumentController controller;
+    const EntityId id = controller.createLookup(QPointF());
+    const auto base = LookupDefinition::create({0.0, 1.0}, {0.0, 1.0}, LookupKind::Continuous);
+    const auto high = LookupDefinition::create({0.0, 1.0}, {2.0, 4.0}, LookupKind::Continuous);
+    QVERIFY(base && high);
+    const auto alternatives = LookupAlternatives::create({
+        LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *base),
+        LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *high)}, QStringLiteral("base"));
+    QVERIFY(alternatives && controller.setLookupAlternatives(id, *alternatives));
+    const ElementSnapshot original = *controller.document().capture(id);
+
+    const auto enterName = [](QPushButton *button, QDialog *owner, const QString &name) {
+        QTimer::singleShot(0, owner, [name]() {
+            auto *input = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
+            QVERIFY(input);
+            input->findChild<QLineEdit *>()->setText(name);
+            input->accept();
+        });
+        button->click();
+    };
+    const auto acceptWarning = [](QAbstractButton *button, QDialog *owner) {
+        QTimer::singleShot(0, owner, []() {
+            if (auto *warning = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+                warning->accept();
+        });
+        button->click();
+    };
+
+    ModelElementEditorDialog dialog(&controller, id);
+    auto *combo = dialog.findChild<QComboBox *>(QStringLiteral("lookupAlternative"));
+    auto *add = dialog.findChild<QPushButton *>(QStringLiteral("addLookupAlternative"));
+    auto *rename = dialog.findChild<QPushButton *>(QStringLiteral("renameLookupAlternative"));
+    auto *remove = dialog.findChild<QPushButton *>(QStringLiteral("removeLookupAlternative"));
+    auto *defaultChoice = dialog.findChild<QCheckBox *>(QStringLiteral("lookupDefaultChoice"));
+    auto *parameter = dialog.findChild<QCheckBox *>(QStringLiteral("modelParameter"));
+    auto *points = dialog.findChild<QTableWidget *>(QStringLiteral("lookupPoints"));
+    QVERIFY(combo && add && rename && remove && defaultChoice && parameter && points);
+    QCOMPARE(combo->count(), 2);
+    QVERIFY(defaultChoice->isChecked());
+    QVERIFY(!defaultChoice->isEnabled());
+    QVERIFY(parameter->isEnabled());
+    QWidget *lookupPage = points->parentWidget();
+    QCOMPARE(defaultChoice->mapTo(lookupPage, QPoint(0, 0)).x(), points->mapTo(lookupPage, QPoint(0, 0)).x());
+
+    parameter->setChecked(true);
+    QCOMPARE(defaultChoice->text(), QStringLiteral("Current choice"));
+    enterName(add, &dialog, QStringLiteral("Medium"));
+    QCOMPARE(combo->count(), 3);
+    QCOMPARE(combo->currentText(), QStringLiteral("Medium"));
+    const QString newKey = combo->currentData().toString();
+    enterName(rename, &dialog, QStringLiteral("High"));
+    QCOMPARE(combo->currentData().toString(), newKey);
+    QCOMPARE(combo->currentText(), QStringLiteral("High [%1]").arg(newKey));
+    defaultChoice->setChecked(true);
+    acceptWarning(remove, &dialog);
+    QCOMPARE(combo->count(), 3);
+
+    combo->setCurrentIndex(0);
+    emit combo->activated(0);
+    defaultChoice->setChecked(true);
+    const int middle = combo->findData(newKey);
+    QVERIFY(middle >= 0);
+    combo->setCurrentIndex(middle);
+    emit combo->activated(middle);
+    remove->click();
+    QCOMPARE(combo->count(), 2);
+    QCOMPARE(combo->currentText(), QStringLiteral("Base"));
+
+    points->item(1, 0)->setText(QStringLiteral("-1"));
+    const int highIndex = combo->findText(QStringLiteral("High"));
+    QTimer::singleShot(0, &dialog, []() {
+        if (auto *warning = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+            warning->accept();
+    });
+    combo->setCurrentIndex(highIndex);
+    emit combo->activated(highIndex);
+    QCOMPARE(combo->currentText(), QStringLiteral("Base"));
+    dialog.reject();
+    QCOMPARE(*controller.document().capture(id), original);
+
+    ModelElementEditorDialog accepted(&controller, id);
+    combo = accepted.findChild<QComboBox *>(QStringLiteral("lookupAlternative"));
+    defaultChoice = accepted.findChild<QCheckBox *>(QStringLiteral("lookupDefaultChoice"));
+    parameter = accepted.findChild<QCheckBox *>(QStringLiteral("modelParameter"));
+    parameter->setChecked(true);
+    enterName(accepted.findChild<QPushButton *>(QStringLiteral("addLookupAlternative")), &accepted,
+        QStringLiteral("Medium"));
+    enterName(accepted.findChild<QPushButton *>(QStringLiteral("renameLookupAlternative")), &accepted,
+        QStringLiteral("Middle"));
+    defaultChoice->setChecked(true);
+    const int commandCount = controller.undoStack().count();
+    accepted.accept();
+    QCOMPARE(accepted.result(), QDialog::Accepted);
+    QCOMPARE(controller.undoStack().count(), commandCount + 1);
+    const auto *lookup = dynamic_cast<const Lookup *>(controller.document().find(id));
+    QVERIFY(lookup && lookup->isModelParameter());
+    QCOMPARE(lookup->alternatives().choices().size(), 3);
+    QCOMPARE(lookup->alternatives().defaultAlternative()->displayName(), QStringLiteral("Middle"));
+    QCOMPARE(lookup->alternatives().choices()[0].definition(), *base);
+    QCOMPARE(lookup->alternatives().choices()[1].definition(), *high);
+    const LookupAlternatives applied = lookup->alternatives();
+    controller.undoStack().undo();
+    QCOMPARE(*controller.document().capture(id), original);
+    controller.undoStack().redo();
+    lookup = dynamic_cast<const Lookup *>(controller.document().find(id));
+    QVERIFY(lookup && lookup->alternatives() == applied);
+
+    DocumentController single;
+    const EntityId singleId = single.createLookup(QPointF());
+    ModelElementEditorDialog singleDialog(&single, singleId);
+    QVERIFY(!singleDialog.findChild<QPushButton *>(QStringLiteral("removeLookupAlternative"))->isEnabled());
+}
+
+void TestEditor::lookupParameterChoiceEditorRevision()
+{
+    DocumentController controller;
+    const EntityId id = controller.createLookup(QPointF());
+    const auto base = LookupDefinition::create({0.0, 1.0}, {0.0, 1.0}, LookupKind::Continuous);
+    const auto high = LookupDefinition::create({0.0, 1.0}, {2.0, 4.0}, LookupKind::Continuous);
+    QVERIFY(base && high);
+    const auto alternatives = LookupAlternatives::create({
+        LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *base),
+        LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *high)}, QStringLiteral("base"));
+    QVERIFY(alternatives && controller.setLookupAlternatives(id, *alternatives));
+    QVERIFY(controller.setModelParameter(id, true));
+    const quint64 definitionRevision = controller.definitionRevision();
+    const quint64 planRevision = controller.planRevision();
+
+    ModelElementEditorDialog dialog(&controller, id);
+    auto *choice = dialog.findChild<QComboBox *>(QStringLiteral("lookupAlternative"));
+    auto *current = dialog.findChild<QCheckBox *>(QStringLiteral("lookupDefaultChoice"));
+    choice->setCurrentIndex(1);
+    emit choice->activated(1);
+    current->setChecked(true);
+    dialog.accept();
+    QCOMPARE(dialog.result(), QDialog::Accepted);
+    const auto *lookup = dynamic_cast<const Lookup *>(controller.document().find(id));
+    QVERIFY(lookup && lookup->isModelParameter());
+    QCOMPARE(lookup->alternatives().defaultChoiceKey(), QStringLiteral("high"));
+    QCOMPARE(controller.definitionRevision(), definitionRevision);
+    QCOMPARE(controller.planRevision(), planRevision);
 }
 
 void TestEditor::modifierDragOperations()

@@ -49,3 +49,24 @@ cmake --build /r/build-qdynamic-simulator-qt5-release --target profile-lookup-st
 - Release `all-test-targets`、`all-profile-targets` 构建成功，完整 CTest 60/60 通过。
 - Debug `all-test-targets` 构建成功，完整 CTest 60/60 通过。首次复测因新 shell 未设置 Debug Qt DLL 的 `PATH`，全部进程在启动前以 `0xc0000135` 退出；按标准环境修正后得到上述结果，未修改生产代码或测试规避。
 - 最终自审将默认表替换收敛为 `LookupAlternatives::withDefaultDefinition` 单一值操作，保留类型切换丢弃确认、编辑器/复制/删除撤销和重复嵌套 QDS 拒绝回归。没有实现 Lookup Model Parameter、Live 下拉、LookupShock 或分类实验。
+
+## 5. Lookup Model Parameter 与定义/设置 UI（第 1 步）
+
+同一 Release 环境扩展 `profile-editor`，固定三张备选表，执行 100 次 Definition Editor 构造、Current choice 切换/提交，以及 100 次 Model Parameters 页 load/apply。命令：
+
+```bash
+export QT_QPA_PLATFORM=windows QT_QPA_FONTDIR=C:/Windows/Fonts QT_FORCE_STDERR_LOGGING=1
+/r/build-qdynamic-simulator-qt5-release/tests/profile/profile-editor.exe 100
+```
+
+| 操作 | current-B 总 ms | current-B μs/次 | current-C 总 ms | current-C μs/次 | 结构计数 |
+| --- | ---: | ---: | ---: | ---: | --- |
+| lookup_alternative_editor_choices | 1890.45 | 18904.5 | 1841.75 | 18417.5 | 100 次，Plan/definition 增量均为 0 |
+| lookup_parameter_settings_applies | 29.7383 | 297.383 | 29.0485 | 290.485 | 100 次，Plan/definition 增量均为 0 |
+| lookup_parameter_settings_controls | — | — | — | — | 两轮均为 100，即每次 load 后恰好 1 个 ComboBox |
+
+- 编辑器 self-time 只含 Lookup 对话框构造、切换和 Accept，不把同一循环中的 Data/Macro 对话框算入；既有 MacroEditor 重复 Accept 的 revision 行为不属于本功能，也不纳入 Lookup 不变量。
+- 初次小规模 Profile 发现重复 load 后遗留多个 ComboBox。修复为 clear 前显式移除旧单元格编辑器，并在正式 Qt Test 中保留重复 load 后控件数仍为 1 的断言。
+- 两轮墙钟接近但不据此宣称优化；有效结论是重复控件已消除、选择只推进运行输入而不推进双 revision，且设置页没有重复模型写入。
+
+第 1 步最终验证：Release `all-test-targets`/`all-profile-targets` 构建及 CTest 60/60 通过；Debug `all-test-targets` 构建及 CTest 60/60 通过。`lookup-demand.qds` 已声明 Lookup Model Parameter，Base/High 普通 Run 与全部示例 QDS 往返通过。未实现 Parameter Panel、Live 下拉、Run Apply/Compare 或分类实验，未自动提交。

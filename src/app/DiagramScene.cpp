@@ -67,12 +67,13 @@ SliderGroupDefinition::Data sliderGroupData(const Document &document, const QVec
 {
     QVector<const ModelElement *> candidates;
     for (const ModelElement &element : document.model().elements()) {
-        if (document.isModelParameter(element.id()) && (selected.isEmpty() || selected.contains(element.id())))
+        if (document.isModelParameter(element.id()) && document.scalarLiteralTargetKind(element.id())
+            && (selected.isEmpty() || selected.contains(element.id())))
             candidates.push_back(&element);
     }
     if (candidates.isEmpty()) {
         for (const ModelElement &element : document.model().elements()) {
-            if (document.isModelParameter(element.id()))
+            if (document.isModelParameter(element.id()) && document.scalarLiteralTargetKind(element.id()))
                 candidates.push_back(&element);
         }
     }
@@ -330,6 +331,7 @@ void DiagramScene::syncParameterEditor()
         ? dynamic_cast<const ModelElement *>(m_controller->document().find(item->id())) : nullptr;
     const bool show = m_editingLocked && !m_simulationValuesActive && element
         && m_controller->document().isModelParameter(item->id())
+        && m_controller->document().scalarLiteralTargetValue(item->id())
         && m_controller->canEditFromCanvas(item->id());
     if (!show) {
         if (m_parameterEditor)

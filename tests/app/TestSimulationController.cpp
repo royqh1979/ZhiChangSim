@@ -27,6 +27,7 @@
 #include <QSpinBox>
 #include <QTableView>
 #include <QTimer>
+#include <QTreeWidget>
 #include <QtTest>
 
 #include <algorithm>
@@ -81,6 +82,8 @@ private slots:
     void definitionAndRoleRevisionRules();
     void lookupDefinitionRevisionRules();
     void lookupAlternativesRevisionRules();
+    void lookupParameterChoiceRevisionRules();
+    void lookupParameterSettingsPage();
     void dataDefinitionRevisionRules();
     void revisionsAndReset();
     void compilationFailure();
@@ -840,6 +843,144 @@ void TestSimulationController::lookupAlternativesRevisionRules()
     waitCompleted(simulation);
     QCOMPARE(simulation.compilationCount(), quint64(1));
     QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")), (QVector<double> {4.0, 6.0, 6.0}));
+}
+
+void TestSimulationController::lookupParameterChoiceRevisionRules()
+{
+    DocumentController document;
+    const EntityId table = document.createLookup(QPointF());
+    document.renameElement(table, QStringLiteral("Rate Table"));
+    const auto base = LookupDefinition::create({0.0, 2.0}, {0.0, 2.0}, LookupKind::Continuous);
+    const auto high = LookupDefinition::create({0.0, 2.0}, {4.0, 8.0}, LookupKind::Continuous);
+    QVERIFY(base && high);
+    const auto alternatives = LookupAlternatives::create({
+        LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *base),
+        LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *high)}, QStringLiteral("base"));
+    QVERIFY(alternatives && document.setLookupAlternatives(table, *alternatives));
+    QVERIFY(document.setModelParameter(table, true));
+    const EntityId output = document.createVariable(ElementKind::Variable, QPointF(200.0, 0.0));
+    document.renameElement(output, QStringLiteral("output"));
+    document.setEquation(output, QStringLiteral("\"Rate Table\"(TIME)"));
+    QVERIFY(document.setSimulationSettings({0.0, 2.0, 1.0, 1.0}));
+
+    SimulationController simulation(&document);
+    QVERIFY(simulation.start(QStringLiteral("Base")));
+    waitCompleted(simulation);
+    QCOMPARE(simulation.compilationCount(), quint64(1));
+    QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")), (QVector<double> {0.0, 1.0, 2.0}));
+    const SimulationRun baseline = simulation.runs().front();
+    const quint64 definitionRevision = document.definitionRevision();
+    const quint64 planRevision = document.planRevision();
+    const int commandCount = document.undoStack().count();
+
+    QVERIFY(document.setModelParameterChoice(table, QStringLiteral("base")));
+    QCOMPARE(document.undoStack().count(), commandCount);
+    QVERIFY(document.setModelParameterChoice(table, QStringLiteral("high")));
+    QCOMPARE(document.undoStack().count(), commandCount + 1);
+    QCOMPARE(document.definitionRevision(), definitionRevision);
+    QCOMPARE(document.planRevision(), planRevision);
+    QVERIFY(!simulation.isOutdated(baseline));
+    QVERIFY(simulation.start(QStringLiteral("High")));
+    waitCompleted(simulation);
+    QCOMPARE(simulation.compilationCount(), quint64(1));
+    QCOMPARE(simulation.lastRun()->series(QStringLiteral("output")), (QVector<double> {4.0, 6.0, 8.0}));
+
+    document.undoStack().undo();
+    QCOMPARE(document.definitionRevision(), definitionRevision);
+    QCOMPARE(document.planRevision(), planRevision);
+    QCOMPARE(dynamic_cast<const Lookup *>(document.document().find(table))->alternatives().defaultChoiceKey(),
+        QStringLiteral("base"));
+    document.undoStack().redo();
+    QCOMPARE(dynamic_cast<const Lookup *>(document.document().find(table))->alternatives().defaultChoiceKey(),
+        QStringLiteral("high"));
+
+    QVERIFY(document.setModelParameter(table, false));
+    QCOMPARE(document.definitionRevision(), definitionRevision + 1);
+    QCOMPARE(document.planRevision(), planRevision);
+    QVERIFY(simulation.isOutdated(*simulation.lastRun()));
+}
+
+void TestSimulationController::lookupParameterSettingsPage()
+{
+    DocumentController document;
+    const EntityId table = document.createLookup(QPointF());
+    document.renameElement(table, QStringLiteral("Rate Table"));
+    const auto base = LookupDefinition::create({0.0, 1.0}, {0.0, 1.0}, LookupKind::Continuous);
+    const auto high = LookupDefinition::create({0.0, 1.0}, {2.0, 4.0}, LookupKind::Continuous);
+    QVERIFY(base && high);
+    const auto alternatives = LookupAlternatives::create({
+        LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *base),
+        LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *high)}, QStringLiteral("base"));
+    QVERIFY(alternatives && document.setLookupAlternatives(table, *alternatives));
+    const EntityId rate = document.createVariable(ElementKind::Variable, QPointF());
+    document.setEquation(rate, QStringLiteral("2"));
+
+    SettingsDialog dialog;
+    auto *page = new SimulationParametersPage(&document);
+    dialog.addPage(page);
+    auto *tree = page->findChild<QTreeWidget *>(QStringLiteral("modelParameterList"));
+    QVERIFY(tree);
+    QTreeWidgetItem *lookupGroup = nullptr;
+    QTreeWidgetItem *numericGroup = nullptr;
+    for (int index = 0; index < tree->topLevelItemCount(); ++index) {
+        QTreeWidgetItem *group = tree->topLevelItem(index);
+        if (group->text(0) == QStringLiteral("Lookup Tables"))
+            lookupGroup = group;
+        if (group->text(0) == QStringLiteral("Literal Variables"))
+            numericGroup = group;
+    }
+    QVERIFY(lookupGroup && numericGroup);
+    QCOMPARE(lookupGroup->childCount(), 1);
+    QTreeWidgetItem *item = lookupGroup->child(0);
+    QCOMPARE(item->text(1), QStringLiteral("Base"));
+    QVERIFY(page->findChildren<QComboBox *>(QStringLiteral("modelParameterLookupChoice")).isEmpty());
+
+    item->setCheckState(0, Qt::Checked);
+    const auto combos = page->findChildren<QComboBox *>(QStringLiteral("modelParameterLookupChoice"));
+    QCOMPARE(combos.size(), 1);
+    QComboBox *choice = combos.front();
+    QCOMPARE(choice->count(), 2);
+    choice->setCurrentIndex(1);
+    emit choice->activated(1);
+    QVERIFY(!document.document().isModelParameter(table));
+    QCOMPARE(dynamic_cast<const Lookup *>(document.document().find(table))->alternatives().defaultChoiceKey(),
+        QStringLiteral("base"));
+
+    QCOMPARE(item->checkState(0), Qt::Checked);
+    QCOMPARE(static_cast<EntityId>(item->data(0, Qt::UserRole).toULongLong()), table);
+    QCOMPARE(dialog.pageCount(), 1);
+    QVERIFY(dialog.applyPages());
+    QVERIFY(document.document().isModelParameter(table));
+    QCOMPARE(dynamic_cast<const Lookup *>(document.document().find(table))->alternatives().defaultChoiceKey(),
+        QStringLiteral("high"));
+
+    page->load();
+    QCOMPARE(page->findChildren<QComboBox *>(QStringLiteral("modelParameterLookupChoice")).size(), 1);
+    lookupGroup = tree->topLevelItem(tree->topLevelItemCount() - 1);
+    numericGroup = tree->topLevelItem(0);
+    item = lookupGroup->child(0);
+    choice = page->findChildren<QComboBox *>(QStringLiteral("modelParameterLookupChoice")).front();
+    choice->setCurrentIndex(0);
+    emit choice->activated(0);
+    item->setCheckState(0, Qt::Unchecked);
+    QVERIFY(dialog.applyPages());
+    QVERIFY(!document.document().isModelParameter(table));
+    QCOMPARE(dynamic_cast<const Lookup *>(document.document().find(table))->alternatives().defaultChoiceKey(),
+        QStringLiteral("high"));
+
+    auto *filter = page->findChild<QComboBox *>(QStringLiteral("modelParameterKindFilter"));
+    filter->setCurrentIndex(filter->count() - 1);
+    QVERIFY(!lookupGroup->isHidden());
+    QVERIFY(numericGroup->isHidden());
+
+    item->setCheckState(0, Qt::Checked);
+    choice = page->findChildren<QComboBox *>(QStringLiteral("modelParameterLookupChoice")).front();
+    choice->setCurrentIndex(0);
+    emit choice->activated(0);
+    dialog.reject();
+    QVERIFY(!document.document().isModelParameter(table));
+    QCOMPARE(dynamic_cast<const Lookup *>(document.document().find(table))->alternatives().defaultChoiceKey(),
+        QStringLiteral("high"));
 }
 
 void TestSimulationController::dataDefinitionRevisionRules()

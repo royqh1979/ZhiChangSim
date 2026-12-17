@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 独立 Lookup 可声明为 Model Parameter：Definition Editor 支持 Add/Rename/Remove 备选表及 Default/Current choice，Model Parameters 设置页新增 Lookup Tables 分组和命名选择 ComboBox；参数 Current choice 变化不推进双 revision、不使旧 Run 过期并复用 Plan。数值 Sensitivity/Monte Carlo 继续只处理数值参数，Lookup 分类配置留待后续阶段。
 - 独立 Lookup 新增有序命名备选表与稳定 choiceKey/defaultChoiceKey：QDS 完整保存各表名称、X/Y、类型和默认选择，普通公式与每次 Run 的派生 Data 使用同一默认表，备选表/默认选择/显示名变化只推进 definitionRevision 并复用 Plan。旧单表 QDS、MDL/XMILE 导入自动迁移为单项集合；XMILE 遇到多备选表明确拒绝导出，不再可能静默只保留默认表。既有表格编辑器仅修改当前默认表并保留其它备选表；`examples/lookup-demand.qds` 提供 Base/High 可运行示例。
 - 已有独立/内联 Lookup 的表值与 Continuous/Extrapolate/Discrete 类型编辑现在复用 SimulationPlan，不再触发完整重编；普通公式、Lookup 运算、Random Lookup、Conveyor/Queue profile 和派生 Data 统一使用本次 Request 的不可变表值。Live 与 undo/redo 继续即时刷新，Lookup 变化不重读外部文件；内联 Lookup 添加/移除仍按结构变化重编。
 - 手工 Data 原始序列与 Interpolate/HoldBackward/LookForward/Raw 取数方式编辑现在复用 SimulationPlan，新 Request 固定不可变 DataOptions 与原始/外部 DataSnapshot。普通 Run、Live、Interactive、Sensitivity 和 Experiment 使用同一输入通道，旧 Run/Worker 不受影响，外部文件不因手工 Data 编辑重读。

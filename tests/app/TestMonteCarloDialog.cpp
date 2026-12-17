@@ -84,6 +84,7 @@ class TestMonteCarloDialog : public QObject
 private slots:
     void configurationAndResults();
     void zeroParameterInternalRandom();
+    void lookupParameterIsNotNumericDistribution();
     void parameterDialogAcceptAndCancel();
     void plotLabelsAndAxisRanges();
     void multipleTargetsAndHistogramBins();
@@ -222,6 +223,18 @@ void TestMonteCarloDialog::zeroParameterInternalRandom()
     QVERIFY(simulation->runs().isEmpty());
     QVERIFY(!simulation->lastRun());
     QCOMPARE(document->document().noiseSeed(), std::optional<quint32>(7));
+}
+
+void TestMonteCarloDialog::lookupParameterIsNotNumericDistribution()
+{
+    DocumentController document;
+    const EntityId lookup = document.createLookup(QPointF());
+    QVERIFY(document.setModelParameter(lookup, true));
+    SimulationController simulation(&document);
+    MonteCarloDialog dialog(&document, &simulation);
+    auto *parameters = dialog.findChild<QTableWidget *>(QStringLiteral("parametersTable"));
+    QVERIFY(parameters);
+    QCOMPARE(parameters->rowCount(), 0);
 }
 
 void TestMonteCarloDialog::parameterDialogAcceptAndCancel()

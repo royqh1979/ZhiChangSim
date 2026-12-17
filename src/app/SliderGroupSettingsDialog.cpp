@@ -23,8 +23,10 @@ SliderGroupSettingsDialog::SliderGroupSettingsDialog(DocumentController *control
     QVector<const qds::core::ModelElement *> parameters;
     if (controller) {
         for (const qds::core::ModelElement &element : controller->document().model().elements()) {
-            if (controller->document().isModelParameter(element.id()))
+            if (controller->document().isModelParameter(element.id())
+                && controller->document().scalarLiteralTargetKind(element.id())) {
                 parameters.push_back(&element);
+            }
         }
     }
     std::sort(parameters.begin(), parameters.end(), [](const qds::core::ModelElement *left,

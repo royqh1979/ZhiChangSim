@@ -1,6 +1,6 @@
 # 分析级外部数据与 Run 级派生 Data 生命周期设计
 
-状态：目标设计已评审；阶段 A（分析级外部数据）已提交为 `00d6fb9`，阶段 B（Run DataInitializer）已实施并完成专项测试、Profile 和最终自审，Release、Debug 全量均为 60/60。当前编译/准备快照只包含原始与外部 Data；每个 Run 在普通初值之前生成自己的完整派生 Data。持续型 LookupShock 和 Lookup Model Parameter 仍未实施。参数化 Lookup 的衔接见 [Lookup 参数与交互选择设计](lookup-parameters.md)，实施边界见 [分析数据生命周期重构计划](../history/2026-12-16-analysis-data-lifecycle.md)。
+状态：目标设计已评审；阶段 A（分析级外部数据）已提交为 `00d6fb9`，阶段 B（Run DataInitializer）已实施并完成专项测试、Profile 和最终自审，Release、Debug 全量均为 60/60。当前编译/准备快照只包含原始与外部 Data；每个 Run 在普通初值之前生成自己的完整派生 Data。Lookup Model Parameter 的初始 Current choice 已实施；持续型 LookupShock、Live 选择控件和分类实验仍未实施。参数化 Lookup 的衔接见 [Lookup 参数与交互选择设计](lookup-parameters.md)，实施边界见 [分析数据生命周期重构计划](../history/2026-12-16-analysis-data-lifecycle.md)。
 
 ## 1. 目标与核心判断
 

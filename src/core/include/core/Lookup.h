@@ -90,6 +90,7 @@ public:
     const LookupAlternative *find(const QString &choiceKey) const;
     const LookupAlternative *defaultAlternative() const { return find(m_defaultChoiceKey); }
     LookupAlternatives withDefaultDefinition(const LookupDefinition &definition) const;
+    std::optional<LookupAlternatives> withDefaultChoice(const QString &choiceKey) const;
 
     bool operator==(const LookupAlternatives &other) const
     {

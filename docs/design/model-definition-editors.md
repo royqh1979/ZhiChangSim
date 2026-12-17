@@ -128,11 +128,12 @@ Lookup 点表和 Data Raw 表共用 SeriesTable，不各自实现一套编辑逻
 
 ## 3. Lookup Editor
 
-- 编辑名称、Continuous/Extrapolate/Discrete 类型和 X/Y 点表；表格使用 SeriesTable 全部交互。
-- 提供 Save/Load 按钮，保存或载入两列点数据。文件操作本身不修改 Document，OK 才提交当前表格。
+- Alternative ComboBox 选择当前草稿表，Add.../Rename... 用名称对话框添加或改名并保留稳定 choiceKey，Remove 禁止删除默认项或最后一项；非参数显示 Default choice，参数显示 Current choice。Default/Current choice 位于 Kind 下方独立一行，与 Alternative、Kind 和点表左缘一致。
+- Kind 和 X/Y 点表编辑当前备选表，表格使用 SeriesTable 全部交互；切换备选表前必须校验当前点表。
+- Save/Load 只保存或载入当前备选表的两列点数据。文件操作本身不修改 Document，OK 才提交当前表格。
 - 数字单元格必须有限且可解析；LookupDefinition::create 继续负责点数、X 单调性和其它权威校验。
-- 名称通过 Document::canRename 校验。OK 时整个 ElementSnapshot 通过一条原子编辑提交；错误时保持对话框且 Document 不变，Cancel 不写回文件载入后的临时表格。
-- 当前表格编辑独立 Lookup 的默认备选表，只替换该项定义并保留 choiceKey、显示名、其它备选表和默认选择。切换到非 Lookup 类型时，无论旧模型使用单表导入表示还是多备选表表示，都必须提示会丢弃 Lookup 内容。
+- 名称通过 Document::canRename 校验。全部备选表增删改和选择都是局部草稿，OK 时整个 ElementSnapshot 通过一条原子编辑提交；错误时保持对话框且 Document 不变，Cancel 丢弃全部草稿。
+- 切换到非 Lookup 类型时，无论旧模型使用单表导入表示还是多备选表表示，都必须提示会丢弃 Lookup 内容。详细规则见 [Lookup 参数与备选表 UI 设计](lookup-parameter-ui.md)。
 
 ## 4. Data Editor
 

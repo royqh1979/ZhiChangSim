@@ -1050,6 +1050,24 @@ bool DocumentController::setLookupAlternatives(EntityId id, const LookupAlternat
     return true;
 }
 
+bool DocumentController::setModelParameterChoice(EntityId id, const QString &choiceKey)
+{
+    const auto *lookup = dynamic_cast<const Lookup *>(m_document.find(id));
+    if (!lookup || !lookup->isModelParameter())
+        return false;
+    if (lookup->alternatives().defaultChoiceKey() == choiceKey)
+        return true;
+    ElementChangeRecord record;
+    record.id = id;
+    record.kind = ElementKind::Lookup;
+    record.before = m_document.capture(id);
+    if (!m_document.setModelParameterChoice(id, choiceKey))
+        return false;
+    record.after = m_document.capture(id);
+    pushChanges(ChangeSet {{std::move(record)}}, true);
+    return true;
+}
+
 bool DocumentController::setDataDefinition(EntityId id, const QString &equation, DataInterpolationMode mode,
     const DataSeries &series)
 {

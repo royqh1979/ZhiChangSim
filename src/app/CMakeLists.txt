@@ -42,6 +42,8 @@ add_library(qds-editor STATIC
     CausalGraphView.h
     LoopAnalysisDialog.cpp
     LoopAnalysisDialog.h
+    LookupChoicePresentation.cpp
+    LookupChoicePresentation.h
     DefinitionEditorDialogs.cpp
     DefinitionEditorDialogs.h
     DocumentController.cpp

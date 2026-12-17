@@ -183,6 +183,7 @@ public:
     bool setSliderGroup(EntityId id, SliderGroupDefinition::Data data);
     bool setLookup(EntityId id, const std::optional<LookupDefinition> &lookup);
     bool setLookupAlternatives(EntityId id, const LookupAlternatives &alternatives);
+    bool setModelParameterChoice(EntityId id, const QString &choiceKey);
     bool setParameterRange(EntityId id, const std::optional<SimulationRange> &range);
     bool setBoundaryCheck(EntityId id, const BoundaryCheck &boundary);
     bool setModelParameter(EntityId id, bool parameter);

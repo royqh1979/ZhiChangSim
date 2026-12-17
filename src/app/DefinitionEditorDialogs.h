@@ -34,6 +34,14 @@ private:
     void updateFormulaPageAvailability();
     QString fileEquation() const;
     void updateFilePreview();
+    bool storeLookupAlternative();
+    void refreshLookupAlternatives(const QString &choiceKey);
+    void switchLookupAlternative(int index);
+    void addLookupAlternative();
+    void renameLookupAlternative();
+    void removeLookupAlternative();
+    void changeLookupDefaultChoice(bool checked);
+    void updateLookupAlternativeControls();
     bool discardsOriginalContent(const qds::core::ElementSnapshot &target) const;
 
     QPointer<DocumentController> m_controller;
@@ -70,8 +78,16 @@ private:
     SeriesTable *m_preview;
     QLabel *m_previewStatus;
 
+    QComboBox *m_lookupAlternative;
+    QPushButton *m_addLookupAlternative;
+    QPushButton *m_renameLookupAlternative;
+    QPushButton *m_removeLookupAlternative;
+    QCheckBox *m_lookupDefaultChoice;
     QComboBox *m_lookupKind;
     SeriesTable *m_lookupPoints;
+    std::optional<qds::core::LookupAlternatives> m_lookupDraft;
+    QString m_lookupChoiceKey;
+    bool m_updatingLookup = false;
     bool m_readOnly = false;
     bool m_syncingFormula = false;
 };

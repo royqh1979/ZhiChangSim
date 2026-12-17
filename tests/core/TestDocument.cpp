@@ -19,6 +19,7 @@ class TestDocument : public QObject
 private slots:
     void createAndLookup();
     void lookupAlternativesLifecycle();
+    void lookupModelParameterChoices();
     void namingNormalization();
     void officialNameEncoding();
     void reservedIdentifiers();
@@ -137,6 +138,38 @@ void TestDocument::lookupAlternativesLifecycle()
     QCOMPARE(restored->alternatives().choices().front().displayName(), QStringLiteral("Default"));
     QCOMPARE(restored->alternatives().defaultChoiceKey(), QStringLiteral("default"));
     QCOMPARE(restored->alternatives().defaultAlternative()->definition(), *base);
+}
+
+void TestDocument::lookupModelParameterChoices()
+{
+    Document document;
+    const EntityId id = document.createLookup(kDefaultViewId);
+    const auto base = LookupDefinition::create({0.0, 1.0}, {0.0, 1.0}, LookupKind::Continuous);
+    const auto high = LookupDefinition::create({0.0, 1.0}, {2.0, 4.0}, LookupKind::Continuous);
+    QVERIFY(base && high);
+    const auto alternatives = LookupAlternatives::create({
+        LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *base),
+        LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *high)}, QStringLiteral("base"));
+    QVERIFY(alternatives && document.setLookupAlternatives(id, *alternatives));
+
+    QVERIFY(!document.setModelParameterChoice(id, QStringLiteral("high")));
+    QVERIFY(document.setModelParameter(id, true));
+    const auto *lookup = dynamic_cast<const Lookup *>(document.find(id));
+    QVERIFY(lookup && lookup->isModelParameter());
+    QVERIFY(document.isModelParameter(id));
+    QVERIFY(!lookup->parameterRange());
+    QVERIFY(document.setModelParameterChoice(id, QStringLiteral("high")));
+    lookup = dynamic_cast<const Lookup *>(document.find(id));
+    QCOMPARE(lookup->alternatives().defaultChoiceKey(), QStringLiteral("high"));
+    QCOMPARE(lookup->alternatives().choices(), alternatives->choices());
+    QVERIFY(!document.setModelParameterChoice(id, QStringLiteral("missing")));
+    QVERIFY(!document.setModelParameterChoice(9999, QStringLiteral("high")));
+
+    const EntityId variable = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    QVERIFY(!document.setModelParameterChoice(variable, QStringLiteral("high")));
+    QVERIFY(document.setModelParameter(id, false));
+    QVERIFY(!document.setModelParameterChoice(id, QStringLiteral("base")));
+    QCOMPARE(dynamic_cast<const Lookup *>(document.find(id))->alternatives().defaultChoiceKey(), QStringLiteral("high"));
 }
 
 void TestDocument::namingNormalization()

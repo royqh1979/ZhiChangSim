@@ -579,7 +579,7 @@ QByteArray writeNativeXml(const core::Document &document, const Workspace &works
         writer.writeAttribute(QStringLiteral("uid"), QString::number(element.id()));
         writer.writeAttribute(QStringLiteral("name"), (element.displayName()));
         if (element.kind() == core::ElementKind::Stock || element.kind() == core::ElementKind::Variable
-            || element.kind() == core::ElementKind::Flow) {
+            || element.kind() == core::ElementKind::Flow || element.kind() == core::ElementKind::Lookup) {
             writer.writeAttribute(QStringLiteral("parameter"), element.isModelParameter()
                 ? QStringLiteral("true") : QStringLiteral("false"));
         }
@@ -969,7 +969,7 @@ bool parseNativeElement(QXmlStreamReader &reader, NativeRecord &record, const co
     const QString parameter = attributes.value(QStringLiteral("parameter")).toString();
     if (!parameter.isEmpty()) {
         if ((record.data.kind != core::ElementKind::Stock && record.data.kind != core::ElementKind::Variable
-                && record.data.kind != core::ElementKind::Flow)
+                && record.data.kind != core::ElementKind::Flow && record.data.kind != core::ElementKind::Lookup)
             || (parameter != QStringLiteral("true") && parameter != QStringLiteral("false")
                 && parameter != QStringLiteral("1") && parameter != QStringLiteral("0"))) {
             return false;

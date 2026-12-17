@@ -131,6 +131,8 @@ bool validLookupData(const ElementSnapshot &data)
 
 bool validParameterData(const ElementSnapshot &data)
 {
+    if (data.kind == ElementKind::Lookup)
+        return !data.parameterRange;
     const auto kind = qds::core::scalarLiteralTargetKind(data);
     if (!data.modelParameter)
         return !data.parameterRange;
@@ -345,7 +347,7 @@ std::optional<double> Document::scalarLiteralTargetValue(EntityId id) const
 bool Document::isModelParameter(EntityId id) const
 {
     const auto *element = dynamic_cast<const ModelElement *>(find(id));
-    return element && element->isModelParameter() && scalarLiteralTargetKind(id).has_value();
+    return element && element->isModelParameter();
 }
 
 std::optional<quint32> Document::noiseSeed() const
@@ -1921,6 +1923,18 @@ bool Document::setLookupAlternatives(EntityId id, const LookupAlternatives &alte
     return true;
 }
 
+bool Document::setModelParameterChoice(EntityId id, const QString &choiceKey)
+{
+    auto *lookup = dynamic_cast<Lookup *>(findMutable(id));
+    if (!lookup || !lookup->isModelParameter())
+        return false;
+    auto alternatives = lookup->alternatives().withDefaultChoice(choiceKey);
+    if (!alternatives)
+        return false;
+    lookup->setAlternatives(std::move(*alternatives));
+    return true;
+}
+
 bool Document::setParameterRange(EntityId id, const std::optional<SimulationRange> &range)
 {
     auto *model = dynamic_cast<ModelElement *>(findMutable(id));
@@ -1950,6 +1964,11 @@ bool Document::setModelParameter(EntityId id, bool parameter)
         return false;
     if (!parameter) {
         model->setModelParameter(false);
+        model->setParameterRange(std::nullopt);
+        return true;
+    }
+    if (dynamic_cast<Lookup *>(model)) {
+        model->setModelParameter(true);
         model->setParameterRange(std::nullopt);
         return true;
     }

@@ -83,7 +83,8 @@
 3. `Policy Step` 在 TIME=5 时从 0 变为 20。
 4. `Random Shock` 使用 `RANDOM UNIFORM(0,20,0)`；模型固定 NOISE SEED=12345，因此重复 Run 可复现。
 5. 将默认 Base 表改为 Extrapolate 或 Discrete，比较域外和阶梯行为；保存、撤销或复制元素时 High 表应保持不变。Lookup 本身不单独产生输出序列，应查看调用它的变量。
-6. 重开 QDS，确认 Base/High 和默认 Base 均保留。当前版本尚不提供备选表管理或 Live 下拉选择控件。
+6. 重开 QDS，确认 Base/High 和默认 Base 均保留。Definition Editor 可通过 Add/Rename/Remove 管理备选表，编辑当前表不会影响其它表。
+7. 在 Simulation Settings → Model Parameters 的 Lookup Tables 分组中，把 `Demand Curve` 的 Current choice 改为 High 并 Apply；再次 Run 后 `Curve Demand` 在 TIME=2.5、10 分别为 50、120。切回 Base 可恢复原结果。当前版本尚不提供 Live 下拉选择控件。
 
 ## 5. External Sales：外部 CSV 与缺失数据
 

@@ -18,10 +18,12 @@
 | Constant Flow | 合法 Literal，非参数 | 无 | 不可加入 | 可声明；固定值参与 Run |
 | Constant Flow | 合法 Literal，参数 | 有 | 可加入 | 整个 Run 固定，不在某个 DT 临时注入 |
 | 数组 Stock/Variable/Flow | 任意，非参数 | 无 | 不可加入 | 不建立标量参数，不以首元素代替 |
-| Data/Lookup | 任意 | 无 | 不可加入 | 当前不提供参数角色或交互式当前值编辑 |
+| Data | 任意 | 无 | 不可加入 | 不提供参数角色或交互式当前值编辑 |
+| 独立 Lookup | 命名备选表，参数 | 无 | 当前仅 Definition Editor/Model Parameters 页可选择 | Current choice 是分类初始输入；无数值 Range，不是 Interactive 当前值 |
+| 非参数/内联 Lookup | 任意 | 无 | 不可加入 | 非参数默认选择属于定义；内联 Lookup 不支持参数角色 |
 | 保留配置 `noise_seed` | 任意 | 无 | 不可加入 | 不作为普通模型参数 |
 
-Lookup 命名备选表核心/QDS 已实施，但仍不是 Model Parameter，不改变本矩阵；下拉参数及 Live、Apply/Compare 和分类实验是后续扩展，实施前需补齐相应状态转换和验收场景。
+Lookup Model Parameter 的初始 Current choice 已实施，不进入现有数值 Range、Sensitivity/Monte Carlo 数值扰动或 Apply/Compare；Live、Parameter Panel 和分类实验是后续扩展。仅选择变化的 undo/redo、QDS、普通 Run、Plan 复用和旧 Run 不过期必须纳入本矩阵。
 
 元素 Slider 还必须同时满足 Lock、单选和 `canEditFromCanvas()`。画布 Slider 面板的新建候选只含 Model Parameter；既有成员失效时保留并禁用，恢复声明后重新可用。
 
