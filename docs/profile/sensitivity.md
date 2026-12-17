@@ -51,3 +51,11 @@ cmake --build <RELEASE_BUILD_DIR> --target profile-sensitivity --parallel 4
 相对上述同负载基线，单目标和四目标总耗时分别下降约 28.7% 和 49.7%。所有轮次的实际 Run 数、指标方向计算次数和 checksum 不变；这次变化只删除重复序列定位，不改变 Runner、积分或指标公式。
 
 同次接口迁移后的 `profile-simulation 1000` 中，Euler、RK4、数组、Lookup、宏、随机函数、Literal 完整编译/复用等场景 checksum 均保持既有值；Literal 复用仍只有一次完整编译。基础 Euler/RK4 两轮分别为 292.344/774.557 ms 和 289.695/745.363 ms；相对近期同工具链约 283–288/752–755 ms 的记录，两轮方向不一致，没有发现稳定回退。墙钟时间按当次环境记录，不将不同负载或不同轮次的波动包装成普通 Runner 优化。
+
+## 2026-12-17 Lookup 分类情景
+
+`profile-sensitivity` 在同一模型上增加一个 Base/High/Extreme 三备选 Lookup，目标公式同时依赖该表。数值基线仍执行 `1+2N` Run；分类场景增加两个非基准备选表，执行 `1+2N+2` Run。每个目标必须有一条 ChoiceBar 和两条命名 scenario，所有五种指标均检查有限值。
+
+Release 前台 `10 1000 8 4`：数值场景每迭代 17 Run、15.1871 ms；分类场景每迭代 19 Run、17.3667 ms，两个情景共执行 190 Run，分类 checksum 为 `32189936787320`。`3 1000 8 1` 仍分别为 17/19 Run，分类每迭代 12.9337 ms，证明目标从 4 降为 1 只减少指标投影，不减少或重复情景 Run。分类 inclusive/run 分别为约 0.914/0.681 ms，不能脱离不同负载直接比较。
+
+每个情景使用同一 Plan、外部分析数据和批次种子，建立一次选择后的 LookupValues，并由 Runner 初始化自己的派生 Data。没有按目标重跑、重编 Plan 或读取外部文件；结果只增加分类投影，未引入跨情景缓存。数值 lower/upper 行为及既有 checksum 保持独立，score 使用所有非基准情景的最大绝对指标。最终 Release `all-test-targets`/`all-profile-targets` 构建及 CTest 60/60 通过（101.43 秒），Debug `all-test-targets` 构建及 CTest 60/60 通过（77.21 秒）；翻译 892 finished、0 unfinished。

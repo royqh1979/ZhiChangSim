@@ -27,6 +27,7 @@ private slots:
     void teacupReferenceMetrics();
     void vensimReferenceMetrics();
     void externalStockAndFlowParameters();
+    void lookupChoiceScenarios();
 };
 
 struct Fixture {
@@ -488,6 +489,71 @@ void TestSensitivity::externalStockAndFlowParameters()
     QCOMPARE(barFor(result, QStringLiteral("stock")).upperInput, 11.0);
     QCOMPARE(barFor(result, QStringLiteral("supply")).lowerInput, 1.8);
     QCOMPARE(barFor(result, QStringLiteral("supply")).upperInput, 2.2);
+}
+
+void TestSensitivity::lookupChoiceScenarios()
+{
+    Document document;
+    const EntityId scale = document.createLookup(kDefaultViewId);
+    document.rename(scale, "Scale");
+    const auto base = LookupDefinition::create({0.0, 1.0}, {1.0, 1.0}, LookupKind::Continuous);
+    const auto high = LookupDefinition::create({0.0, 1.0}, {3.0, 3.0}, LookupKind::Continuous);
+    const auto extreme = LookupDefinition::create({0.0, 1.0}, {5.0, 5.0}, LookupKind::Continuous);
+    QVERIFY(base && high && extreme);
+    const auto alternatives = LookupAlternatives::create({
+        LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *base),
+        LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *high),
+        LookupAlternative(QStringLiteral("extreme"), QStringLiteral("Extreme"), *extreme)}, QStringLiteral("base"));
+    QVERIFY(alternatives && document.setLookupAlternatives(scale, *alternatives));
+    QVERIFY(document.setModelParameter(scale, true));
+    const EntityId rate = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    document.rename(rate, "Rate");
+    document.setEquation(rate, "2");
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    document.rename(output, "Output");
+    document.setEquation(output, "\"Scale\"(TIME) * Rate");
+    const EntityId direct = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    document.rename(direct, "Direct");
+    document.setEquation(direct, "\"Scale\"(TIME) * 10");
+    document.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
+    const SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY(compiled.plan);
+    SensitivityLookupParameters lookups;
+    lookups.push_back({QStringLiteral("scale"), QStringLiteral("Scale"), *alternatives});
+    const SensitivityResult result = evaluateSensitivity(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions,
+        *compiled.lookupValues, {QStringLiteral("output"), QStringLiteral("direct")}, {{QStringLiteral("rate"), 2.0}},
+        {}, {}, std::nullopt, lookups);
+    QCOMPARE(result.status, SimulationRunStatus::Completed);
+    QCOMPARE(result.runCount, 5);
+    QCOMPARE(result.targets.size(), 2);
+    for (const SensitivityTargetResult &target : result.targets) {
+        QCOMPARE(target.bars.size(), 1);
+        QCOMPARE(target.choiceBars.size(), 1);
+        const SensitivityChoiceBar &bar = target.choiceBars.front();
+        QCOMPARE(bar.nameKey, QStringLiteral("scale"));
+        QCOMPARE(bar.baseChoiceKey, QStringLiteral("base"));
+        QCOMPARE(bar.baseChoiceDisplayName, QStringLiteral("Base"));
+        QCOMPARE(bar.scenarios.size(), 2);
+        QCOMPARE(bar.scenarios[0].choiceKey, QStringLiteral("high"));
+        QCOMPARE(bar.scenarios[1].choiceKey, QStringLiteral("extreme"));
+        QCOMPARE(bar.scenarios[0].value(SensitivityMetric::FinalValue), 200.0);
+        QCOMPARE(bar.scenarios[1].value(SensitivityMetric::FinalValue), 400.0);
+        QCOMPARE(bar.scoreFor(SensitivityMetric::FinalValue), 400.0);
+    }
+    QCOMPARE(result.targets[0].choiceBars.front().scenarios[0].value(SensitivityMetric::MeanAbsoluteDifference), 4.0);
+    QCOMPARE(result.targets[0].choiceBars.front().scenarios[1].value(SensitivityMetric::MeanAbsoluteDifference), 8.0);
+
+    const auto single = LookupAlternatives::create({LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *base)},
+        QStringLiteral("base"));
+    QVERIFY(single);
+    lookups.front().alternatives = *single;
+    const SensitivityResult singleResult = evaluateSensitivity(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions,
+        *compiled.lookupValues, {QStringLiteral("output")}, {{QStringLiteral("rate"), 2.0}}, {}, {}, std::nullopt, lookups);
+    QCOMPARE(singleResult.status, SimulationRunStatus::Completed);
+    QCOMPARE(singleResult.runCount, 3);
+    QCOMPARE(singleResult.targets.front().choiceBars.size(), 1);
+    QVERIFY(singleResult.targets.front().choiceBars.front().scenarios.isEmpty());
+    QCOMPARE(singleResult.targets.front().choiceBars.front().scoreFor(SensitivityMetric::FinalValue), 0.0);
 }
 
 QTEST_GUILESS_MAIN(TestSensitivity)

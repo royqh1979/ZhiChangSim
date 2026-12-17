@@ -169,6 +169,7 @@ void failTarget(TargetWork &work, const QString &message, const QString &code)
     work.active = false;
     work.result.status = SimulationRunStatus::Failed;
     work.result.bars.clear();
+    work.result.choiceBars.clear();
     work.result.issues.push_back({work.result.targetNameKey, IssueSeverity::Error, message, code, {}});
 }
 
@@ -185,6 +186,7 @@ void failAllTargets(SensitivityResult &result, QVector<TargetWork> &workItems, c
         work.active = false;
         work.result.status = SimulationRunStatus::Failed;
         work.result.bars.clear();
+    work.result.choiceBars.clear();
         work.result.issues.append(issues);
     }
     result.status = SimulationRunStatus::Failed;
@@ -203,10 +205,19 @@ double SensitivityBar::scoreFor(SensitivityMetric metric) const
     return directionScore(lowerValue(metric), upperValue(metric));
 }
 
+double SensitivityChoiceBar::scoreFor(SensitivityMetric metric) const
+{
+    double score = 0.0;
+    for (const SensitivityChoiceScenario &scenario : scenarios)
+        score = std::max(score, std::abs(scenario.value(metric)));
+    return score;
+}
+
 SensitivityResult evaluateSensitivity(const SimulationPlan &plan, const DataSnapshot &dataSnapshot,
     const SimulationDataOptions &dataOptions, const SimulationLookupValues &lookupValues, const QStringList &targets,
     SimulationLiteralValues baseValues, const SensitivityRanges &ranges,
-    const SimulationRunner::Cancellation &cancelled, std::optional<QSet<QString>> modelParameters)
+    const SimulationRunner::Cancellation &cancelled, std::optional<QSet<QString>> modelParameters,
+    const SensitivityLookupParameters &lookupParameters)
 {
     SensitivityResult result;
     if (baseValues.isEmpty())
@@ -347,6 +358,62 @@ SensitivityResult evaluateSensitivity(const SimulationPlan &plan, const DataSnap
                 continue;
             }
             work.result.bars.push_back(makeBar(*literal, current, lower, upper, *lowerMetrics, *upperMetrics));
+        }
+    }
+    LookupAlternativesValues lookupDefinitions;
+    for (const SensitivityLookupParameter &parameter : lookupParameters)
+        lookupDefinitions.insert(parameter.nameKey, parameter.alternatives);
+    for (const SensitivityLookupParameter &parameter : lookupParameters) {
+        const LookupAlternative *baseChoice = parameter.alternatives.defaultAlternative();
+        if (parameter.nameKey.isEmpty() || !baseChoice) {
+            failAllTargets(result, workItems, {{parameter.nameKey, IssueSeverity::Error,
+                "Lookup sensitivity base choice is invalid", "invalid-sensitivity-lookup", {}}});
+            return result;
+        }
+        for (TargetWork &work : workItems) {
+            if (!work.active)
+                continue;
+            SensitivityChoiceBar bar;
+            bar.displayName = parameter.displayName;
+            bar.nameKey = parameter.nameKey;
+            bar.baseChoiceKey = baseChoice->choiceKey();
+            bar.baseChoiceDisplayName = baseChoice->displayName();
+            work.result.choiceBars.push_back(std::move(bar));
+        }
+        for (const LookupAlternative &choice : parameter.alternatives.choices()) {
+            if (choice.choiceKey() == baseChoice->choiceKey())
+                continue;
+            const auto scenarioLookupValues = lookupValues.withChoices(
+                {{parameter.nameKey, choice.choiceKey()}}, lookupDefinitions);
+            if (!scenarioLookupValues) {
+                failAllTargets(result, workItems, {{parameter.nameKey, IssueSeverity::Error,
+                    "Lookup sensitivity scenario cannot be resolved", "invalid-sensitivity-lookup", {}}});
+                return result;
+            }
+            const SimulationRun scenarioRun = SimulationRunner(plan, dataSnapshot, dataOptions, *scenarioLookupValues,
+                baseValues, batchSeed).run(cancelled);
+            ++result.runCount;
+            if (scenarioRun.status() == SimulationRunStatus::Cancelled) {
+                result.status = SimulationRunStatus::Cancelled;
+                return result;
+            }
+            if (scenarioRun.status() != SimulationRunStatus::Completed) {
+                failAllTargets(result, workItems, scenarioRun.issues());
+                return result;
+            }
+            for (TargetWork &work : workItems) {
+                if (!work.active)
+                    continue;
+                QString error;
+                QString errorCode;
+                const auto metrics = metricValues(scenarioRun, work.result.targetNameKey, baseRun.times(),
+                    work.reference, work.base, error, errorCode);
+                if (!metrics) {
+                    failTarget(work, error, errorCode);
+                    continue;
+                }
+                work.result.choiceBars.back().scenarios.push_back({choice.choiceKey(), choice.displayName(), *metrics});
+            }
         }
     }
     result.status = SimulationRunStatus::Failed;

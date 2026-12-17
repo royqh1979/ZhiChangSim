@@ -4123,6 +4123,11 @@ Count: %2</source>
         <translation>此元素没有受支持的标量仿真序列</translation>
     </message>
     <message>
+        <location filename="../src/app/SensitivityDialog.cpp" line="176"/>
+        <source>No alternative scenarios</source>
+        <translation>没有其它备选情景</translation>
+    </message>
+    <message>
         <location filename="../src/app/RunManagerDialog.cpp" line="25"/>
         <source>Current</source>
         <translation>当前模型</translation>
@@ -4501,12 +4506,12 @@ Count: %2</source>
 <context>
     <name>SensitivityDialog</name>
     <message>
-        <location filename="../src/app/SensitivityDialog.cpp" line="224"/>
+        <location filename="../src/app/SensitivityDialog.cpp" line="325"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../src/app/SensitivityDialog.cpp" line="227"/>
+        <location filename="../src/app/SensitivityDialog.cpp" line="328"/>
         <source>Sensitivity to all</source>
         <translation>全参数敏感性分析</translation>
     </message>
@@ -4531,57 +4536,62 @@ Count: %2</source>
         <translation type="vanished">龙卷风图</translation>
     </message>
     <message>
-        <location filename="../src/app/SensitivityDialog.cpp" line="246"/>
+        <location filename="../src/app/SensitivityDialog.cpp" line="347"/>
         <source>Target</source>
         <translation>目标</translation>
     </message>
     <message>
-        <location filename="../src/app/SensitivityDialog.cpp" line="247"/>
+        <location filename="../src/app/SensitivityDialog.cpp" line="348"/>
         <source>Display</source>
         <translation>显示指标</translation>
     </message>
     <message>
-        <location filename="../src/app/SensitivityDialog.cpp" line="249"/>
+        <location filename="../src/app/SensitivityDialog.cpp" line="350"/>
         <source>Copy report</source>
         <translation>复制报告</translation>
     </message>
     <message>
-        <location filename="../src/app/SensitivityDialog.cpp" line="254"/>
+        <location filename="../src/app/SensitivityDialog.cpp" line="355"/>
         <source>Close</source>
         <translation>关闭</translation>
     </message>
     <message>
-        <location filename="../src/app/SensitivityDialog.cpp" line="284"/>
+        <location filename="../src/app/SensitivityDialog.cpp" line="385"/>
         <source>Running sensitivity analysis for %1...</source>
         <translation>正在对 %1 进行敏感性分析...</translation>
     </message>
     <message>
-        <location filename="../src/app/SensitivityDialog.cpp" line="326"/>
+        <location filename="../src/app/SensitivityDialog.cpp" line="427"/>
         <source>Sensitivity analysis cancelled.</source>
         <translation>敏感性分析已取消。</translation>
     </message>
     <message>
-        <location filename="../src/app/SensitivityDialog.cpp" line="326"/>
+        <location filename="../src/app/SensitivityDialog.cpp" line="427"/>
         <source>No sensitivity results are available.</source>
         <translation>没有可用的敏感性分析结果。</translation>
     </message>
     <message>
-        <location filename="../src/app/SensitivityDialog.cpp" line="330"/>
+        <location filename="../src/app/SensitivityDialog.cpp" line="431"/>
         <source>Sensitivity analysis failed: %1</source>
         <translation>敏感性分析失败：%1</translation>
     </message>
     <message>
-        <location filename="../src/app/SensitivityDialog.cpp" line="335"/>
+        <location filename="../src/app/SensitivityDialog.cpp" line="436"/>
         <source>%1: %2, %3 runs</source>
         <translation>%1：%2，%3 次运行</translation>
     </message>
     <message>
-        <location filename="../src/app/SensitivityDialog.cpp" line="375"/>
+        <location filename="../src/app/SensitivityDialog.cpp" line="491"/>
+        <source>No alternatives</source>
+        <translation>没有其它备选表</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SensitivityDialog.cpp" line="512"/>
         <source>Target	%1</source>
         <translation>目标	%1</translation>
     </message>
     <message>
-        <location filename="../src/app/SensitivityDialog.cpp" line="375"/>
+        <location filename="../src/app/SensitivityDialog.cpp" line="512"/>
         <source>Display	%1</source>
         <translation>显示指标	%1</translation>
     </message>
@@ -4597,37 +4607,37 @@ Count: %2</source>
 <context>
     <name>SensitivityTargetDialog</name>
     <message>
-        <location filename="../src/app/SensitivityDialog.cpp" line="152"/>
+        <location filename="../src/app/SensitivityDialog.cpp" line="253"/>
         <source>Run</source>
         <translation>运行</translation>
     </message>
     <message>
-        <location filename="../src/app/SensitivityDialog.cpp" line="155"/>
+        <location filename="../src/app/SensitivityDialog.cpp" line="256"/>
         <source>Sensitivity to all</source>
         <translation>全参数敏感性分析</translation>
     </message>
     <message>
-        <location filename="../src/app/SensitivityDialog.cpp" line="159"/>
+        <location filename="../src/app/SensitivityDialog.cpp" line="260"/>
         <source>Target</source>
         <translation>目标</translation>
     </message>
     <message>
-        <location filename="../src/app/SensitivityDialog.cpp" line="159"/>
+        <location filename="../src/app/SensitivityDialog.cpp" line="260"/>
         <source>Status</source>
         <translation>状态</translation>
     </message>
     <message>
-        <location filename="../src/app/SensitivityDialog.cpp" line="177"/>
+        <location filename="../src/app/SensitivityDialog.cpp" line="278"/>
         <source>Ready</source>
         <translation>就绪</translation>
     </message>
     <message>
-        <location filename="../src/app/SensitivityDialog.cpp" line="180"/>
+        <location filename="../src/app/SensitivityDialog.cpp" line="281"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../src/app/SensitivityDialog.cpp" line="182"/>
+        <location filename="../src/app/SensitivityDialog.cpp" line="283"/>
         <source>Select model elements for sensitivity analysis:</source>
         <translation>选择要进行敏感性分析的模型元素：</translation>
     </message>
@@ -4715,137 +4725,137 @@ Count: %2</source>
 <context>
     <name>SimulationController</name>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="372"/>
+        <location filename="../src/app/SimulationController.cpp" line="384"/>
         <source>Select model variables for sensitivity analysis.</source>
         <translation>请选择要进行敏感性分析的模型变量。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="396"/>
+        <location filename="../src/app/SimulationController.cpp" line="408"/>
         <source>A simulation is already running.</source>
         <translation>已有模拟正在运行。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="376"/>
-        <location filename="../src/app/SimulationController.cpp" line="401"/>
+        <location filename="../src/app/SimulationController.cpp" line="388"/>
+        <location filename="../src/app/SimulationController.cpp" line="413"/>
         <source>The document is no longer available.</source>
         <translation>文档已不可用。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="382"/>
+        <location filename="../src/app/SimulationController.cpp" line="394"/>
         <source>Sensitivity target is not present in the model: %1</source>
         <translation>敏感性分析目标不在模型中：%1</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="392"/>
+        <location filename="../src/app/SimulationController.cpp" line="404"/>
         <source>Interactive simulation is active.</source>
         <translation>交互式仿真正在运行。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="431"/>
-        <location filename="../src/app/SimulationController.cpp" line="501"/>
+        <location filename="../src/app/SimulationController.cpp" line="443"/>
+        <location filename="../src/app/SimulationController.cpp" line="513"/>
         <source>Data or Lookup values do not match the simulation plan.</source>
         <translation>Data 或 Lookup 的值与仿真计划不匹配。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="530"/>
+        <location filename="../src/app/SimulationController.cpp" line="542"/>
         <source>Run name cannot be empty.</source>
         <translation>运行名称不能为空。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="534"/>
+        <location filename="../src/app/SimulationController.cpp" line="546"/>
         <source>A run with this name already exists.</source>
         <translation>已存在同名运行。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1234"/>
+        <location filename="../src/app/SimulationController.cpp" line="1249"/>
         <source>The selected Run contains an unknown Lookup choice.</source>
         <translation>所选 Run 包含未知的 Lookup 选择。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1255"/>
+        <location filename="../src/app/SimulationController.cpp" line="1270"/>
         <source>The memory-only Run has no file to reload.</source>
         <translation>仅内存的 Run 没有可重新载入的文件。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1299"/>
+        <location filename="../src/app/SimulationController.cpp" line="1314"/>
         <source>A memory-only Run cannot be unloaded. Save the document first.</source>
         <translation>仅内存的 Run 不能卸载。请先保存文档。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1342"/>
+        <location filename="../src/app/SimulationController.cpp" line="1357"/>
         <source>The Run name is empty or already in use.</source>
         <translation>Run 名称为空或已被使用。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1352"/>
+        <location filename="../src/app/SimulationController.cpp" line="1367"/>
         <source>The target Run file already exists.</source>
         <translation>目标 Run 文件已存在。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1357"/>
+        <location filename="../src/app/SimulationController.cpp" line="1372"/>
         <source>Could not rename the Run file.</source>
         <translation>无法重命名 Run 文件。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1387"/>
+        <location filename="../src/app/SimulationController.cpp" line="1402"/>
         <source>Could not delete the Run file: %1</source>
         <translation>无法删除 Run 文件：%1</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1453"/>
+        <location filename="../src/app/SimulationController.cpp" line="1468"/>
         <source>External change</source>
         <translation>外部修改</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1470"/>
-        <location filename="../src/app/SimulationController.cpp" line="1478"/>
+        <location filename="../src/app/SimulationController.cpp" line="1485"/>
+        <location filename="../src/app/SimulationController.cpp" line="1493"/>
         <source>Missing file</source>
         <translation>文件缺失</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1513"/>
+        <location filename="../src/app/SimulationController.cpp" line="1528"/>
         <source>A Run file with this name already exists.</source>
         <translation>已存在同名 Run 文件。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1133"/>
-        <location filename="../src/app/SimulationController.cpp" line="1519"/>
-        <location filename="../src/app/SimulationController.cpp" line="1624"/>
+        <location filename="../src/app/SimulationController.cpp" line="1148"/>
+        <location filename="../src/app/SimulationController.cpp" line="1534"/>
+        <location filename="../src/app/SimulationController.cpp" line="1639"/>
         <source>Could not create the Run directory.</source>
         <translation>无法创建 Run 目录。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1542"/>
+        <location filename="../src/app/SimulationController.cpp" line="1557"/>
         <source>Select a custom Run directory.</source>
         <translation>请选择自定义 Run 目录。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1621"/>
+        <location filename="../src/app/SimulationController.cpp" line="1636"/>
         <source>A different Run file already uses this name.</source>
         <translation>另一个 Run 文件已使用此名称。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1187"/>
+        <location filename="../src/app/SimulationController.cpp" line="1202"/>
         <source>Model Parameters can only be applied while no simulation or Interactive session is active.</source>
         <translation>只有当前没有运行中的仿真或交互式会话时，才能应用模型参数。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1192"/>
+        <location filename="../src/app/SimulationController.cpp" line="1207"/>
         <source>The selected Run is not available.</source>
         <translation>所选 Run 不可用。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1197"/>
+        <location filename="../src/app/SimulationController.cpp" line="1212"/>
         <source>Model Parameters can only be applied from a loaded Current Run.</source>
         <translation>只能应用已载入且 Current 的 Run 中的模型参数。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1221"/>
+        <location filename="../src/app/SimulationController.cpp" line="1236"/>
         <source>The selected Run contains an invalid Literal value.</source>
         <translation>所选 Run 包含无效的 Literal 值。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1241"/>
+        <location filename="../src/app/SimulationController.cpp" line="1256"/>
         <source>The Model Parameters could not be applied.</source>
         <translation>无法应用模型参数。</translation>
     </message>

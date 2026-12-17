@@ -34,8 +34,6 @@ struct ExperimentLookupParameter {
     LookupChoiceDistributionSpec source;
 };
 
-using LookupAlternativesValues = QHash<QString, LookupAlternatives>;
-
 struct ExperimentCaseInput {
     SimulationLiteralValues literalValues;
     QVector<SimulationRunLookupChoice> lookupChoices;

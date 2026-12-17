@@ -110,6 +110,8 @@ private:
     QString m_defaultChoiceKey;
 };
 
+using LookupAlternativesValues = QHash<QString, LookupAlternatives>;
+
 class SimulationLookupValues
 {
 public:

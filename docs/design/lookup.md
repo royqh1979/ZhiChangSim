@@ -69,7 +69,7 @@ Lookup 编辑统一通过 ElementSnapshot 的 before/after 分类。已有独立
 
 派生 Data 使用同一 Request 的 LookupValues，在每次 Run 初始化时由 DataInitializer 生成完整序列。外部分析快照只保存原始/外部输入；Lookup 或 Literal 变化不重编 Plan、不重读外部文件。普通公式和派生 Data 不得看到不同选择的表值。
 
-独立 Lookup 现在可以声明为 Model Parameter，Current choice 通过同一 Request LookupValues 生效；仅选择变化不推进双 revision。Run 选择身份/显示名、Apply Model Parameters 和 Compare Parameters 已覆盖 Lookup；Sensitivity/Monte Carlo 分类扰动仍未扩大。完整 Runs 差异分析继续要求同 planRevision；实际表内容归档、展示和比较属独立后续功能。
+独立 Lookup 现在可以声明为 Model Parameter，Current choice 通过同一 Request LookupValues 生效；仅选择变化不推进双 revision。Run 选择身份/显示名、Apply Model Parameters、Compare Parameters 及 Sensitivity/Monte Carlo 分类分析均已覆盖 Lookup。完整 Runs 差异分析继续要求同 planRevision；实际表内容归档、展示和比较属独立后续功能。
 
 ### 4.2 命名备选表与 Lookup Model Parameter
 

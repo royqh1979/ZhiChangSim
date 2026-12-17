@@ -98,8 +98,10 @@ private slots:
     void ctrlClickTogglesSelection();
     void targetSelectionAndDisabledReasons();
     void resultMetricsAndReport();
+    void lookupChoiceRows();
     void tornadoLayout();
     void mainWindowIntegration();
+    void lookupChoiceWindowIntegration();
     void teacupWindowIntegration();
     void cancellationAndWindowDestruction();
 };
@@ -258,6 +260,55 @@ void TestSensitivityDialog::resultMetricsAndReport()
     QCOMPARE(mime->html(), dialog.reportHtml());
 }
 
+void TestSensitivityDialog::lookupChoiceRows()
+{
+    auto result = std::make_shared<SensitivityResult>();
+    result->status = SimulationRunStatus::Completed;
+    result->runCount = 5;
+    SensitivityTargetResult target;
+    target.targetName = QStringLiteral("Output");
+    target.targetNameKey = QStringLiteral("output");
+    target.status = SimulationRunStatus::Completed;
+    SensitivityBar numeric;
+    numeric.displayName = QStringLiteral("Rate");
+    numeric.nameKey = QStringLiteral("rate");
+    numeric.baseInput = 2.0;
+    numeric.lowerInput = 1.8;
+    numeric.upperInput = 2.2;
+    numeric.lowerValues.fill(1.0, static_cast<int>(SensitivityMetric::Count));
+    numeric.upperValues.fill(1.0, static_cast<int>(SensitivityMetric::Count));
+    target.bars.push_back(numeric);
+    SensitivityChoiceBar choices;
+    choices.displayName = QStringLiteral("Scale");
+    choices.nameKey = QStringLiteral("scale");
+    choices.baseChoiceKey = QStringLiteral("base");
+    choices.baseChoiceDisplayName = QStringLiteral("Base");
+    for (const auto &entry : {qMakePair(QStringLiteral("High"), 200.0), qMakePair(QStringLiteral("Extreme"), 400.0)}) {
+        SensitivityChoiceScenario scenario;
+        scenario.choiceKey = entry.first.toLower();
+        scenario.displayName = entry.first;
+        scenario.values.fill(entry.second, static_cast<int>(SensitivityMetric::Count));
+        choices.scenarios.push_back(scenario);
+    }
+    target.choiceBars.push_back(choices);
+    result->targets.push_back(target);
+    SensitivityDialog dialog;
+    dialog.showResult(std::shared_ptr<const SensitivityResult>(std::move(result)));
+    QCOMPARE(dialog.table()->rowCount(), 2);
+    QCOMPARE(dialog.table()->item(0, 0)->text(), QStringLiteral("Scale\nBase: Base"));
+    QCOMPARE(dialog.table()->item(0, 1)->text(), QStringLiteral("High\nExtreme"));
+    QCOMPARE(dialog.table()->item(1, 0)->text(), QStringLiteral("Rate = 2"));
+    const QVariantList values = dialog.table()->item(0, 2)->data(Qt::UserRole).toList();
+    QCOMPARE(values.size(), 2);
+    QCOMPARE(values[0].toDouble(), 200.0);
+    QCOMPARE(values[1].toDouble(), 400.0);
+    QVERIFY(dialog.table()->item(0, 2)->data(Qt::UserRole + 4).toBool());
+    QVERIFY(dialog.reportText().contains(QStringLiteral("Scale\tBase\tHigh\t200")));
+    QVERIFY(dialog.reportText().contains(QStringLiteral("Scale\tBase\tExtreme\t400")));
+    QVERIFY(dialog.reportHtml().contains(QStringLiteral("Base choice")));
+    QVERIFY(dialog.reportHtml().contains(QStringLiteral("Extreme")));
+}
+
 void TestSensitivityDialog::tornadoLayout()
 {
     auto result = std::make_shared<SensitivityResult>();
@@ -356,6 +407,46 @@ void TestSensitivityDialog::mainWindowIntegration()
     QTRY_VERIFY(!simulation->isBusy());
     QCOMPARE(simulation->compilationCount(), quint64(1));
     QVERIFY(simulation->runs().isEmpty());
+}
+
+void TestSensitivityDialog::lookupChoiceWindowIntegration()
+{
+    MainWindow window;
+    const WindowModel model = createWindowModel(window);
+    auto *document = window.findChild<DocumentController *>();
+    auto *scene = window.findChild<DiagramScene *>();
+    auto *simulation = window.findChild<SimulationController *>();
+    const EntityId scale = document->createLookup(QPointF());
+    document->renameElement(scale, "Scale");
+    const auto base = LookupDefinition::create({0.0, 1.0}, {1.0, 1.0}, LookupKind::Continuous);
+    const auto high = LookupDefinition::create({0.0, 1.0}, {3.0, 3.0}, LookupKind::Continuous);
+    QVERIFY(base && high);
+    const auto alternatives = LookupAlternatives::create({
+        LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *base),
+        LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *high)}, QStringLiteral("base"));
+    QVERIFY(alternatives && document->setLookupAlternatives(scale, *alternatives));
+    QVERIFY(document->setModelParameter(scale, true));
+    document->setEquation(model.output, "\"Scale\"(TIME) * Rate");
+    scene->clearSelection();
+    scene->item(model.output)->setSelected(true);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QSignalSpy finished(simulation, &SimulationController::sensitivityTerminated);
+    triggerAndAcceptTargets(window);
+    QTRY_COMPARE(simulation->status(), SimulationSessionStatus::Completed);
+    QTRY_VERIFY(!simulation->isBusy());
+    QCOMPARE(finished.count(), 1);
+    const auto result = finished.front().front().value<std::shared_ptr<const SensitivityResult>>();
+    QCOMPARE(result->status, SimulationRunStatus::Completed);
+    QCOMPARE(result->runCount, 4);
+    QCOMPARE(result->targets.front().choiceBars.size(), 1);
+    QCOMPARE(result->targets.front().choiceBars.front().scenarios.size(), 1);
+    auto *results = window.findChild<SensitivityDialog *>();
+    QVERIFY(results);
+    QCOMPARE(results->table()->rowCount(), 2);
+    QCOMPARE(results->table()->item(0, 0)->text(), QStringLiteral("Scale\nBase: Base"));
+    QCOMPARE(results->table()->item(0, 1)->text(), QStringLiteral("High"));
+    QCOMPARE(simulation->compilationCount(), quint64(1));
 }
 
 void TestSensitivityDialog::teacupWindowIntegration()
