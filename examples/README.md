@@ -37,7 +37,7 @@
 
 - 完整 Stock/Flow/Connector 模型、STEP 和负反馈环。
 - 多 View、Layer、Model 面板和公式依赖分析。
-- 多 Run、Run 持久化、Apply Model Parameters from Run、现有 Runs Compare。
+- 多 Run、Run 持久化、Apply Model Parameters from Run、Compare Parameters。
 - Live、Interactive、Snapshot、Causes Strip、Causes/Uses Tree、Causal Chain、Loop Analysis、Units Check。
 - Sensitivity 和预配置的 Monte Carlo 分布计算。
 
@@ -47,7 +47,7 @@
 2. `Default` View 的 **Controls** Layer 包含集中 Parameter Panel；`Analysis` View 保留同一模型的另一份投影。切换 View 不会复制模型定义。
 3. 开启 Live，调整 `productivity`、`inventory coverage` 或两个调整时间，观察曲线；建立 Snapshot 后可再次 Run 形成另一组历史结果。
 4. 在 Run results 的 Run 列表右键选择一个 Current Run，执行 **Apply Model Parameters from Run**；当前参数按该 Run 更新，不自动开始新 Run。
-5. 使用当前 **Runs Compare** 查看既有数值 Constant 比较。Compare Parameters 的更名与扩展属于另行设计的功能，本示例不声称其已经实现。
+5. 使用 **Compare Parameters** 并列查看多个 Current Run 的 Model Parameters；不设置基准或计算差值，Outdated/Unknown Run 不列参数值。
 6. 开启 **Interactive simulation**，选择标量元素后编辑当前值，使用 Forward/Backward、Hold/Unhold 和 Edit history；终点可保存含编辑日志的 Snapshot。
 7. 使用 Model 菜单中的因果树、使用树、因果链、Loop Analysis 和 Units Check 分析同一模型。
 8. 使用 **Sensitivity to all...** 选择一个或多个目标并运行双向扰动。
@@ -86,6 +86,7 @@
 6. 重开 QDS，确认 Base/High 和默认 Base 均保留。Definition Editor 可通过 Add/Rename/Remove 管理备选表，编辑当前表不会影响其它表。
 7. 在 Simulation Settings → Model Parameters 的 Lookup Tables 分组中，把 `Demand Curve` 的 Current choice 改为 High 并 Apply；再次 Run 后 `Curve Demand` 在 TIME=2.5、10 分别为 50、120。切回 Base 可恢复原结果。
 8. 画布下方的混合 Parameter Panel 同时包含数值 `Demand Scale` Slider 和 `Demand Curve` ComboBox。开启 Live 后切换 Base/High 或调整比例，图表从 initialTime 重新计算；未选中的 `Demand Curve` 元素也持续显示当前 choice。
+9. 分别以 Base/High 创建命名 Run 或 Snapshot，在 **Compare Parameters** 中并列查看 `Demand Scale` 数值和 `Demand Curve` 选择；Run 输入 tooltip 显示 Lookup parameters。对一个 Current Run 执行 **Apply Model Parameters from Run** 可同时恢复数值和 Lookup choice，保存的 `.qdsrun` 重载后仍保留选择记录。
 
 ## 5. External Sales：外部 CSV 与缺失数据
 

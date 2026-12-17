@@ -1,5 +1,6 @@
 #include "DocumentController.h"
 #include "RunManagerDialog.h"
+#include "RunsCompareModel.h"
 #include "SimulationController.h"
 #include <core/simulation/Simulation.h>
 #include <io/RunFile.h>
@@ -51,6 +52,8 @@ std::optional<SimulationRun> makeRun(int samples, double offset)
     SimulationRunData data;
     data.name = QStringLiteral("Run");
     data.modelDefinitionRevision = 1;
+    data.lookupChoices = {{QStringLiteral("Demand Curve"), QStringLiteral("demand_curve"),
+        QStringLiteral("high"), QStringLiteral("High")}};
     data.status = SimulationRunStatus::Completed;
     data.settings = {0.0, static_cast<double>(samples), 1.0, 1.0};
     data.endTime = static_cast<double>(samples);
@@ -96,6 +99,17 @@ bool waitForCompleted(SimulationController &simulation)
     while (simulation.isBusy() && timeout.elapsed() < 60000)
         QApplication::processEvents();
     return !simulation.isBusy() && simulation.status() == SimulationSessionStatus::Completed;
+}
+
+void reportCompare(int iterations, const QElapsedTimer &timer, const Measurement &start,
+    int resets, int rows, int columns, quint64 compilations, quint64 fileReads, quint64 checksum)
+{
+    const qint64 elapsed = timer.nsecsElapsed();
+    QTextStream output(stdout);
+    output << "compare_parameters" << ',' << iterations << ',' << QString::number(elapsed / 1e6, 'f', 3) << ','
+           << QString::number(iterations > 0 ? elapsed / 1000.0 / iterations : 0.0, 'f', 3) << ','
+           << allocationCount.load() - start.allocations << ',' << allocationBytes.load() - start.bytes << ','
+           << resets << ',' << rows << ',' << columns << ',' << compilations << ',' << fileReads << ',' << checksum << '\n';
 }
 
 void reportApply(const char *operation, int iterations, const QElapsedTimer &timer, const Measurement &start,
@@ -216,7 +230,9 @@ int main(int argc, char **argv)
     if (!simulation.setRunLoaded(id, true, &error))
         return 11;
     const SimulationRun loaded = simulation.runs().front();
-    if (loaded.times().size() != samples + 1 || loaded.arraySeries(QStringLiteral("array")).size() != samples + 1)
+    if (loaded.times().size() != samples + 1 || loaded.arraySeries(QStringLiteral("array")).size() != samples + 1
+        || !loaded.lookupChoice(QStringLiteral("demand_curve"))
+        || loaded.lookupChoice(QStringLiteral("demand_curve"))->choiceKey != QStringLiteral("high"))
         return 12;
     checksum = mix(checksum, QByteArray::number(loaded.series(QStringLiteral("scalar")).back()));
     report("load_one", 1, timer, start, notifications, simulation.runEntries().size(), 0, fileBytes, checksum);
@@ -255,6 +271,22 @@ int main(int argc, char **argv)
             return 20;
         parameters.push_back(id);
     }
+    QVector<EntityId> lookupParameters;
+    constexpr int lookupParameterCount = 20;
+    for (int index = 0; index < lookupParameterCount; ++index) {
+        const EntityId id = applyDocument.createLookup(QPointF(index * 150.0, 200.0));
+        applyDocument.renameElement(id, QStringLiteral("choice%1").arg(index));
+        const auto base = LookupDefinition::create({0.0, 1.0}, {2.0, 2.0}, LookupKind::Continuous);
+        const auto high = LookupDefinition::create({0.0, 1.0}, {3.0, 3.0}, LookupKind::Continuous);
+        const auto alternatives = base && high
+            ? LookupAlternatives::create({LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *base),
+                  LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *high)}, QStringLiteral("base"))
+            : std::nullopt;
+        if (!alternatives || !applyDocument.setLookupAlternatives(id, *alternatives)
+            || !applyDocument.setModelParameter(id, true))
+            return 20;
+        lookupParameters.push_back(id);
+    }
     if (!applyDocument.setSimulationSettings({0.0, 2.0, 1.0, 1.0}))
         return 21;
     SimulationController applySimulation(&applyDocument);
@@ -263,6 +295,10 @@ int main(int argc, char **argv)
     const RunId valuesA = applySimulation.lastRunId();
     for (const EntityId id : parameters)
         applyDocument.setModelParameterValue(id, applyDocument.document().scalarLiteralTargetValue(id).value_or(0.0) + 1.0);
+    for (const EntityId id : lookupParameters) {
+        if (!applyDocument.setModelParameterChoice(id, QStringLiteral("high")))
+            return 23;
+    }
     if (!applySimulation.start(QStringLiteral("Values B")) || !waitForCompleted(applySimulation))
         return 23;
     const RunId valuesB = applySimulation.lastRunId();
@@ -282,9 +318,11 @@ int main(int argc, char **argv)
     start = startMeasurement(0);
     for (int index = 0; index < applyIterations; ++index) {
         const auto applied = applySimulation.applyModelParametersFromRun(index % 2 == 0 ? valuesA : valuesB);
-        if (!applied || *applied != parameterCount)
+        if (!applied || *applied != parameterCount + lookupParameterCount)
             return 24;
         applyChecksum += parameters.isEmpty() ? 0 : static_cast<quint64>(*applyDocument.document().scalarLiteralTargetValue(parameters.front()));
+        applyChecksum += static_cast<const Lookup *>(applyDocument.document().find(lookupParameters.front()))
+            ->alternatives().defaultChoiceKey() == QStringLiteral("high") ? 1 : 0;
     }
     const int applyCommands = applyDocument.undoStack().count();
     reportApply("apply_values", applyIterations, timer, start, evaluations, definitions, applyCommands,
@@ -307,5 +345,37 @@ int main(int argc, char **argv)
     if (evaluations != applyIterations || definitions != 0
         || applyDocument.undoStack().count() != applyCommands)
         return 27;
+
+    RunsCompareModel compareModel;
+    int compareResets = 0;
+    QObject::connect(&compareModel, &QAbstractItemModel::modelReset, &application,
+        [&compareResets]() { ++compareResets; });
+    constexpr int compareIterations = 1000;
+    timer.restart();
+    start = startMeasurement(0);
+    const QVector<SimulationRun> comparedRuns = applySimulation.runs();
+    for (int index = 0; index < compareIterations; ++index)
+        compareModel.setRuns(comparedRuns, applyDocument.document(), applySimulation);
+    const int expectedRows = parameterCount + lookupParameterCount;
+    if (compareResets != compareIterations || compareModel.rowCount() != expectedRows
+        || compareModel.columnCount() != 4 || applySimulation.externalFileReadCount() != 0
+        || applySimulation.compilationCount() != applyCompilations)
+        return 28;
+    quint64 compareChecksum = static_cast<quint64>(compareModel.rowCount() * 100 + compareModel.columnCount());
+    bool foundChoice = false;
+    for (int row = 0; row < compareModel.rowCount(); ++row) {
+        if (compareModel.data(compareModel.index(row, 0)).toString() != QStringLiteral("choice0"))
+            continue;
+        if (compareModel.data(compareModel.index(row, 2)).toString() != QStringLiteral("High")
+            || compareModel.data(compareModel.index(row, 3)).toString() != QStringLiteral("Base"))
+            return 29;
+        foundChoice = true;
+        compareChecksum += static_cast<quint64>(row + 1);
+    }
+    if (!foundChoice)
+        return 29;
+    reportCompare(compareIterations, timer, start, compareResets, compareModel.rowCount(),
+        compareModel.columnCount(), applySimulation.compilationCount(), applySimulation.externalFileReadCount(),
+        compareChecksum);
     return 0;
 }

@@ -42,6 +42,7 @@ private:
     void refreshLiveResults();
     void updateLiveDatasetItem(const std::shared_ptr<const SimulationRun> &liveRun);
     void refreshRunColors();
+    void refreshRunToolTips();
     void refreshTable();
     void refreshInteractiveResults();
     void refreshCauses(const QVector<SimulationRun> &loadedRuns, const QString &rootNameKey);
@@ -58,6 +59,7 @@ private:
     TimeSeriesChartWidget *m_chart;
     CausesStripWidget *m_causesStrip;
     RunsCompareModel *m_runsCompareModel;
+    QLabel *m_compareStatusLabel;
     QTableView *m_runsCompareTable;
     QTabWidget *m_tabs;
     QTableWidget *m_interactiveResults;

@@ -47,7 +47,6 @@ private:
     void refreshRuns(bool preserveView = false);
     void clearLegend();
     void updateLegendHeight();
-    QString runToolTip(const qds::core::SimulationRun &run) const;
     QCheckBox *createLegendItem(const qds::core::SimulationRun &run, bool live);
     bool supportsRun(const qds::core::SimulationRun &run) const;
     void applyRunPresentations();

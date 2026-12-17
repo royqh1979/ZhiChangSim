@@ -120,6 +120,7 @@ public:
     RunId lastRunId() const { return m_lastRunId; }
     bool hasRunName(const QString &name) const;
     bool isOutdated(const SimulationRun &run) const;
+    RunRevisionStatus revisionStatus(const SimulationRun &run) const;
     std::optional<int> applyModelParametersFromRun(RunId id);
     bool setRunLoaded(RunId id, bool loaded, QString *errorMessage = nullptr);
     bool isRunLoaded(RunId id) const;
@@ -247,6 +248,7 @@ private:
     std::shared_ptr<const qds::core::DataSnapshot> m_interactiveDataSnapshot;
     std::shared_ptr<const qds::core::SimulationDataOptions> m_interactiveDataOptions;
     std::shared_ptr<const qds::core::SimulationLookupValues> m_interactiveLookupValues;
+    QVector<qds::core::SimulationRunLookupChoice> m_interactiveLookupChoices;
     std::unique_ptr<qds::core::InteractiveSimulationSession> m_interactiveSession;
     std::shared_ptr<const SimulationRun> m_interactiveRun;
     quint64 m_interactiveSnapshotStep = 0;

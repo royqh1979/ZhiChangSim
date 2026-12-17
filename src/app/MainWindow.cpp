@@ -1094,7 +1094,7 @@ void MainWindow::createActions()
     graphAction->setObjectName(QStringLiteral("graphAction"));
     QAction *causesStripAction = new QAction(actionIcon("causes-strip"), tr("Causes Strip"), this);
     causesStripAction->setObjectName(QStringLiteral("causesStripAction"));
-    QAction *runsCompareAction = new QAction(actionIcon("runs-compare"), tr("Runs Compare"), this);
+    QAction *runsCompareAction = new QAction(actionIcon("runs-compare"), tr("Compare Parameters"), this);
     runsCompareAction->setObjectName(QStringLiteral("runsCompareAction"));
     QAction *tableAction = new QAction(actionIcon("table"), tr("Table"), this);
     tableAction->setObjectName(QStringLiteral("tableAction"));

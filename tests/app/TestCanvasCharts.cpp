@@ -6,6 +6,7 @@
 #include "DiagramView.h"
 #include "DocumentController.h"
 #include "MainWindow.h"
+#include "RunManagerDialog.h"
 #include "SimulationController.h"
 #include "TimeSeriesChartWidget.h"
 
@@ -16,6 +17,7 @@
 #include <QContextMenuEvent>
 #include <QGraphicsProxyWidget>
 #include <QLineSeries>
+#include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
 #include <QScrollArea>
@@ -28,6 +30,7 @@
 #include <QToolBar>
 #include <QToolButton>
 #include <QToolTip>
+#include <QTreeWidget>
 #include <QValueAxis>
 #include <QXYSeries>
 #include <QtTest>
@@ -1017,13 +1020,24 @@ void TestCanvasCharts::literalInputTooltips()
     document->renameElement(rate, QStringLiteral("rate"));
     document->setEquation(rate, QStringLiteral("2"));
     QVERIFY(document->setModelParameter(rate, true));
+    const EntityId lookup = document->createLookup(QPointF(0.0, 150.0));
+    document->renameElement(lookup, QStringLiteral("scale"));
+    const auto baseDefinition = LookupDefinition::create({0.0, 1.0}, {2.0, 2.0}, LookupKind::Continuous);
+    const auto highDefinition = LookupDefinition::create({0.0, 1.0}, {3.0, 3.0}, LookupKind::Continuous);
+    const auto alternatives = baseDefinition && highDefinition
+        ? LookupAlternatives::create({LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *baseDefinition),
+              LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *highDefinition)}, QStringLiteral("base"))
+        : std::nullopt;
+    QVERIFY(alternatives && document->setLookupAlternatives(lookup, *alternatives));
+    QVERIFY(document->setModelParameter(lookup, true));
     const EntityId output = document->createVariable(ElementKind::Variable, QPointF(200.0, 0.0));
     document->renameElement(output, QStringLiteral("output"));
-    document->setEquation(output, QStringLiteral("rate"));
+    document->setEquation(output, QStringLiteral("rate * scale(0)"));
     document->setSimulationSettings({0.0, 1.0, 1.0, 1.0});
     simulation->setWorkbenchVariable(output);
     runAndWait(*simulation, QStringLiteral("Base"));
     document->setEquation(rate, QStringLiteral("3"));
+    document->setModelParameterChoice(lookup, QStringLiteral("high"));
     runAndWait(*simulation, QStringLiteral("Changed"));
     auto *lock = window.findChild<QAction *>(QStringLiteral("lockAction"));
     if (lock->isChecked())
@@ -1036,9 +1050,40 @@ void TestCanvasCharts::literalInputTooltips()
     const QString baseTip = legendItem(charts.front(), base)->toolTip();
     QVERIFY(baseTip.contains(QStringLiteral("rate = 2")));
     QVERIFY(baseTip.contains(QStringLiteral("current: 3")));
+    QVERIFY(baseTip.contains(QStringLiteral("Lookup parameters")));
+    QVERIFY(baseTip.contains(QStringLiteral("scale = Base")));
+    QVERIFY(baseTip.contains(QStringLiteral("current: High")));
     const QString changedTip = legendItem(charts.front(), changed)->toolTip();
     QVERIFY(changedTip.contains(QStringLiteral("rate = 3")));
+    QVERIFY(changedTip.contains(QStringLiteral("scale = High")));
     QVERIFY(!changedTip.contains(QStringLiteral("current:")));
+
+    auto *datasets = window.findChild<QListWidget *>(QStringLiteral("datasetsList"));
+    QVERIFY(datasets);
+    bool foundBaseDataset = false;
+    for (int row = 0; row < datasets->count(); ++row) {
+        QListWidgetItem *item = datasets->item(row);
+        if (item->data(Qt::UserRole).toULongLong() != base)
+            continue;
+        foundBaseDataset = true;
+        QVERIFY(item->toolTip().contains(QStringLiteral("scale = Base")));
+        QVERIFY(item->toolTip().contains(QStringLiteral("current: High")));
+    }
+    QVERIFY(foundBaseDataset);
+
+    RunManagerDialog manager(simulation);
+    auto *managerTable = manager.findChild<QTreeWidget *>(QStringLiteral("runManagerTable"));
+    QVERIFY(managerTable);
+    bool foundBaseManager = false;
+    for (int row = 0; row < managerTable->topLevelItemCount(); ++row) {
+        QTreeWidgetItem *item = managerTable->topLevelItem(row);
+        if (item->text(0) != QStringLiteral("Base"))
+            continue;
+        foundBaseManager = true;
+        QVERIFY(item->toolTip(0).contains(QStringLiteral("Lookup parameters")));
+        QVERIFY(item->toolTip(0).contains(QStringLiteral("scale = Base")));
+    }
+    QVERIFY(foundBaseManager);
 }
 
 QObject *createTestCanvasCharts()

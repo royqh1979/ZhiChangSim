@@ -34,6 +34,8 @@ add_library(qds-editor STATIC
     ChartSettingsDialog.h
     RunFlowLayout.cpp
     RunFlowLayout.h
+    RunInputTooltip.cpp
+    RunInputTooltip.h
     CausalAnalysisDialog.cpp
     CausalAnalysisDialog.h
     CausalChainDialog.cpp

@@ -6995,16 +6995,25 @@ void TestEditor::runsCompare()
     simulation->configureDocument(directory.filePath(QStringLiteral("compare.qds")), false, {});
     const EntityId stock = controller->createVariable(ElementKind::Stock, QPointF());
     controller->setInitialEquation(stock, QStringLiteral("100"));
+    QVERIFY(controller->setModelParameter(stock, true));
     const EntityId alpha = controller->createVariable(ElementKind::Variable, QPointF());
     controller->renameElement(alpha, QStringLiteral("alpha"));
     controller->setEquation(alpha, QStringLiteral("2"));
     controller->setUnit(alpha, QStringLiteral("unit"));
-    const EntityId legacy = controller->createVariable(ElementKind::Variable, QPointF());
-    controller->renameElement(legacy, QStringLiteral("legacy"));
-    controller->setEquation(legacy, QStringLiteral("5"));
-    const EntityId shared = controller->createVariable(ElementKind::Variable, QPointF());
-    controller->renameElement(shared, QStringLiteral("shared"));
-    controller->setEquation(shared, QStringLiteral("1"));
+    QVERIFY(controller->setModelParameter(alpha, true));
+    const EntityId fixed = controller->createVariable(ElementKind::Variable, QPointF());
+    controller->renameElement(fixed, QStringLiteral("fixed"));
+    controller->setEquation(fixed, QStringLiteral("5"));
+    const EntityId lookup = controller->createLookup(QPointF(200.0, 0.0));
+    controller->renameElement(lookup, QStringLiteral("Demand Curve"));
+    const auto baseDefinition = LookupDefinition::create({0.0, 1.0}, {2.0, 2.0}, LookupKind::Continuous);
+    const auto highDefinition = LookupDefinition::create({0.0, 1.0}, {3.0, 3.0}, LookupKind::Continuous);
+    const auto alternatives = baseDefinition && highDefinition
+        ? LookupAlternatives::create({LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *baseDefinition),
+              LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *highDefinition)}, QStringLiteral("base"))
+        : std::nullopt;
+    QVERIFY(alternatives && controller->setLookupAlternatives(lookup, *alternatives));
+    QVERIFY(controller->setModelParameter(lookup, true));
     controller->setSimulationSettings({0.0, 1.0, 1.0, 1.0});
 
     QVERIFY(simulation->start(QStringLiteral("base")));
@@ -7014,23 +7023,13 @@ void TestEditor::runsCompare()
     auto *table = window.findChild<QTableView *>(QStringLiteral("runsCompareTable"));
     auto *model = qobject_cast<RunsCompareModel *>(table->model());
     QVERIFY(table && model);
-    window.findChild<QAction *>(QStringLiteral("runsCompareAction"))->trigger();
-    QCOMPARE(model->rowCount(), 0);
-
-    controller->setEquation(alpha, QStringLiteral("3"));
-    controller->removeElements({legacy});
-    const EntityId added = controller->createVariable(ElementKind::Variable, QPointF());
-    controller->renameElement(added, QStringLiteral("new constant"));
-    controller->setEquation(added, QStringLiteral("4"));
-    QVERIFY(simulation->start(QStringLiteral("expanded")));
-    QTRY_COMPARE(simulation->status(), SimulationSessionStatus::Completed);
-    QTRY_VERIFY(!simulation->isBusy());
-    QCOMPARE(simulation->runs().size(), 2);
-    QTRY_COMPARE(model->rowCount(), 4);
-    QCOMPARE(model->columnCount(), 5);
+    QAction *compareAction = window.findChild<QAction *>(QStringLiteral("runsCompareAction"));
+    QCOMPARE(compareAction->text(), QStringLiteral("Compare Parameters"));
+    compareAction->trigger();
+    QCOMPARE(model->rowCount(), 3);
+    QCOMPARE(model->columnCount(), 3);
+    QCOMPARE(model->headerData(0, Qt::Horizontal).toString(), QStringLiteral("Parameter"));
     QCOMPARE(model->headerData(2, Qt::Horizontal).toString(), QStringLiteral("base"));
-    QCOMPARE(model->headerData(3, Qt::Horizontal).toString(), QStringLiteral("expanded"));
-    QCOMPARE(model->headerData(4, Qt::Horizontal).toString(), QStringLiteral("Difference"));
     const auto row = [model](const QString &name) {
         for (int index = 0; index < model->rowCount(); ++index) {
             if (model->data(model->index(index, 0)).toString() == name)
@@ -7039,27 +7038,57 @@ void TestEditor::runsCompare()
         return -1;
     };
     const int alphaRow = row(QStringLiteral("alpha"));
-    const int legacyRow = row(QStringLiteral("legacy"));
-    const int addedRow = row(QStringLiteral("new constant"));
-    const int sharedRow = row(QStringLiteral("shared"));
-    QVERIFY(alphaRow >= 0 && legacyRow >= 0 && addedRow >= 0 && sharedRow >= 0);
-    QCOMPARE(row(QStringLiteral("Stock1")), -1);
+    const int stockRow = row(QStringLiteral("Stock1"));
+    const int lookupRow = row(QStringLiteral("Demand Curve"));
+    QVERIFY(alphaRow >= 0 && stockRow >= 0 && lookupRow >= 0);
+    QCOMPARE(row(QStringLiteral("fixed")), -1);
     QCOMPARE(model->data(model->index(alphaRow, 1)).toString(), QStringLiteral("unit"));
     QCOMPARE(model->data(model->index(alphaRow, 2)).toString(), QStringLiteral("2"));
-    QCOMPARE(model->data(model->index(alphaRow, 3)).toString(), QStringLiteral("3"));
-    QCOMPARE(model->data(model->index(alphaRow, 4)).toString(), QStringLiteral("1"));
-    QCOMPARE(model->data(model->index(legacyRow, 2)).toString(), QStringLiteral("5"));
-    QVERIFY(model->data(model->index(legacyRow, 3)).isNull());
-    QVERIFY(model->data(model->index(legacyRow, 4)).isNull());
-    QVERIFY(model->data(model->index(addedRow, 2)).isNull());
-    QCOMPARE(model->data(model->index(addedRow, 3)).toString(), QStringLiteral("4"));
-    QVERIFY(model->data(model->index(addedRow, 4)).isNull());
-    QCOMPARE(model->data(model->index(sharedRow, 4)).toString(), QStringLiteral("0"));
+    QCOMPARE(model->data(model->index(stockRow, 2)).toString(), QStringLiteral("100"));
+    QCOMPARE(model->data(model->index(lookupRow, 2)).toString(), QStringLiteral("Base"));
+    QCOMPARE(model->data(model->index(lookupRow, 2), Qt::ToolTipRole).toString(), QStringLiteral("base"));
 
-    simulation->setRunLoaded(base.id(), false);
-    QTRY_COMPARE(model->rowCount(), 0);
-    simulation->setRunLoaded(base.id(), true);
-    QTRY_COMPARE(model->rowCount(), 4);
+    controller->setModelParameterValue(alpha, 3.0);
+    controller->setModelParameterValue(stock, 120.0);
+    controller->setModelParameterChoice(lookup, QStringLiteral("high"));
+    QVERIFY(simulation->start(QStringLiteral("expanded")));
+    QTRY_COMPARE(simulation->status(), SimulationSessionStatus::Completed);
+    QTRY_VERIFY(!simulation->isBusy());
+    QCOMPARE(simulation->runs().size(), 2);
+    QTRY_COMPARE(model->columnCount(), 4);
+    QCOMPARE(model->headerData(2, Qt::Horizontal).toString(), QStringLiteral("expanded"));
+    QCOMPARE(model->headerData(3, Qt::Horizontal).toString(), QStringLiteral("base"));
+    QCOMPARE(model->data(model->index(alphaRow, 2)).toString(), QStringLiteral("3"));
+    QCOMPARE(model->data(model->index(alphaRow, 3)).toString(), QStringLiteral("2"));
+    QCOMPARE(model->data(model->index(stockRow, 2)).toString(), QStringLiteral("120"));
+    QCOMPARE(model->data(model->index(stockRow, 3)).toString(), QStringLiteral("100"));
+    QCOMPARE(model->data(model->index(lookupRow, 2)).toString(), QStringLiteral("High"));
+    QCOMPARE(model->data(model->index(lookupRow, 3)).toString(), QStringLiteral("Base"));
+
+    const SimulationRun missingChoice = base.withLookupChoices({});
+    model->setRuns({missingChoice}, controller->document(), *simulation);
+    QCOMPARE(model->data(model->index(lookupRow, 2)).toString(), QStringLiteral("—"));
+    QCOMPARE(model->data(model->index(alphaRow, 2)).toString(), QStringLiteral("2"));
+    const SimulationRun unknownChoice = base.withLookupChoices({{QStringLiteral("Demand Curve"),
+        QStringLiteral("demand_curve"), QStringLiteral("missing"), QStringLiteral("Missing")}});
+    model->setRuns({unknownChoice}, controller->document(), *simulation);
+    QCOMPARE(model->data(model->index(lookupRow, 2)).toString(), QStringLiteral("—"));
+    model->setRuns(simulation->runs(), controller->document(), *simulation);
+
+    controller->setEquation(fixed, QStringLiteral("8"));
+    QTRY_COMPARE(model->data(model->index(alphaRow, 2)).toString(), QStringLiteral("—"));
+    QCOMPARE(model->data(model->index(alphaRow, 3)).toString(), QStringLiteral("—"));
+    QVERIFY(model->statusMessage().contains(QStringLiteral("base")));
+    auto *compareStatus = window.findChild<QLabel *>(QStringLiteral("compareStatusLabel"));
+    QVERIFY(compareStatus && compareStatus->text().contains(QStringLiteral("base")));
+
+    QVERIFY(simulation->setRunLoaded(base.id(), false));
+    QTRY_COMPARE(model->columnCount(), 3);
+    QCOMPARE(model->rowCount(), 3);
+    QVERIFY(simulation->setRunLoaded(base.id(), true));
+    QTRY_COMPARE(model->columnCount(), 4);
+    QVERIFY(model->statusMessage().contains(QStringLiteral("External")));
+    QCOMPARE(model->data(model->index(alphaRow, 3)).toString(), QStringLiteral("—"));
 }
 
 void TestEditor::resultsAutoOpenCurrentRun()
@@ -7640,7 +7669,7 @@ void TestEditor::menuOrganization()
     QCOMPARE(simulationTitles, QStringList({QStringLiteral("Run"), QStringLiteral("Cancel"),
         QStringLiteral("Live simulation"), QStringLiteral("Take snapshot"), QStringLiteral("Interactive simulation"),
         QStringLiteral("Assertion Checking"), QStringLiteral("Sensitivity to all..."),
-        QStringLiteral("Monte Carlo..."), QStringLiteral("Graph"), QStringLiteral("Table"), QStringLiteral("Causes Strip"), QStringLiteral("Runs Compare"),
+        QStringLiteral("Monte Carlo..."), QStringLiteral("Graph"), QStringLiteral("Table"), QStringLiteral("Causes Strip"), QStringLiteral("Compare Parameters"),
         QStringLiteral("Manage Runs..."), QStringLiteral("Simulation settings"), QStringLiteral("Lock model")}));
     QVERIFY(!simulationTitles.contains(QStringLiteral("Canvas Chart")));
 

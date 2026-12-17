@@ -4,7 +4,7 @@
 
 ## 1. 范围与当前基础
 
-状态：运行会话、通用 SettingsDialog 的 Time Bounds 页、Run Name/Enter、Run/Cancel、设置撤销和诊断定位已实现；非模态 Run results 对话框已覆盖 Workbench Variable、最新优先 Datasets、加载状态、单变量表格、历史名称和过期提示。Qt Charts 折线图支持多 Run 叠加、Datasets Run 色块、缩放、平移和完整范围复位；Causes Strip 已实现根变量与一级原因的分组曲线、历史原因并集和共享时间轴；Runs Compare 已实现前两个已加载 Run 的数值 Constant 对比。多变量可见性、最近样本提示与结果导出尚未开始。
+状态：运行会话、通用 SettingsDialog 的 Time Bounds 页、Run Name/Enter、Run/Cancel、设置撤销和诊断定位已实现；非模态 Run results 对话框已覆盖 Workbench Variable、最新优先 Datasets、加载状态、单变量表格、历史名称和过期提示。Qt Charts 折线图支持多 Run 叠加、Datasets Run 色块、缩放、平移和完整范围复位；Causes Strip 已实现根变量与一级原因的分组曲线、历史原因并集和共享时间轴；Compare Parameters 已实现当前模型全部数值与 Lookup Model Parameters 的多 Current Run 并列、缺失值和 Outdated/Unknown 说明。多变量可见性、最近样本提示与结果导出尚未开始。
 
 当前 Core 已提供 SimulationSettings、SimulationPlan、同步 SimulationRunner 和不可变 SimulationRun。本设计覆盖建模到运行的完整工作流、命名结果、Workbench Variable、折线图和数据表。命名多 Run 与叠加比较属于基本结果管理；数组、参数扫描、批量实验和蒙特卡洛仍不提前混入首批实现。
 
@@ -138,6 +138,7 @@ UI 不能让 Worker 持有正在编辑的 Document 引用。每次运行创建�
 SimulationRunRequest（不可变、共享所有权）
 ├─ shared_ptr<const SimulationPlan>        自包含 ExpandedModel 和绑定 AST
 ├─ SimulationLiteralValues               本次 Run 的独立标量 Literal 值表
+├─ Lookup choice 元数据                   nameKey、choiceKey 与当时显示名
 ├─ modelDefinitionRevision                 源 Document 的模型定义修订
 ├─ runName：QString                        本次运行的不可变名称
 ├─ QVector<RunVariableInfo>                nameKey、当时 displayName、unit
@@ -291,7 +292,7 @@ QDS 只保存当前 Document，不包含 SimulationRun。当前 Run 只存在于
 3. **非模态结果对话框**：Workbench Variable、命名 Datasets、加载状态、数据表及历史结果过期提示。
 4. **Qt Charts 折线图**：统一 TimeSeriesChartWidget 接口，完成 Workbench/多 Run 叠加交互，并用固定场景 profile 检查回归。
 5. **结果导出与完善**：CSV/PNG、Close All Output、键盘可访问性、翻译、大结果 profile。
-6. **分析工具**：Causes Strip 与既有数值 Constant 的 Runs Compare 为当前实现；Compare Parameters 迁移尚未实施。完整 Runs 差异分析、数组结果、参数实验与敏感性分析界面仍分别独立设计。
+6. **分析工具**：Causes Strip 与 Compare Parameters 均已实现；Compare Parameters 覆盖数值与 Lookup Model Parameters。完整 Runs 差异分析、数组结果、参数实验与敏感性分析界面仍分别独立设计。
 
 每阶段单独提交设计所对应的实现和测试；本文件只记录功能设计，不进入 history。
 

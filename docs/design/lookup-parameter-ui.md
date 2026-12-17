@@ -1,6 +1,6 @@
 # Lookup 参数与备选表 UI 设计
 
-状态：整体 UI 设计已评审；第 1 步（备选表管理编辑器、Lookup 参数角色/Current choice 和 Model Parameters 页）与第 2 步（可复用 ComboBox、单元素呈现、混合 Parameter Panel 和 Live）均已实施并完成专项测试、示例和 Profile。第 2 步 Release、Debug 全量均为 60/60。Run 选择持久化、tooltip、Apply/Compare 和后续分类实验尚未实现。本文细化 [Lookup 参数与交互选择顶层设计](lookup-parameters.md) 第 2 阶段的 UI，不改变已经实施的命名备选表核心/QDS/普通 Run 语义。范围包括备选表管理、Lookup Model Parameter 声明与初始选择、基础选择控件、Live/画布呈现、Run tooltip、Apply/Compare。Interactive LookupShock 和 Sensitivity/Monte Carlo 分类配置仍属后续阶段。
+状态：整体 UI 设计已评审；第 1 步（备选表管理编辑器、Lookup 参数角色/Current choice 和 Model Parameters 页）、第 2 步（可复用 ComboBox、单元素呈现、混合 Parameter Panel 和 Live）与第 3 步（Run 选择持久化、输入 tooltip、Apply/Compare Parameters）均已实施并完成专项测试、示例和 Profile。第 3 步 Release、Debug 全量均为 60/60。Interactive LookupShock 和后续分类实验尚未实现。本文细化 [Lookup 参数与交互选择顶层设计](lookup-parameters.md) 第 2 阶段的 UI，不改变已经实施的命名备选表核心/QDS/普通 Run 语义。范围包括备选表管理、Lookup Model Parameter 声明与初始选择、基础选择控件、Live/画布呈现、Run tooltip、Apply/Compare。Interactive LookupShock 和 Sensitivity/Monte Carlo 分类配置仍属后续阶段。
 
 ## 1. 用户目标与主要流程
 
@@ -153,6 +153,10 @@ Lookup Tables
 
 在现有 Literal Values tooltip 后增加 **Lookup parameters** 小节：每个参数显示元素名和当次 choice displayName，item 身份由 choiceKey 确定。与当前 Document 的 choiceKey 不同时使用既有差异强调色；重名项使用 3.2 节消歧规则。非参数 Lookup 表内容和未选择备选表不展开到 tooltip。
 
+`SimulationRun` 使用有序 `SimulationRunLookupChoice{lookupDisplayName, lookupNameKey, choiceKey, choiceDisplayName}` 值记录作为唯一选择元数据；Request 固定该列表，withMetadata、改名、Live Snapshot 和 Interactive 初始输入都保留它。`.qdsrun` 读写同一列表，缺少选择记录与未知 choiceKey 是不同状态，不用空字符串或列表首项猜测。
+
+Run 输入 tooltip 由共享 `RunInputTooltip` helper 生成，Canvas Chart 图例、Run results 数据集和 Run Manager 的 Loaded 条目复用；有当前 Document 时计算差异颜色，无当前 Document 时只展示历史记录。不得分别维护不同的选择解析规则。
+
 ### 9.2 Apply Model Parameters from Run
 
 入口仍位于分析结果 Run 列表右键，不增加菜单项：
@@ -160,7 +164,8 @@ Lookup Tables
 - 仅 Loaded Current Run 且无 Busy/Interactive 冲突时可用。
 - 数值和 Lookup Model Parameters 一次原子应用、一次 undo/redo；状态行计数是两类实际变化值的总数。
 - 仅参数 Current choice 的应用不推进 revision，不自动创建 Run；no-op 不产生命令。
-- 当前模型与 Run 按 nameKey、参数角色和稳定身份匹配。匹配 Lookup 的已记录 choiceKey 在当前集合不存在时，整个 Apply 失败并说明原因，不部分写入数值参数，也不回退到默认表。
+- 当前模型与 Run 按 nameKey、参数角色和稳定身份匹配。匹配 Lookup 的已记录 choiceKey 在当前集合不存在时，整个 Apply 失败并说明原因，不部分写入数值参数，也不回退到默认表；来源 Run 完全没有该 Lookup 记录时与缺失数值记录一样保持当前值不变。
+- `DocumentController::applyModelParameterValues()` 在同一预检、ChangeSet、回滚和通知边界中接收数值与 Lookup choice 两组输入，跨类型重复 EntityId 或非法 choice 均在写入前拒绝。SimulationController 只负责从 Run 匹配值，不逐项调用公开写入口。
 
 ### 9.3 Compare Parameters
 
@@ -176,6 +181,7 @@ Demand Curve               Base           High
 - Lookup 单元格显示 choice displayName，tooltip 显示 choiceKey；缺失记录显示 `—`，不能映射为 0。
 - Outdated/External/Unknown Run 可以保留列名和 `(older model)` 等状态，但不列参数值，并在状态行说明模型定义变化后无法比较。
 - Live 仅在满足 Current 门禁时作为首列；关闭后移除。完整 Lookup X/Y 差异、公式 Diff 和跨定义时间序列统计仍由独立后续功能处理。
+- `RunsCompareModel` 以当前 Document、Run 列表和 SimulationController 的统一 revisionStatus 为输入，在 reset 时计算行与单元格；不再使用历史变量并集、前两个 Run、首样本值或 Difference。每行保存两类参数的类型化身份和已解析显示值，paint 不反复扫描 Document。Compare 页在表格上方显示不可比较的 Outdated/Unknown Run 名称及原因。动作和页签用户可见名称统一为 **Compare Parameters**，内部 objectName 暂不变。
 
 ## 10. 状态与错误矩阵
 

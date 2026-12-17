@@ -906,11 +906,19 @@ bool DocumentController::setModelParameterValue(EntityId id, double value)
     return true;
 }
 
-std::optional<int> DocumentController::applyModelParameterValues(const QVector<QPair<EntityId, double>> &values)
+std::optional<int> DocumentController::applyModelParameterValues(const QVector<QPair<EntityId, double>> &values,
+    const QVector<QPair<EntityId, QString>> &choices)
 {
     QSet<EntityId> unique;
     for (const auto &entry : values) {
         if (!std::isfinite(entry.second) || !m_document.isModelParameter(entry.first)
+            || !m_document.scalarLiteralTargetKind(entry.first) || unique.contains(entry.first))
+            return std::nullopt;
+        unique.insert(entry.first);
+    }
+    for (const auto &entry : choices) {
+        const auto *lookup = dynamic_cast<const Lookup *>(m_document.find(entry.first));
+        if (!lookup || !lookup->isModelParameter() || !lookup->alternatives().find(entry.second)
             || unique.contains(entry.first))
             return std::nullopt;
         unique.insert(entry.first);
@@ -930,6 +938,23 @@ std::optional<int> DocumentController::applyModelParameterValues(const QVector<Q
             ? m_document.setInitialEquation(entry.first, text)
             : m_document.setEquation(entry.first, text);
         if (!applied) {
+            for (auto it = changes.records.rbegin(); it != changes.records.rend(); ++it)
+                m_document.apply(*it->before);
+            return std::nullopt;
+        }
+        record.after = m_document.capture(entry.first);
+        if (*record.before != *record.after)
+            changes.records.push_back(std::move(record));
+    }
+    for (const auto &entry : choices) {
+        const auto *lookup = static_cast<const Lookup *>(m_document.find(entry.first));
+        if (lookup->alternatives().defaultChoiceKey() == entry.second)
+            continue;
+        ElementChangeRecord record;
+        record.id = entry.first;
+        record.kind = ElementKind::Lookup;
+        record.before = m_document.capture(entry.first);
+        if (!m_document.setModelParameterChoice(entry.first, entry.second)) {
             for (auto it = changes.records.rbegin(); it != changes.records.rend(); ++it)
                 m_document.apply(*it->before);
             return std::nullopt;

@@ -28,7 +28,8 @@ public:
         std::shared_ptr<const DataSnapshot> dataSnapshot,
         std::shared_ptr<const SimulationDataOptions> dataOptions,
         std::shared_ptr<const SimulationLookupValues> lookupValues, SimulationLiteralValues literalValues,
-        QString runName, quint64 modelDefinitionRevision, QVector<RunVariableInfo> variables,
+        QVector<SimulationRunLookupChoice> lookupChoices, QString runName, quint64 modelDefinitionRevision,
+        QVector<RunVariableInfo> variables,
         QHash<QString, QVector<QString>> causes, QStringList sensitivityTargets = {},
         SensitivityRanges sensitivityRanges = {}, std::optional<quint32> randomSeedOverride = std::nullopt,
         QSet<QString> modelParameters = {})
@@ -37,6 +38,7 @@ public:
         , dataOptions(std::move(dataOptions))
         , lookupValues(std::move(lookupValues))
         , literalValues(std::move(literalValues))
+        , lookupChoices(std::move(lookupChoices))
         , runName(std::move(runName))
         , modelDefinitionRevision(modelDefinitionRevision)
         , variables(std::move(variables))
@@ -53,6 +55,7 @@ public:
     std::shared_ptr<const SimulationDataOptions> dataOptions;
     std::shared_ptr<const SimulationLookupValues> lookupValues;
     SimulationLiteralValues literalValues;
+    QVector<SimulationRunLookupChoice> lookupChoices;
     QString runName;
     quint64 modelDefinitionRevision = 0;
     QVector<RunVariableInfo> variables;
@@ -134,6 +137,26 @@ SimulationLiteralValues currentLiteralValues(const Document &document)
     return values;
 }
 
+QVector<SimulationRunLookupChoice> currentLookupChoices(const Document &document)
+{
+    QVector<SimulationRunLookupChoice> choices;
+    for (const ModelElement &element : document.model().elements()) {
+        const auto *lookup = dynamic_cast<const Lookup *>(&element);
+        if (!lookup || !lookup->isModelParameter())
+            continue;
+        const LookupAlternative *choice = lookup->alternatives().defaultAlternative();
+        if (!choice)
+            continue;
+        choices.push_back({lookup->displayName(), lookup->nameKey(), choice->choiceKey(), choice->displayName()});
+    }
+    std::sort(choices.begin(), choices.end(), [](const SimulationRunLookupChoice &left,
+        const SimulationRunLookupChoice &right) {
+        const int order = QString::localeAwareCompare(left.lookupDisplayName, right.lookupDisplayName);
+        return order != 0 ? order < 0 : left.lookupNameKey < right.lookupNameKey;
+    });
+    return choices;
+}
+
 bool sensitivityTargetNames(const Document &document, const QVector<EntityId> &targets,
     QStringList &mapped, QString &missingName)
 {
@@ -207,7 +230,7 @@ public:
         const SimulationRun result = SimulationRunner(*m_request->plan, *m_request->dataSnapshot, *m_request->dataOptions, *m_request->lookupValues,
             m_request->literalValues, m_request->randomSeedOverride).run([this]() {
             return m_cancelRequested->load();
-        });
+        }).withLookupChoices(m_request->lookupChoices);
         emit finished(std::make_shared<const SimulationRun>(result), m_generation);
     }
 
@@ -510,7 +533,7 @@ bool SimulationController::startInternal(const QString &runName, bool overwrite,
         m_lastRunName = name;
 
     m_activeRequest = std::make_shared<SimulationRunRequest>(m_cachedPlan, m_cachedDataSnapshot, m_cachedDataOptions, m_cachedLookupValues,
-        currentLiteralValues(m_documentController->document()), name,
+        currentLiteralValues(m_documentController->document()), currentLookupChoices(m_documentController->document()), name,
         m_documentController->definitionRevision(), m_cachedVariables, m_cachedCauses, sensitivityTargets,
         !sensitivityTargets.isEmpty() ? currentSensitivityRanges(m_documentController->document())
                           : SensitivityRanges {}, std::nullopt,
@@ -686,8 +709,8 @@ bool SimulationController::requestLiveRun()
     }
     m_taskKind = TaskKind::Live;
     m_activeRequest = std::make_shared<SimulationRunRequest>(m_cachedPlan, m_cachedDataSnapshot, m_cachedDataOptions, m_cachedLookupValues,
-        currentLiteralValues(m_documentController->document()), QStringLiteral("Live"),
-        m_documentController->definitionRevision(), m_cachedVariables, m_cachedCauses, QStringList(), SensitivityRanges {}, m_liveSessionSeed);
+        currentLiteralValues(m_documentController->document()), currentLookupChoices(m_documentController->document()),
+        QStringLiteral("Live"), m_documentController->definitionRevision(), m_cachedVariables, m_cachedCauses, QStringList(), SensitivityRanges {}, m_liveSessionSeed);
     m_cancelRequested = std::make_shared<std::atomic_bool>(false);
     const quint64 generation = ++m_generation;
     auto *thread = new QThread(this);
@@ -713,6 +736,7 @@ bool SimulationController::setInteractiveSimulationEnabled(bool enabled)
         m_interactiveDataSnapshot.reset();
         m_interactiveDataOptions.reset();
         m_interactiveLookupValues.reset();
+        m_interactiveLookupChoices.clear();
         m_interactiveRun.reset();
         m_interactiveSnapshotLog.clear();
         m_interactiveSnapshotValues.reset();
@@ -743,6 +767,7 @@ bool SimulationController::setInteractiveSimulationEnabled(bool enabled)
     m_interactiveDataSnapshot = m_cachedDataSnapshot;
     m_interactiveDataOptions = m_cachedDataOptions;
     m_interactiveLookupValues = m_cachedLookupValues;
+    m_interactiveLookupChoices = currentLookupChoices(m_documentController->document());
     m_interactiveSession = std::move(session);
     m_interactiveSnapshotLog.clear();
     m_interactiveSnapshotValues.reset();
@@ -757,8 +782,8 @@ void SimulationController::publishInteractiveResult(const SimulationRun &result)
 {
     if (!m_interactiveSession || !m_documentController)
         return;
-    const SimulationRun current = result.withMetadata({0, QStringLiteral("Interactive"),
-        m_documentController->definitionRevision(), m_cachedVariables, m_cachedCauses});
+    const SimulationRun current = result.withLookupChoices(m_interactiveLookupChoices).withMetadata(
+        {0, QStringLiteral("Interactive"), m_documentController->definitionRevision(), m_cachedVariables, m_cachedCauses});
     m_interactiveRun = std::make_shared<const SimulationRun>(current);
     emit interactiveRunReady(m_interactiveRun);
 }
@@ -967,6 +992,7 @@ void SimulationController::reset()
     m_interactiveDataSnapshot.reset();
     m_interactiveDataOptions.reset();
     m_interactiveLookupValues.reset();
+    m_interactiveLookupChoices.clear();
     m_interactiveRun.reset();
     m_interactiveSnapshotLog.clear();
     m_interactiveSnapshotValues.reset();
@@ -1122,10 +1148,16 @@ RunId SimulationController::takeSnapshot()
 
 bool SimulationController::isOutdated(const SimulationRun &run) const
 {
+    return revisionStatus(run) != RunRevisionStatus::Current;
+}
+
+RunRevisionStatus SimulationController::revisionStatus(const SimulationRun &run) const
+{
     const int index = entryIndex(run.id());
     if (index >= 0)
-        return m_entries[index].revisionStatus != RunRevisionStatus::Current;
-    return !m_documentController || run.modelDefinitionRevision() != m_documentController->definitionRevision();
+        return m_entries[index].revisionStatus;
+    return m_documentController && run.modelDefinitionRevision() == m_documentController->definitionRevision()
+        ? RunRevisionStatus::Current : RunRevisionStatus::Outdated;
 }
 
 void SimulationController::applyModelParametersError(const QString &message)
@@ -1157,23 +1189,38 @@ std::optional<int> SimulationController::applyModelParametersFromRun(RunId id)
             sourceKinds.insert(variable.nameKey(), *variable.inputKind());
     }
     QVector<QPair<EntityId, double>> values;
+    QVector<QPair<EntityId, QString>> choices;
     const Document &document = m_documentController->document();
     for (const ModelElement &element : document.model().elements()) {
         const EntityId elementId = element.id();
         if (!document.isModelParameter(elementId))
             continue;
         const auto kind = document.scalarLiteralTargetKind(elementId);
-        const auto source = sourceKinds.constFind(element.nameKey());
-        if (!kind || source == sourceKinds.constEnd() || source.value() != *kind)
+        if (kind) {
+            const auto source = sourceKinds.constFind(element.nameKey());
+            if (source == sourceKinds.constEnd() || source.value() != *kind)
+                continue;
+            const std::optional<double> value = run.literalValue(element.nameKey());
+            if (!value || !std::isfinite(*value)) {
+                applyModelParametersError(tr("The selected Run contains an invalid Literal value."));
+                return std::nullopt;
+            }
+            values.push_back({elementId, *value});
             continue;
-        const std::optional<double> value = run.literalValue(element.nameKey());
-        if (!value || !std::isfinite(*value)) {
-            applyModelParametersError(tr("The selected Run contains an invalid Literal value."));
+        }
+        const auto *lookup = dynamic_cast<const Lookup *>(&element);
+        if (!lookup)
+            continue;
+        const std::optional<SimulationRunLookupChoice> choice = run.lookupChoice(element.nameKey());
+        if (!choice)
+            continue;
+        if (!lookup->alternatives().find(choice->choiceKey)) {
+            applyModelParametersError(tr("The selected Run contains an unknown Lookup choice."));
             return std::nullopt;
         }
-        values.push_back({elementId, *value});
+        choices.push_back({elementId, choice->choiceKey});
     }
-    const std::optional<int> applied = m_documentController->applyModelParameterValues(values);
+    const std::optional<int> applied = m_documentController->applyModelParameterValues(values, choices);
     if (!applied) {
         applyModelParametersError(tr("The Model Parameters could not be applied."));
         return std::nullopt;

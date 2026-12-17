@@ -3,6 +3,7 @@
 #include "CausesStripWidget.h"
 #include "DocumentController.h"
 #include "RunFlowLayout.h"
+#include "RunInputTooltip.h"
 #include "TimeSeriesChartWidget.h"
 
 #include <QCheckBox>
@@ -130,42 +131,6 @@ bool CanvasChartWidget::supportsRun(const SimulationRun &run) const
     return !m_definition.variableNameKey.isEmpty() && !run.series(m_definition.variableNameKey).isEmpty();
 }
 
-QString CanvasChartWidget::runToolTip(const SimulationRun &run) const
-{
-    QStringList lines;
-    int fixedInputCount = 0;
-    for (const qds::core::RunVariableInfo &variable : run.variables()) {
-        if (!variable.inputKind())
-            continue;
-        const auto value = run.literalValue(variable.nameKey());
-        if (!value)
-            continue;
-        ++fixedInputCount;
-        if (lines.size() >= 30)
-            continue;
-        QString line = variable.displayName().toHtmlEscaped() + QStringLiteral(" = ")
-            + QString::number(*value, 'g', 15);
-        const auto *element = m_document
-            ? dynamic_cast<const ModelElement *>(m_document->document().findByNameKey(variable.nameKey())) : nullptr;
-        const std::optional<double> current = element
-            && m_document->document().scalarLiteralTargetKind(element->id()) == variable.inputKind()
-            ? m_document->document().scalarLiteralTargetValue(element->id()) : std::nullopt;
-        if (current && *current != *value) {
-            line = QStringLiteral("<span style=\"color:%1\">%2 (current: %3)</span>")
-                .arg(palette().color(QPalette::Highlight).name(), line, QString::number(*current, 'g', 15));
-        } else if (!element || !current) {
-            line += tr(" (unavailable)");
-        }
-        lines.push_back(line);
-    }
-    if (lines.isEmpty() && fixedInputCount == 0)
-        return tr("No fixed inputs");
-    QString result = QStringLiteral("<b>%1</b><br>%2").arg(run.name().toHtmlEscaped(), lines.join(QStringLiteral("<br>")));
-    if (fixedInputCount > lines.size())
-        result += QStringLiteral("<br>") + tr("... and %1 more inputs").arg(fixedInputCount - lines.size());
-    return result;
-}
-
 QCheckBox *CanvasChartWidget::createLegendItem(const SimulationRun &run, bool live)
 {
     auto *item = new QCheckBox(m_legendContents);
@@ -173,7 +138,8 @@ QCheckBox *CanvasChartWidget::createLegendItem(const SimulationRun &run, bool li
     item->setObjectName(live ? QStringLiteral("chartLiveLegendItem") : QStringLiteral("chartRunLegendItem"));
     item->setProperty("runId", QVariant::fromValue<qulonglong>(run.id()));
     item->setText(item->fontMetrics().elidedText(run.name(), Qt::ElideRight, 140));
-    item->setToolTip(runToolTip(run));
+    item->setToolTip(runInputToolTip(run, m_document ? &m_document->document() : nullptr,
+        palette().color(QPalette::Highlight)));
     item->setChecked(live ? m_liveVisible : m_visibleRunIds.contains(run.id()));
     const QColor color = m_simulation ? m_simulation->runPresentation(run.id()).color : QColor();
     if (color.isValid()) {

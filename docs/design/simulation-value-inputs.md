@@ -1,6 +1,6 @@
 # 仿真执行结构、运行值与数据快照顶层设计
 
-状态：顶层方案已评审，阶段 0–5 均已完成；全部专项测试、Profile、自我审核和 Release/Debug 全量门禁通过，计划已通过最终用户审核。当前版本已将 DataSeries、DataInterpolationMode 和 LookupDefinition 移出 SimulationPlan，分别由 DataSnapshot、SimulationDataOptions、SimulationLookupValues 固定到 Request；后续生命周期阶段 A 已把外部文件改为按分析自动加载并移除手动 Reload，阶段 B 已把派生 Data 迁移到 Run DataInitializer。当前规则见 [分析数据生命周期设计](analysis-data-lifecycle.md)；[Lookup 参数目标](lookup-parameters.md) 的独立命名备选表/QDS/普通 Run，以及 Lookup Model Parameter 初始 Current choice/定义与设置 UI 已实施，单元素 ComboBox、混合 Parameter Panel 与 Live 选择已实施，LookupShock、Apply/Compare 和分类实验尚未实施。本文第 7 节以后保留各历史阶段的实施约定，其中显式 Reload、编译期派生结果和增量准备基线不再代表现行行为。现阶段行为见 [Lookup 设计](lookup.md)、[Data 与 NA 设计](data-and-na.md) 和 [外部数据设计](external-data.md)。实施记录见 [仿真执行结构与运行值重构完成记录](../history/2026-12-16-simulation-value-inputs-done.md)。
+状态：顶层方案已评审，阶段 0–5 均已完成；全部专项测试、Profile、自我审核和 Release/Debug 全量门禁通过，计划已通过最终用户审核。当前版本已将 DataSeries、DataInterpolationMode 和 LookupDefinition 移出 SimulationPlan，分别由 DataSnapshot、SimulationDataOptions、SimulationLookupValues 固定到 Request；后续生命周期阶段 A 已把外部文件改为按分析自动加载并移除手动 Reload，阶段 B 已把派生 Data 迁移到 Run DataInitializer。当前规则见 [分析数据生命周期设计](analysis-data-lifecycle.md)；[Lookup 参数目标](lookup-parameters.md) 的独立命名备选表/QDS/普通 Run，以及 Lookup Model Parameter 初始 Current choice/定义与设置 UI 已实施，单元素 ComboBox、混合 Parameter Panel 与 Live 选择已实施，Run 选择持久化与 Apply/Compare 已实施，LookupShock 和分类实验尚未实施。本文第 7 节以后保留各历史阶段的实施约定，其中显式 Reload、编译期派生结果和增量准备基线不再代表现行行为。现阶段行为见 [Lookup 设计](lookup.md)、[Data 与 NA 设计](data-and-na.md) 和 [外部数据设计](external-data.md)。实施记录见 [仿真执行结构与运行值重构完成记录](../history/2026-12-16-simulation-value-inputs-done.md)。
 
 ## 1. 目标与原则
 
@@ -151,7 +151,7 @@ Runner 初始化 → 必要时生成 Run 私有派生 Data，再按固定下标/
 - 独立或内联 Lookup 已有定义的 X/Y 表值及 LookupKind 变化：推进 definitionRevision、发出 evaluationRequired，但不推进 planRevision。旧 Run 仍 Outdated，新 Run/Live 使用新值，Plan 编译计数不变。
 - 内联 Lookup 添加或移除改变求值结构，推进双 revision 并重编 Plan；独立 Lookup 元素创建、删除、名称或引用关系变化也仍按结构编辑处理。
 - 相同 Lookup 快照不推进 revision、不请求重新求值。普通编辑和 undo/redo 使用同一规则。
-- 独立 Lookup 命名备选表与默认选择现已实施，仍不实现 Lookup Model Parameter、下拉框、Apply/Compare Lookup 或 Sensitivity/Monte Carlo Lookup 扰动。LookupDefinition 和选择身份仍不进入 `.qdsrun` 输入归档。
+- 独立 Lookup 命名备选表、Lookup Model Parameter、下拉框、Apply/Compare Lookup 均已实施，选择身份和显示名进入 `.qdsrun` 输入归档；LookupDefinition 完整表集合仍不归档，Sensitivity/Monte Carlo Lookup 扰动留待分类实验阶段。
 
 ### 9.3 Request 与派生 Data 准备
 

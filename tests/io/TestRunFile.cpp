@@ -21,6 +21,8 @@ SimulationRun sampleRun(const QString &name = QStringLiteral("Baseline"))
     data.endTime = 2.0;
     data.causes = {{QStringLiteral("rate,\"odd\""), {QStringLiteral("input")}}};
     data.literalValues = {{QStringLiteral("rate,\"odd\""), 0.25}};
+    data.lookupChoices = {{QStringLiteral("Demand Curve"), QStringLiteral("demand_curve"),
+        QStringLiteral("high"), QStringLiteral("High")}};
     data.interactiveEditLog = {
         {1, QStringLiteral("rate,\"odd\""), 0.25, 0.5, false, false},
         {2, QStringLiteral("rate,\"odd\""), 0.5, 0.5, false, true},
@@ -81,8 +83,11 @@ void TestRunFile::completeRoundTrip()
     QHash<QString, QByteArray> zipEntries;
     QVERIFY(qds::io::detail::readZipEntries(bytes,
         {QStringLiteral("metadata.xml"), QStringLiteral("series.csv")}, true, zipEntries, &error));
-    QVERIFY(!QString::fromUtf8(zipEntries.value(QStringLiteral("metadata.xml")))
-        .contains(QStringLiteral("sequence=")));
+    const QString writtenMetadata = QString::fromUtf8(zipEntries.value(QStringLiteral("metadata.xml")));
+    QVERIFY(!writtenMetadata.contains(QStringLiteral("sequence=")));
+    QVERIFY(writtenMetadata.contains(QStringLiteral("<lookup-choices>")));
+    QVERIFY(writtenMetadata.contains(QStringLiteral("lookup=\"demand_curve\"")));
+    QVERIFY(writtenMetadata.contains(QStringLiteral("key=\"high\"")));
 
     const auto loaded = qds::io::RunFile::read(path, &error);
     QVERIFY2(loaded, qPrintable(error));
@@ -102,6 +107,12 @@ void TestRunFile::completeRoundTrip()
     QVERIFY(loaded->isArraySeries(QStringLiteral("array")));
     QCOMPARE(loaded->causes(QStringLiteral("rate,\"odd\"")), (QVector<QString> {QStringLiteral("input")}));
     QCOMPARE(loaded->literalValue(QStringLiteral("rate,\"odd\"")), std::optional<double>(0.25));
+    QCOMPARE(loaded->lookupChoices(), original.lookupChoices());
+    const auto choice = loaded->lookupChoice(QStringLiteral("demand_curve"));
+    QVERIFY(choice);
+    QCOMPARE(choice->lookupDisplayName, QStringLiteral("Demand Curve"));
+    QCOMPARE(choice->choiceKey, QStringLiteral("high"));
+    QCOMPARE(choice->choiceDisplayName, QStringLiteral("High"));
     QCOMPARE(loaded->interactiveEditLog().size(), 3);
     QCOMPARE(loaded->interactiveEditLog().front().stepIndex, quint64(1));
     QCOMPARE(loaded->interactiveEditLog().front().newValue, 0.5);
@@ -129,6 +140,7 @@ void TestRunFile::completeRoundTrip()
     const auto emptyLoaded = qds::io::RunFile::read(emptyPath, &error);
     QVERIFY2(emptyLoaded, qPrintable(error));
     QVERIFY(emptyLoaded->isArraySeries(QStringLiteral("empty_array")));
+    QVERIFY(emptyLoaded->lookupChoices().isEmpty());
 
     Document document;
     QVERIFY(document.defineDimension(QStringLiteral("N"), 2));
@@ -278,6 +290,45 @@ void TestRunFile::invalidFiles()
     error.clear();
     QVERIFY(!qds::io::RunFile::read(extraEntryPath, &error));
     QVERIFY(!error.isEmpty());
+
+    const QString validMetadata = QString::fromUtf8(entries.value(QStringLiteral("metadata.xml")));
+    const auto writeMetadataVariant = [&](const QString &name, const QString &variant) {
+        const QByteArray archive = qds::io::detail::writeZipEntries({
+            {QStringLiteral("metadata.xml"), variant.toUtf8(), false},
+            {QStringLiteral("series.csv"), entries.value(QStringLiteral("series.csv")), false}}, &error);
+        if (archive.isEmpty())
+            return QString();
+        const QString variantPath = directory.filePath(qds::io::RunFile::encodedFileName(name));
+        file.setFileName(variantPath);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            return QString();
+        const bool written = file.write(archive) == archive.size();
+        file.close();
+        return written ? variantPath : QString();
+    };
+    QString withoutChoices = validMetadata;
+    const int choicesBegin = withoutChoices.indexOf(QStringLiteral("<lookup-choices>"));
+    const int choicesEnd = withoutChoices.indexOf(QStringLiteral("</lookup-choices>"));
+    QVERIFY(choicesBegin >= 0 && choicesEnd > choicesBegin);
+    withoutChoices.remove(choicesBegin, choicesEnd + QStringLiteral("</lookup-choices>").size() - choicesBegin);
+    const QString legacyPath = writeMetadataVariant(QStringLiteral("Legacy Choices"), withoutChoices);
+    QVERIFY(!legacyPath.isEmpty());
+    const auto legacy = qds::io::RunFile::read(legacyPath, &error);
+    QVERIFY2(legacy, qPrintable(error));
+    QVERIFY(legacy->lookupChoices().isEmpty());
+
+    QString duplicateChoices = validMetadata;
+    duplicateChoices.replace(QStringLiteral("</lookup-choices>"),
+        QStringLiteral("<choice lookup=\"demand_curve\" lookup-name=\"Duplicate\" key=\"base\" name=\"Base\"/></lookup-choices>"));
+    const QString duplicatePath = writeMetadataVariant(QStringLiteral("Duplicate Choices"), duplicateChoices);
+    QVERIFY(!duplicatePath.isEmpty());
+    QVERIFY(!qds::io::RunFile::read(duplicatePath, &error));
+
+    QString emptyChoice = validMetadata;
+    emptyChoice.replace(QStringLiteral("key=\"high\""), QStringLiteral("key=\"\""));
+    const QString emptyChoicePath = writeMetadataVariant(QStringLiteral("Empty Choice"), emptyChoice);
+    QVERIFY(!emptyChoicePath.isEmpty());
+    QVERIFY(!qds::io::RunFile::read(emptyChoicePath, &error));
 }
 
 QObject *createTestRunFile()

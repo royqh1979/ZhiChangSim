@@ -115,3 +115,8 @@ QT_FORCE_STDERR_LOGGING=1 QT_QPA_FONTDIR=C:/Windows/Fonts \
 每个实际应用只有一个批量 ChangeSet、一次求值通知和一个 undo 顶层命令；no-op 不增加命令或通知。两阶段 modelDefinitionRevision 不变，两个 Run 仍 Current，编译次数保持 1。no-op 仍需要匹配来源和建立候选值表，产生 10010 次分配，但没有 Document 写入；本轮不据此擅自增加缓存或优化生产路径。
 
 所有 RunCatalog 原有目录、数组、外部变化与 Reload 校验继续通过，checksum 与前置基线一致。墙钟时间不与其它历史环境直接比较。
+
+
+## 2026-12-17 Lookup 选择、混合 Apply 与 Compare Parameters
+
+固定负载现已为每个 `.qdsrun` 增加一条 Lookup choice，并扩展为 100 个数值参数与 20 个 Lookup 参数的 Apply/no-op，以及 120 行×2 Current Run 的 1000 次 Compare 重建。两轮混合 Apply 分别为 1991.972/1958.093 ms，no-op 为 41.996/42.077 ms，Compare 为 250.727/244.843 ms；所有通知、undo、revision、编译、文件读取和 checksum 不变量通过。完整计数与结论见 [Lookup 参数 UI Profile](lookup-parameters.md#7-run-选择持久化apply-与-compare-parameters第-3-步)。

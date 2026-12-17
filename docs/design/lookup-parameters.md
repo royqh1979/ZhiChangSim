@@ -1,6 +1,6 @@
 # Lookup 参数与交互选择顶层设计
 
-状态：顶层语义已评审；阶段 1（独立 Lookup 命名备选表、QDS、普通 Run 和 revision）已提交为 `8bb3469`。阶段 2 的 [Lookup 参数与备选表 UI 设计](lookup-parameter-ui.md) 已评审，其第 1 步 Lookup Model Parameter/Current choice、备选表管理编辑器和 Model Parameters 页，以及第 2 步单元素 ComboBox、混合 Parameter Panel 和 Live 选择均已实施，Release、Debug 全量均为 60/60；Run Apply/Compare、分类实验和 LookupShock 尚未实现。外部数据与派生 Data 的前置语义见 [分析级外部数据与 Run 级派生 Data 生命周期设计](analysis-data-lifecycle.md)。
+状态：顶层语义已评审；阶段 1（独立 Lookup 命名备选表、QDS、普通 Run 和 revision）已提交为 `8bb3469`。阶段 2 的 [Lookup 参数与备选表 UI 设计](lookup-parameter-ui.md) 已评审，其第 1 步 Lookup Model Parameter/Current choice、备选表管理编辑器和 Model Parameters 页，以及第 2 步单元素 ComboBox、混合 Parameter Panel、Live 选择和第 3 步 Run 选择持久化、tooltip、Apply/Compare 均已实施，Release、Debug 全量均为 60/60；分类实验和 LookupShock 尚未实现。外部数据与派生 Data 的前置语义见 [分析级外部数据与 Run 级派生 Data 生命周期设计](analysis-data-lifecycle.md)。
 
 ## 1. 功能定位与范围
 

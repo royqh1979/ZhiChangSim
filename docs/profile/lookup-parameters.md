@@ -101,3 +101,20 @@ Live 新模型同时让普通公式和派生 Data 依赖 Base=2/High=3 的选择
 示例验收另外发现并修复了含 NOISE SEED 的 QDS 在恢复模型 UID 顺序变化后，Parameter Panel 仍保留原始 parameter 数字引用的问题；现统一经 UidMap 映射，并有独立 IO 回归和真实 MainWindow 混合控件验收。多 View IO 套件额外连续 5 轮通过，避免恢复顺序碰巧不变造成假阳性。
 
 第 2 步最终门禁：Release `all-test-targets`/`all-profile-targets` 构建成功，Windows CTest 60/60，两轮通过耗时 170.58 秒和最终测试代码复测 165.65 秒；Debug `all-test-targets` 构建成功，Windows CTest 60/60，通过耗时 131.62 秒。Debug offscreen 首轮为 59/60，唯一失败是新增真实 ComboBox 弹出列表鼠标选择；同一 Debug 可执行文件在 Windows 插件下专项及全量均通过，未跳过场景或改用信号模拟。翻译 862 finished、0 unfinished。未实现 Run Apply/Compare、LookupShock 或分类实验，未自动提交。
+
+
+## 7. Run 选择持久化、Apply 与 Compare Parameters（第 3 步）
+
+固定 Release 场景执行两轮 `profile-run-catalog 200 1000`，并执行一轮标准 `profile-editor 100`。每个 `.qdsrun` 除 1001 个标量/数组样本外还保存一条 Lookup choice；混合 Apply 使用 100 个数值参数与 20 个 Lookup 参数，Compare 使用 Values A/B 两个 Current Run。
+
+| 操作 | 第一轮总 ms / μs/次 | 第二轮总 ms / μs/次 | 结构计数 |
+| --- | ---: | ---: | --- |
+| apply_values | 1991.972 / 1991.972 | 1958.093 / 1958.093 | 每轮 120 个实际变化、1000 次求值通知、0 次定义通知 |
+| apply_noop | 41.996 / 41.996 | 42.077 / 42.077 | 0 新命令/通知，候选匹配仍需执行 |
+| compare_parameters | 250.727 / 250.727 | 244.843 / 244.843 | 1000 reset，120 行×4 列，编译 1，文件读取 0 |
+
+两轮 Apply 分配均为 812010 次、29848944 字节，no-op 为 10010 次、4128944 字节；Compare 的全局 new/new[] 计数均为 10 次、944 字节，checksum 12005。该分配计数不包含 Qt 内部所有 `malloc`，只用于同工具同场景复核，不能解释为整个 Compare 的总分配。Compare 在 reset 时按当前 Document 构造 120 行并解析两个 Run 的单元格，paint 不重新扫描 Document；没有读取 Lookup 文件、复制完整备选表集合或生成 Difference。
+
+`.qdsrun` 初始 200 文件总计 5245800 字节，载入后 choiceKey、样本和数组校验完整。`profile-editor 100` 的 `runs_compare_bind` 为 0.1696 ms，Compare 绑定和结果界面完整通过。非标准 `profile-editor 2` 在结果窗口/Compare 标记之前触发既有小计数 QVector 越界；Debug 插桩确认尚未进入本功能路径，临时标记已移除，标准 100 次负载通过，不在本功能中顺手修改该夹具。
+
+第 3 步最终门禁：Release `all-test-targets`/`all-profile-targets` 构建成功，Windows CTest 60/60，通过耗时 102.96 秒；Debug `all-test-targets` 构建成功，Windows CTest 60/60，通过耗时 80.03 秒。翻译 867 finished、0 unfinished。未实现 LookupShock 或分类实验，未自动提交。

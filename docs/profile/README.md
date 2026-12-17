@@ -73,7 +73,7 @@ python tests/profile/check_random_samples.py random-samples.csv
 - [Model Definition / Plan Revision](model-definition-revisions.md)：双 revision、Literal 值通知、普通积分与 Live latest-wins 的同场景基线和复核。
 - [仿真执行结构与运行值重构](simulation-value-inputs.md)：Euler/RK4、数组、Lookup、宏、随机和状态函数积分主基线，以及 Plan 缓存和 Live 辅助计数。
 - [分析数据生命周期](analysis-data-lifecycle.md)：每分析文件读取、changed/unchanged 快照准备、30 Run 共享外部分析数据及 Live 不变量。
-- [Lookup 命名备选表与参数 UI](lookup-parameters.md)：单表/三备选表选择解析、派生 Data Run、分配，定义编辑器/Model Parameters 页，以及混合 Parameter Panel 和 Live choice 的控件、刷新、DataInitializer、revision 与外部读取不变量。
+- [Lookup 命名备选表与参数 UI](lookup-parameters.md)：单表/三备选表选择解析、派生 Data Run、分配，定义编辑器/Model Parameters 页，以及混合 Parameter Panel、Live choice、Run 持久化、混合 Apply 和 Compare Parameters 的控件、刷新、DataInitializer、revision 与外部读取不变量。
 - [双向 Flow 箭头](bidirectional-flow.md)：Boundary minimum 驱动的单/双向几何、双端管线裁剪和刷新计数。
 - [应用设置对话框](app-settings.md)。
 - [About 对话框](about-dialog.md)：真实对话框构造、完整版本/Qt/链接校验计数及模态交互测试边界。
@@ -87,7 +87,7 @@ python tests/profile/check_random_samples.py random-samples.csv
 - [因果树、使用树与因果链性能](causal-analysis.md)：500 个分层变量、25 节点树和 BFS 最短链。
 - [多 View 核心与 Scene 生命周期](views.md)：5 View、3000 投影、500 Connector 的切换、Duplicate、Delete/undo、QDS Workspace 和重复 Reset 审查。
 - [Model 面板与 View 集成](model-panel-integration.md)：精确选择集合、Cloud 例外、无隐式 Connector、Add/Show/undo 与环境异常对照。
-- [RunCatalog 与 qdsrun](run-catalog.md)：200 Run 的写盘、SHA-256 扫描、目录对账、200 行列表、单 Run 加载和外部变化 Refresh。
+- [RunCatalog 与 qdsrun](run-catalog.md)：200 Run 的写盘、SHA-256 扫描、目录对账、200 行列表、单 Run 加载、外部变化 Refresh、Lookup choice、混合 Apply 和 Compare Parameters。
 - [画布 Chart 与 Flow Run 图例](canvas-charts.md)：10 Chart、200 Run、2000 勾选项的创建、独立切换、Flow 重排、改名和 View 恢复；消除新增图重复重建。
 - [交互式仿真画布](interactive-simulation-ui.md)：100 标量元素、200 次 Forward 的值投影、几何变化、真实 paint 和长期 ProxyWidget 审查。
 - [实时仿真](live-simulation.md)：30 次串行/突发 Literal 输入、2001 样本 Live Run、活动 Chart 端到端延迟、latest-wins 发布计数和 Plan 复用。

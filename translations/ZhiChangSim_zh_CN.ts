@@ -201,43 +201,40 @@
         <translation type="vanished">管理 Run...</translation>
     </message>
     <message>
-        <location filename="../src/app/CanvasChartWidget.cpp" line="157"/>
         <source> (unavailable)</source>
-        <translation>（不可用）</translation>
+        <translation type="vanished">（不可用）</translation>
     </message>
     <message>
         <source>No scalar Literal inputs</source>
         <translation type="vanished">没有标量 Literal 输入</translation>
     </message>
     <message>
-        <location filename="../src/app/CanvasChartWidget.cpp" line="162"/>
         <source>No fixed inputs</source>
-        <translation>没有固定输入</translation>
+        <translation type="vanished">没有固定输入</translation>
     </message>
     <message>
-        <location filename="../src/app/CanvasChartWidget.cpp" line="165"/>
         <source>... and %1 more inputs</source>
-        <translation>……另有 %1 个输入</translation>
+        <translation type="vanished">……另有 %1 个输入</translation>
     </message>
     <message>
-        <location filename="../src/app/CanvasChartWidget.cpp" line="230"/>
-        <location filename="../src/app/CanvasChartWidget.cpp" line="235"/>
+        <location filename="../src/app/CanvasChartWidget.cpp" line="196"/>
+        <location filename="../src/app/CanvasChartWidget.cpp" line="201"/>
         <source>Select a variable to plot</source>
         <translation>请选择要绘制的变量</translation>
     </message>
     <message>
-        <location filename="../src/app/CanvasChartWidget.cpp" line="231"/>
-        <location filename="../src/app/CanvasChartWidget.cpp" line="236"/>
+        <location filename="../src/app/CanvasChartWidget.cpp" line="197"/>
+        <location filename="../src/app/CanvasChartWidget.cpp" line="202"/>
         <source>No loaded runs for this chart</source>
         <translation>此图没有已载入的 Run</translation>
     </message>
     <message>
-        <location filename="../src/app/CanvasChartWidget.cpp" line="237"/>
+        <location filename="../src/app/CanvasChartWidget.cpp" line="203"/>
         <source>All runs are hidden</source>
         <translation>所有 Run 均已隐藏</translation>
     </message>
     <message>
-        <location filename="../src/app/CanvasChartWidget.cpp" line="237"/>
+        <location filename="../src/app/CanvasChartWidget.cpp" line="203"/>
         <source>No drawable samples for the selected runs</source>
         <translation>所选 Run 没有可绘制的样本</translation>
     </message>
@@ -958,32 +955,32 @@ Use the existing model element?</source>
 <context>
     <name>DocumentController</name>
     <message>
-        <location filename="../src/app/DocumentController.cpp" line="1118"/>
+        <location filename="../src/app/DocumentController.cpp" line="1143"/>
         <source>Define macro</source>
         <translation>定义宏</translation>
     </message>
     <message>
-        <location filename="../src/app/DocumentController.cpp" line="1141"/>
+        <location filename="../src/app/DocumentController.cpp" line="1166"/>
         <source>Edit macro</source>
         <translation>编辑宏</translation>
     </message>
     <message>
-        <location filename="../src/app/DocumentController.cpp" line="1162"/>
+        <location filename="../src/app/DocumentController.cpp" line="1187"/>
         <source>Remove macro</source>
         <translation>删除宏</translation>
     </message>
     <message>
-        <location filename="../src/app/DocumentController.cpp" line="1180"/>
+        <location filename="../src/app/DocumentController.cpp" line="1205"/>
         <source>Define assertion</source>
         <translation>新建断言</translation>
     </message>
     <message>
-        <location filename="../src/app/DocumentController.cpp" line="1204"/>
+        <location filename="../src/app/DocumentController.cpp" line="1229"/>
         <source>Edit assertion</source>
         <translation>编辑断言</translation>
     </message>
     <message>
-        <location filename="../src/app/DocumentController.cpp" line="1230"/>
+        <location filename="../src/app/DocumentController.cpp" line="1255"/>
         <source>Remove assertion</source>
         <translation>删除断言</translation>
     </message>
@@ -1279,47 +1276,47 @@ Use the existing model element?</source>
 <context>
     <name>LoadRunsDialog</name>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="58"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="60"/>
         <source>Load Runs</source>
         <translation>载入 Run</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="63"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="65"/>
         <source>Select All</source>
         <translation>全选</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="65"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="67"/>
         <source>Select None</source>
         <translation>全不选</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="68"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="70"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="70"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="72"/>
         <source>Load</source>
         <translation>载入</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="73"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="75"/>
         <source>Filter Run files</source>
         <translation>筛选 Run 文件</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="76"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="78"/>
         <source>Name</source>
         <translation>名称</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="76"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="78"/>
         <source>File</source>
         <translation>文件</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="76"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="78"/>
         <source>Diagnostic</source>
         <translation>诊断</translation>
     </message>
@@ -1932,9 +1929,8 @@ Use the existing model element?</source>
         <translation>原因图</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="1097"/>
         <source>Runs Compare</source>
-        <translation>运行比较</translation>
+        <translation type="vanished">运行比较</translation>
     </message>
     <message>
         <location filename="../src/app/MainWindow.cpp" line="1099"/>
@@ -2550,6 +2546,11 @@ Use the existing model element?</source>
         <location filename="../src/app/MainWindow.cpp" line="922"/>
         <source>Parameter Panel</source>
         <translation>参数面板</translation>
+    </message>
+    <message>
+        <location filename="../src/app/MainWindow.cpp" line="1097"/>
+        <source>Compare Parameters</source>
+        <translation>参数比较</translation>
     </message>
     <message>
         <location filename="../src/app/MainWindow.cpp" line="1120"/>
@@ -3996,32 +3997,32 @@ Count: %2</source>
         <translation>此元素没有受支持的标量仿真序列</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="24"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="25"/>
         <source>Current</source>
         <translation>当前模型</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="26"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="27"/>
         <source>Outdated</source>
         <translation>已过期</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="27"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="28"/>
         <source>External / Unknown</source>
         <translation>外部 / 未知</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="40"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="41"/>
         <source>Loaded</source>
         <translation>已载入</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="40"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="41"/>
         <source>Not loaded</source>
         <translation>未载入</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="43"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="44"/>
         <source>Memory only</source>
         <translation>仅内存</translation>
     </message>
@@ -4084,188 +4085,212 @@ Count: %2</source>
         <translation>数组历史的维度不一致。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="754"/>
+        <location filename="../src/io/src/RunFile.cpp" line="781"/>
         <source>Could not create the Run file directory.</source>
         <translation>无法创建 Run 文件目录。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="759"/>
+        <location filename="../src/io/src/RunFile.cpp" line="786"/>
         <source>Could not open the Run file for writing: %1</source>
         <translation>无法打开 Run 文件进行写入：%1</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="763"/>
+        <location filename="../src/io/src/RunFile.cpp" line="790"/>
         <source>Could not write the Run file: %1</source>
         <translation>无法写入 Run 文件：%1</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="773"/>
+        <location filename="../src/io/src/RunFile.cpp" line="800"/>
         <source>Could not open the Run file: %1</source>
         <translation>无法打开 Run 文件：%1</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="788"/>
+        <location filename="../src/io/src/RunFile.cpp" line="815"/>
         <source>The Run metadata is invalid.</source>
         <translation>Run 元数据无效。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="794"/>
+        <location filename="../src/io/src/RunFile.cpp" line="821"/>
         <source>The Run CSV data is invalid.</source>
         <translation>Run 的 CSV 数据无效。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="799"/>
-        <location filename="../src/io/src/RunFile.cpp" line="844"/>
+        <location filename="../src/io/src/RunFile.cpp" line="826"/>
+        <location filename="../src/io/src/RunFile.cpp" line="871"/>
         <source>The Run CSV columns do not match the metadata.</source>
         <translation>Run 的 CSV 列与元数据不匹配。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="806"/>
+        <location filename="../src/io/src/RunFile.cpp" line="833"/>
         <source>The Run Time column is invalid.</source>
         <translation>Run 的 Time 列无效。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="817"/>
+        <location filename="../src/io/src/RunFile.cpp" line="844"/>
         <source>The Run scalar column mapping is invalid.</source>
         <translation>Run 的标量列映射无效。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="826"/>
-        <location filename="../src/io/src/RunFile.cpp" line="831"/>
-        <location filename="../src/io/src/RunFile.cpp" line="836"/>
+        <location filename="../src/io/src/RunFile.cpp" line="853"/>
+        <location filename="../src/io/src/RunFile.cpp" line="858"/>
+        <location filename="../src/io/src/RunFile.cpp" line="863"/>
         <source>The Run array column mapping is invalid.</source>
         <translation>Run 的数组列映射无效。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="854"/>
+        <location filename="../src/io/src/RunFile.cpp" line="881"/>
         <source>The Run CSV data contains an invalid number.</source>
         <translation>Run 的 CSV 数据包含无效数值。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="874"/>
+        <location filename="../src/io/src/RunFile.cpp" line="901"/>
         <source>The Run data is inconsistent.</source>
         <translation>Run 数据不一致。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="885"/>
+        <location filename="../src/io/src/RunFile.cpp" line="912"/>
         <source>The Run directory path is not a directory.</source>
         <translation>Run 目录路径不是目录。</translation>
     </message>
     <message>
-        <location filename="../src/io/src/RunFile.cpp" line="897"/>
+        <location filename="../src/io/src/RunFile.cpp" line="924"/>
         <source>The Run file name is not a valid encoded Run name.</source>
         <translation>Run 文件名不是有效的编码 Run 名称。</translation>
     </message>
 </context>
 <context>
+    <name>RunInputTooltip</name>
+    <message>
+        <location filename="../src/app/RunInputTooltip.cpp" line="32"/>
+        <location filename="../src/app/RunInputTooltip.cpp" line="50"/>
+        <source> (unavailable)</source>
+        <translation>（不可用）</translation>
+    </message>
+    <message>
+        <location filename="../src/app/RunInputTooltip.cpp" line="64"/>
+        <source>No fixed inputs</source>
+        <translation>没有固定输入</translation>
+    </message>
+    <message>
+        <location filename="../src/app/RunInputTooltip.cpp" line="69"/>
+        <source>Lookup parameters</source>
+        <translation>Lookup 参数</translation>
+    </message>
+    <message>
+        <location filename="../src/app/RunInputTooltip.cpp" line="75"/>
+        <source>... and %1 more inputs</source>
+        <translation>……另有 %1 个输入</translation>
+    </message>
+</context>
+<context>
     <name>RunManagerDialog</name>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="157"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="159"/>
         <source>Manage Runs</source>
         <translation>管理 Run</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="165"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="167"/>
         <source>Name</source>
         <translation>名称</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="165"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="167"/>
         <source>Residency</source>
         <translation>驻留状态</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="165"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="167"/>
         <source>State</source>
         <translation>状态</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="165"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="167"/>
         <source>Diagnostic</source>
         <translation>诊断</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="165"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="167"/>
         <source>File</source>
         <translation>文件</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="179"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="181"/>
         <source>Load...</source>
         <translation>载入...</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="180"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="182"/>
         <source>Unload</source>
         <translation>卸载</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="181"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="183"/>
         <source>Reload</source>
         <translation>重新载入</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="182"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="184"/>
         <source>Rename...</source>
         <translation>重命名...</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="183"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="185"/>
         <source>Delete...</source>
         <translation>删除...</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="184"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="186"/>
         <source>Refresh</source>
         <translation>刷新</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="186"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="188"/>
         <source>Results Folder...</source>
         <translation>结果文件夹...</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="187"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="189"/>
         <source>Close</source>
         <translation>关闭</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="226"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="228"/>
         <source>Directory: %1</source>
         <translation>目录：%1</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="227"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="229"/>
         <source>Memory only</source>
         <translation>仅内存</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="270"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="272"/>
         <source>%1 succeeded, %2 failed.</source>
         <translation>%1 项成功，%2 项失败。</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="335"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="337"/>
         <source>Rename Run</source>
         <translation>重命名 Run</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="335"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="337"/>
         <source>Run name:</source>
         <translation>Run 名称：</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="354"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="356"/>
         <source>Memory only: %1</source>
         <translation>仅内存：%1</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="356"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="358"/>
         <source>Delete Runs</source>
         <translation>删除 Run</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="357"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="359"/>
         <source>Delete %1 selected Run entries?
 
 %2</source>
@@ -4274,7 +4299,7 @@ Count: %2</source>
 %2</translation>
     </message>
     <message>
-        <location filename="../src/app/RunManagerDialog.cpp" line="379"/>
+        <location filename="../src/app/RunManagerDialog.cpp" line="381"/>
         <source>Run directory</source>
         <translation>Run 目录</translation>
     </message>
@@ -4282,19 +4307,42 @@ Count: %2</source>
 <context>
     <name>RunsCompareModel</name>
     <message>
-        <location filename="../src/app/RunsCompareModel.cpp" line="111"/>
         <source>Variable</source>
-        <translation>变量</translation>
+        <translation type="vanished">变量</translation>
     </message>
     <message>
-        <location filename="../src/app/RunsCompareModel.cpp" line="113"/>
+        <location filename="../src/app/RunsCompareModel.cpp" line="31"/>
+        <source>Model definition changed; parameters cannot be compared.</source>
+        <translation>模型定义已变化，无法比较参数。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/RunsCompareModel.cpp" line="33"/>
+        <source>External or unknown Runs cannot be compared.</source>
+        <translation>外部或未知 Run 无法比较。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/RunsCompareModel.cpp" line="114"/>
+        <source>Model definition changed; parameters cannot be compared: %1.</source>
+        <translation>模型定义已变化，无法比较参数：%1。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/RunsCompareModel.cpp" line="118"/>
+        <source>External / Unknown Runs cannot be compared: %1.</source>
+        <translation>外部/未知 Run 无法比较：%1。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/RunsCompareModel.cpp" line="184"/>
+        <source>Parameter</source>
+        <translation>参数</translation>
+    </message>
+    <message>
+        <location filename="../src/app/RunsCompareModel.cpp" line="186"/>
         <source>Unit</source>
         <translation>单位</translation>
     </message>
     <message>
-        <location filename="../src/app/RunsCompareModel.cpp" line="119"/>
         <source>Difference</source>
-        <translation>差值</translation>
+        <translation type="vanished">差值</translation>
     </message>
 </context>
 <context>
@@ -4541,132 +4589,137 @@ Count: %2</source>
 <context>
     <name>SimulationController</name>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="339"/>
+        <location filename="../src/app/SimulationController.cpp" line="362"/>
         <source>Select model variables for sensitivity analysis.</source>
         <translation>请选择要进行敏感性分析的模型变量。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="363"/>
+        <location filename="../src/app/SimulationController.cpp" line="386"/>
         <source>A simulation is already running.</source>
         <translation>已有模拟正在运行。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="343"/>
-        <location filename="../src/app/SimulationController.cpp" line="368"/>
+        <location filename="../src/app/SimulationController.cpp" line="366"/>
+        <location filename="../src/app/SimulationController.cpp" line="391"/>
         <source>The document is no longer available.</source>
         <translation>文档已不可用。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="349"/>
+        <location filename="../src/app/SimulationController.cpp" line="372"/>
         <source>Sensitivity target is not present in the model: %1</source>
         <translation>敏感性分析目标不在模型中：%1</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="359"/>
+        <location filename="../src/app/SimulationController.cpp" line="382"/>
         <source>Interactive simulation is active.</source>
         <translation>交互式仿真正在运行。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="398"/>
-        <location filename="../src/app/SimulationController.cpp" line="468"/>
+        <location filename="../src/app/SimulationController.cpp" line="421"/>
+        <location filename="../src/app/SimulationController.cpp" line="491"/>
         <source>Data or Lookup values do not match the simulation plan.</source>
         <translation>Data 或 Lookup 的值与仿真计划不匹配。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="497"/>
+        <location filename="../src/app/SimulationController.cpp" line="520"/>
         <source>Run name cannot be empty.</source>
         <translation>运行名称不能为空。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="501"/>
+        <location filename="../src/app/SimulationController.cpp" line="524"/>
         <source>A run with this name already exists.</source>
         <translation>已存在同名运行。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1192"/>
+        <location filename="../src/app/SimulationController.cpp" line="1218"/>
+        <source>The selected Run contains an unknown Lookup choice.</source>
+        <translation>所选 Run 包含未知的 Lookup 选择。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SimulationController.cpp" line="1239"/>
         <source>The memory-only Run has no file to reload.</source>
         <translation>仅内存的 Run 没有可重新载入的文件。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1236"/>
+        <location filename="../src/app/SimulationController.cpp" line="1283"/>
         <source>A memory-only Run cannot be unloaded. Save the document first.</source>
         <translation>仅内存的 Run 不能卸载。请先保存文档。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1279"/>
+        <location filename="../src/app/SimulationController.cpp" line="1326"/>
         <source>The Run name is empty or already in use.</source>
         <translation>Run 名称为空或已被使用。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1289"/>
+        <location filename="../src/app/SimulationController.cpp" line="1336"/>
         <source>The target Run file already exists.</source>
         <translation>目标 Run 文件已存在。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1294"/>
+        <location filename="../src/app/SimulationController.cpp" line="1341"/>
         <source>Could not rename the Run file.</source>
         <translation>无法重命名 Run 文件。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1324"/>
+        <location filename="../src/app/SimulationController.cpp" line="1371"/>
         <source>Could not delete the Run file: %1</source>
         <translation>无法删除 Run 文件：%1</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1390"/>
+        <location filename="../src/app/SimulationController.cpp" line="1437"/>
         <source>External change</source>
         <translation>外部修改</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1407"/>
-        <location filename="../src/app/SimulationController.cpp" line="1415"/>
+        <location filename="../src/app/SimulationController.cpp" line="1454"/>
+        <location filename="../src/app/SimulationController.cpp" line="1462"/>
         <source>Missing file</source>
         <translation>文件缺失</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1450"/>
+        <location filename="../src/app/SimulationController.cpp" line="1497"/>
         <source>A Run file with this name already exists.</source>
         <translation>已存在同名 Run 文件。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1091"/>
-        <location filename="../src/app/SimulationController.cpp" line="1456"/>
-        <location filename="../src/app/SimulationController.cpp" line="1561"/>
+        <location filename="../src/app/SimulationController.cpp" line="1117"/>
+        <location filename="../src/app/SimulationController.cpp" line="1503"/>
+        <location filename="../src/app/SimulationController.cpp" line="1608"/>
         <source>Could not create the Run directory.</source>
         <translation>无法创建 Run 目录。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1479"/>
+        <location filename="../src/app/SimulationController.cpp" line="1526"/>
         <source>Select a custom Run directory.</source>
         <translation>请选择自定义 Run 目录。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1558"/>
+        <location filename="../src/app/SimulationController.cpp" line="1605"/>
         <source>A different Run file already uses this name.</source>
         <translation>另一个 Run 文件已使用此名称。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1139"/>
+        <location filename="../src/app/SimulationController.cpp" line="1171"/>
         <source>Model Parameters can only be applied while no simulation or Interactive session is active.</source>
         <translation>只有当前没有运行中的仿真或交互式会话时，才能应用模型参数。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1144"/>
+        <location filename="../src/app/SimulationController.cpp" line="1176"/>
         <source>The selected Run is not available.</source>
         <translation>所选 Run 不可用。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1149"/>
+        <location filename="../src/app/SimulationController.cpp" line="1181"/>
         <source>Model Parameters can only be applied from a loaded Current Run.</source>
         <translation>只能应用已载入且 Current 的 Run 中的模型参数。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1171"/>
+        <location filename="../src/app/SimulationController.cpp" line="1205"/>
         <source>The selected Run contains an invalid Literal value.</source>
         <translation>所选 Run 包含无效的 Literal 值。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationController.cpp" line="1178"/>
+        <location filename="../src/app/SimulationController.cpp" line="1225"/>
         <source>The Model Parameters could not be applied.</source>
         <translation>无法应用模型参数。</translation>
     </message>
@@ -4884,7 +4937,7 @@ Count: %2</source>
 <context>
     <name>SimulationResultsWidget</name>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="99"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="101"/>
         <source>Variable:</source>
         <translation>变量：</translation>
     </message>
@@ -4893,150 +4946,154 @@ Count: %2</source>
         <translation type="vanished">运行：</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="118"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="120"/>
         <source>Chart</source>
         <translation>图表</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="119"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="121"/>
         <source>Data</source>
         <translation>数据</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="120"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="122"/>
         <source>Causes</source>
         <translation>原因</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="126"/>
         <source>Compare</source>
-        <translation>比较</translation>
+        <translation type="vanished">比较</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="129"/>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="134"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="140"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="145"/>
         <source>Variable</source>
         <translation>变量</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="129"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="140"/>
         <source>Initial value</source>
         <translation>初值</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="129"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="140"/>
         <source>Current value</source>
         <translation>当前值</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="130"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="141"/>
         <source>Change</source>
         <translation>变化量</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="130"/>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="135"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="141"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="146"/>
         <source>Unit</source>
         <translation>单位</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="130"/>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="462"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="141"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="483"/>
         <source>Hold</source>
         <translation>保持</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="134"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="145"/>
         <source>Step</source>
         <translation>步序号</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="134"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="145"/>
         <source>Time</source>
         <translation>时间</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="134"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="145"/>
         <source>Previous value</source>
         <translation>原值</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="134"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="145"/>
         <source>Action</source>
         <translation>操作</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="135"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="146"/>
         <source>New value</source>
         <translation>新值</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="179"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="191"/>
         <source>Interactive value must be a finite number</source>
         <translation>交互值必须是有限数值</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="236"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="248"/>
         <source> (older model)</source>
         <translation>（旧模型）</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="342"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="355"/>
         <source>No variable selected</source>
         <translation>未选择变量</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="369"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="382"/>
         <source>Interactive — step %1 / %2</source>
         <translation>交互式仿真 — 步数 %1 / %2</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="374"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="387"/>
         <source>No completed runs</source>
         <translation>尚无已完成的运行</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="379"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="392"/>
         <source>%1 loaded runs%2</source>
         <translation>%1 个已加载 Run%2</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="138"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="149"/>
         <source>Results</source>
         <translation>结果</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="139"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="137"/>
+        <source>Compare Parameters</source>
+        <translation>参数比较</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="150"/>
         <source>Edit history</source>
         <translation>修改历史</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="436"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="457"/>
         <source>Unhold current value</source>
         <translation>取消保持当前值</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="436"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="457"/>
         <source>Hold current value</source>
         <translation>保持当前值</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="462"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="483"/>
         <source>Set + Hold</source>
         <translation>设值 + 保持</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="464"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="485"/>
         <source>Set + Unhold</source>
         <translation>设值 + 取消保持</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="464"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="485"/>
         <source>Unhold</source>
         <translation>取消保持</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="466"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="487"/>
         <source>Set</source>
         <translation>设值</translation>
     </message>
@@ -5045,37 +5102,37 @@ Count: %2</source>
         <translation type="vanished">%1 — %2 个样本%3</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="380"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="393"/>
         <source>, older model</source>
         <translation>，旧模型</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="372"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="385"/>
         <source>Live — %1 samples</source>
         <translation>实时 — %1 个样本</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="256"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="268"/>
         <source>Apply Model Parameters from Run</source>
         <translation>从 Run 应用模型参数</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="258"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="270"/>
         <source>Apply recorded values to the current Model Parameters. Available only for a loaded Current Run.</source>
         <translation>将记录的值应用到当前模型参数。仅适用于已载入且 Current 的 Run。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="273"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="285"/>
         <source>The Model Parameters could not be applied.</source>
         <translation>无法应用模型参数。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="275"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="287"/>
         <source>No Model Parameter values changed.</source>
         <translation>模型参数值没有变化。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationResultsWidget.cpp" line="277"/>
+        <location filename="../src/app/SimulationResultsWidget.cpp" line="289"/>
         <source>Applied %1 Model Parameter values from the Run.</source>
         <translation>已从 Run 应用 %1 个模型参数值。</translation>
     </message>

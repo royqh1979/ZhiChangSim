@@ -184,9 +184,9 @@ Model Parameter = false
 
 - Runner 仍需要本功能三类目标中的全部无维度有限数值 Literal 固定值，包括非参数 Literal，以保证计算和复现；Model Parameters 只是可扰动子集。数组和其它 Literal 继续走各自既有执行路径，不被此集合隐含扩张。
 - Stock 初值只在初始化时应用一次；Constant Flow 在整个 Run 固定。
-- Run、Snapshot 和 `.qdsrun` 保存完整实际 Literal Values 及其类型，用于结果解释和追溯。
+- Run、Snapshot 和 `.qdsrun` 保存完整实际 Literal Values 及其类型，以及 Lookup Model Parameters 的稳定 choiceKey/displayName，用于结果解释和追溯。
 - Tooltip 可以展示全部 Literal Values；Sensitivity/Monte Carlo 结果明确哪些 Model Parameters 被扰动。
-- Compare Parameters 对 Current Run 比较当前 Document 声明的全部三类 Model Parameters，包括 Literal Variable、Stock 初值和 Constant Flow；非参数 Literal、Outdated 和 External/Unknown 不列值。
+- Compare Parameters 对 Current Run 比较当前 Document 声明的全部数值与 Lookup Model Parameters，包括 Literal Variable、Stock 初值、Constant Flow 和命名 Lookup 选择；非参数 Literal、Outdated 和 External/Unknown 不列值。
 
 ## 9. 顶层验收场景
 

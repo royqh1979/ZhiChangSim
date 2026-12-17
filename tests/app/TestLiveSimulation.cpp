@@ -437,14 +437,24 @@ void TestLiveSimulation::lookupChoiceLatestWinsAndRunData()
     QCOMPARE(simulation->externalFileReadCount(), quint64(1));
 
     const QVector<double> highResult = simulation->liveRun()->series(QStringLiteral("output"));
+    const auto liveChoice = simulation->liveRun()->lookupChoice(QStringLiteral("scale"));
+    QVERIFY(liveChoice && liveChoice->choiceKey == QStringLiteral("high"));
     const RunId snapshot = simulation->takeSnapshot();
     QVERIFY(snapshot != 0);
     QCOMPARE(simulation->runEntries().front().run->series(QStringLiteral("output")), highResult);
+    const auto snapshotChoice = simulation->runEntries().front().run->lookupChoice(QStringLiteral("scale"));
+    QVERIFY(snapshotChoice && snapshotChoice->choiceKey == QStringLiteral("high"));
     choice->setCurrentIndex(base);
     emit choice->activated(base);
     QTRY_VERIFY(simulation->liveRun()->series(QStringLiteral("scaled")) == (QVector<double> {6.0, 10.0}));
     QTRY_VERIFY(!simulation->isBusy());
     QCOMPARE(simulation->runEntries().front().run->series(QStringLiteral("output")), highResult);
+    QCOMPARE(simulation->runEntries().front().run->lookupChoice(QStringLiteral("scale"))->choiceKey,
+        QStringLiteral("high"));
+    QVERIFY(simulation->setRunLoaded(snapshot, false));
+    QVERIFY(simulation->setRunLoaded(snapshot, true));
+    QCOMPARE(simulation->runEntries().front().run->lookupChoice(QStringLiteral("scale"))->choiceKey,
+        QStringLiteral("high"));
     QCOMPARE(simulation->externalFileReadCount(), quint64(1));
     liveAction->trigger();
 }
@@ -681,17 +691,17 @@ void TestLiveSimulation::mainWindowActionsAndTable()
     QVERIFY(compareView);
     auto *compareModel = qobject_cast<RunsCompareModel *>(compareView->model());
     QVERIFY(compareModel);
-    QCOMPARE(compareModel->headerData(2, Qt::Horizontal).toString(), QStringLiteral("Snapshot1"));
-    QCOMPARE(compareModel->headerData(3, Qt::Horizontal).toString(), QStringLiteral("Live"));
+    QCOMPARE(compareModel->headerData(2, Qt::Horizontal).toString(), QStringLiteral("Live"));
+    QCOMPARE(compareModel->headerData(3, Qt::Horizontal).toString(), QStringLiteral("Snapshot1"));
     int rateRow = -1;
     for (int row = 0; row < compareModel->rowCount(); ++row) {
         if (compareModel->data(compareModel->index(row, 0)).toString() == QStringLiteral("rate"))
             rateRow = row;
     }
     QVERIFY(rateRow >= 0);
-    QCOMPARE(compareModel->data(compareModel->index(rateRow, 2)).toDouble(), 2.0);
-    QCOMPARE(compareModel->data(compareModel->index(rateRow, 3)).toDouble(), 4.0);
-    QCOMPARE(compareModel->data(compareModel->index(rateRow, 4)).toDouble(), 2.0);
+    QCOMPARE(compareModel->data(compareModel->index(rateRow, 2)).toDouble(), 4.0);
+    QCOMPARE(compareModel->data(compareModel->index(rateRow, 3)).toDouble(), 2.0);
+    QCOMPARE(compareModel->columnCount(), 4);
     liveAction->trigger();
     QTRY_VERIFY(!simulation->liveRun());
     QVERIFY(!snapshotAction->isEnabled());
@@ -703,7 +713,8 @@ void TestLiveSimulation::mainWindowActionsAndTable()
     QVERIFY(!runStatus->text().contains(QStringLiteral("Live")));
     QCOMPARE(datasets->count(), 1);
     QVERIFY(datasets->item(0)->text().startsWith(QStringLiteral("Snapshot1")));
-    QCOMPARE(compareModel->rowCount(), 0);
+    QCOMPARE(compareModel->rowCount(), 1);
+    QCOMPARE(compareModel->columnCount(), 3);
     document->setModelParameterValue(ids.rate, 5.0);
     QVERIFY(!simulation->liveRun());
 

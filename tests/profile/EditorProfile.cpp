@@ -1160,6 +1160,8 @@ int main(int argc, char **argv)
     const EntityId sessionParameter = sessionModel.createVariable(kDefaultViewId, ElementKind::Variable);
     sessionModel.rename(sessionParameter, "parameter");
     sessionModel.setEquation(sessionParameter, "1");
+    if (!sessionModel.setModelParameter(sessionParameter, true))
+        return 66;
     sessionModel.setInitialEquation(sessionStock, "0");
     sessionModel.setEquation(sessionModel.findByName("Flow1")->id(), "1");
     sessionModel.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
@@ -1265,15 +1267,15 @@ int main(int argc, char **argv)
     const qint64 causesStripNs = timer.nsecsElapsed();
     resultsWidget.showRunsCompare();
     auto *runsCompareTable = resultsWidget.findChild<QTableView *>(QStringLiteral("runsCompareTable"));
-    if (!runsCompareTable || runsCompareTable->model()->rowCount() != 0)
+    if (!runsCompareTable || runsCompareTable->model()->rowCount() != 1)
         return 66;
     RunsCompareModel runsCompareModel;
     timer.restart();
     int runsCompareCount = 0;
     for (int index = 0; index < count; ++index) {
-        runsCompareModel.setRuns({result, result});
-        if (runsCompareModel.rowCount() != 1
-            || runsCompareModel.data(runsCompareModel.index(0, 4)).toString() != QStringLiteral("0"))
+        runsCompareModel.setRuns({result, result}, sessionDocument.document(), session);
+        if (runsCompareModel.rowCount() != 1 || runsCompareModel.columnCount() != 4
+            || runsCompareModel.headerData(0, Qt::Horizontal).toString() != QStringLiteral("Parameter"))
             return 67;
         ++runsCompareCount;
     }

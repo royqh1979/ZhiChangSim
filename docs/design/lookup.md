@@ -69,11 +69,11 @@ Lookup 编辑统一通过 ElementSnapshot 的 before/after 分类。已有独立
 
 派生 Data 使用同一 Request 的 LookupValues，在每次 Run 初始化时由 DataInitializer 生成完整序列。外部分析快照只保存原始/外部输入；Lookup 或 Literal 变化不重编 Plan、不重读外部文件。普通公式和派生 Data 不得看到不同选择的表值。
 
-独立 Lookup 现在可以声明为 Model Parameter，Current choice 通过同一 Request LookupValues 生效；仅选择变化不推进双 revision。Apply Model Parameters、Compare Parameters 和 Sensitivity/Monte Carlo 分类扰动仍未扩大。完整 Runs 差异分析继续要求同 planRevision；实际表内容归档、展示和比较属独立后续功能。
+独立 Lookup 现在可以声明为 Model Parameter，Current choice 通过同一 Request LookupValues 生效；仅选择变化不推进双 revision。Run 选择身份/显示名、Apply Model Parameters 和 Compare Parameters 已覆盖 Lookup；Sensitivity/Monte Carlo 分类扰动仍未扩大。完整 Runs 差异分析继续要求同 planRevision；实际表内容归档、展示和比较属独立后续功能。
 
 ### 4.2 命名备选表与 Lookup Model Parameter
 
-独立 Lookup 的命名备选表、Model Parameter 角色、Current choice、备选表管理编辑器、Model Parameters 设置页、单元素 ComboBox、混合 Parameter Panel 和 Live 选择已按 [Lookup 参数与交互选择顶层设计](lookup-parameters.md) 实施。Interactive LookupShock、Sensitivity/Monte Carlo 分类选择和 Apply/Compare 仍未实施；详细 UI 见 [Lookup 参数与备选表 UI 设计](lookup-parameter-ui.md)，本文不把后续能力视为当前行为。
+独立 Lookup 的命名备选表、Model Parameter 角色、Current choice、备选表管理编辑器、Model Parameters 设置页、单元素 ComboBox、混合 Parameter Panel 和 Live 选择已按 [Lookup 参数与交互选择顶层设计](lookup-parameters.md) 实施。Run 选择持久化、输入 tooltip、Apply/Compare 亦已实施；Interactive LookupShock 和 Sensitivity/Monte Carlo 分类选择仍未实施；详细 UI 见 [Lookup 参数与备选表 UI 设计](lookup-parameter-ui.md)，本文不把后续能力视为当前行为。
 
 ## 5. 持久化与 XMILE
 

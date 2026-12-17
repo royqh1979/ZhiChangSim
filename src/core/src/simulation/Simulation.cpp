@@ -4177,6 +4177,13 @@ QVector<ModelIssue> validateSimulationAssertions(const Document &document)
     return issues;
 }
 
+SimulationRun SimulationRun::withLookupChoices(QVector<SimulationRunLookupChoice> choices) const
+{
+    SimulationRun copy = *this;
+    copy.m_lookupChoices = std::move(choices);
+    return copy;
+}
+
 SimulationRun SimulationRun::withInteractiveEditLog(QVector<InteractiveEditEntry> entries) const
 {
     SimulationRun copy = *this;
@@ -4202,6 +4209,14 @@ std::optional<SimulationRun> SimulationRun::fromData(SimulationRunData data)
         if (!std::isfinite(time))
             return std::nullopt;
     }
+    QSet<QString> lookupChoiceNames;
+    for (const SimulationRunLookupChoice &choice : data.lookupChoices) {
+        if (choice.lookupDisplayName.isEmpty() || choice.lookupNameKey.isEmpty()
+            || choice.choiceKey.isEmpty() || choice.choiceDisplayName.isEmpty()
+            || lookupChoiceNames.contains(choice.lookupNameKey))
+            return std::nullopt;
+        lookupChoiceNames.insert(choice.lookupNameKey);
+    }
     SimulationRun run;
     run.m_id = data.id;
     run.m_name = std::move(data.name);
@@ -4213,6 +4228,7 @@ std::optional<SimulationRun> SimulationRun::fromData(SimulationRunData data)
     run.m_issues = std::move(data.issues);
     run.m_endTime = data.endTime;
     run.m_literalValues = std::move(data.literalValues);
+    run.m_lookupChoices = std::move(data.lookupChoices);
     run.m_interactiveEditLog = std::move(data.interactiveEditLog);
     run.m_histories.resize(data.variables.size());
     for (int index = 0; index < data.variables.size(); ++index) {
@@ -4304,6 +4320,15 @@ std::optional<double> SimulationRun::literalValue(const QString &nameKey) const
 {
     const auto found = m_literalValues.constFind(nameKey);
     return found == m_literalValues.constEnd() ? std::nullopt : std::optional<double>(found.value());
+}
+
+std::optional<SimulationRunLookupChoice> SimulationRun::lookupChoice(const QString &nameKey) const
+{
+    for (const SimulationRunLookupChoice &choice : m_lookupChoices) {
+        if (choice.lookupNameKey == nameKey)
+            return choice;
+    }
+    return std::nullopt;
 }
 
 namespace {
