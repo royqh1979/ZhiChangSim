@@ -1,6 +1,8 @@
 #include "SliderGroupWidget.h"
 
 #include "DocumentController.h"
+#include "ModelParameterChoice.h"
+#include "ModelParameterControl.h"
 #include "ModelParameterSlider.h"
 
 #include <QVBoxLayout>
@@ -26,16 +28,20 @@ void SliderGroupWidget::setDefinition(const qds::core::SliderGroupDefinition::Da
     m_data = data;
     auto *layout = qobject_cast<QVBoxLayout *>(this->layout());
     delete layout->takeAt(layout->count() - 1);
-    for (ModelParameterSlider *slider : m_sliders)
-        slider->deleteLater();
-    m_sliders.clear();
+    for (ModelParameterControl *control : m_controls)
+        control->deleteLater();
+    m_controls.clear();
     for (const qds::core::EntityId id : m_data.parameterIds) {
-        auto *slider = new ModelParameterSlider(m_controller, this);
-        slider->setCompactMode(true);
-        slider->setReadOnly(m_readOnly);
-        slider->selectParameter(id);
-        layout->addWidget(slider);
-        m_sliders.push_back(slider);
+        const auto *lookup = m_controller
+            ? dynamic_cast<const qds::core::Lookup *>(m_controller->document().find(id)) : nullptr;
+        ModelParameterControl *control = lookup
+            ? static_cast<ModelParameterControl *>(new ModelParameterChoice(m_controller, this))
+            : static_cast<ModelParameterControl *>(new ModelParameterSlider(m_controller, this));
+        control->setCompactMode(true);
+        control->setReadOnly(m_readOnly);
+        control->selectParameter(id);
+        layout->addWidget(control);
+        m_controls.push_back(control);
     }
     layout->addStretch();
 }
@@ -45,14 +51,14 @@ void SliderGroupWidget::setReadOnly(bool readOnly)
     if (m_readOnly == readOnly)
         return;
     m_readOnly = readOnly;
-    for (ModelParameterSlider *slider : m_sliders)
-        slider->setReadOnly(m_readOnly);
+    for (ModelParameterControl *control : m_controls)
+        control->setReadOnly(m_readOnly);
 }
 
 int SliderGroupWidget::refreshCount() const
 {
     int result = 0;
-    for (const ModelParameterSlider *slider : m_sliders)
-        result += slider->refreshCount();
+    for (const ModelParameterControl *control : m_controls)
+        result += control->refreshCount();
     return result;
 }

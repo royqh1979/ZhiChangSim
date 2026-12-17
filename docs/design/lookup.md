@@ -73,7 +73,7 @@ Lookup 编辑统一通过 ElementSnapshot 的 before/after 分类。已有独立
 
 ### 4.2 命名备选表与 Lookup Model Parameter
 
-独立 Lookup 的命名备选表、Model Parameter 角色、Current choice、备选表管理编辑器和 Model Parameters 设置页已按 [Lookup 参数与交互选择顶层设计](lookup-parameters.md) 实施。Live、Parameter Panel、Interactive LookupShock、Sensitivity/Monte Carlo 和 Apply/Compare 仍未实施；详细 UI 见 [Lookup 参数与备选表 UI 设计](lookup-parameter-ui.md)，本文不把后续能力视为当前行为。
+独立 Lookup 的命名备选表、Model Parameter 角色、Current choice、备选表管理编辑器、Model Parameters 设置页、单元素 ComboBox、混合 Parameter Panel 和 Live 选择已按 [Lookup 参数与交互选择顶层设计](lookup-parameters.md) 实施。Interactive LookupShock、Sensitivity/Monte Carlo 分类选择和 Apply/Compare 仍未实施；详细 UI 见 [Lookup 参数与备选表 UI 设计](lookup-parameter-ui.md)，本文不把后续能力视为当前行为。
 
 ## 5. 持久化与 XMILE
 

@@ -631,53 +631,53 @@
 <context>
     <name>DiagramScene</name>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="267"/>
+        <location filename="../src/app/DiagramScene.cpp" line="269"/>
         <source>Select a visible, unlocked layer before creating elements.</source>
         <translation>请先选择可见且未锁定的图层，再创建元素。</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="280"/>
+        <location filename="../src/app/DiagramScene.cpp" line="282"/>
         <source>Comment</source>
         <translation>注释</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="375"/>
+        <location filename="../src/app/DiagramScene.cpp" line="388"/>
         <source>Delete selection</source>
         <translation>删除所选内容</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="376"/>
+        <location filename="../src/app/DiagramScene.cpp" line="389"/>
         <source>Remove the selection from this view or delete it from the model?</source>
         <translation>仅从当前视图移除所选内容，还是从模型中删除？</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="377"/>
+        <location filename="../src/app/DiagramScene.cpp" line="390"/>
         <source>Deleting from the model removes the elements from every view.</source>
         <translation>从模型删除会在所有视图中移除这些元素。</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="378"/>
-        <location filename="../src/app/DiagramScene.cpp" line="1475"/>
+        <location filename="../src/app/DiagramScene.cpp" line="391"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1488"/>
         <source>Remove from View</source>
         <translation>从视图移除</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="379"/>
+        <location filename="../src/app/DiagramScene.cpp" line="392"/>
         <source>Delete from Model</source>
         <translation>从模型删除</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="383"/>
+        <location filename="../src/app/DiagramScene.cpp" line="396"/>
         <source>Remember this choice and do not ask again</source>
         <translation>记住此选择，不再询问</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="416"/>
+        <location filename="../src/app/DiagramScene.cpp" line="429"/>
         <source>Use existing model element</source>
         <translation>使用已有模型元素</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="417"/>
+        <location filename="../src/app/DiagramScene.cpp" line="430"/>
         <source>A model element named &apos;%1&apos; already exists but is not shown in this view.
 
 Use the existing model element?</source>
@@ -686,27 +686,27 @@ Use the existing model element?</source>
 是否使用已有模型元素？</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="808"/>
+        <location filename="../src/app/DiagramScene.cpp" line="821"/>
         <source>Highlighting %1 items (%2 hidden or missing projections).</source>
         <translation>正在高亮 %1 个元素（%2 个为隐藏或缺失投影）。</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="834"/>
+        <location filename="../src/app/DiagramScene.cpp" line="847"/>
         <source>No visible loop elements to select.</source>
         <translation>没有可选择的可见回路元素。</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="841"/>
+        <location filename="../src/app/DiagramScene.cpp" line="854"/>
         <source>Selected %1 items (%2 hidden or unavailable).</source>
         <translation>已选中 %1 个元素（%2 个隐藏或不可用）。</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="859"/>
+        <location filename="../src/app/DiagramScene.cpp" line="872"/>
         <source>The link or one of its endpoints is missing or hidden.</source>
         <translation>连接或其中一个端点缺失或隐藏。</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="867"/>
+        <location filename="../src/app/DiagramScene.cpp" line="880"/>
         <source>Selected the link and both endpoint variables.</source>
         <translation>已选中连接及两端变量。</translation>
     </message>
@@ -715,7 +715,7 @@ Use the existing model element?</source>
         <translation type="vanished">无法复制所选元素。请检查目标视图的活动图层。</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1214"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1227"/>
         <source>Delete from model</source>
         <translation>从模型删除</translation>
     </message>
@@ -724,138 +724,137 @@ Use the existing model element?</source>
         <translation type="vanished">从模型及所有视图中删除所选模型元素吗？</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1189"/>
-        <location filename="../src/app/DiagramScene.cpp" line="1461"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1202"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1474"/>
         <source>Add to View</source>
         <translation>添加到视图</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1190"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1203"/>
         <source>The selection requires %1 additional Cloud endpoint(s). Add them to the target View?</source>
         <translation>所选内容需要额外添加 %1 个 Cloud 端点。是否将它们添加到目标视图？</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1197"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1210"/>
         <source>The projection requirements changed while the confirmation was open.</source>
         <translation>确认框打开期间，投影要求已发生变化。</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1203"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1216"/>
         <source>Could not add the selection. Check the target View&apos;s active Layer and endpoints.</source>
         <translation>无法添加所选内容。请检查目标视图的活动层和端点。</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1215"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1228"/>
         <source>Delete the selected model elements from the model and every view?</source>
         <translation>要从模型及所有视图中删除所选模型元素吗？</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1261"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1274"/>
         <source>Formula editor...</source>
         <translation>公式编辑器...</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1268"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1281"/>
         <source>Display properties...</source>
         <translation>显示属性...</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1275"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1288"/>
         <source>Chart Settings...</source>
         <translation>图表设置...</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1289"/>
         <source>Slider Group Settings...</source>
-        <translation>滑块面板设置...</translation>
+        <translation type="vanished">滑块面板设置...</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1306"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1319"/>
         <source>Polarity</source>
         <translation>极性</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1315"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1328"/>
         <source>None</source>
         <translation>无</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1316"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1329"/>
         <source>Positive (+)</source>
         <translation>正 (+)</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1317"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1330"/>
         <source>Negative (-)</source>
         <translation>负 (-)</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1329"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1342"/>
         <source>Delay mark</source>
         <translation>延迟记号</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1341"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1354"/>
         <source>Route type</source>
         <translation>布线类型</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1351"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1364"/>
         <source>Straight</source>
         <translation>直线</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1352"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1365"/>
         <source>Orthogonal</source>
         <translation>直角线</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1353"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1366"/>
         <source>Bezier</source>
         <translation>贝塞尔曲线</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1367"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1380"/>
         <source>Reset automatic route</source>
         <translation>重置自动布线</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1370"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1383"/>
         <source>Lock route</source>
         <translation>锁定路径</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1384"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1397"/>
         <source>Loop type</source>
         <translation>环类型</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1393"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1406"/>
         <source>Loop identifier</source>
         <translation>环标记</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1394"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1407"/>
         <source>Reinforcing loop</source>
         <translation>正反馈环</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1395"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1408"/>
         <source>Balancing loop</source>
         <translation>负反馈环</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1407"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1420"/>
         <source>Loop direction</source>
         <translation>环方向</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1416"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1429"/>
         <source>Clockwise</source>
         <translation>顺时针</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1417"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1430"/>
         <source>Counterclockwise</source>
         <translation>逆时针</translation>
     </message>
@@ -864,22 +863,27 @@ Use the existing model element?</source>
         <translation type="vanished">删除</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1224"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1237"/>
         <source>Unlock model</source>
         <translation>解锁模型</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1224"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1237"/>
         <source>Lock model</source>
         <translation>锁定模型</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1431"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1302"/>
+        <source>Parameter Panel Settings...</source>
+        <translation>参数面板设置...</translation>
+    </message>
+    <message>
+        <location filename="../src/app/DiagramScene.cpp" line="1444"/>
         <source>Move to Layer</source>
         <translation>移动到图层</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1444"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1457"/>
         <source>Copy to Layer</source>
         <translation>复制到层</translation>
     </message>
@@ -888,22 +892,22 @@ Use the existing model element?</source>
         <translation type="vanished">复制到视图</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1485"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1498"/>
         <source>Delete from Model...</source>
         <translation>从模型删除...</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1623"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1636"/>
         <source>Unhold current value</source>
         <translation>取消保持当前值</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="1623"/>
+        <location filename="../src/app/DiagramScene.cpp" line="1636"/>
         <source>Hold current value</source>
         <translation>保持当前值</translation>
     </message>
     <message>
-        <location filename="../src/app/DiagramScene.cpp" line="2240"/>
+        <location filename="../src/app/DiagramScene.cpp" line="2253"/>
         <source>The name cannot be empty or duplicate another variable.</source>
         <translation>名称不能为空或与其他变量重名。</translation>
     </message>
@@ -1994,9 +1998,19 @@ Use the existing model element?</source>
         <translation>仿真断言检查失败</translation>
     </message>
     <message>
+        <location filename="../src/app/MainWindow.cpp" line="2262"/>
+        <source>Canvas charts and parameter panels are view-specific and are not included in the XMILE export.</source>
+        <translation>画布图表和参数面板属于特定视图，不包含在 XMILE 导出中。</translation>
+    </message>
+    <message>
         <location filename="../src/app/MainWindow.cpp" line="2340"/>
         <source>%1[*] - ZhiChangSim %2</source>
         <translation>%1[*] - 知常仿真 %2</translation>
+    </message>
+    <message>
+        <location filename="../src/app/MainWindow.cpp" line="2388"/>
+        <source>Click on the canvas to create a parameter panel</source>
+        <translation>点击画布以创建参数面板</translation>
     </message>
     <message>
         <source>View Level</source>
@@ -2054,9 +2068,8 @@ Use the existing model element?</source>
         <translation>元素已存在，或活动层不允许此操作。</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="922"/>
         <source>Slider Group</source>
-        <translation>滑块面板</translation>
+        <translation type="vanished">滑块面板</translation>
     </message>
     <message>
         <location filename="../src/app/MainWindow.cpp" line="1135"/>
@@ -2313,9 +2326,8 @@ Use the existing model element?</source>
         <translation type="vanished">时间 %1 %2</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2262"/>
         <source>Canvas charts and slider groups are view-specific and are not included in the XMILE export.</source>
-        <translation>画布图表和滑块面板属于特定视图，不包含在 XMILE 导出中。</translation>
+        <translation type="vanished">画布图表和滑块面板属于特定视图，不包含在 XMILE 导出中。</translation>
     </message>
     <message>
         <location filename="../src/app/MainWindow.cpp" line="2327"/>
@@ -2388,9 +2400,8 @@ Use the existing model element?</source>
         <translation>点击画布以创建图表</translation>
     </message>
     <message>
-        <location filename="../src/app/MainWindow.cpp" line="2388"/>
         <source>Click on the canvas to create a slider group</source>
-        <translation>点击画布以创建滑块面板</translation>
+        <translation type="vanished">点击画布以创建滑块面板</translation>
     </message>
     <message>
         <location filename="../src/app/MainWindow.cpp" line="2391"/>
@@ -2534,6 +2545,11 @@ Use the existing model element?</source>
         <location filename="../src/app/MainWindow.cpp" line="918"/>
         <source>Canvas Chart</source>
         <translation>画布图表</translation>
+    </message>
+    <message>
+        <location filename="../src/app/MainWindow.cpp" line="922"/>
+        <source>Parameter Panel</source>
+        <translation>参数面板</translation>
     </message>
     <message>
         <location filename="../src/app/MainWindow.cpp" line="1120"/>
@@ -3298,7 +3314,7 @@ Use the existing model element?</source>
 <context>
     <name>ModelParameterSlider</name>
     <message>
-        <location filename="../src/app/ModelParameterSlider.cpp" line="197"/>
+        <location filename="../src/app/ModelParameterSlider.cpp" line="204"/>
         <source>Adjust model parameter</source>
         <translation>调整模型参数</translation>
     </message>
@@ -4725,7 +4741,7 @@ Count: %2</source>
     </message>
     <message>
         <location filename="../src/app/SimulationParametersPage.cpp" line="42"/>
-        <location filename="../src/app/SimulationParametersPage.cpp" line="107"/>
+        <location filename="../src/app/SimulationParametersPage.cpp" line="117"/>
         <source>Lookup Tables</source>
         <translation>Lookup 表</translation>
     </message>
@@ -4745,7 +4761,7 @@ Count: %2</source>
         <translation>选择独立的数值和 Lookup 模型参数，并设置其初始值。</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationParametersPage.cpp" line="118"/>
+        <location filename="../src/app/SimulationParametersPage.cpp" line="128"/>
         <source>Declare %1 as a Lookup model parameter.</source>
         <translation>将 %1 声明为 Lookup 模型参数。</translation>
     </message>
@@ -4779,7 +4795,7 @@ Count: %2</source>
         <translation>恒定 Flow</translation>
     </message>
     <message>
-        <location filename="../src/app/SimulationParametersPage.cpp" line="103"/>
+        <location filename="../src/app/SimulationParametersPage.cpp" line="113"/>
         <source>Declare %1 as an independent model parameter.</source>
         <translation>将 %1 声明为独立模型参数。</translation>
     </message>
@@ -5152,9 +5168,18 @@ Count: %2</source>
 <context>
     <name>SliderGroupSettingsDialog</name>
     <message>
-        <location filename="../src/app/SliderGroupSettingsDialog.cpp" line="18"/>
         <source>Slider Group Settings</source>
-        <translation>滑块面板设置</translation>
+        <translation type="vanished">滑块面板设置</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SliderGroupSettingsDialog.cpp" line="18"/>
+        <source>Parameter Panel Settings</source>
+        <translation>参数面板设置</translation>
+    </message>
+    <message>
+        <location filename="../src/app/SliderGroupSettingsDialog.cpp" line="38"/>
+        <source>Lookup Tables</source>
+        <translation>Lookup 表</translation>
     </message>
 </context>
 <context>

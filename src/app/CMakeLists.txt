@@ -73,6 +73,9 @@ add_library(qds-editor STATIC
     RecentFiles.h
     Routing.cpp
     Routing.h
+    ModelParameterChoice.cpp
+    ModelParameterChoice.h
+    ModelParameterControl.h
     ModelParameterSlider.cpp
     ModelParameterSlider.h
     SeriesTable.cpp

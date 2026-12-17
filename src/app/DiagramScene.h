@@ -19,7 +19,7 @@ class QGraphicsLineItem;
 class QGraphicsProxyWidget;
 class QImage;
 class QMenu;
-class ModelParameterSlider;
+class ModelParameterControl;
 class QLineEdit;
 
 class DiagramScene : public QGraphicsScene
@@ -178,7 +178,7 @@ private:
     QPointer<DiagramItem> m_endpointTarget;
     QPointer<QGraphicsProxyWidget> m_inlineEditor;
     QPointer<QGraphicsProxyWidget> m_parameterEditor;
-    ModelParameterSlider *m_parameterSlider = nullptr;
+    QPointer<ModelParameterControl> m_parameterControl;
     QHash<qds::core::EntityId, double> m_simulationValues;
     QSet<qds::core::EntityId> m_simulationHeldIds;
     bool m_simulationValuesActive = false;

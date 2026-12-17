@@ -186,7 +186,8 @@ bool generateLookupDemand()
             "Curve Demand = TIME ~~|\n"
             "Policy Step = STEP(20,5) ~~|\n"
             "Random Shock = RANDOM UNIFORM(0,20,0) ~~|\n"
-            "Total Demand = Curve Demand + Policy Step + Random Shock ~~|\n"
+            "Demand Scale = 1 ~~|\n"
+            "Total Demand = (Curve Demand + Policy Step + Random Shock) * Demand Scale ~~|\n"
             "FINAL TIME = 10 ~~|\nINITIAL TIME = 0 ~~|\nTIME STEP = 0.5 ~~|\nSAVEPER = 0.5 ~~|\n"),
             document))
         return false;
@@ -207,10 +208,13 @@ bool generateLookupDemand()
     }
     if (!document.setEquation(document.findByName(QStringLiteral("Curve Demand"))->id(), "\"Demand Curve\"(TIME)"))
         return false;
-    if (!document.setNoiseSeed(12345))
+    if (!document.setNoiseSeed(12345)
+        || !setParameter(document, QStringLiteral("Demand Scale"), 0.5, 1.5, 0.1))
         return false;
     layoutModel(document);
-    if (!addChart(document, QStringLiteral("Total Demand"), QStringLiteral("Demand scenario"), {760.0, 60.0}))
+    if (!addChart(document, QStringLiteral("Total Demand"), QStringLiteral("Demand scenario"), {760.0, 60.0})
+        || !addSliderGroup(document, {QStringLiteral("Demand Scale"), QStringLiteral("Demand Curve")},
+            {760.0, 360.0}, 110.0))
         return false;
     return save(document, QStringLiteral("lookup-demand.qds"));
 }

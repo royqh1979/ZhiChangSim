@@ -4301,7 +4301,7 @@ void TestEditor::toolbarClickPreviewPlacement()
         if (toolAction && toolAction->actionGroup() == selectAction->actionGroup())
             actualToolOrder.push_back(toolAction->text());
     }
-    QCOMPARE(actualToolOrder, QStringList({"Select", "Variable", "Stock", "Flow", "Connector", "Comment", "Loop Identifier", "Canvas Chart", "Slider Group"}));
+    QCOMPARE(actualToolOrder, QStringList({"Select", "Variable", "Stock", "Flow", "Connector", "Comment", "Loop Identifier", "Canvas Chart", "Parameter Panel"}));
     QAction *lockAction = toolWindow.findChild<QAction *>(QStringLiteral("lockAction"));
     QVERIFY(lockAction);
     QVERIFY(editToolBar->actions().indexOf(lockAction) >= 0);

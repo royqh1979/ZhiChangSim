@@ -249,7 +249,7 @@ bool diagramChanged(const ElementSnapshot &before, const ElementSnapshot &after)
             && (scalarLiteralTargetKind(before) || scalarLiteralTargetKind(after)))
         || (before.initialEquation != after.initialEquation
             && (scalarLiteralTargetKind(before) || scalarLiteralTargetKind(after)))
-        || before.modelParameter != after.modelParameter
+        || before.modelParameter != after.modelParameter || before.lookupAlternatives != after.lookupAlternatives
         || before.loopKind != after.loopKind || before.loopDirection != after.loopDirection
         || before.loopName != after.loopName || before.loopSerial != after.loopSerial
         || !(before.chartData == after.chartData) || !(before.sliderGroupData == after.sliderGroupData)

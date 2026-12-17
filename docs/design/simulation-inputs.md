@@ -151,14 +151,15 @@ Model Parameter = false
 - Stock/Flow 的外部 range 语法不在本功能中转换，现有未保留警告不得静默吞掉。
 - XMILE 导出不写私有 parameter/range 字段；重读时按上表重新应用默认规则，因此参数声明只保证 QDS 往返。
 
-## 7. Slider、Sensitivity 与 Monte Carlo
+## 7. 参数控件、Sensitivity 与 Monte Carlo
 
-### 7.1 元素 Slider 与画布 Slider 面板
+### 7.1 元素控件与画布 Parameter Panel
 
 - 元素 Slider 只对 Model Parameter 在 Lock + 单选时显示。它采用两行布局：上行为 Slider，下行为 Minimum / Current value / Maximum；选中元素自身已经显示名称和参数值，因此 Slider 内不再显示名称或第二份紧凑当前值。画布面板专用的名称/紧凑当前值控件在元素 Slider 模式中必须隐藏，不能作为未加入主布局但仍可见的子控件叠加显示。
-- 画布 Slider 面板新建和 Settings 只列出 Model Parameters；其“名称 + 当前值 / Slider”的紧凑两行布局不受元素 Slider 模式影响。
-- 同一参数可出现在元素 Slider、多个面板和多个 View 中，共享同一 Document 值和 range。
-- 取消参数声明后，既有画布 Slider 面板成员保留但显示不可用并禁止编辑；恢复声明后可重新使用，不静默删除成员。
+- Lookup Model Parameter 在相同 Lock + 单选门禁下使用元素 ComboBox；未选中元素持续显示重名消歧后的 Current choice，不使用数值 range 或 min/max 文本。
+- 画布 Parameter Panel 新建和 Settings 只列出 Model Parameters；数值成员使用“名称 + 当前值 / Slider”的紧凑两行布局，Lookup 成员使用单行“名称 + ComboBox”，均不受元素控件模式影响。
+- 同一参数可出现在元素控件、多个面板和多个 View 中，共享同一 Document 当前值；数值参数另共享 range，Lookup 使用稳定 choiceKey。
+- 取消参数声明后，既有 Parameter Panel 成员保留但显示不可用并禁止编辑；恢复声明后可重新使用，不静默删除成员。
 - 参数 Stock/Constant Flow 在普通画布上以现有参数强调色持续显示初始值/固定流量，未选中时也可见，数值字号不缩小；非参数元素不使用参数专用外观。
 - 非参数元素没有任何绕过入口。
 
@@ -176,8 +177,8 @@ Model Parameter = false
 - Parameter range 修改不改变普通 Run 数值语义，不使 Plan/Run 失效，也不触发 Live。
 - 三类 Model Parameter 的纯 Literal 值变化均复用 Plan，不推进任何 revision，也不使旧 Run 过期；`evaluationRequired` 通知触发 Live。
 - 非参数 Literal 数值变化属于模型固定定义编辑：推进 `definitionRevision`、旧 Run 过期，`planRevision` 可保持不变并复用 Literal 值槽；同样发出 `evaluationRequired`。
-- 普通 Worker 的请求不可变，Slider 只影响后续 Run。
-- Live 修改任何 Model Parameter 都从 initialTime 完整重算。
+- 普通 Worker 的请求不可变，元素控件和 Parameter Panel 只影响后续 Run。
+- Live 修改数值或 Lookup Model Parameter 都从 initialTime 完整重算，并为新 Run 准备对应派生 Data；分类 Sensitivity/Monte Carlo 仍属后续阶段。
 
 ## 8. Run 与结果解释
 

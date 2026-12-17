@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 画布 Slider Group 统一更名为 Parameter Panel，并支持数值 Slider 与 Lookup 备选表 ComboBox 混合布局；单选 Lookup 参数在 Lock/Live 下提供同一选择控件，未选中元素持续显示 Current choice。多个面板同步更新，Layer/Global Lock、角色移除和 QDS 重开沿用统一门禁；Live 选择复用 latest-wins、固定会话随机种子和每 Run 派生 Data 初始化，不重编 Plan 或重读外部文件。`lookup-demand.qds` 已提供可直接操作的混合面板示例。
 - 独立 Lookup 可声明为 Model Parameter：Definition Editor 支持 Add/Rename/Remove 备选表及 Default/Current choice，Model Parameters 设置页新增 Lookup Tables 分组和命名选择 ComboBox；参数 Current choice 变化不推进双 revision、不使旧 Run 过期并复用 Plan。数值 Sensitivity/Monte Carlo 继续只处理数值参数，Lookup 分类配置留待后续阶段。
 - 独立 Lookup 新增有序命名备选表与稳定 choiceKey/defaultChoiceKey：QDS 完整保存各表名称、X/Y、类型和默认选择，普通公式与每次 Run 的派生 Data 使用同一默认表，备选表/默认选择/显示名变化只推进 definitionRevision 并复用 Plan。旧单表 QDS、MDL/XMILE 导入自动迁移为单项集合；XMILE 遇到多备选表明确拒绝导出，不再可能静默只保留默认表。既有表格编辑器仅修改当前默认表并保留其它备选表；`examples/lookup-demand.qds` 提供 Base/High 可运行示例。
 - 已有独立/内联 Lookup 的表值与 Continuous/Extrapolate/Discrete 类型编辑现在复用 SimulationPlan，不再触发完整重编；普通公式、Lookup 运算、Random Lookup、Conveyor/Queue profile 和派生 Data 统一使用本次 Request 的不可变表值。Live 与 undo/redo 继续即时刷新，Lookup 变化不重读外部文件；内联 Lookup 添加/移除仍按结构变化重编。

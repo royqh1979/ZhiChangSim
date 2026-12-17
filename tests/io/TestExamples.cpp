@@ -180,6 +180,19 @@ void TestExamples::lookupAndExternalDataExamples()
     QCOMPARE(alternatives->alternatives().choices()[1].displayName(), QStringLiteral("High"));
     QCOMPARE(alternatives->alternatives().choices()[1].definition().kind(), LookupKind::Extrapolate);
     QCOMPARE(lookup.noiseSeed(), std::optional<quint32>(12345));
+    QCOMPARE(elementCount(lookup, ElementKind::SliderGroup), 1);
+    const ModelElement *scale = lookup.findByName(QStringLiteral("Demand Scale"));
+    QVERIFY(scale && lookup.isModelParameter(scale->id()));
+    bool panelContainsLookup = false;
+    bool panelContainsScale = false;
+    for (const DocumentElement *element : lookup.view(kDefaultViewId).projectedElements()) {
+        if (element->kind() != ElementKind::SliderGroup)
+            continue;
+        const auto &bindings = static_cast<const SliderGroupDefinition *>(element)->data().parameterIds;
+        panelContainsLookup = panelContainsLookup || bindings.contains(table->id());
+        panelContainsScale = panelContainsScale || bindings.contains(scale->id());
+    }
+    QVERIFY(panelContainsLookup && panelContainsScale);
     const std::optional<SimulationRun> demand = runExample(QStringLiteral("lookup-demand.qds"), lookup);
     QVERIFY(demand);
     QCOMPARE(demand->series(QStringLiteral("curve_demand"))[0], 0.0);

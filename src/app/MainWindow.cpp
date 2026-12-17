@@ -26,7 +26,7 @@
 #include "SimulationRandomPage.h"
 #include "SimulationResultsPage.h"
 #include "RunManagerDialog.h"
-#include "ModelParameterSlider.h"
+#include "ModelParameterControl.h"
 #include "SliderGroupWidget.h"
 #include "SimulationTimeBoundsPage.h"
 #include "SensitivityDialog.h"
@@ -919,7 +919,7 @@ void MainWindow::createActions()
         DiagramScene::Tool::AddChart, "canvas-chart");
     canvasChartAction->setObjectName(QStringLiteral("canvasChartAction"));
     connect(canvasChartAction, &QAction::triggered, this, &MainWindow::createCanvasChart);
-    QAction *sliderGroupAction = addToolAction(toolGroup, nullptr, editToolBar, tr("Slider Group"),
+    QAction *sliderGroupAction = addToolAction(toolGroup, nullptr, editToolBar, tr("Parameter Panel"),
         DiagramScene::Tool::AddSliderGroup, "slider-group");
     sliderGroupAction->setObjectName(QStringLiteral("sliderGroupAction"));
 
@@ -1799,7 +1799,7 @@ void MainWindow::positionResultsDialogAvoidingSliders()
     QVector<QRect> obstacles;
     const QWidgetList widgets = QApplication::allWidgets();
     for (QWidget *widget : widgets) {
-        if (!qobject_cast<ModelParameterSlider *>(widget) && !qobject_cast<SliderGroupWidget *>(widget))
+        if (!qobject_cast<ModelParameterControl *>(widget) && !qobject_cast<SliderGroupWidget *>(widget))
             continue;
         QGraphicsProxyWidget *proxy = widget->graphicsProxyWidget();
         if (!proxy || proxy->scene() != m_scene || !widget->isVisible())
@@ -2259,7 +2259,7 @@ bool MainWindow::exportXmile()
     for (const qds::core::DocumentElement &element : m_controller->document().elements()) {
         if (element.kind() == qds::core::ElementKind::Chart || element.kind() == qds::core::ElementKind::SliderGroup) {
             QMessageBox::information(this, tr("Export XMILE"),
-                tr("Canvas charts and slider groups are view-specific and are not included in the XMILE export."));
+                tr("Canvas charts and parameter panels are view-specific and are not included in the XMILE export."));
             break;
         }
     }
@@ -2385,7 +2385,7 @@ void MainWindow::setTool(DiagramScene::Tool tool)
         statusBar()->showMessage(tr("Click on the canvas to create a chart"));
         break;
     case DiagramScene::Tool::AddSliderGroup:
-        statusBar()->showMessage(tr("Click on the canvas to create a slider group"));
+        statusBar()->showMessage(tr("Click on the canvas to create a parameter panel"));
         break;
     case DiagramScene::Tool::Connect:
         statusBar()->showMessage(tr("Drag from source to target to create an arrow; right-click to cancel"));

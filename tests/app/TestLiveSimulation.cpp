@@ -5,6 +5,7 @@
 #include "DiagramPalette.h"
 #include "DiagramScene.h"
 #include "MainWindow.h"
+#include "ModelParameterChoice.h"
 #include "RunsCompareModel.h"
 #include "SeriesTable.h"
 #include "SimulationController.h"
@@ -14,7 +15,9 @@
 #include <QApplication>
 #include <QChart>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDialog>
+#include <QFile>
 #include <QFileInfo>
 #include <QGraphicsProxyWidget>
 #include <QImage>
@@ -56,6 +59,23 @@ ModelIds createModel(DocumentController &document, const QString &outputEquation
     document.setEquation(ids.output, outputEquation);
     document.setSimulationSettings({0.0, 2.0, 1.0, 1.0});
     return ids;
+}
+
+EntityId createLookupParameter(DocumentController &document, const QString &name, const QPointF &position)
+{
+    const EntityId id = document.createLookup(position);
+    document.renameElement(id, name);
+    const auto base = LookupDefinition::create({0.0, 1.0}, {2.0, 2.0}, LookupKind::Continuous);
+    const auto high = LookupDefinition::create({0.0, 1.0}, {3.0, 3.0}, LookupKind::Continuous);
+    if (!base || !high)
+        return 0;
+    const auto alternatives = LookupAlternatives::create({
+        LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *base),
+        LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *high)}, QStringLiteral("base"));
+    if (!alternatives || !document.setLookupAlternatives(id, *alternatives)
+        || !document.setModelParameter(id, true))
+        return 0;
+    return id;
 }
 
 void waitLive(SimulationController &controller)
@@ -121,6 +141,16 @@ void discardDeferredDeletes()
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
 }
 
+QComboBox *parameterChoice(DiagramScene *scene)
+{
+    for (QGraphicsItem *item : scene->items()) {
+        auto *proxy = qgraphicsitem_cast<QGraphicsProxyWidget *>(item);
+        if (proxy && qobject_cast<ModelParameterChoice *>(proxy->widget()))
+            return proxy->widget()->findChild<QComboBox *>(QStringLiteral("modelParameterChoice"));
+    }
+    return nullptr;
+}
+
 QSlider *parameterSlider(DiagramScene *scene)
 {
     for (QGraphicsItem *item : scene->items()) {
@@ -142,6 +172,7 @@ private slots:
     void latestValueWinsWithoutRecompilation();
     void definitionChangesControlLiveRefresh();
     void lookupAndDataChangesRefreshLive();
+    void lookupChoiceLatestWinsAndRunData();
     void applyRunParametersRefreshLive();
     void sessionSeedReproducesRandomRuns();
     void explicitRunAndResetIsolation();
@@ -327,6 +358,95 @@ void TestLiveSimulation::lookupAndDataChangesRefreshLive()
     QCOMPARE(controller.compilationCount(), quint64(1));
     QCOMPARE(controller.dataPreparationCount(), quint64(4));
     QVERIFY(controller.setLiveSimulationEnabled(false));
+}
+
+void TestLiveSimulation::lookupChoiceLatestWinsAndRunData()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QFile file(directory.filePath(QStringLiteral("input.csv")));
+    const QByteArray content("Time,0,1\nData,3,5\n");
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(content), content.size());
+    file.close();
+
+    MainWindow window;
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto *document = window.findChild<DocumentController *>();
+    auto *simulation = window.findChild<SimulationController *>();
+    auto *scene = window.findChild<DiagramScene *>();
+    simulation->configureDocument(directory.filePath(QStringLiteral("model.qds")), false, {});
+    const EntityId table = createLookupParameter(*document, QStringLiteral("scale"), QPointF());
+    const EntityId input = document->createVariable(ElementKind::Data, QPointF(0.0, 150.0));
+    document->renameElement(input, QStringLiteral("input"));
+    document->setEquation(input, QStringLiteral("GET_DIRECT_DATA('input.csv', '', '1', 'B2')"));
+    const EntityId scaled = document->createVariable(ElementKind::Data, QPointF(200.0, 150.0));
+    document->renameElement(scaled, QStringLiteral("scaled"));
+    document->setEquation(scaled, QStringLiteral("input * scale(0)"));
+    const EntityId output = document->createVariable(ElementKind::Variable, QPointF(250.0, 0.0));
+    document->renameElement(output, QStringLiteral("output"));
+    document->setEquation(output,
+        QStringLiteral("scale(TIME) + GET_DATA_AT_TIME(scaled, TIME) + RANDOM UNIFORM(0, 1, 0)"));
+    document->setSimulationSettings({0.0, 1.0, 1.0, 1.0});
+
+    QAction *liveAction = window.findChild<QAction *>(QStringLiteral("liveSimulationAction"));
+    liveAction->trigger();
+    waitLive(*simulation);
+    QCOMPARE(simulation->liveRun()->series(QStringLiteral("scaled")), (QVector<double> {6.0, 10.0}));
+    const QVector<double> initialBase = simulation->liveRun()->series(QStringLiteral("output"));
+    QCOMPARE(simulation->compilationCount(), quint64(1));
+    QCOMPARE(simulation->dataPreparationCount(), quint64(1));
+    QCOMPARE(simulation->externalDataAnalysisCount(), quint64(1));
+    QCOMPARE(simulation->externalFileReadCount(), quint64(1));
+    scene->clearSelection();
+    scene->item(table)->setSelected(true);
+    QComboBox *choice = parameterChoice(scene);
+    QVERIFY(choice && choice->isVisible());
+    const int high = choice->findData(QStringLiteral("high"));
+    const int base = choice->findData(QStringLiteral("base"));
+    QVERIFY(high >= 0 && base >= 0);
+
+    choice->setCurrentIndex(high);
+    emit choice->activated(high);
+    QTRY_VERIFY(simulation->liveRun()->series(QStringLiteral("scaled")) == (QVector<double> {9.0, 15.0}));
+    QTRY_VERIFY(!simulation->isBusy());
+    choice->setCurrentIndex(base);
+    emit choice->activated(base);
+    QTRY_VERIFY(simulation->liveRun()->series(QStringLiteral("scaled")) == (QVector<double> {6.0, 10.0}));
+    QTRY_VERIFY(!simulation->isBusy());
+    QCOMPARE(simulation->liveRun()->series(QStringLiteral("output")), initialBase);
+    QCOMPARE(simulation->compilationCount(), quint64(1));
+    QCOMPARE(simulation->dataPreparationCount(), quint64(3));
+    QCOMPARE(simulation->externalDataAnalysisCount(), quint64(1));
+    QCOMPARE(simulation->externalFileReadCount(), quint64(1));
+
+    QSignalSpy ready(simulation, &SimulationController::liveRunReady);
+    for (int index = 0; index < 30; ++index) {
+        const int selected = index % 2 == 0 ? base : high;
+        choice->setCurrentIndex(selected);
+        emit choice->activated(selected);
+    }
+    QTRY_VERIFY(simulation->liveRun()->series(QStringLiteral("scaled")) == (QVector<double> {9.0, 15.0}));
+    QTRY_VERIFY(!simulation->isBusy());
+    QCOMPARE(choice->currentData().toString(), QStringLiteral("high"));
+    QVERIFY(ready.count() < 30);
+    QCOMPARE(simulation->compilationCount(), quint64(1));
+    QCOMPARE(simulation->dataPreparationCount(), quint64(32));
+    QCOMPARE(simulation->externalDataAnalysisCount(), quint64(1));
+    QCOMPARE(simulation->externalFileReadCount(), quint64(1));
+
+    const QVector<double> highResult = simulation->liveRun()->series(QStringLiteral("output"));
+    const RunId snapshot = simulation->takeSnapshot();
+    QVERIFY(snapshot != 0);
+    QCOMPARE(simulation->runEntries().front().run->series(QStringLiteral("output")), highResult);
+    choice->setCurrentIndex(base);
+    emit choice->activated(base);
+    QTRY_VERIFY(simulation->liveRun()->series(QStringLiteral("scaled")) == (QVector<double> {6.0, 10.0}));
+    QTRY_VERIFY(!simulation->isBusy());
+    QCOMPARE(simulation->runEntries().front().run->series(QStringLiteral("output")), highResult);
+    QCOMPARE(simulation->externalFileReadCount(), quint64(1));
+    liveAction->trigger();
 }
 
 void TestLiveSimulation::applyRunParametersRefreshLive()

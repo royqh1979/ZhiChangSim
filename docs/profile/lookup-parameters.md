@@ -70,3 +70,34 @@ export QT_QPA_PLATFORM=windows QT_QPA_FONTDIR=C:/Windows/Fonts QT_FORCE_STDERR_L
 - 两轮墙钟接近但不据此宣称优化；有效结论是重复控件已消除、选择只推进运行输入而不推进双 revision，且设置页没有重复模型写入。
 
 第 1 步最终验证：Release `all-test-targets`/`all-profile-targets` 构建及 CTest 60/60 通过；Debug `all-test-targets` 构建及 CTest 60/60 通过。`lookup-demand.qds` 已声明 Lookup Model Parameter，Base/High 普通 Run 与全部示例 QDS 往返通过。未实现 Parameter Panel、Live 下拉、Run Apply/Compare 或分类实验，未自动提交。
+
+## 6. 混合 Parameter Panel 与 Live（第 2 步）
+
+同一 Release 环境执行两轮：
+
+```bash
+export QT_QPA_PLATFORM=windows QT_QPA_FONTDIR=C:/Windows/Fonts QT_FORCE_STDERR_LOGGING=1
+/r/build-qdynamic-simulator-qt5-release/tests/profile/profile-slider-groups.exe 10 20 100
+/r/build-qdynamic-simulator-qt5-release/tests/profile/profile-live-simulation.exe 30 2000
+```
+
+面板固定为 10 个实例、每实例 10 个数值参数和 10 个 Lookup 参数。两轮均保持 200 个逻辑控件、100 个 Slider、100 个 ComboBox、80 个缩放手柄和完整 QDS 绑定。100 次数值更新与 100 次 Lookup 更新分别只刷新 1000 个目标实例，非目标刷新均为 0，Plan revision 不变。
+
+| 操作 | 第一轮总 ms / μs/次 | 第二轮总 ms / μs/次 | 分配（每轮两种更新相同） |
+| --- | ---: | ---: | --- |
+| create_panels | 492.469 / 49246.950 | 465.902 / 46590.240 | 57657 / 57659 |
+| update_parameter | 47.989 / 479.893 | 28.747 / 287.465 | 6610，172240 字节 |
+| update_lookup | 47.587 / 475.869 | 46.632 / 466.319 | 17320，555360 字节 |
+| resize_one | 1.182 / 1182.000 | 1.020 / 1019.800 | 无面板或成员重建 |
+| view_restore | 280.209 / 280209.400 | 235.808 / 235807.800 | 恢复 200 个目标类型控件 |
+| qds_roundtrip | 533.462 / 533461.800 | 487.066 / 487065.600 | 绑定 checksum 200 |
+
+最终真实下拉鼠标回归发现拖动过滤误覆盖 ComboBox 弹出子视图；修正后同场景复测：create_panels 505.304 ms、55657 次分配，update_parameter 31.260 ms、update_lookup 49.212 ms，view_restore 257.486 ms，qds_roundtrip 438.346 ms。两类更新仍分别为 1000/0 目标/非目标刷新，分配 6610/17320，所有控件数、Proxy/手柄数和 checksum 不变。创建/恢复分配较前两轮下降，与不再给 100 个弹出容器的拖动过滤建立无效事件处理相符，不作为独立性能优化宣称。
+
+Lookup 更新分配高于数值更新，因为每个目标 ComboBox 在 Document 通知后重建两个命名项；没有证据表明非目标面板或 Worker 被重复刷新，本阶段不增加长期选项缓存或虚拟控件。代理计数为 110，其中 10 个是面板 Proxy，另外 100 个对应 ComboBox 的 Qt 弹出容器；不以旧纯 Slider 场景的 10 作为混合场景预期。
+
+Live 新模型同时让普通公式和派生 Data 依赖 Base=2/High=3 的选择。两轮及最终交互修正后复测的 `lookup_choice_controller` 均为 30 次启动、30 次发布、31 次 Data 准备、1 次编译、1 次外部分析、0 次文件读取，checksum 均为 16024008；最终轮总 79.454 ms、每次 2.648 ms、P95 3.155 ms。第一轮总 56.947 ms、每次 1.898 ms、P95 2.289 ms；第二轮总 81.862 ms、每次 2.729 ms、P95 3.404 ms。未修改的 Literal 对照第二轮也整体变慢，因此不把墙钟差异归因于 Lookup；有效结论是每次实际选择都建立自己的派生 Data，Plan 和外部分析保持不变。
+
+示例验收另外发现并修复了含 NOISE SEED 的 QDS 在恢复模型 UID 顺序变化后，Parameter Panel 仍保留原始 parameter 数字引用的问题；现统一经 UidMap 映射，并有独立 IO 回归和真实 MainWindow 混合控件验收。多 View IO 套件额外连续 5 轮通过，避免恢复顺序碰巧不变造成假阳性。
+
+第 2 步最终门禁：Release `all-test-targets`/`all-profile-targets` 构建成功，Windows CTest 60/60，两轮通过耗时 170.58 秒和最终测试代码复测 165.65 秒；Debug `all-test-targets` 构建成功，Windows CTest 60/60，通过耗时 131.62 秒。Debug offscreen 首轮为 59/60，唯一失败是新增真实 ComboBox 弹出列表鼠标选择；同一 Debug 可执行文件在 Windows 插件下专项及全量均通过，未跳过场景或改用信号模拟。翻译 862 finished、0 unfinished。未实现 Run Apply/Compare、LookupShock 或分类实验，未自动提交。

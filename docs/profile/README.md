@@ -73,7 +73,7 @@ python tests/profile/check_random_samples.py random-samples.csv
 - [Model Definition / Plan Revision](model-definition-revisions.md)：双 revision、Literal 值通知、普通积分与 Live latest-wins 的同场景基线和复核。
 - [仿真执行结构与运行值重构](simulation-value-inputs.md)：Euler/RK4、数组、Lookup、宏、随机和状态函数积分主基线，以及 Plan 缓存和 Live 辅助计数。
 - [分析数据生命周期](analysis-data-lifecycle.md)：每分析文件读取、changed/unchanged 快照准备、30 Run 共享外部分析数据及 Live 不变量。
-- [Lookup 命名备选表与参数 UI](lookup-parameters.md)：单表/三备选表选择解析、派生 Data Run、分配，以及定义编辑器/Model Parameters 页的控件数和 revision 不变量。
+- [Lookup 命名备选表与参数 UI](lookup-parameters.md)：单表/三备选表选择解析、派生 Data Run、分配，定义编辑器/Model Parameters 页，以及混合 Parameter Panel 和 Live choice 的控件、刷新、DataInitializer、revision 与外部读取不变量。
 - [双向 Flow 箭头](bidirectional-flow.md)：Boundary minimum 驱动的单/双向几何、双端管线裁剪和刷新计数。
 - [应用设置对话框](app-settings.md)。
 - [About 对话框](about-dialog.md)：真实对话框构造、完整版本/Qt/链接校验计数及模态交互测试边界。
@@ -91,7 +91,7 @@ python tests/profile/check_random_samples.py random-samples.csv
 - [画布 Chart 与 Flow Run 图例](canvas-charts.md)：10 Chart、200 Run、2000 勾选项的创建、独立切换、Flow 重排、改名和 View 恢复；消除新增图重复重建。
 - [交互式仿真画布](interactive-simulation-ui.md)：100 标量元素、200 次 Forward 的值投影、几何变化、真实 paint 和长期 ProxyWidget 审查。
 - [实时仿真](live-simulation.md)：30 次串行/突发 Literal 输入、2001 样本 Live Run、活动 Chart 端到端延迟、latest-wins 发布计数和 Plan 复用。
-- [画布 Slider 面板](slider-groups.md)：10 面板×20 Literal 的创建、目标刷新、缩放、View 恢复和 QDS 往返。
+- [画布 Parameter Panel](slider-groups.md)：10 面板×20 数值/Lookup 混合参数的创建、目标刷新、缩放、View 恢复和 QDS 往返。
 - [会话恢复与布局性能](recovery-layout.md)：100 次真实打开、中心恢复和结果面板显隐检查。
 - [单位分析性能](unit-analysis.md)：500 个带单位变量的完整检查、诊断计数和单位字符串缓存审查。
 - [Loop 分析性能](loop-analysis.md)：500 元素的依赖分析、极性映射、Johnson 回路枚举、scope、结果截断及纯 Connector 的 Sketch 对照。

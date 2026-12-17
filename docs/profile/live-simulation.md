@@ -15,14 +15,15 @@ QT_FORCE_STDERR_LOGGING=1 QT_QPA_FONTDIR=C:/Windows/Fonts \
 
 两个参数依次为各场景实际修改次数和每次 Run 的积分步数。Literal 模型由 `rate = 2`、`output = rate` 组成；Definition 模型由常量 Lookup、原始 Data 及两者求和的 output 组成。标准负载的时间范围为 0…2000，TIME STEP/SAVEPER 均为 1，因此每次 Run 发布 2001 个样本。程序使用真实 QThread Worker、MainWindow、ChartItem 和 Qt Charts，不创建结果文件或仓库外临时负载。
 
-输出 CSV 字段为：场景、输入变化数、实际启动 Worker 数、发布 Live Run 数、活动 Canvas Chart 重建数、Plan 编译数、总毫秒、每次变化毫秒、P50/P95/最大毫秒和最终 checksum。串行场景的分布是每次“修改 Literal → Worker 完成 → Live 发布 → 活动 Chart 序列替换”的端到端延迟；等待结束后处理一次 Qt 事件。它是本机软实时测量，不承诺固定帧率或硬实时截止期限。
+输出 CSV 字段为：场景、输入变化数、实际启动 Worker 数、发布 Live Run 数、活动 Canvas Chart 重建数、Plan 编译数、Data 准备数、外部分析/文件读取数、总毫秒、每次变化毫秒、P50/P95/最大毫秒和最终 checksum。串行场景的分布是每次“修改 Literal → Worker 完成 → Live 发布 → 活动 Chart 序列替换”的端到端延迟；等待结束后处理一次 Qt 事件。它是本机软实时测量，不承诺固定帧率或硬实时截止期限。
 
 场景：
 
 - `serial_controller`：无 Chart，逐次等待最后一次值发布后再修改，隔离 Plan 复用、Worker 调度和 Run 发布。
 - `serial_single_chart`：一张活动 Chart，逐次执行同样的端到端更新，要求每次只增加一次 Chart 重建。
 - `burst_single_chart`：不进入事件循环，连续写入 30 个值，再等待最终值；验证 latest-wins 只发布并绘制最终结果。取消的 Worker 计入启动数，不计入发布数。
-- `definition_controller`：交替修改常量 Lookup 表和原始 DataSeries，每次实际修改后紧接着写入相同 Lookup/Data 定义；验证实际定义变化重编并刷新，相同定义不增加 Worker、发布或编译。输出为两者之和，checksum 为逐样本加权和。
+- `definition_controller`：交替修改常量 Lookup 表和原始 DataSeries，每次实际修改后紧接着写入相同 Lookup/Data 定义；验证实际定义变化刷新，相同定义不增加 Worker、发布或编译。输出为两者之和，checksum 为逐样本加权和。
+- `lookup_choice_controller`：连续执行 30 次 Base/High Model Parameter 选择，普通公式与派生 Data 同时使用当前表；验证每次实际选择的发布和 DataInitializer、固定 Plan、外部分析与 checksum。2026-12-17 结果见 [Lookup 参数 UI Profile](lookup-parameters.md#6-混合-parameter-panel-与-live第-2-步)。
 
 三个 Literal 场景断言 `compilationCount == 1`；Definition 场景断言 `compilationCount == changes + 1`，且启动/发布数均等于实际修改数。Literal 串行 checksum 为 64096064，最终 Literal 为 32；突发 checksum 为 124186124，最终 Literal 为 62。checksum 包含最终 Literal 和逐样本加权输出，程序同时按模型解析结果计算期望值，不匹配即失败。Definition 场景也按最终 Lookup/Data 值计算期望 checksum。
 

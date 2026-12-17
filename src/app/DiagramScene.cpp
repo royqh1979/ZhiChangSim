@@ -7,6 +7,8 @@
 #include "SliderGroupItem.h"
 #include "SliderGroupSettingsDialog.h"
 #include "DocumentController.h"
+#include "ModelParameterChoice.h"
+#include "ModelParameterControl.h"
 #include "ModelParameterSlider.h"
 
 #include <QActionGroup>
@@ -67,13 +69,13 @@ SliderGroupDefinition::Data sliderGroupData(const Document &document, const QVec
 {
     QVector<const ModelElement *> candidates;
     for (const ModelElement &element : document.model().elements()) {
-        if (document.isModelParameter(element.id()) && document.scalarLiteralTargetKind(element.id())
+        if (document.isModelParameter(element.id())
             && (selected.isEmpty() || selected.contains(element.id())))
             candidates.push_back(&element);
     }
     if (candidates.isEmpty()) {
         for (const ModelElement &element : document.model().elements()) {
-            if (document.isModelParameter(element.id()) && document.scalarLiteralTargetKind(element.id()))
+            if (document.isModelParameter(element.id()))
                 candidates.push_back(&element);
         }
     }
@@ -174,7 +176,7 @@ DiagramScene::~DiagramScene()
     clearCreationPreview();
     m_controlHandles.clear();
     m_parameterEditor.clear();
-    m_parameterSlider = nullptr;
+    m_parameterControl.clear();
     m_items.clear();
     m_sceneLayers.clear();
     m_assistLayer = nullptr;
@@ -329,23 +331,34 @@ void DiagramScene::syncParameterEditor()
     auto *item = dynamic_cast<DiagramItem *>(selectedItems().value(0));
     const ModelElement *element = item && m_controller
         ? dynamic_cast<const ModelElement *>(m_controller->document().find(item->id())) : nullptr;
+    const auto *lookup = dynamic_cast<const Lookup *>(element);
+    const bool choiceControl = lookup && lookup->isModelParameter();
     const bool show = m_editingLocked && !m_simulationValuesActive && element
         && m_controller->document().isModelParameter(item->id())
-        && m_controller->document().scalarLiteralTargetValue(item->id())
+        && (choiceControl || m_controller->document().scalarLiteralTargetValue(item->id()))
         && m_controller->canEditFromCanvas(item->id());
     if (!show) {
         if (m_parameterEditor)
             m_parameterEditor->hide();
         return;
     }
+    const bool matchingControl = m_parameterControl
+        && (choiceControl ? qobject_cast<ModelParameterChoice *>(m_parameterControl) != nullptr
+                          : qobject_cast<ModelParameterSlider *>(m_parameterControl) != nullptr);
+    if (m_parameterEditor && !matchingControl) {
+        delete m_parameterEditor;
+        m_parameterControl.clear();
+    }
     if (!m_parameterEditor) {
-        m_parameterSlider = new ModelParameterSlider(m_controller);
+        m_parameterControl = choiceControl
+            ? static_cast<ModelParameterControl *>(new ModelParameterChoice(m_controller))
+            : static_cast<ModelParameterControl *>(new ModelParameterSlider(m_controller));
         m_parameterEditor = new QGraphicsProxyWidget;
-        m_parameterEditor->setWidget(m_parameterSlider);
+        m_parameterEditor->setWidget(m_parameterControl);
         m_parameterEditor->setZValue(25.0);
         addItem(m_parameterEditor);
     }
-    m_parameterSlider->selectParameter(item->id());
+    m_parameterControl->selectParameter(item->id());
     QRectF anchor = item->shape().boundingRect();
     if (auto *flow = dynamic_cast<FlowItem *>(item))
         anchor = flow->labelRect().united(flow->valueRect());
@@ -1286,7 +1299,7 @@ void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
         });
     }
     if (sliderGroup && selectedElementIds().size() == 1) {
-        QAction *settings = new QAction(tr("Slider Group Settings..."), &menu);
+        QAction *settings = new QAction(tr("Parameter Panel Settings..."), &menu);
         menu.insertAction(display, settings);
         settings->setObjectName(QStringLiteral("sliderGroupSettingsAction"));
         settings->setEnabled(!m_editingLocked && m_controller->canEditFromCanvas(id));
@@ -1533,7 +1546,7 @@ void DiagramScene::rebuildActiveView()
     m_endpointPreviewItem.clear();
     m_endpointTarget.clear();
     m_parameterEditor.clear();
-    m_parameterSlider = nullptr;
+    m_parameterControl.clear();
     clearCreationPreview();
     clearCopyGhosts();
     m_items.clear();
@@ -1688,7 +1701,7 @@ void DiagramScene::applyChangeNotification(const ChangeNotification &notificatio
     }
     const auto *selectedVariable = dynamic_cast<VariableItem *>(selectedItems().value(0));
     if (selectedVariable && (notification.updated.contains(selectedVariable->id())
-            || notification.removed.contains(selectedVariable->id())))
+            || notification.removed.contains(selectedVariable->id()) || notification.layersChanged))
         syncParameterEditor();
     if (notification.added.isEmpty() && notification.removed.isEmpty() && notification.diagramUpdated.isEmpty()
         && !notification.layersChanged)

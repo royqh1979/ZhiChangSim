@@ -2,8 +2,11 @@
 #include "DiagramScene.h"
 #include "DocumentController.h"
 #include "MainWindow.h"
+#include "ModelParameterChoice.h"
+#include "ModelParameterSlider.h"
 #include "MonteCarloDialog.h"
 #include "SliderGroupItem.h"
+#include "SliderGroupWidget.h"
 
 #include <QAction>
 #include <QDir>
@@ -80,6 +83,23 @@ void TestExamples::comprehensiveExamplesOpenInMainWindow()
     auto *sampleCount = monteCarlo->findChild<QSpinBox *>(QStringLiteral("sampleCount"));
     QVERIFY(sampleCount);
     QCOMPARE(sampleCount->value(), 200);
+
+    MainWindow lookup;
+    QVERIFY(lookup.openFile(examplePath(QStringLiteral("lookup-demand.qds"))));
+    lookup.show();
+    QApplication::processEvents();
+    verifyCanvasDefinitions(lookup, false);
+    int choiceControls = 0;
+    int numericControls = 0;
+    for (QGraphicsItem *graphics : lookup.findChild<DiagramScene *>()->items()) {
+        auto *panel = qobject_cast<SliderGroupItem *>(graphics->toGraphicsObject());
+        if (!panel)
+            continue;
+        choiceControls += panel->widget()->findChildren<ModelParameterChoice *>().size();
+        numericControls += panel->widget()->findChildren<ModelParameterSlider *>().size();
+    }
+    QCOMPARE(choiceControls, 1);
+    QCOMPARE(numericControls, 1);
 }
 
 } // namespace

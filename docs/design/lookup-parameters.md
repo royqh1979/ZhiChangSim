@@ -1,6 +1,6 @@
 # Lookup 参数与交互选择顶层设计
 
-状态：顶层语义已评审；阶段 1（独立 Lookup 命名备选表、QDS、普通 Run 和 revision）已提交为 `8bb3469`，Release、Debug 全量均为 60/60。阶段 2 的 [Lookup 参数与备选表 UI 设计](lookup-parameter-ui.md) 已评审，其第 1 步 Lookup Model Parameter/Current choice、备选表管理编辑器和 Model Parameters 页已实施，Release、Debug 全量均为 60/60；Parameter Panel、Live 选择控件、Apply/Compare、分类实验和 LookupShock 均未实现。外部数据与派生 Data 的前置语义见 [分析级外部数据与 Run 级派生 Data 生命周期设计](analysis-data-lifecycle.md)。
+状态：顶层语义已评审；阶段 1（独立 Lookup 命名备选表、QDS、普通 Run 和 revision）已提交为 `8bb3469`。阶段 2 的 [Lookup 参数与备选表 UI 设计](lookup-parameter-ui.md) 已评审，其第 1 步 Lookup Model Parameter/Current choice、备选表管理编辑器和 Model Parameters 页，以及第 2 步单元素 ComboBox、混合 Parameter Panel 和 Live 选择均已实施，Release、Debug 全量均为 60/60；Run Apply/Compare、分类实验和 LookupShock 尚未实现。外部数据与派生 Data 的前置语义见 [分析级外部数据与 Run 级派生 Data 生命周期设计](analysis-data-lifecycle.md)。
 
 ## 1. 功能定位与范围
 
@@ -166,7 +166,7 @@ Lookup 参数的一维扰动是分类情景对照：
 - Lookup 编辑器管理备选表、默认选择和 Model Parameter 角色；备选表编辑通过同一 DocumentController/undo 通道。
 - Model Parameters 页和画布输入控件对数值参数显示 Slider，对 Lookup 参数显示 ComboBox，二者共享一个逻辑参数集合。
 - 参数 Lookup 在画布上使用现有输入强调色，并在未选中时持续显示当前备选表显示名。
-- 画布 Slider Group 的长期目标可演进为混合 Input Panel，但具体迁移、QDS 成员表示和名称变化必须另做 UI 实施设计，不在本顶层语义中顺带完成。
+- 画布 Parameter Panel 已按独立 UI 实施设计复用既有 SliderGroup/QDS 成员表示，统一承载数值 Slider 与 Lookup ComboBox；内部类型改名仍不属于本功能。
 - Interactive LookupShock 复用选择控件，但事件进入会话日志，不写 Document 默认选择。
 
 ## 8. 非目标与停止规则

@@ -1924,6 +1924,15 @@ bool restoreNativeViews(core::Document &document, const QVector<NativeViewRecord
         for (const NativeRecord &owned : view.ownedElements) {
             NativeRecord mapped = owned;
             mapped.data.id = nextId++;
+            if (mapped.data.kind == core::ElementKind::SliderGroup) {
+                for (core::EntityId &parameterId : mapped.data.sliderGroupData.parameterIds) {
+                    parameterId = mappedId(uids, parameterId);
+                    if (parameterId == 0) {
+                        setError(errorMessage, translate("The QDS document contains an invalid parameter reference."));
+                        return false;
+                    }
+                }
+            }
             mapped.projection.layerId = layers.value(owned.projection.layerId);
             if (mapped.projection.layerId == 0 || !document.restore(mapped.data)
                 || !applyNativeProjection(document, viewId, mapped.data.id, mapped.projection))

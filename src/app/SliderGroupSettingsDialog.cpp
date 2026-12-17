@@ -15,7 +15,7 @@ SliderGroupSettingsDialog::SliderGroupSettingsDialog(DocumentController *control
     , m_data(data)
 {
     setObjectName(QStringLiteral("sliderGroupSettingsDialog"));
-    setWindowTitle(tr("Slider Group Settings"));
+    setWindowTitle(tr("Parameter Panel Settings"));
     m_parameters->setObjectName(QStringLiteral("sliderGroupParameterList"));
     auto *layout = new QVBoxLayout(this);
     layout->addWidget(m_parameters);
@@ -23,10 +23,8 @@ SliderGroupSettingsDialog::SliderGroupSettingsDialog(DocumentController *control
     QVector<const qds::core::ModelElement *> parameters;
     if (controller) {
         for (const qds::core::ModelElement &element : controller->document().model().elements()) {
-            if (controller->document().isModelParameter(element.id())
-                && controller->document().scalarLiteralTargetKind(element.id())) {
+            if (controller->document().isModelParameter(element.id()))
                 parameters.push_back(&element);
-            }
         }
     }
     std::sort(parameters.begin(), parameters.end(), [](const qds::core::ModelElement *left,
@@ -36,6 +34,8 @@ SliderGroupSettingsDialog::SliderGroupSettingsDialog(DocumentController *control
     for (const qds::core::ModelElement *element : parameters) {
         auto *item = new QListWidgetItem(element->displayName(), m_parameters);
         item->setData(Qt::UserRole, static_cast<qulonglong>(element->id()));
+        if (element->kind() == qds::core::ElementKind::Lookup)
+            item->setToolTip(tr("Lookup Tables"));
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
         item->setCheckState(m_data.parameterIds.contains(element->id()) ? Qt::Checked : Qt::Unchecked);
     }

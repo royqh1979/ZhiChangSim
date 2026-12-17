@@ -28,7 +28,7 @@
 - 任意 Widget 画布容器或通用仪表盘；首版持久对象只有 Chart 与 画布 Slider 面板。
 - 快照输入值回写（把某快照的参数值写回 Document/滑块）；首版快照只冻结，不恢复。
 - 结构编辑期间的实时重算。
-- Lookup 命名备选表的下拉切换；命名备选表核心/QDS 已实现，Live 下拉仍作为后续 Lookup Model Parameter 功能，见 [Lookup 设计](lookup.md#42-命名备选表与-lookup-model-parameter)。
+- Lookup 命名备选表的任意运行时 X/Y 编辑；命名备选表核心/QDS 已实现，Live ComboBox 由独立的 [Lookup 参数与备选表 UI 设计](lookup-parameter-ui.md) 分步实施，仍复用本文的同一会话与执行通道。
 - 拖动过程录制/回放。
 - Stock 初值和 Constant Flow 的 Model Parameter Slider；后续扩展只具有运行前固定参数语义，见 [Model Parameters](simulation-inputs.md)，不得在当前时间续算或充当 Interactive 当前值覆盖。
 

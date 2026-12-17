@@ -1,6 +1,6 @@
 # Lookup 参数与备选表 UI 设计
 
-状态：整体 UI 设计已评审；第 1 步（备选表管理编辑器、Lookup 参数角色/Current choice 和 Model Parameters 页）已实施并完成专项测试、示例、Profile 和最终自审，Release、Debug 全量均为 60/60。Parameter Panel、Live、Run Apply/Compare 和后续分类实验尚未实现。本文细化 [Lookup 参数与交互选择顶层设计](lookup-parameters.md) 第 2 阶段的 UI，不改变已经实施的命名备选表核心/QDS/普通 Run 语义。范围包括备选表管理、Lookup Model Parameter 声明与初始选择、基础选择控件、Live/画布呈现、Run tooltip、Apply/Compare。Interactive LookupShock 和 Sensitivity/Monte Carlo 分类配置仍属后续阶段。
+状态：整体 UI 设计已评审；第 1 步（备选表管理编辑器、Lookup 参数角色/Current choice 和 Model Parameters 页）与第 2 步（可复用 ComboBox、单元素呈现、混合 Parameter Panel 和 Live）均已实施并完成专项测试、示例和 Profile。第 2 步 Release、Debug 全量均为 60/60。Run 选择持久化、tooltip、Apply/Compare 和后续分类实验尚未实现。本文细化 [Lookup 参数与交互选择顶层设计](lookup-parameters.md) 第 2 阶段的 UI，不改变已经实施的命名备选表核心/QDS/普通 Run 语义。范围包括备选表管理、Lookup Model Parameter 声明与初始选择、基础选择控件、Live/画布呈现、Run tooltip、Apply/Compare。Interactive LookupShock 和 Sensitivity/Monte Carlo 分类配置仍属后续阶段。
 
 ## 1. 用户目标与主要流程
 
@@ -90,6 +90,8 @@ Lookup Tables
 
 单元素编辑器与集中面板必须复用同一变体，不分别实现选择解析、写值和刷新算法。
 
+实现上由 `ModelParameterControl` 定义共同的参数身份、只读门禁和刷新计数接口，`ModelParameterSlider` 与 `ModelParameterChoice` 分别实现数值和分类变体。`SliderGroupWidget` 只保存该共同接口并按当前元素类型创建变体，不保存另一份参数值。Lookup 变体的普通模式只显示 ComboBox，紧凑模式显示名称和 ComboBox；名称省略与完整 tooltip 由同一变体处理。集合刷新先阻断 ComboBox 信号，再按稳定 choiceKey 重建并恢复选择。
+
 ## 6. 单元素画布呈现
 
 参数 Lookup 复用数值 Model Parameter 的输入强调色和两行布局：
@@ -107,6 +109,8 @@ Lookup Tables
 - 名称或选择过长时省略，tooltip 显示完整 Lookup 名、Current choice displayName 和 choiceKey。
 - 单元素 ComboBox 沿用现有数值 Slider 的显示门禁、锚点、View/Layer 锁定和销毁规则；Interactive 会话中不显示普通 Model Parameter 控件。
 - 角色移除后隐藏单元素控件并恢复普通 Lookup 外观；元素删除或文档 reset 时控件按现有 Scene 生命周期释放。
+- Scene 对单元素只保留一个参数 Proxy。选中项在数值与 Lookup 变体之间切换时，先释放旧 Proxy/Widget，再创建目标变体；同类型刷新复用原实例。外部观察者不得长期保存控件裸指针，reset、Scene 析构和变体替换均按 QObject/QGraphicsProxyWidget 所有权释放。
+- `VariableItem` 的参数显示使用统一的文本呈现：数值 Literal 格式化为数字，Lookup 使用重名消歧后的 displayName；二者共用两行几何、输入强调色和 tooltip，不增加第二套画布元素。Interactive 数值覆盖仍只作用于数值显示，不改变 Lookup 的 Document 当前选择。
 
 ## 7. 画布 Parameter Panel
 
@@ -139,6 +143,7 @@ Lookup Tables
 - 普通 Run 使用当前 Document 的参数选择，普通公式和 Run DataInitializer 共享同一 LookupValues。
 - Live 中每次 ComboBox 选择都从 initialTime 建立一个新 Run，沿用同会话随机种子和 latest-wins；不重编 Plan、不重读外部分析文件，每个实际发布的新 Run 重新生成派生 Data。
 - 快速连续选择时控件立即显示 Document 最新选择，旧 Worker 结果不得把控件或图表回滚到旧选择。
+- Live 直接复用 `SimulationController` 的不可变 Request、协作取消、generation 和线程退出等待，不为 ComboBox 增加执行通道或回调。每次准备 Request 都固定最新 SimulationLookupValues；只有 generation 和 TaskKind 仍匹配的完成通知可以发布 Live。控件只监听 Document，不监听 Worker 完成来回写选择。
 - Live Snapshot 固定数值 Literal 和 Lookup 选择身份/显示名；Snapshot 不内嵌完整 Lookup 表集合或派生 Data。
 - 非参数 Default choice 的模型编辑仍属于定义变化，不按参数控件处理。
 
@@ -194,7 +199,7 @@ Demand Curve               Base           High
 
 - 编辑器：Add/Rename/Remove 及名称对话框 Cancel、最后一项、默认项删除、重名消歧、choiceKey 保持、Default/Current choice 左对齐、无效点表切换、Cancel、OK 原子 undo/redo、角色与选择组合修改。
 - Model Parameters 页：筛选、勾选前后 ComboBox、OK/Apply/Cancel、数值参数行为不变、QDS 重开。
-- 真实画布控件：程序化刷新不写值、用户 activated 一次命令、多面板/多 View 同步、非选中当前选择、长名/重名、Layer/Global Lock、角色移除和元素删除。
+- 真实画布控件：程序化刷新不写值、真实下拉弹出列表鼠标选择与用户 activated 一次命令、多面板/多 View 同步、非选中当前选择、长名/重名、Layer/Global Lock、角色移除和元素删除；ComboBox 弹出容器及视图不转发为面板拖动。
 - Live：连续选择 latest-wins、编译数和外部读取数不变、每次实际 Run 的派生 Data 使用对应选择、随机种子和 Snapshot 固定。
 - Run：`.qdsrun` 重开、tooltip key/显示名、Apply 全成或全败、Compare 多数值/分类列、缺失 key 和 Outdated。
 - reset、Controller/Scene/Widget 不同销毁顺序、旧 Worker 收尾和隐藏结果对话框不悬挂更新。
