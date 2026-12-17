@@ -115,6 +115,12 @@ Live 新模型同时让普通公式和派生 Data 依赖 Base=2/High=3 的选择
 
 两轮 Apply 分配均为 812010 次、29848944 字节，no-op 为 10010 次、4128944 字节；Compare 的全局 new/new[] 计数均为 10 次、944 字节，checksum 12005。该分配计数不包含 Qt 内部所有 `malloc`，只用于同工具同场景复核，不能解释为整个 Compare 的总分配。Compare 在 reset 时按当前 Document 构造 120 行并解析两个 Run 的单元格，paint 不重新扫描 Document；没有读取 Lookup 文件、复制完整备选表集合或生成 Difference。
 
-`.qdsrun` 初始 200 文件总计 5245800 字节，载入后 choiceKey、样本和数组校验完整。`profile-editor 100` 的 `runs_compare_bind` 为 0.1696 ms，Compare 绑定和结果界面完整通过。非标准 `profile-editor 2` 在结果窗口/Compare 标记之前触发既有小计数 QVector 越界；Debug 插桩确认尚未进入本功能路径，临时标记已移除，标准 100 次负载通过，不在本功能中顺手修改该夹具。
+`.qdsrun` 初始 200 文件总计 5245800 字节，载入后 choiceKey、样本和数组校验完整。`profile-editor 100` 的 `runs_compare_bind` 为 0.1696 ms，Compare 绑定和结果界面完整通过。非标准 `profile-editor 2` 在结果窗口/Compare 标记之前触发既有小计数 QVector 越界；Debug 插桩确认尚未进入本功能路径，临时标记已移除，标准 100 次负载通过，不在本功能中顺手修改该夹具。该夹具问题随后按第 8 节单独修复。
 
 第 3 步最终门禁：Release `all-test-targets`/`all-profile-targets` 构建成功，Windows CTest 60/60，通过耗时 102.96 秒；Debug `all-test-targets` 构建成功，Windows CTest 60/60，通过耗时 80.03 秒。翻译 867 finished、0 unfinished。未实现 LookupShock 或分类实验，未自动提交。
+
+## 8. Editor Profile 小计数夹具修复
+
+`profile-editor 2` 的越界根因是 Comment 场景固定读取 `ids[5]`，而命令行契约允许 count 最小为 2，小计数主模型不保证含 Comment。现从实际生成元素中查找 Comment；只有主模型没有 Comment 时才补充一个独立 Comment 夹具。标准大负载仍使用原有主模型元素，QDS 往返断言改为比较加载文档与保存源文档的实际元素总数，不再用固定下标和元素数量公式隐式假定夹具形状。
+
+修复后 Release 和 Debug 的 `profile-editor 2` 均完整执行全部场景并正常返回，覆盖 1000 次 Comment 编辑、结果窗口和 Compare Parameters；Release 标准 `profile-editor 100` 也完整通过，`comment_content_edit=1000`、`runs_compare_bind=100`，其余综合校验保持有效。小计数只用于功能回归，不引用其墙钟作为性能结论；本次未修改生产代码。最终 Release `all-test-targets`/`all-profile-targets` 构建及 CTest 60/60 通过（113.54 秒），Debug `all-test-targets` 构建及 CTest 60/60 通过（76.28 秒）。

@@ -867,7 +867,18 @@ int main(int argc, char **argv)
     }
     const qint64 blankFlowNs = timer.nsecsElapsed();
 
-    const EntityId commentId = ids[5];
+    EntityId commentId = 0;
+    for (const EntityId id : ids) {
+        const DocumentElement *element = controller.document().find(id);
+        if (element && element->kind() == ElementKind::Comment) {
+            commentId = id;
+            break;
+        }
+    }
+    if (commentId == 0)
+        commentId = controller.createComment(QStringLiteral("Note"), QPointF());
+    if (commentId == 0 || !scene.item(commentId))
+        return 10;
     timer.restart();
     for (int index = 0; index < 1000; ++index) {
         controller.setCommentContent(commentId, index % 2 == 0 ? QStringLiteral("After") : QStringLiteral("Before"));
@@ -1813,7 +1824,7 @@ int main(int argc, char **argv)
         && windowLifetimeCount == lifetimeIterations && controllerSceneLifetimeCount == lifetimeIterations
         && documentResetLifetimeCount == lifetimeIterations && endpointLifetimeCount == lifetimeIterations
         && chartSeriesCount == 10 && chartImageValid && chartPngWritten
-        && elementCount(loaded) == static_cast<std::size_t>(count) + connectionIds.size();
+        && elementCount(loaded) == elementCount(controller.document());
     if (!valid) {
         QTextStream(stderr) << "validation failed: commands=" << commands << ", points=" << pointCount
                             << ", arrows=" << arrowCount << ", loaded=" << elementCount(loaded) << "\n";
