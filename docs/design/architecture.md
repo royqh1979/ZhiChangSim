@@ -51,7 +51,7 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [Lookup 参数与备选表 UI 设计](lookup-parameter-ui.md)：备选表管理、Model Parameters 页、单元素 ComboBox、混合 Parameter Panel、Live、Run tooltip 与 Apply/Compare；整体设计已评审，第 1 步定义/设置 UI、第 2 步画布/Live 控件和第 3 步 Run 持久化/tooltip/Apply/Compare 均已实现。
 - [分配函数设计](allocation.md)：ALLOCATE BY PRIORITY 的批维映射、优先级分段分配和只读执行协议。
 - [纯时间输入函数设计](time-functions.md)：STEP/PULSE/PULSE TRAIN/RAMP、测试输入冻结、数组广播及参考验证。
-- [随机函数与 Run 随机流设计](random-functions.md)：RANDOM/NORMAL/LOGNORMAL/POISSON/EXPRND、种子、独立 Stream ID 和 Euler/RK4 取样。
+- [随机函数与 Run 随机流设计](random-functions.md)：RANDOM/NORMAL/LOGNORMAL/POISSON/EXPRND、扩展 RANDOM、同名 Frequency/ECDF/Piecewise PDF 直接表格与 Lookup 重载、种子、独立 Stream ID 和 Euler/RK4 取样。
 - [ACTIVE INITIAL 设计](active-initial.md)：初始化/运行期公式、分阶段依赖与循环协议边界。
 - [N 阶延迟与信息平滑设计](delay-functions.md)：DELAY N/SMOOTH N 及一阶/三阶别名、级联 Level、可变 delayTime 和离散/连续输出。
 - [DELAY BATCH 设计](delay-batch.md)：单批次状态、初始在制/backlog、时变参数、实际步事件边界和守恒脉冲。

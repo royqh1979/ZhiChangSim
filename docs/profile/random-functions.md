@@ -95,3 +95,18 @@ exponential_output: scipy_D=0.00401320660886 grouped_D=0.00401320660886 p=0.9027
 当前规则为未设置 NOISE SEED 时每个 Run 从当前高精度时钟生成种子，显式设置时才承诺跨 Run 逐点复现。Qt Test 同时覆盖固定种子、改变种子和取消固定种子后的不同序列；需要复现的独立 Stream ID 与宏测试也显式设置种子，不再依赖短时钟间隔内的偶然一致。
 
 最终前台 `profile-simulation 1000` 的五函数组合显式使用 NOISE SEED=12345，1000 次 Run 的 checksum 均为 23.5141，总耗时 857.984 ms，500 万次实际取样归一化为 0.171597 μs/次。该 checksum 与旧默认种子的历史值不属于同一输入，不作数值相等比较。
+
+## 2026-12-17 同名表格抽样函数
+
+`test-simulation --suite=TestSimulation tableRandomFunctions` 覆盖三种函数的 6/7 参数形式、直接一维数组、Lookup 引用、单点 Frequency/ECDF、固定种子、直接表格不参与输出广播、所有者 N=4 形状及 RK4、非法权重/累计概率/密度和 Request LookupValues 隔离。`TestMdlFile::extendedRandomFunctions` 验证多词名称导入；既有 RANDOM LOOKUP 场景全部保留。
+
+Release 前台 `profile-simulation 1000` 新增两个三函数场景，每个 Run 含 1000 个求值点和三个标量输出：
+
+| 场景 | 编译总 ms | Run 总 ms | ns/求值 | checksum |
+| --- | ---: | ---: | ---: | ---: |
+| random_table_direct | 31.4907 | 2751.1127 | 917.038 | 7.2406381201812744 |
+| random_table_lookup | 18.9175 | 997.7361 | 332.579 | 7.4120978996969216 |
+
+每个调用点只构造一次 Frequency/ECDF 累计表或 Piecewise PDF CDF，随后进入普通映射；本场景共 300 万次调用/标量样本，不按额外表格维度广播。直接形式还需对每个调用点求值两个动态数组表达式，因此高于固定 Lookup 引用，不能仅据此宣称抽样核回退。没有证据支持把动态表 CDF 缓存进 Plan 或增加跨求值点缓存；数组输出测试保证 CDF 位于元素映射之外。
+
+同轮既有五函数 random_checksum_per_run=23.5141，Euler/RK4 等主 checksum 不变。MC `tableDistributions` 在共享算法迁移后继续通过原黄金序列，未保留第二套 Frequency/ECDF 抽样实现。最终 Release `all-test-targets`/`all-profile-targets` 构建及 CTest 60/60 通过（102.62 秒），Debug `all-test-targets` 构建及 CTest 60/60 通过（78.13 秒）；翻译保持 890 finished、0 unfinished。

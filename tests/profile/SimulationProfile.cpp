@@ -418,6 +418,12 @@ int main(int argc, char **argv)
         {"beta_triangular", {{"beta_extended", "RANDOM_BETA(0, 100, 2, 3, 10, 2, 0)"},
             {"triangular_extended", "RANDOM_TRIANGULAR(0, 10, 0, 2, 10, 0)"}}, steps},
         {"random_lookup", {{"lookup_sample", "RANDOM_LOOKUP(pdf, 0, 2, 0, 1, 0)"}}, steps},
+        {"random_table_direct", {{"frequency_sample", "RANDOM_FREQUENCY(x, w, -10, 10, 0, 1, 0)"},
+            {"ecdf_sample", "RANDOM_ECDF(ecdf_x, f, 0, 10, 0, 1, 0)"},
+            {"pdf_sample", "RANDOM_PIECEWISE_PDF(pdf_x, density, 0, 2, 0, 1, 0)"}}, steps},
+        {"random_table_lookup", {{"frequency_sample", "RANDOM_FREQUENCY(freq_table, -10, 10, 0, 1, 0)"},
+            {"ecdf_sample", "RANDOM_ECDF(ecdf_table, 0, 10, 0, 1, 0)"},
+            {"pdf_sample", "RANDOM_PIECEWISE_PDF(pdf_table, 0, 2, 0, 1, 0)"}}, steps},
         {"all", {{"uniform_output", "RANDOM(0, 10)"}, {"normal_output", "NORMAL(2, 1)"},
             {"lognormal_output", "LOGNORMAL(10, 1)"}, {"poisson_output", "POISSON(3)"},
             {"exponential_output", "EXPRND(1)"}}, steps},
@@ -503,6 +509,31 @@ int main(int argc, char **argv)
             document.rename(pdf, "pdf");
             document.setLookup(pdf,
                 LookupDefinition::create({0.0, 1.0, 2.0}, {0.0, 1.0, 0.0}, LookupKind::Continuous));
+        } else if (scenario.name == QStringLiteral("random_table_lookup")) {
+            const auto addLookup = [&document](const QString &name, const QVector<double> &x, const QVector<double> &y) {
+                const EntityId id = document.createLookup(kDefaultViewId);
+                document.rename(id, name);
+                document.setLookup(id, LookupDefinition::create(x, y, LookupKind::Continuous));
+            };
+            addLookup("freq_table", {-1.0, 2.0, 5.0}, {1.0, 0.0, 3.0});
+            addLookup("ecdf_table", {1.0, 2.0, 4.0}, {0.2, 0.5, 1.0});
+            addLookup("pdf_table", {0.0, 1.0, 2.0}, {1.0, 1.0, 1.0});
+        } else if (scenario.name == QStringLiteral("random_table_direct")) {
+            document.defineDimension("T", 3);
+            const auto addArray = [&document](const QString &name, const QVector<double> &values) {
+                const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);
+                document.rename(id, name);
+                document.setDimensions(id, {"T"});
+                document.setEquation(id, "0");
+                for (int index = 0; index < values.size(); ++index)
+                    document.setElementEquation(id, {static_cast<std::size_t>(index)}, QString::number(values[index]));
+            };
+            addArray("x", {-1.0, 2.0, 5.0});
+            addArray("w", {1.0, 0.0, 3.0});
+            addArray("ecdf_x", {1.0, 2.0, 4.0});
+            addArray("f", {0.2, 0.5, 1.0});
+            addArray("pdf_x", {0.0, 1.0, 2.0});
+            addArray("density", {1.0, 1.0, 1.0});
         }
         for (const auto &entry : scenario.equations) {
             const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable);

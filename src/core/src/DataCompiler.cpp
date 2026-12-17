@@ -44,6 +44,9 @@ bool isTimeOrRandomFunction(FunctionId id)
     case FunctionId::FinalTime:
     case FunctionId::Time:
     case FunctionId::ActiveInitial:
+    case FunctionId::RandomFrequency:
+    case FunctionId::RandomEcdf:
+    case FunctionId::RandomPiecewisePdf:
         return true;
     default:
         return false;

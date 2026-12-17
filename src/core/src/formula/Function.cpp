@@ -360,7 +360,10 @@ const QHash<QString, FunctionSignature> &functionSignatures()
         {"random_poisson", {6, 6, Id::RandomPoisson, State::None, true}},
         {"random_beta", {7, 7, Id::RandomBeta, State::None, true}},
         {"random_triangular", {6, 6, Id::RandomTriangular, State::None, true}},
-        {"random_lookup", {6, 6, Id::RandomLookup, State::None, true}}
+        {"random_lookup", {6, 6, Id::RandomLookup, State::None, true}},
+        {"random_frequency", {6, 7, Id::RandomFrequency, State::None, true}},
+        {"random_ecdf", {6, 7, Id::RandomEcdf, State::None, true}},
+        {"random_piecewise_pdf", {6, 7, Id::RandomPiecewisePdf, State::None, true}}
     };
     return signatures;
 }

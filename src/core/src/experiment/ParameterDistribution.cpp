@@ -64,24 +64,12 @@ QString validateTable(DistributionKind kind, const DistributionTable &table)
             || (index > 0 && table.x[index] <= table.x[index - 1]))
             return QStringLiteral("Distribution table requires finite values and strictly increasing X");
     }
-    if (kind == DistributionKind::FrequencyTable) {
-        double total = 0.0;
-        for (const double weight : table.y) {
-            if (weight < 0.0)
-                return QStringLiteral("Frequency table requires nonnegative weights");
-            total += weight;
-        }
-        return std::isfinite(total) && total > 0.0 ? QString()
-            : QStringLiteral("Frequency table requires a positive finite total weight");
-    }
-    if (kind == DistributionKind::Ecdf) {
-        for (int index = 0; index < table.y.size(); ++index) {
-            if (table.y[index] <= 0.0 || table.y[index] > 1.0
-                || (index > 0 && table.y[index] <= table.y[index - 1]))
-                return QStringLiteral("ECDF requires strictly increasing cumulative probabilities in (0, 1]");
-        }
-        return table.y.back() == 1.0 ? QString() : QStringLiteral("ECDF final cumulative probability must be 1");
-    }
+    if (kind == DistributionKind::FrequencyTable)
+        return random_functions::frequencyCdf(table.x, table.y).isEmpty()
+            ? QStringLiteral("Frequency table requires nonnegative weights and a positive finite total weight") : QString();
+    if (kind == DistributionKind::Ecdf)
+        return random_functions::ecdfCdf(table.x, table.y).isEmpty()
+            ? QStringLiteral("ECDF requires strictly increasing cumulative probabilities in (0, 1] ending at 1") : QString();
     const auto definition = LookupDefinition::create(table.x, table.y, LookupKind::Continuous);
     return definition && !random_functions::lookupCdf(*definition).isEmpty() ? QString()
         : QStringLiteral("Piecewise PDF requires a finite nonnegative density with positive area");
@@ -89,26 +77,12 @@ QString validateTable(DistributionKind kind, const DistributionTable &table)
 
 double sampleFrequency(const DistributionTable &table, std::mt19937 &engine)
 {
-    const double unit = uniformUnit(engine);
-    double total = 0.0;
-    for (const double weight : table.y)
-        total += weight;
-    double cumulative = 0.0;
-    for (int index = 0; index < table.x.size(); ++index) {
-        if (table.y[index] <= 0.0)
-            continue;
-        cumulative += table.y[index];
-        if (unit <= cumulative / total)
-            return table.x[index];
-    }
-    return table.x.back();
+    return random_functions::sampleFrequency(table.x, random_functions::frequencyCdf(table.x, table.y), engine);
 }
 
 double sampleEcdf(const DistributionTable &table, std::mt19937 &engine)
 {
-    const double unit = uniformUnit(engine);
-    const auto upper = std::lower_bound(table.y.begin(), table.y.end(), unit);
-    return table.x[static_cast<int>(upper - table.y.begin())];
+    return random_functions::sampleEcdf(table.x, random_functions::ecdfCdf(table.x, table.y), engine);
 }
 
 std::optional<double> transform(const DistributionSpec &spec, std::mt19937 &engine, double shift, double stretch,
