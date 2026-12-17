@@ -1,6 +1,7 @@
 #pragma once
 
 #include <DocumentEditor.h>
+#include <RunCoordinator.h>
 
 #include <QHash>
 #include <QJsonObject>
@@ -22,6 +23,7 @@ public:
     explicit AiDocumentService(QString workspaceRoot);
 
     AiToolResult call(const QString &name, const QJsonObject &arguments);
+    bool cancelRun(const QString &documentId);
     const QString &workspaceRoot() const { return m_workspaceRoot; }
 
 private:
@@ -29,9 +31,16 @@ private:
         QString kind;
         int offset = 0;
     };
+    struct StoredRun {
+        QString id;
+        std::shared_ptr<const qds::core::SimulationRun> run;
+        std::shared_ptr<const qds::analysis::RunRequest> request;
+    };
     struct Session {
         std::unique_ptr<DocumentEditor> editor;
+        std::unique_ptr<qds::analysis::RunCoordinator> coordinator;
         QHash<QString, Cursor> cursors;
+        QHash<QString, StoredRun> runs;
     };
 
     AiToolResult createDocument();
@@ -43,11 +52,17 @@ private:
     AiToolResult validateDocument(const QJsonObject &arguments);
     AiToolResult saveDocument(const QJsonObject &arguments);
     AiToolResult closeDocument(const QJsonObject &arguments);
+    AiToolResult runSimulation(const QJsonObject &arguments);
+    AiToolResult listRuns(const QJsonObject &arguments);
+    AiToolResult describeRun(const QJsonObject &arguments);
+    AiToolResult getRunSeries(const QJsonObject &arguments);
+    AiToolResult deleteRun(const QJsonObject &arguments);
 
     Session *session(const QJsonObject &arguments, AiToolResult *error) const;
     QString resolvePath(const QString &path, bool mustExist, AiToolResult *error) const;
     QJsonObject summary(const QString &id, const Session &session) const;
-    AiToolResult success(QJsonObject data = {}) const;
+    AiToolResult success(QJsonObject data = {},
+        const QString &protocolVersion = QStringLiteral("qds.ai-editing/v1")) const;
     AiToolResult failure(const QString &code, const QString &message, QJsonObject details = {}) const;
 
     QString m_workspaceRoot;

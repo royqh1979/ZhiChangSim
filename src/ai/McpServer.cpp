@@ -13,6 +13,11 @@ QJsonObject serverInfo()
         {QStringLiteral("version"), QStringLiteral("1.0.0")}};
 }
 
+QString requestKey(const QJsonValue &id)
+{
+    return id.toVariant().toString();
+}
+
 QJsonObject emptySchema()
 {
     return {{QStringLiteral("$schema"), QStringLiteral("https://json-schema.org/draft/2020-12/schema")},
@@ -57,8 +62,14 @@ void McpServer::handleRequest(const QJsonObject &request)
     const QJsonValue id = request.value(QStringLiteral("id"));
     const QString method = request.value(QStringLiteral("method")).toString();
     const QJsonObject params = request.value(QStringLiteral("params")).toObject();
-    if (method == QStringLiteral("notifications/initialized") || method == QStringLiteral("notifications/cancelled"))
+    if (method == QStringLiteral("notifications/initialized"))
         return;
+    if (method == QStringLiteral("notifications/cancelled")) {
+        const QString key = requestKey(params.value(QStringLiteral("requestId")));
+        m_cancelledRequests.insert(key);
+        m_documents.cancelRun(m_runRequests.value(key));
+        return;
+    }
     if (method == QStringLiteral("server/discover")) {
         m_era = Era::Modern;
         writeResult(id, {{QStringLiteral("resultType"), QStringLiteral("complete")},
@@ -87,7 +98,17 @@ void McpServer::handleRequest(const QJsonObject &request)
     }
     if (method == QStringLiteral("tools/call")) {
         const QString name = params.value(QStringLiteral("name")).toString();
-        const AiToolResult result = m_documents.call(name, params.value(QStringLiteral("arguments")).toObject());
+        const QJsonObject arguments = params.value(QStringLiteral("arguments")).toObject();
+        const QString key = requestKey(id);
+        if (name == QStringLiteral("zhichangsim.run_simulation") && !id.isUndefined()) {
+            m_runRequests.insert(key, arguments.value(QStringLiteral("documentId")).toString());
+        }
+        const AiToolResult result = m_documents.call(name, arguments);
+        if (m_cancelledRequests.remove(key)) {
+            m_runRequests.remove(key);
+            return;
+        }
+        m_runRequests.remove(key);
         const QString text = QString::fromUtf8(QJsonDocument(result.data).toJson(QJsonDocument::Compact));
         QJsonObject response {{QStringLiteral("content"), QJsonArray {QJsonObject {
             {QStringLiteral("type"), QStringLiteral("text")}, {QStringLiteral("text"), text}}}},
@@ -108,7 +129,9 @@ QJsonArray McpServer::tools() const
         QStringLiteral("zhichangsim.describe_document"), QStringLiteral("zhichangsim.list_elements"),
         QStringLiteral("zhichangsim.get_element"), QStringLiteral("zhichangsim.edit_document"),
         QStringLiteral("zhichangsim.validate_document"), QStringLiteral("zhichangsim.save_document"),
-        QStringLiteral("zhichangsim.close_document")};
+        QStringLiteral("zhichangsim.close_document"), QStringLiteral("zhichangsim.run_simulation"),
+        QStringLiteral("zhichangsim.list_runs"), QStringLiteral("zhichangsim.describe_run"),
+        QStringLiteral("zhichangsim.get_run_series"), QStringLiteral("zhichangsim.delete_run")};
     QJsonArray result;
     for (const QString &name : names) {
         result.push_back(QJsonObject {{QStringLiteral("name"), name}, {QStringLiteral("title"), name},

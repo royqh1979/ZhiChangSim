@@ -1,6 +1,7 @@
 #include "SimulationController.h"
 
 #include "DocumentController.h"
+#include <RunCoordinator.h>
 #include <core/formula/Formula.h>
 #include <io/DocumentFile.h>
 #include <io/ExternalData.h>
@@ -324,6 +325,16 @@ SimulationController::SimulationController(DocumentController *documentControlle
     qRegisterMetaType<std::shared_ptr<const SensitivityResult>>("std::shared_ptr<const qds::core::SensitivityResult>");
     qRegisterMetaType<std::shared_ptr<const ExperimentResult>>("std::shared_ptr<const ExperimentResult>");
     qRegisterMetaType<std::shared_ptr<const ExperimentResult>>("std::shared_ptr<const qds::core::ExperimentResult>");
+    m_runCoordinator = new qds::analysis::RunCoordinator(m_documentController, this);
+    connect(m_runCoordinator, &qds::analysis::RunCoordinator::compilationFailed,
+        this, &SimulationController::compilationFailed);
+    connect(m_runCoordinator, &qds::analysis::RunCoordinator::finished, this,
+        [this](std::shared_ptr<const SimulationRun> run, quint64) {
+            if (m_taskKind != TaskKind::Named || !m_activeRequest)
+                return;
+            workerFinished(std::move(run), m_generation);
+            m_activeRequest.reset();
+        });
     connect(m_documentController, &DocumentController::documentChanged, this,
         [this](const ChangeNotification &notification) {
             if (!m_documentController) {
@@ -374,7 +385,68 @@ SimulationController::~SimulationController()
 
 bool SimulationController::start(const QString &runName, bool overwrite, const QString &externalDataBaseDirectory)
 {
-    return startInternal(runName, overwrite, externalDataBaseDirectory, {});
+    const QString name = runName.trimmed();
+    if (name.isEmpty()) {
+        emit errorOccurred(tr("Run name cannot be empty."));
+        return false;
+    }
+    if (hasRunName(name) && !overwrite) {
+        emit errorOccurred(tr("A run with this name already exists."));
+        return false;
+    }
+    if (!m_documentController) {
+        setStatus(SimulationSessionStatus::Failed);
+        emit errorOccurred(tr("The document is no longer available."));
+        return false;
+    }
+    if (interactiveSimulationEnabled()) {
+        emit errorOccurred(tr("Interactive simulation is active."));
+        return false;
+    }
+    if (isBusy()) {
+        emit errorOccurred(tr("A simulation is already running."));
+        return false;
+    }
+    qds::analysis::RunOptions options;
+    options.label = name;
+    options.assertionsEnabled = m_assertionCheckingEnabled;
+    m_taskKind = TaskKind::Named;
+    setStatus(SimulationSessionStatus::Compiling);
+    QString error;
+    if (!m_runCoordinator->start(options, externalDataBaseDirectory, &error)) {
+        m_compilationCount = m_runCoordinator->compilationCount();
+        m_dataPreparationCount = m_runCoordinator->dataPreparationCount();
+        m_externalDataAnalysisCount = m_runCoordinator->externalDataAnalysisCount();
+        m_externalFileReadCount = m_runCoordinator->externalFileReadCount();
+        m_taskKind = TaskKind::None;
+        setStatus(SimulationSessionStatus::Failed);
+        if (!error.isEmpty())
+            emit errorOccurred(error);
+        return false;
+    }
+    const auto request = m_runCoordinator->activeRequest();
+    m_activeRequest = std::make_shared<SimulationRunRequest>(request->plan, request->dataSnapshot,
+        request->dataOptions, request->lookupValues, request->literalValues, request->lookupChoices, name,
+        request->definitionRevision, request->variables, request->causes);
+    ++m_generation;
+    m_lastRunName = name;
+    m_cachedPlan = request->plan;
+    m_cachedDataSnapshot = request->dataSnapshot;
+    m_cachedDataOptions = request->dataOptions;
+    m_cachedLookupValues = request->lookupValues;
+    m_cachedExternalSeries = m_runCoordinator->externalSeries();
+    m_cachedVariables = request->variables;
+    m_cachedCauses = request->causes;
+    m_cachedPlanKey = SimulationPlanCacheKey {m_documentController->planRevision(), m_assertionCheckingEnabled};
+    m_cachedDataDefinitionRevision = request->definitionRevision;
+    m_analysisDataValid = true;
+    m_compilationCount = m_runCoordinator->compilationCount();
+    m_dataPreparationCount = m_runCoordinator->dataPreparationCount();
+    m_externalDataAnalysisCount = m_runCoordinator->externalDataAnalysisCount();
+    m_externalFileReadCount = m_runCoordinator->externalFileReadCount();
+    setStatus(SimulationSessionStatus::Running);
+    emit busyChanged(true);
+    return true;
 }
 
 bool SimulationController::startSensitivity(const QVector<EntityId> &targets,
@@ -948,6 +1020,15 @@ QHash<EntityId, double> SimulationController::interactiveCurrentValues() const
 
 void SimulationController::stopActiveTask()
 {
+    if (m_taskKind == TaskKind::Named && m_runCoordinator) {
+        m_runCoordinator->reset();
+        ++m_generation;
+        m_activeRequest.reset();
+        m_taskKind = TaskKind::None;
+        setStatus(SimulationSessionStatus::Idle);
+        emit busyChanged(false);
+        return;
+    }
     ++m_generation;
     if (m_cancelRequested)
         m_cancelRequested->store(true);
@@ -966,6 +1047,11 @@ void SimulationController::stopActiveTask()
 
 void SimulationController::cancel()
 {
+    if (m_taskKind == TaskKind::Named && m_runCoordinator && m_runCoordinator->isBusy()) {
+        m_runCoordinator->cancel();
+        setStatus(SimulationSessionStatus::Cancelling);
+        return;
+    }
     if (!isBusy() || !m_cancelRequested)
         return;
     m_cancelRequested->store(true);
@@ -977,6 +1063,8 @@ void SimulationController::reset()
     const bool hadAssertionChecking = m_assertionCheckingEnabled;
     const bool hadLiveSession = m_liveSimulationEnabled || m_liveRun != nullptr;
     const bool hadInteractiveSession = interactiveSimulationEnabled() || m_interactiveRun != nullptr;
+    if (m_runCoordinator)
+        m_runCoordinator->reset();
     m_assertionCheckingEnabled = false;
     m_liveSimulationEnabled = false;
     ++m_generation;

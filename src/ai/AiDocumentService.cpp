@@ -4,11 +4,13 @@
 #include <io/ExternalData.h>
 
 #include <QDir>
+#include <QEventLoop>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QUuid>
 
 #include <algorithm>
+#include <cmath>
 
 using namespace qds::core;
 
@@ -100,6 +102,57 @@ ConditionalAssertionData assertionFromJson(const QJsonObject &object)
     return assertion;
 }
 
+QJsonArray arrayDimensionsToJson(const ArrayValue &value)
+{
+    QJsonArray dimensions;
+    for (const QString &dimension : value.dimensions())
+        dimensions.push_back(dimension);
+    return dimensions;
+}
+
+QString runStatusName(SimulationRunStatus status)
+{
+    switch (status) {
+    case SimulationRunStatus::Completed: return QStringLiteral("completed");
+    case SimulationRunStatus::Cancelled: return QStringLiteral("cancelled");
+    case SimulationRunStatus::Failed: return QStringLiteral("failed");
+    }
+    return {};
+}
+
+QJsonObject runTargetSummary(const SimulationRun &run, const QString &nameKey)
+{
+    QJsonObject result {{QStringLiteral("nameKey"), nameKey}, {QStringLiteral("array"), run.isArraySeries(nameKey)}};
+    if (run.isArraySeries(nameKey))
+        return result;
+    const QVector<double> values = run.series(nameKey);
+    int count = 0;
+    double sum = 0.0;
+    double minimum = 0.0;
+    double maximum = 0.0;
+    double final = 0.0;
+    for (const double value : values) {
+        if (!std::isfinite(value))
+            continue;
+        if (count == 0) {
+            minimum = value;
+            maximum = value;
+        } else {
+            minimum = std::min(minimum, value);
+            maximum = std::max(maximum, value);
+        }
+        ++count;
+        sum += value;
+        final = value;
+    }
+    result.insert(QStringLiteral("count"), count);
+    result.insert(QStringLiteral("finalValue"), count ? QJsonValue(final) : QJsonValue::Null);
+    result.insert(QStringLiteral("minimum"), count ? QJsonValue(minimum) : QJsonValue::Null);
+    result.insert(QStringLiteral("maximum"), count ? QJsonValue(maximum) : QJsonValue::Null);
+    result.insert(QStringLiteral("mean"), count ? QJsonValue(sum / count) : QJsonValue::Null);
+    return result;
+}
+
 } // namespace
 
 AiDocumentService::AiDocumentService(QString workspaceRoot)
@@ -107,9 +160,9 @@ AiDocumentService::AiDocumentService(QString workspaceRoot)
 {
 }
 
-AiToolResult AiDocumentService::success(QJsonObject data) const
+AiToolResult AiDocumentService::success(QJsonObject data, const QString &protocolVersion) const
 {
-    data.insert(QStringLiteral("protocolVersion"), QStringLiteral("qds.ai-editing/v1"));
+    data.insert(QStringLiteral("protocolVersion"), protocolVersion);
     return {data};
 }
 
@@ -131,6 +184,11 @@ AiToolResult AiDocumentService::call(const QString &name, const QJsonObject &arg
     if (name == QStringLiteral("zhichangsim.validate_document")) return validateDocument(arguments);
     if (name == QStringLiteral("zhichangsim.save_document")) return saveDocument(arguments);
     if (name == QStringLiteral("zhichangsim.close_document")) return closeDocument(arguments);
+    if (name == QStringLiteral("zhichangsim.run_simulation")) return runSimulation(arguments);
+    if (name == QStringLiteral("zhichangsim.list_runs")) return listRuns(arguments);
+    if (name == QStringLiteral("zhichangsim.describe_run")) return describeRun(arguments);
+    if (name == QStringLiteral("zhichangsim.get_run_series")) return getRunSeries(arguments);
+    if (name == QStringLiteral("zhichangsim.delete_run")) return deleteRun(arguments);
     return failure(QStringLiteral("invalid_arguments"), QStringLiteral("Unknown tool: %1").arg(name));
 }
 
@@ -190,6 +248,7 @@ AiToolResult AiDocumentService::createDocument()
 {
     auto session = std::make_shared<Session>();
     session->editor = std::make_unique<DocumentEditor>(DocumentEditorOptions {false});
+    session->coordinator = std::make_unique<qds::analysis::RunCoordinator>(session->editor.get());
     const QString id = newId(QStringLiteral("doc_"));
     const QJsonObject result = summary(id, *session);
     m_sessions.insert(id, std::move(session));
@@ -204,6 +263,7 @@ AiToolResult AiDocumentService::openDocument(const QJsonObject &arguments)
         return error;
     auto session = std::make_shared<Session>();
     session->editor = std::make_unique<DocumentEditor>(DocumentEditorOptions {false});
+    session->coordinator = std::make_unique<qds::analysis::RunCoordinator>(session->editor.get());
     QString message;
     if (!session->editor->load(path, &message))
         return failure(QStringLiteral("invalid_document"), message);
@@ -348,6 +408,8 @@ AiToolResult AiDocumentService::editDocument(const QJsonObject &arguments)
     Session *session = this->session(arguments, &error);
     if (!session)
         return error;
+    if (session->coordinator->isBusy())
+        return failure(QStringLiteral("analysis_busy"), QStringLiteral("Cannot edit a document while its Run is active."));
     const QJsonObject change = arguments.value(QStringLiteral("change")).toObject();
     const QString type = change.value(QStringLiteral("type")).toString();
     QJsonObject result;
@@ -497,10 +559,208 @@ AiToolResult AiDocumentService::closeDocument(const QJsonObject &arguments)
     Session *session = this->session(arguments, &error);
     if (!session)
         return error;
+    if (session->coordinator->isBusy())
+        return failure(QStringLiteral("analysis_busy"), QStringLiteral("Cannot close a document while its Run is active."));
     if (session->editor->isDirty() && !arguments.value(QStringLiteral("discardChanges")).toBool())
         return failure(QStringLiteral("unsaved_changes"), QStringLiteral("The document has unsaved changes."));
     m_sessions.remove(arguments.value(QStringLiteral("documentId")).toString());
     return success({{QStringLiteral("closed"), true}});
+}
+
+AiToolResult AiDocumentService::runSimulation(const QJsonObject &arguments)
+{
+    AiToolResult error;
+    Session *session = this->session(arguments, &error);
+    if (!session)
+        return error;
+    if (session->coordinator->isBusy())
+        return failure(QStringLiteral("analysis_busy"), QStringLiteral("A Run is already active for this document."));
+    qds::analysis::RunOptions options;
+    options.label = arguments.value(QStringLiteral("label")).toString();
+    options.assertionsEnabled = arguments.value(QStringLiteral("assertionsEnabled")).toBool();
+    if (arguments.value(QStringLiteral("settings")).isObject()) {
+        SimulationSettings settings;
+        QString message;
+        if (!simulationSettingsFromJson(arguments.value(QStringLiteral("settings")).toObject(), &settings, &message))
+            return failure(QStringLiteral("invalid_arguments"), message);
+        options.settings = settings;
+    }
+    const QJsonObject parameters = arguments.value(QStringLiteral("parameterValues")).toObject();
+    for (auto it = parameters.constBegin(); it != parameters.constEnd(); ++it)
+        options.parameterValues.insert(it.key(), it.value().toDouble());
+    const QJsonObject lookups = arguments.value(QStringLiteral("lookupChoices")).toObject();
+    for (auto it = lookups.constBegin(); it != lookups.constEnd(); ++it)
+        options.lookupChoices.insert(it.key(), it.value().toString());
+    if (arguments.value(QStringLiteral("randomSeed")).isDouble())
+        options.randomSeed = static_cast<quint32>(arguments.value(QStringLiteral("randomSeed")).toDouble());
+    for (const QJsonValue &target : arguments.value(QStringLiteral("targets")).toArray())
+        options.targets.push_back(target.toString());
+    const QString base = session->editor->nativePath().isEmpty() ? m_workspaceRoot
+        : QFileInfo(session->editor->nativePath()).absolutePath();
+    QEventLoop loop;
+    QVector<ModelIssue> preparationIssues;
+    const QMetaObject::Connection issuesConnection = QObject::connect(session->coordinator.get(),
+        &qds::analysis::RunCoordinator::compilationFailed, &loop,
+        [&preparationIssues](const QVector<ModelIssue> &issues) { preparationIssues = issues; });
+    QString message;
+    const bool started = session->coordinator->start(options, base, &message);
+    QObject::disconnect(issuesConnection);
+    if (!started) {
+        return failure(QStringLiteral("validation_failed"),
+            message.isEmpty() ? QStringLiteral("Simulation preparation failed.") : message,
+            {{QStringLiteral("issues"), issuesToJson(preparationIssues)}});
+    }
+    const std::shared_ptr<const qds::analysis::RunRequest> request = session->coordinator->activeRequest();
+    std::shared_ptr<const SimulationRun> completed;
+    const QMetaObject::Connection finishedConnection = QObject::connect(session->coordinator.get(),
+        &qds::analysis::RunCoordinator::finished, &loop,
+        [&completed, &loop](std::shared_ptr<const SimulationRun> run, quint64) {
+            completed = std::move(run);
+            loop.quit();
+        });
+    loop.exec();
+    QObject::disconnect(finishedConnection);
+    if (!completed)
+        return failure(QStringLiteral("internal_error"), QStringLiteral("The Run finished without a result."));
+    QJsonObject result {{QStringLiteral("status"), runStatusName(completed->status())},
+        {QStringLiteral("dirty"), session->editor->isDirty()}};
+    if (completed->status() != SimulationRunStatus::Cancelled) {
+        const QString runId = newId(QStringLiteral("run_"));
+        session->runs.insert(runId, StoredRun {runId, completed, request});
+        result.insert(QStringLiteral("runId"), runId);
+        QJsonArray summaries;
+        for (const QString &target : options.targets)
+            summaries.push_back(runTargetSummary(*completed, target));
+        result.insert(QStringLiteral("summaries"), summaries);
+    }
+    return success(result, QStringLiteral("qds.ai-simulation/v1"));
+}
+
+bool AiDocumentService::cancelRun(const QString &documentId)
+{
+    const auto session = m_sessions.constFind(documentId);
+    if (session == m_sessions.constEnd() || !session.value()->coordinator->isBusy())
+        return false;
+    session.value()->coordinator->cancel();
+    return true;
+}
+
+AiToolResult AiDocumentService::listRuns(const QJsonObject &arguments)
+{
+    AiToolResult error;
+    Session *session = this->session(arguments, &error);
+    if (!session)
+        return error;
+    QJsonArray items;
+    for (auto it = session->runs.constBegin(); it != session->runs.constEnd(); ++it) {
+        const StoredRun &stored = it.value();
+        items.push_back(QJsonObject {{QStringLiteral("runId"), stored.id},
+            {QStringLiteral("label"), stored.request->options.label},
+            {QStringLiteral("status"), runStatusName(stored.run->status())},
+            {QStringLiteral("definitionRevision"), static_cast<double>(stored.request->definitionRevision)},
+            {QStringLiteral("outdated"), stored.request->definitionRevision != session->editor->definitionRevision()}});
+    }
+    return success({{QStringLiteral("items"), items}}, QStringLiteral("qds.ai-simulation/v1"));
+}
+
+AiToolResult AiDocumentService::describeRun(const QJsonObject &arguments)
+{
+    AiToolResult error;
+    Session *session = this->session(arguments, &error);
+    if (!session)
+        return error;
+    const auto found = session->runs.constFind(arguments.value(QStringLiteral("runId")).toString());
+    if (found == session->runs.constEnd())
+        return failure(QStringLiteral("unknown_run"), QStringLiteral("Unknown Run handle."));
+    const StoredRun &stored = found.value();
+    QJsonObject literals;
+    for (auto it = stored.request->literalValues.constBegin(); it != stored.request->literalValues.constEnd(); ++it)
+        literals.insert(it.key(), it.value());
+    QJsonArray choices;
+    for (const SimulationRunLookupChoice &choice : stored.request->lookupChoices) {
+        choices.push_back(QJsonObject {{QStringLiteral("lookupNameKey"), choice.lookupNameKey},
+            {QStringLiteral("choiceKey"), choice.choiceKey}, {QStringLiteral("choiceDisplayName"), choice.choiceDisplayName}});
+    }
+    QJsonArray variables;
+    for (const RunVariableInfo &variable : stored.run->variables()) {
+        variables.push_back(QJsonObject {{QStringLiteral("nameKey"), variable.nameKey()},
+            {QStringLiteral("displayName"), variable.displayName()}, {QStringLiteral("unit"), variable.unit()}});
+    }
+    QJsonArray summaries;
+    for (const QString &target : stored.request->options.targets)
+        summaries.push_back(runTargetSummary(*stored.run, target));
+    return success({{QStringLiteral("runId"), stored.id}, {QStringLiteral("label"), stored.request->options.label},
+        {QStringLiteral("status"), runStatusName(stored.run->status())},
+        {QStringLiteral("settings"), simulationSettingsToJson(stored.run->settings())},
+        {QStringLiteral("literalValues"), literals}, {QStringLiteral("lookupChoices"), choices},
+        {QStringLiteral("definitionRevision"), static_cast<double>(stored.request->definitionRevision)},
+        {QStringLiteral("outdated"), stored.request->definitionRevision != session->editor->definitionRevision()},
+        {QStringLiteral("sampleCount"), stored.run->times().size()}, {QStringLiteral("variables"), variables},
+        {QStringLiteral("summaries"), summaries}, {QStringLiteral("issues"), issuesToJson(stored.run->issues())}},
+        QStringLiteral("qds.ai-simulation/v1"));
+}
+
+AiToolResult AiDocumentService::getRunSeries(const QJsonObject &arguments)
+{
+    AiToolResult error;
+    Session *session = this->session(arguments, &error);
+    if (!session)
+        return error;
+    const auto found = session->runs.constFind(arguments.value(QStringLiteral("runId")).toString());
+    if (found == session->runs.constEnd())
+        return failure(QStringLiteral("unknown_run"), QStringLiteral("Unknown Run handle."));
+    const QString target = arguments.value(QStringLiteral("target")).toString();
+    const std::shared_ptr<const SimulationRun> &run = found.value().run;
+    const int pageSize = arguments.value(QStringLiteral("pageSize")).toInt(200);
+    const int offset = arguments.value(QStringLiteral("offset")).toInt();
+    if (pageSize < 1 || pageSize > 200 || offset < 0)
+        return failure(QStringLiteral("invalid_arguments"), QStringLiteral("Invalid series page."));
+    const bool array = run->isArraySeries(target);
+    const int size = array ? run->arraySeries(target).size() : run->series(target).size();
+    if (size == 0 && !run->variables().isEmpty()) {
+        bool exists = false;
+        for (const RunVariableInfo &variable : run->variables())
+            exists = exists || variable.nameKey() == target;
+        if (!exists)
+            return failure(QStringLiteral("unknown_element"), QStringLiteral("Unknown Run target."));
+    }
+    QJsonArray values;
+    const int end = std::min(size, offset + pageSize);
+    for (int index = offset; index < end; ++index) {
+        const double time = run->times().value(index);
+        if (array) {
+            const ArrayValue &value = run->arraySeries(target)[index];
+            QJsonArray shape;
+            for (const std::size_t dimension : value.shape())
+                shape.push_back(static_cast<double>(dimension));
+            QJsonArray items;
+            for (const double item : value.values())
+                items.push_back(std::isfinite(item) ? QJsonValue(item) : QJsonValue::Null);
+            values.push_back(QJsonObject {{QStringLiteral("time"), time},
+                {QStringLiteral("dimensions"), arrayDimensionsToJson(value)}, {QStringLiteral("shape"), shape},
+                {QStringLiteral("values"), items}});
+        } else {
+            const double value = run->series(target)[index];
+            values.push_back(QJsonObject {{QStringLiteral("time"), time},
+                {QStringLiteral("value"), std::isfinite(value) ? QJsonValue(value) : QJsonValue::Null}});
+        }
+    }
+    return success({{QStringLiteral("target"), target}, {QStringLiteral("array"), array},
+        {QStringLiteral("offset"), offset}, {QStringLiteral("nextOffset"), end < size ? QJsonValue(end) : QJsonValue::Null},
+        {QStringLiteral("values"), values}}, QStringLiteral("qds.ai-simulation/v1"));
+}
+
+AiToolResult AiDocumentService::deleteRun(const QJsonObject &arguments)
+{
+    AiToolResult error;
+    Session *session = this->session(arguments, &error);
+    if (!session)
+        return error;
+    const QString runId = arguments.value(QStringLiteral("runId")).toString();
+    if (!session->runs.remove(runId))
+        return failure(QStringLiteral("unknown_run"), QStringLiteral("Unknown Run handle."));
+    return success({{QStringLiteral("deleted"), true}, {QStringLiteral("runId"), runId}},
+        QStringLiteral("qds.ai-simulation/v1"));
 }
 
 } // namespace qds::ai

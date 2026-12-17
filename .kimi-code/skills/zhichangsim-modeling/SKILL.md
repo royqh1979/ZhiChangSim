@@ -1,6 +1,6 @@
 ---
 name: zhichangsim-modeling
-description: 使用知常仿真 AI MCP 工具创建、读取、修改、校验和保存原生 QDS 模型，或制作带业务背景和操作说明的正式示例。适用于 .qds 建模、公式/Lookup/Data/参数/Chart/Parameter Panel 编辑及示例生成；不用于 GUI 画布鼠标操作或尚未提供的仿真执行。
+description: 使用知常仿真 AI MCP 工具创建、读取、修改、校验和保存原生 QDS 模型，执行普通 Run/What-if 并读取结构化结果，或制作带业务背景和操作说明的正式示例。适用于 .qds 建模、公式/Lookup/Data/参数/Chart/Parameter Panel 编辑、示例生成和普通仿真分析；不用于 GUI 画布鼠标操作。
 ---
 
 # 知常仿真建模
@@ -64,4 +64,13 @@ QDS 由本服务创建。README、CSV 等文本伴生文件可使用宿主提供
 - `unsaved_changes`：先保存或取得明确丢弃授权。
 - `file_changed/file_exists`：比较目标并请求或遵循已有覆盖授权，不默认 `overwrite=true`。
 
-首版不提供 AI undo/redo、Run、Live/Interactive、Monte Carlo 执行或结果查询。不要调用不存在的工具，也不要把编辑配置描述成已经完成的分析。
+## 5. 普通 Run 与 What-if
+
+- `run_simulation` 可运行未保存模型，支持临时 `settings`、`parameterValues`、`lookupChoices`、`randomSeed`、`assertionsEnabled` 和 `targets`；覆盖不修改 QDS/dirty。
+- 基线与 What-if 保持相同积分方法、步长和随机种子，除研究变量外不隐式改变其它输入。
+- 保存返回的 `runId`，先读 `describe_run` 摘要，再用 `get_run_series` 按目标分页。不要把大数组一次性倒入上下文。
+- `list_runs` 的 `outdated=true` 表示模型定义已变化，不能作为当前模型结果解释；参数值-only 变化按现有语义不会使 Run 过期。
+- 取消使用 MCP `notifications/cancelled` 关联原请求；取消没有部分 Run。结果不再需要时显式 `delete_run`。
+- Run 成功不等于业务结论正确；必须保留诊断、单位、外部数据和随机性边界。
+
+不提供 AI undo/redo、Live/Interactive；Monte Carlo/Sensitivity 只有在对应工具真实出现在 `tools/list` 后才可使用。不要把配置或普通单次 Run 描述成分布/敏感性分析。

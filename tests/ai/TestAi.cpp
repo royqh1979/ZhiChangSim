@@ -6,6 +6,7 @@
 #include <QJsonDocument>
 #include <QProcess>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QtTest>
 
 using namespace qds::ai;
@@ -61,6 +62,8 @@ private slots:
     void serviceEditingLifecycle();
     void mcpEditingLifecycle();
     void jsonRoundTrip();
+    void runOutdatedAndCancellation();
+    void mcpCancellation();
 };
 
 void TestAi::serviceEditingLifecycle()
@@ -116,6 +119,29 @@ void TestAi::serviceEditingLifecycle()
         *compiled.dataOptions, *compiled.lookupValues).run();
     QCOMPARE(run.status(), qds::core::SimulationRunStatus::Completed);
     QCOMPARE(run.series(QStringLiteral("demand")).first(), 200.0);
+    result = service.call(QStringLiteral("zhichangsim.run_simulation"), {{QStringLiteral("documentId"), documentId},
+        {QStringLiteral("label"), QStringLiteral("What-if demand")}, {QStringLiteral("parameterValues"), QJsonObject {
+            {QStringLiteral("demand"), 300.0}}}, {QStringLiteral("targets"), QJsonArray {QStringLiteral("demand")}}});
+    QVERIFY2(result.succeeded(), qPrintable(QString::fromUtf8(QJsonDocument(result.data).toJson())));
+    QCOMPARE(result.data.value(QStringLiteral("status")).toString(), QStringLiteral("completed"));
+    const QString runId = result.data.value(QStringLiteral("runId")).toString();
+    QVERIFY(!runId.isEmpty());
+    QCOMPARE(result.data.value(QStringLiteral("summaries")).toArray().first().toObject().value(QStringLiteral("finalValue")).toDouble(), 300.0);
+    QVERIFY(!result.data.value(QStringLiteral("dirty")).toBool());
+    result = service.call(QStringLiteral("zhichangsim.get_run_series"), {{QStringLiteral("documentId"), documentId},
+        {QStringLiteral("runId"), runId}, {QStringLiteral("target"), QStringLiteral("demand")},
+        {QStringLiteral("pageSize"), 5}});
+    QVERIFY(result.succeeded());
+    QCOMPARE(result.data.value(QStringLiteral("values")).toArray().first().toObject().value(QStringLiteral("value")).toDouble(), 300.0);
+    result = service.call(QStringLiteral("zhichangsim.list_runs"), {{QStringLiteral("documentId"), documentId}});
+    QCOMPARE(result.data.value(QStringLiteral("items")).toArray().size(), 1);
+    result = service.call(QStringLiteral("zhichangsim.describe_run"), {{QStringLiteral("documentId"), documentId},
+        {QStringLiteral("runId"), runId}});
+    QVERIFY(result.succeeded());
+    QCOMPARE(result.data.value(QStringLiteral("literalValues")).toObject().value(QStringLiteral("demand")).toDouble(), 300.0);
+    result = service.call(QStringLiteral("zhichangsim.delete_run"), {{QStringLiteral("documentId"), documentId},
+        {QStringLiteral("runId"), runId}});
+    QVERIFY(result.succeeded());
     result = service.call(QStringLiteral("zhichangsim.close_document"), {{QStringLiteral("documentId"), documentId}});
     QVERIFY(result.succeeded());
     result = service.call(QStringLiteral("zhichangsim.open_document"), {{QStringLiteral("path"), QStringLiteral("../outside.qds")}});
@@ -138,7 +164,7 @@ void TestAi::mcpEditingLifecycle()
         QVERIFY(!response.isEmpty());
         QVERIFY(response.contains(QStringLiteral("result")));
         response = processRequest(process, mcpCall(2, QStringLiteral("tools/list"), {}, modern));
-        QCOMPARE(response.value(QStringLiteral("result")).toObject().value(QStringLiteral("tools")).toArray().size(), 9);
+        QCOMPARE(response.value(QStringLiteral("result")).toObject().value(QStringLiteral("tools")).toArray().size(), 14);
         response = processRequest(process, mcpCall(3, QStringLiteral("tools/call"), {
             {QStringLiteral("name"), QStringLiteral("zhichangsim.create_document")},
             {QStringLiteral("arguments"), QJsonObject {}}}, modern));
@@ -149,6 +175,13 @@ void TestAi::mcpEditingLifecycle()
             {QStringLiteral("name"), QStringLiteral("zhichangsim.edit_document")},
             {QStringLiteral("arguments"), editElement(documentId, variable(QStringLiteral("MCP Demand"), QStringLiteral("120")))}}, modern));
         QVERIFY(!response.value(QStringLiteral("result")).toObject().value(QStringLiteral("isError")).toBool());
+        response = processRequest(process, mcpCall(5, QStringLiteral("tools/call"), {
+            {QStringLiteral("name"), QStringLiteral("zhichangsim.run_simulation")},
+            {QStringLiteral("arguments"), QJsonObject {{QStringLiteral("documentId"), documentId},
+                {QStringLiteral("targets"), QJsonArray {QStringLiteral("mcp_demand")}}}}}, modern));
+        const QJsonObject run = response.value(QStringLiteral("result")).toObject().value(QStringLiteral("structuredContent")).toObject();
+        QCOMPARE(run.value(QStringLiteral("status")).toString(), QStringLiteral("completed"));
+        QVERIFY(!run.value(QStringLiteral("runId")).toString().isEmpty());
         process.closeWriteChannel();
         QVERIFY(process.waitForFinished(10000));
         QCOMPARE(process.exitCode(), 0);
@@ -172,6 +205,75 @@ void TestAi::jsonRoundTrip()
     QString error;
     QVERIFY(elementFromJson(json, &restored, &error));
     QVERIFY2(restored == original, qPrintable(QString::fromUtf8(QJsonDocument(json).toJson())));
+}
+
+void TestAi::runOutdatedAndCancellation()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    AiDocumentService service(directory.path());
+    const QString documentId = service.call(QStringLiteral("zhichangsim.create_document"), {})
+        .data.value(QStringLiteral("documentId")).toString();
+    AiToolResult result = service.call(QStringLiteral("zhichangsim.edit_document"),
+        editElement(documentId, variable(QStringLiteral("Demand"), QStringLiteral("100"))));
+    QVERIFY(result.succeeded());
+    result = service.call(QStringLiteral("zhichangsim.run_simulation"), {{QStringLiteral("documentId"), documentId},
+        {QStringLiteral("targets"), QJsonArray {QStringLiteral("demand")}}});
+    QVERIFY(result.succeeded());
+    result = service.call(QStringLiteral("zhichangsim.get_element"), {{QStringLiteral("documentId"), documentId},
+        {QStringLiteral("elementId"), QStringLiteral("1")}});
+    QVERIFY(result.succeeded());
+    QJsonObject element = result.data.value(QStringLiteral("element")).toObject();
+    element.insert(QStringLiteral("equation"), QStringLiteral("200"));
+    element.insert(QStringLiteral("modelParameter"), false);
+    element.insert(QStringLiteral("parameterRange"), QJsonValue::Null);
+    QVERIFY(service.call(QStringLiteral("zhichangsim.edit_document"), editElement(documentId, element)).succeeded());
+    result = service.call(QStringLiteral("zhichangsim.list_runs"), {{QStringLiteral("documentId"), documentId}});
+    QVERIFY(result.data.value(QStringLiteral("items")).toArray().first().toObject().value(QStringLiteral("outdated")).toBool());
+
+    const QJsonObject settings {{QStringLiteral("initialTime"), 0.0}, {QStringLiteral("finalTime"), 10000000.0},
+        {QStringLiteral("timeStep"), 1.0}, {QStringLiteral("savePeriod"), 10000000.0},
+        {QStringLiteral("integrationMethod"), QStringLiteral("euler")}};
+    QTimer::singleShot(0, this, [&service, documentId]() { service.cancelRun(documentId); });
+    result = service.call(QStringLiteral("zhichangsim.run_simulation"), {{QStringLiteral("documentId"), documentId},
+        {QStringLiteral("settings"), settings}});
+    QVERIFY(result.succeeded());
+    QCOMPARE(result.data.value(QStringLiteral("status")).toString(), QStringLiteral("cancelled"));
+    QVERIFY(result.data.value(QStringLiteral("runId")).isUndefined());
+}
+
+void TestAi::mcpCancellation()
+{
+    QProcess process;
+    process.start(QStringLiteral(QDS_AI_EXECUTABLE), {QStringLiteral("--workspace-root"), QDir::currentPath()});
+    QVERIFY(process.waitForStarted());
+    QVERIFY(!processRequest(process, mcpCall(1, QStringLiteral("initialize"), {
+        {QStringLiteral("protocolVersion"), QStringLiteral("2025-11-25")}})).isEmpty());
+    const QJsonObject created = processRequest(process, mcpCall(2, QStringLiteral("tools/call"), {
+        {QStringLiteral("name"), QStringLiteral("zhichangsim.create_document")},
+        {QStringLiteral("arguments"), QJsonObject {}}}));
+    const QString documentId = created.value(QStringLiteral("result")).toObject()
+        .value(QStringLiteral("structuredContent")).toObject().value(QStringLiteral("documentId")).toString();
+    QVERIFY(!documentId.isEmpty());
+    QVERIFY(!processRequest(process, mcpCall(3, QStringLiteral("tools/call"), {
+        {QStringLiteral("name"), QStringLiteral("zhichangsim.edit_document")},
+        {QStringLiteral("arguments"), editElement(documentId, variable(QStringLiteral("Long Run"), QStringLiteral("1")))}})).isEmpty());
+    const QJsonObject settings {{QStringLiteral("initialTime"), 0.0}, {QStringLiteral("finalTime"), 10000000.0},
+        {QStringLiteral("timeStep"), 1.0}, {QStringLiteral("savePeriod"), 10000000.0},
+        {QStringLiteral("integrationMethod"), QStringLiteral("euler")}};
+    const QJsonObject run = mcpCall(4, QStringLiteral("tools/call"), {
+        {QStringLiteral("name"), QStringLiteral("zhichangsim.run_simulation")},
+        {QStringLiteral("arguments"), QJsonObject {{QStringLiteral("documentId"), documentId},
+            {QStringLiteral("settings"), settings}}}});
+    process.write(QJsonDocument(run).toJson(QJsonDocument::Compact) + "\n");
+    const QJsonObject cancelled {{QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
+        {QStringLiteral("method"), QStringLiteral("notifications/cancelled")},
+        {QStringLiteral("params"), QJsonObject {{QStringLiteral("requestId"), 4}}}};
+    process.write(QJsonDocument(cancelled).toJson(QJsonDocument::Compact) + "\n");
+    const QJsonObject response = processRequest(process, mcpCall(5, QStringLiteral("tools/list"), {}));
+    QCOMPARE(response.value(QStringLiteral("id")).toInt(), 5);
+    process.closeWriteChannel();
+    QVERIFY(process.waitForFinished(10000));
 }
 
 } // namespace

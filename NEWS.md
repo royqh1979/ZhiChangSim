@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- AI 应用新增普通 Run/What-if 与结果查询：`run_simulation` 支持临时仿真设置、数值/Lookup 参数、随机种子和断言覆盖，`list/describe/get/delete_run` 提供不可变摘要、标量/数组分页和 Outdated 状态；新增共享 RunCoordinator 统一 GUI/AI Plan、外部数据与 Worker 取消，支持真实 MCP 标准取消且不修改 QDS/dirty。
 - 新增无窗口 `zhichangsim-ai` MCP stdio 应用及 `zhichangsim-modeling` skill：AI 可在授权工作区新建/打开 QDS、分页读取完整模型、原子编辑元素/投影/设置、静态或编译校验并显式保存；支持 MCP 2025-11-25 与 2026-07-28、结构化 JSON/诊断和路径/保存冲突防护，不依赖 Widgets、不自动保存。
 - 新增独立 QDS::Document 文档层：DocumentEditor 统一模型编辑、完整 ChangeSet、可选 undo/redo、dirty 保存点、双 revision、Qt 信号和 QDS/导入导出生命周期；GUI Controller/MainWindow 不再持有平行 Document、历史或文件状态，AI 可禁用历史而保持相同编辑语义。
 - 正式示例补齐派生 Data、Lookup 分类 Monte Carlo/Sensitivity 和表格型分布操作：`external-sales.qds` 演示 Sales Scale 逐 Run 重算，`lookup-demand.qds` 预置 Base/High 加权选择，新增 `demand-distributions.qds` 覆盖 Frequency Table、ECDF、Piecewise PDF 及 RANDOM 函数的 Lookup/直接数组形式；真实 MainWindow 验收实际启动保存的 Monte Carlo 与 Lookup Sensitivity。

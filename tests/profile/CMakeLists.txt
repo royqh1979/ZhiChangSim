@@ -258,6 +258,12 @@ target_compile_definitions(profile-ai-editing PRIVATE QDS_AI_EXECUTABLE="$<TARGE
 add_dependencies(profile-ai-editing zhichangsim-ai)
 add_dependencies(all-profile-targets profile-ai-editing)
 
+add_executable(profile-ai-simulation
+    AiSimulationProfile.cpp
+)
+target_link_libraries(profile-ai-simulation PRIVATE QDS::AI QDS::Analysis Qt5::Core)
+add_dependencies(all-profile-targets profile-ai-simulation)
+
 add_executable(profile-slider-groups
     SliderGroupProfile.cpp
 )

@@ -20,6 +20,7 @@
 class DocumentController;
 class QThread;
 class SimulationRunRequest;
+namespace qds::analysis { class RunCoordinator; }
 
 using qds::core::RunId;
 using qds::core::SimulationRun;
@@ -207,6 +208,7 @@ private:
     };
 
     QPointer<DocumentController> m_documentController;
+    qds::analysis::RunCoordinator *m_runCoordinator = nullptr;
     QVector<RunCatalogEntry> m_entries;
     std::shared_ptr<const SimulationRunRequest> m_activeRequest;
     std::shared_ptr<const qds::core::SimulationPlan> m_cachedPlan;

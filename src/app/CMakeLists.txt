@@ -144,6 +144,7 @@ target_link_libraries(qds-editor
         QDS::Core
         QDS::IO
         QDS::Document
+        QDS::Analysis
         Qt5::Widgets
         Qt5::Svg
         Qt5::Charts

@@ -14,7 +14,8 @@
 - `src/core/` 是独立于 UI 的模型、文档与仿真核心库，可以使用 QtCore，不得依赖 Qt Widgets、QGraphicsItem 或其它 UI 类型；容器在语义合适时优先使用 Qt 容器，不因既有 STL 用法而继续扩大平行风格。
 - `src/io/` 是独立 QtCore I/O 库，负责 XMILE XML 与 ZIP 容器读写，不依赖 Widgets。
 - `src/document/` 是独立 QtCore 文档库，提供 `QDS::Document` 和 QObject DocumentEditor，统一 Document/Workspace、编辑事务、可选 undo/redo、dirty、双 revision 及文件生命周期；通过 Core/IO 工作，不依赖 Widgets。
-- `src/ai/` 是独立 QtCore AI 应用与协议库，提供 `QDS::AI` 和无窗口 `zhichangsim-ai`，通过 DocumentEditor 暴露 MCP stdio 工具；不得依赖 Widgets 或在协议层复制模型/仿真算法。
+- `src/analysis/` 是独立 QtCore 分析协调库，提供 `QDS::Analysis` 和 RunCoordinator，统一 GUI/AI 普通 Run 的 Plan、外部数据、输入覆盖、Worker 与取消；不得依赖 Widgets。
+- `src/ai/` 是独立 QtCore AI 应用与协议库，提供 `QDS::AI` 和无窗口 `zhichangsim-ai`，通过 DocumentEditor/RunCoordinator 暴露 MCP stdio 工具；不得依赖 Widgets 或在协议层复制模型/仿真算法。
 - `src/app/` 是 Qt Widgets 桌面应用，通过 `QDS::Core`、`QDS::IO` 和 `QDS::Document` 使用核心能力，不在 UI 层实现仿真算法。
 - 各模块源文件分别登记到各自的 `CMakeLists.txt`，构建目标保持分层。
 - 不得用局部补丁或兼容层凑合掩盖不合理设计；核心表示或职责不合理时应先重构，保证同一语义只有一种权威表达。

@@ -1,6 +1,6 @@
 # AI 仿真与后续分析实施计划
 
-状态：总体阶段计划评审中，尚未实施。前置基础见 [DocumentEditor 职责设计](document-editor.md)，AI 首个编辑闭环见 [AI Headless App](ai-headless-app.md) 和 [AI 编辑协议](ai-editing-protocol.md)。本文只确定阶段、职责和验收边界；普通 Run 的详细协议及共享运行协调层迁移计划将在对应阶段单独定稿。
+状态：阶段 C（共享普通 Run 协调、AI Run/What-if/结果查询和标准取消）已实施，Release、Debug 全量 CTest 均为 62/62，专项 Profile 已记录；D/E 尚未实施。前置基础见 [DocumentEditor 职责设计](document-editor.md)，AI 首个编辑闭环见 [AI Headless App](ai-headless-app.md) 和 [AI 编辑协议](ai-editing-protocol.md)。本文只确定阶段、职责和验收边界；普通 Run 的详细协议及共享运行协调层迁移计划将在对应阶段单独定稿。
 
 ## 1. 目标与基本原则
 
@@ -58,7 +58,7 @@ AI 不应链接整个 SimulationController，也不应在 src/ai 复制前半部
 
 GUI SimulationController 保留 Named Run 持久化、RunCatalog、Live/Interactive、Workbench 和显示逻辑，并迁移到共享普通 Run 协调路径。AI 使用内存 Run Store，不自动写 `.qdsrun`。
 
-迁移边界和同场景验收见 [AI 普通 Run 共享协调层重构计划](../history/2026-12-17-ai-simulation.md)；不顺带迁移 Live/Interactive。
+迁移边界和同场景验收见 [AI 普通 Run 共享协调层重构计划](../history/2026-12-17-ai-simulation-done.md)；不顺带迁移 Live/Interactive。
 
 ### 3.3 首版 AI 执行政策
 

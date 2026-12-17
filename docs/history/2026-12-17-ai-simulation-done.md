@@ -2,7 +2,7 @@
 
 创建时间：2026-12-17 23:34:34 +0800
 
-状态：阶段 C 前置计划，尚未实施。总体范围见 [AI 仿真与后续分析实施计划](../design/ai-simulation.md)。
+状态：已完成。共享 RunCoordinator、GUI 普通 Run 迁移、AI Run Store/MCP 工具、专项测试和 Profile 均已实施，Release、Debug 全量 CTest 均为 62/62。总体范围见 [AI 仿真与后续分析实施计划](../design/ai-simulation.md)。
 
 ## 1. 问题与目标
 

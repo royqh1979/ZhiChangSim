@@ -28,6 +28,8 @@ private:
 
     AiDocumentService m_documents;
     Era m_era = Era::Unknown;
+    QHash<QString, QString> m_runRequests;
+    QSet<QString> m_cancelledRequests;
 };
 
 } // namespace qds::ai
