@@ -40,6 +40,7 @@ private slots:
     void historyOptionPreservesEditing();
     void documentRecordsAndRevision();
     void dirtyFilesAndSignals();
+    void fullObjectPut();
 };
 
 void TestDocumentEditor::historyOptionPreservesEditing()
@@ -153,6 +154,28 @@ void TestDocumentEditor::dirtyFilesAndSignals()
     editor.createBlank();
     QVERIFY(!editor.isDirty());
     QCOMPARE(editor.undoStack().count(), 0);
+}
+
+void TestDocumentEditor::fullObjectPut()
+{
+    DocumentEditor editor(DocumentEditorOptions {false});
+    ElementSnapshot data;
+    data.kind = ElementKind::Variable;
+    data.displayName = QStringLiteral("Demand");
+    data.equation = QStringLiteral("100");
+    data.modelParameter = true;
+    data.parameterRange = SimulationRange {0.0, 1000.0, 1.0};
+    ElementViewSnapshot projection;
+    projection.viewId = kDefaultViewId;
+    projection.projection.layerId = kDefaultLayerId;
+    projection.projection.position = {80.0, 60.0};
+    const EntityId id = editor.putElement(data, {projection});
+    QVERIFY(id != 0);
+    ElementSnapshot updated = *editor.document().capture(id);
+    updated.equation = QStringLiteral("200");
+    QVERIFY(editor.putElement(updated));
+    QCOMPARE(editor.document().find(id)->kind(), ElementKind::Variable);
+    QCOMPARE(static_cast<const ModelElement *>(editor.document().find(id))->equation(), QStringLiteral("200"));
 }
 
 } // namespace

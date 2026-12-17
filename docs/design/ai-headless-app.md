@@ -1,6 +1,6 @@
 # AI 原生 Headless App 设计
 
-状态：首个编辑闭环正在设计评审。范围已按讨论调整为新建/打开、结构化编辑、校验和保存 QDS，让 AI 能直接创建和维护正式示例；仿真、Monte Carlo、Sensitivity 和结果读取按 [AI 仿真与后续分析实施计划](ai-simulation.md) 分阶段实施。唯一写入口与双 revision 遵循 [DocumentEditor 顶层职责设计](document-editor.md)，其实施先于 AI app。本文与 [AI 编辑协议](ai-editing-protocol.md) 共同定稿后才编写 app、skill、测试和 Profile。
+状态：首个编辑闭环已实施，真实 Service/QProcess MCP 测试和 Profile 已完成，Release、Debug 全量 CTest 均为 62/62。范围已按讨论调整为新建/打开、结构化编辑、校验和保存 QDS，让 AI 能直接创建和维护正式示例；仿真、Monte Carlo、Sensitivity 和结果读取按 [AI 仿真与后续分析实施计划](ai-simulation.md) 分阶段实施。唯一写入口与双 revision 遵循 [DocumentEditor 顶层职责设计](document-editor.md)，其实施先于 AI app。本文与 [AI 编辑协议](ai-editing-protocol.md) 共同定稿后才编写 app、skill、测试和 Profile。
 
 ## 1. 产品定位
 

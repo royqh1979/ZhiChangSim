@@ -250,6 +250,14 @@ add_executable(profile-document-editor
 target_link_libraries(profile-document-editor PRIVATE QDS::Document Qt5::Core)
 add_dependencies(all-profile-targets profile-document-editor)
 
+add_executable(profile-ai-editing
+    AiEditingProfile.cpp
+)
+target_link_libraries(profile-ai-editing PRIVATE QDS::AI Qt5::Core)
+target_compile_definitions(profile-ai-editing PRIVATE QDS_AI_EXECUTABLE="$<TARGET_FILE:zhichangsim-ai>")
+add_dependencies(profile-ai-editing zhichangsim-ai)
+add_dependencies(all-profile-targets profile-ai-editing)
+
 add_executable(profile-slider-groups
     SliderGroupProfile.cpp
 )

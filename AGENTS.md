@@ -14,6 +14,7 @@
 - `src/core/` 是独立于 UI 的模型、文档与仿真核心库，可以使用 QtCore，不得依赖 Qt Widgets、QGraphicsItem 或其它 UI 类型；容器在语义合适时优先使用 Qt 容器，不因既有 STL 用法而继续扩大平行风格。
 - `src/io/` 是独立 QtCore I/O 库，负责 XMILE XML 与 ZIP 容器读写，不依赖 Widgets。
 - `src/document/` 是独立 QtCore 文档库，提供 `QDS::Document` 和 QObject DocumentEditor，统一 Document/Workspace、编辑事务、可选 undo/redo、dirty、双 revision 及文件生命周期；通过 Core/IO 工作，不依赖 Widgets。
+- `src/ai/` 是独立 QtCore AI 应用与协议库，提供 `QDS::AI` 和无窗口 `zhichangsim-ai`，通过 DocumentEditor 暴露 MCP stdio 工具；不得依赖 Widgets 或在协议层复制模型/仿真算法。
 - `src/app/` 是 Qt Widgets 桌面应用，通过 `QDS::Core`、`QDS::IO` 和 `QDS::Document` 使用核心能力，不在 UI 层实现仿真算法。
 - 各模块源文件分别登记到各自的 `CMakeLists.txt`，构建目标保持分层。
 - 不得用局部补丁或兼容层凑合掩盖不合理设计；核心表示或职责不合理时应先重构，保证同一语义只有一种权威表达。
@@ -67,7 +68,7 @@
 
 ### 5.2 测试与性能
 
-- 测试使用 Qt Test，CTest 接入根目录构建。现有测试按领域组织为 `test-core`、`test-document`、`test-formula`、`test-simulation`、`test-state-functions`、`test-io`、`test-app`；CTest 保持按测试类分项，直接诊断可用 `test-simulation --suite=TestSimulation dataVariables` 这类入口加 `--suite` 和可选测试函数参数。未来敏感性分析使用独立 `test-sensitivity`，不并入仿真入口。
+- 测试使用 Qt Test，CTest 接入根目录构建。现有测试按领域组织为 `test-core`、`test-document`、`test-ai`、`test-formula`、`test-simulation`、`test-state-functions`、`test-io`、`test-app`；CTest 保持按测试类分项，直接诊断可用 `test-simulation --suite=TestSimulation dataVariables` 这类入口加 `--suite` 和可选测试函数参数。未来敏感性分析使用独立 `test-sensitivity`，不并入仿真入口。
 - 任何新增功能必须同时提供完整单元测试和可重复运行的性能 profile；覆盖正常路径、边界、错误、撤销/重做（如适用）及持久化（如适用），未经测试和 profile 验证不得视为完成。
 - 所有主要功能必须提供 `examples/` 下的可操作示例，包含明确的模型业务背景和实际可用的 `.qds` 文件，便于用户试验和开发调试；示例不替代单元测试或 profile。具体组织与验收见 `docs/design/examples.md`。
 - 完整回归必须先 Release 后 Debug，分别构建 `all-test-targets` 并执行 `ctest --output-on-failure`；两种构建均通过才算完成。

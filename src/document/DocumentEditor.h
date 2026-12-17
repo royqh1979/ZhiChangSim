@@ -148,6 +148,12 @@ public:
     bool setDataDefinition(qds::core::EntityId id, const QString &equation,
         qds::core::DataInterpolationMode mode, const qds::core::DataSeries &series);
     bool applyDefinition(const qds::core::ElementSnapshot &data);
+    qds::core::EntityId putElement(const qds::core::ElementSnapshot &data,
+        const QVector<qds::core::ElementViewSnapshot> &projections = {});
+    bool putProjection(const qds::core::ElementViewSnapshot &projection);
+    bool defineDimension(const QString &displayName, std::size_t size);
+    bool defineDimension(const QString &displayName, const QVector<QString> &elements);
+    void editWorkspace(const qds::io::Workspace &workspace);
     bool defineMacro(const qds::core::MacroDefinitionData &macro);
     bool setMacro(const qds::core::MacroSignature &signature, const qds::core::MacroDefinitionData &macro);
     bool removeMacro(const qds::core::MacroSignature &signature);

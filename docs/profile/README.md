@@ -9,6 +9,7 @@ cmake --build <RELEASE_BUILD_DIR> --target all-profile-targets --parallel
 <RELEASE_BUILD_DIR>/tests/profile/profile-editor.exe 1000
 <RELEASE_BUILD_DIR>/tests/profile/profile-editor.exe 2
 <RELEASE_BUILD_DIR>/tests/profile/profile-document-editor.exe 100
+<RELEASE_BUILD_DIR>/tests/profile/profile-ai-editing.exe 50
 <RELEASE_BUILD_DIR>/tests/profile/profile-icons.exe
 <RELEASE_BUILD_DIR>/tests/profile/profile-loop-identifiers.exe 500
 <RELEASE_BUILD_DIR>/tests/profile/profile-layers.exe
@@ -66,6 +67,7 @@ python tests/profile/check_random_samples.py random-samples.csv
 - [主要功能示例](examples.md)：13 个正式 QDS 的真实打开、外部数据加载、编译、Run 次数、样本数和 checksum。
 - [核心与编辑器架构基线](sfd-item-architecture.md)。
 - [DocumentEditor 历史开关与文件生命周期](document-editor.md)。
+- [AI 编辑服务与 MCP 传输](ai-editing.md)。
 - [公式分析性能基线](formula-analysis.md)。
 - [仿真设置与引擎性能](simulation.md)。
 - [Simulation Assertions Core](simulation-assertions.md)：标量 Boundary/Conditional 的检查计数、Euler/RK4、违例中止与环境异常轮次。

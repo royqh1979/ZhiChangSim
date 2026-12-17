@@ -38,6 +38,12 @@ struct ViewChangeRecord {
     int afterIndex = -1;
 };
 
+struct DimensionChangeRecord {
+    QString nameKey;
+    std::optional<Dimension> before;
+    std::optional<Dimension> after;
+};
+
 struct MacroChangeRecord {
     MacroSignature beforeSignature;
     MacroSignature afterSignature;
@@ -74,6 +80,7 @@ struct ChangeSet {
     QVector<ElementViewChangeRecord> projectionRecords;
     QVector<LayerChangeRecord> layerRecords;
     QVector<ViewChangeRecord> viewRecords;
+    QVector<DimensionChangeRecord> dimensionRecords;
     QVector<MacroChangeRecord> macroRecords;
     QVector<AssertionChangeRecord> assertionRecords;
     QVector<SimulationSettingsChangeRecord> simulationSettingsRecords;
@@ -83,7 +90,7 @@ struct ChangeSet {
     bool isEmpty() const
     {
         return records.isEmpty() && projectionRecords.isEmpty() && layerRecords.isEmpty() && viewRecords.isEmpty()
-            && macroRecords.isEmpty() && assertionRecords.isEmpty() && simulationSettingsRecords.isEmpty()
+            && dimensionRecords.isEmpty() && macroRecords.isEmpty() && assertionRecords.isEmpty() && simulationSettingsRecords.isEmpty()
             && interactiveSettingsRecords.isEmpty() && monteCarloSettingsRecords.isEmpty();
     }
 };

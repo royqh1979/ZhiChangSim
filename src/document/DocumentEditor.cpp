@@ -1296,13 +1296,89 @@ bool DocumentEditor::applyDefinition(const ElementSnapshot &data)
     record.id = data.id;
     record.kind = element->kind();
     record.before = m_document.capture(data.id);
-    if (!m_document.apply(data))
+    if (!m_document.apply(data)) {
+        m_document.apply(*record.before);
         return false;
+    }
     record.after = m_document.capture(data.id);
     if (*record.before == *record.after)
         return true;
     pushChanges(ChangeSet {{std::move(record)}}, true);
     return true;
+}
+
+EntityId DocumentEditor::putElement(const ElementSnapshot &data,
+    const QVector<ElementViewSnapshot> &projections)
+{
+    if (data.id != 0)
+        return projections.isEmpty() && applyDefinition(data) ? data.id : 0;
+    const EntityId id = m_document.restoreElement(data);
+    if (id == 0)
+        return 0;
+    ChangeSet changes;
+    changes.records.push_back({id, data.kind, std::nullopt, m_document.capture(id)});
+    for (ElementViewSnapshot projection : projections) {
+        projection.elementId = id;
+        if (!m_document.applyProjection(projection)) {
+            m_document.remove(id);
+            return 0;
+        }
+        changes.projectionRecords.push_back({projection.viewId, id, std::nullopt,
+            m_document.captureProjection(projection.viewId, id)});
+    }
+    pushChanges(changes, true);
+    return id;
+}
+
+bool DocumentEditor::putProjection(const ElementViewSnapshot &projection)
+{
+    if (!m_document.find(projection.elementId))
+        return false;
+    ElementViewChangeRecord record;
+    record.viewId = projection.viewId;
+    record.id = projection.elementId;
+    record.before = m_document.captureProjection(projection.viewId, projection.elementId);
+    if (!m_document.applyProjection(projection))
+        return false;
+    record.after = m_document.captureProjection(projection.viewId, projection.elementId);
+    if (record.before == record.after)
+        return true;
+    pushChanges(ChangeSet {{}, {std::move(record)}}, true);
+    return true;
+}
+
+bool DocumentEditor::defineDimension(const QString &displayName, std::size_t size)
+{
+    if (!m_document.defineDimension(displayName, size))
+        return false;
+    const Dimension *dimension = m_document.findDimension(displayName);
+    if (!dimension)
+        return false;
+    ChangeSet changes;
+    changes.dimensionRecords.push_back({dimension->nameKey, std::nullopt, *dimension});
+    pushChanges(changes, true);
+    return true;
+}
+
+bool DocumentEditor::defineDimension(const QString &displayName, const QVector<QString> &elements)
+{
+    if (!m_document.defineDimension(displayName, elements))
+        return false;
+    const Dimension *dimension = m_document.findDimension(displayName);
+    if (!dimension)
+        return false;
+    ChangeSet changes;
+    changes.dimensionRecords.push_back({dimension->nameKey, std::nullopt, *dimension});
+    pushChanges(changes, true);
+    return true;
+}
+
+void DocumentEditor::editWorkspace(const qds::io::Workspace &workspace)
+{
+    if (m_workspace == workspace)
+        return;
+    setWorkspace(workspace);
+    setDirty(true);
 }
 
 bool DocumentEditor::defineMacro(const MacroDefinitionData &macro)
@@ -2281,7 +2357,7 @@ void DocumentEditor::applyModelChangeEffects(const ChangeSet &changes, ChangeNot
     SimulationEditEffects effects;
     for (const ElementChangeRecord &record : changes.records)
         addModelChangeEffects(effects, simulationEditEffects(record));
-    if (!changes.macroRecords.isEmpty() || !changes.assertionRecords.isEmpty()
+    if (!changes.dimensionRecords.isEmpty() || !changes.macroRecords.isEmpty() || !changes.assertionRecords.isEmpty()
         || !changes.simulationSettingsRecords.isEmpty()) {
         addModelChangeEffects(effects, SimulationEditEffects {true, true, true});
     }
@@ -2405,6 +2481,21 @@ void DocumentEditor::applyDocumentRecord(const ChangeSet &changes, bool after,
     ChangeNotification &notification)
 {
     Q_UNUSED(notification)
+    for (const DimensionChangeRecord &record : changes.dimensionRecords) {
+        if (after) {
+            if (!record.after)
+                continue;
+            QVector<QString> elements;
+            for (const DimensionElement &element : record.after->elements)
+                elements.push_back(element.displayName);
+            if (!elements.isEmpty() && record.after->elements.front().nameKey.isEmpty())
+                m_document.defineDimension(record.after->displayName, static_cast<std::size_t>(elements.size()));
+            else
+                m_document.defineDimension(record.after->displayName, elements);
+        } else {
+            m_document.removeDimension(record.nameKey);
+        }
+    }
     for (const MacroChangeRecord &record : changes.macroRecords) {
         if (after) {
             if (record.after) {

@@ -64,6 +64,16 @@ For XMILE import changes, configure with `QDS_ENABLE_XMILE_CORPUS_TESTS=ON` and 
 
 The `examples/` directory contains runnable native QDS models with business backgrounds, operating instructions, and expected results. Start with `teacup.qds` for interactive parameter controls or `workforce-inventory.qds` for the complete modeling and analysis workflow. See [examples/README.md](examples/README.md).
 
+## AI Modeling App
+
+Build the `zhichangsim-ai` target to create the headless MCP stdio server. Start it with an explicit authorized workspace:
+
+```bash
+zhichangsim-ai --workspace-root /path/to/workspace
+```
+
+The server supports MCP `2025-11-25` and `2026-07-28`, and exposes tools to create, open, inspect, edit, validate, save, and close native QDS documents. It never displays a traditional UI or saves implicitly. See `docs/design/ai-editing-protocol.md` and `.kimi-code/skills/zhichangsim-modeling/SKILL.md`.
+
 ## Source Layout
 
 ```text
@@ -71,6 +81,7 @@ src/app/                 Qt Widgets application and diagram editor
 src/core/                UI-independent model and simulation core
 src/io/                  QtCore-based document and external-data I/O
 src/document/            Shared DocumentEditor, history, and file lifecycle
+src/ai/                  Headless AI MCP application and document tools
 examples/                Runnable QDS models and operating instructions
 docs/design/             Architecture and module designs
 translations/            Qt Linguist sources; QM files are embedded at build time

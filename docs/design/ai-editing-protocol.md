@@ -1,6 +1,6 @@
 # 知常仿真 AI 编辑协议 v1
 
-状态：与 [AI 原生 Headless App 设计](ai-headless-app.md) 一并评审，尚未实施。所有写操作经由 [DocumentEditor](document-editor.md)；本文规定稳定领域协议，MCP 传输与生命周期由适配层处理。
+状态：首版已随 `zhichangsim-ai` 实施，Service 与真实 MCP stdio 双配置验收通过。所有写操作经由 [DocumentEditor](document-editor.md)；本文规定稳定领域协议，MCP 传输与生命周期由适配层处理。
 
 ## 1. 基本原则
 

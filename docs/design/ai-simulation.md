@@ -58,7 +58,7 @@ AI 不应链接整个 SimulationController，也不应在 src/ai 复制前半部
 
 GUI SimulationController 保留 Named Run 持久化、RunCatalog、Live/Interactive、Workbench 和显示逻辑，并迁移到共享普通 Run 协调路径。AI 使用内存 Run Store，不自动写 `.qdsrun`。
 
-该结构迁移开始前必须另建带时间戳的 history 计划，记录普通 Run 的迁移边界和同场景 Profile；不顺带迁移 Live/Interactive。
+迁移边界和同场景验收见 [AI 普通 Run 共享协调层重构计划](../history/2026-12-17-ai-simulation.md)；不顺带迁移 Live/Interactive。
 
 ### 3.3 首版 AI 执行政策
 
