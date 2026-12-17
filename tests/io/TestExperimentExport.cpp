@@ -34,6 +34,7 @@ void TestExperimentExport::monteCarloCsvFiles()
     spec.mode = ExperimentMode::MonteCarlo;
     spec.sampleCount = 2;
     spec.parameters = {{QStringLiteral("rate,\"x\""), QStringLiteral("Rate"), DistributionSpec {DistributionKind::Fixed, {2.5}}}};
+    spec.lookupParameters = {{QStringLiteral("scale"), QStringLiteral("Scale"), LookupChoiceDistributionSpec {FixedLookupChoice {QStringLiteral("low")}}}};
     spec.targets = QStringList {QStringLiteral("stock")};
     ExperimentResult result;
     ExperimentCase completed;
@@ -41,12 +42,14 @@ void TestExperimentExport::monteCarloCsvFiles()
     completed.caseRunSeed = 111;
     completed.status = SimulationRunStatus::Completed;
     completed.values.insert(QStringLiteral("rate,\"x\""), 2.5);
+    completed.lookupChoices = {{QStringLiteral("Scale"), QStringLiteral("scale"), QStringLiteral("low"), QStringLiteral("Low")}};
     completed.summaries.insert(QStringLiteral("stock"), TargetSummary {4.0});
     ExperimentCase failed;
     failed.caseIndex = 1;
     failed.caseRunSeed = 222;
     failed.status = SimulationRunStatus::Failed;
     failed.values.insert(QStringLiteral("rate,\"x\""), 3.0);
+    failed.lookupChoices = {{QStringLiteral("Scale"), QStringLiteral("scale"), QStringLiteral("high"), QStringLiteral("High")}};
     result.cases = {completed, failed};
 
     DistributionResult distribution;
@@ -63,8 +66,8 @@ void TestExperimentExport::monteCarloCsvFiles()
     QVERIFY2(qds::io::exportMonteCarloCsv(base, spec, result, distribution, &error), qPrintable(error));
 
     const QString cases = readText(directory.filePath(QStringLiteral("monte-carlo-cases.csv")));
-    QCOMPARE(cases, QStringLiteral("case_index,status,case_run_seed,\"parameter:rate,\"\"x\"\"\",target:stock\r\n"
-        "0,completed,111,2.5,4\r\n1,failed,222,3,\r\n"));
+    QCOMPARE(cases, QStringLiteral("case_index,status,case_run_seed,\"parameter:rate,\"\"x\"\"\",lookup:scale,lookup-name:scale,target:stock\r\n"
+        "0,completed,111,2.5,low,Low,4\r\n1,failed,222,3,high,High,\r\n"));
     const QString summary = readText(directory.filePath(QStringLiteral("monte-carlo-summary.csv")));
     QVERIFY(summary.contains(QStringLiteral("stock,\"Stock\n\u5e93\u5b58\",\"widget,\"\"batch\"\"\",2,4.5,0.5,0.25")));
     QVERIFY2(summary.endsWith(QStringLiteral("4,4.0999999999999996,4.25,4.5,4.75,4.9000000000000004,5\r\n")),

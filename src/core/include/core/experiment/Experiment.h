@@ -28,9 +28,36 @@ struct ExperimentParameter {
     ParameterSource source;
 };
 
+struct ExperimentLookupParameter {
+    QString nameKey;
+    QString displayName;
+    LookupChoiceDistributionSpec source;
+};
+
+using LookupAlternativesValues = QHash<QString, LookupAlternatives>;
+
+struct ExperimentCaseInput {
+    SimulationLiteralValues literalValues;
+    QVector<SimulationRunLookupChoice> lookupChoices;
+
+    ExperimentCaseInput() = default;
+    ExperimentCaseInput(const SimulationLiteralValues &values) : literalValues(values) {}
+    double value(const QString &nameKey) const { return literalValues.value(nameKey); }
+    double &operator[](const QString &nameKey) { return literalValues[nameKey]; }
+    bool isEmpty() const { return literalValues.isEmpty() && lookupChoices.isEmpty(); }
+    operator const SimulationLiteralValues &() const { return literalValues; }
+    bool operator==(const ExperimentCaseInput &other) const
+    {
+        return literalValues == other.literalValues && lookupChoices == other.lookupChoices;
+    }
+    bool operator!=(const ExperimentCaseInput &other) const { return !(*this == other); }
+};
+
 struct ExperimentSpec {
     ExperimentMode mode = ExperimentMode::Independent;
     QVector<ExperimentParameter> parameters;
+    QVector<ExperimentLookupParameter> lookupParameters;
+    LookupAlternativesValues lookupAlternatives;
     QStringList targets;
     int sampleCount = 0;
     std::optional<quint32> designSeed;
@@ -39,7 +66,7 @@ struct ExperimentSpec {
 };
 
 struct ExperimentMatrix {
-    QVector<SimulationLiteralValues> cases;
+    QVector<ExperimentCaseInput> cases;
     std::optional<quint32> designSeed;
 };
 
@@ -62,6 +89,7 @@ struct ExperimentCase {
     int caseIndex = 0;
     quint32 caseRunSeed = 0;
     SimulationLiteralValues values;
+    QVector<SimulationRunLookupChoice> lookupChoices;
     std::shared_ptr<const SimulationRun> run;
     SimulationRunStatus status = SimulationRunStatus::Failed;
     QVector<ModelIssue> issues;

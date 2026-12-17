@@ -88,6 +88,10 @@ bool writeCases(const QString &path, const ExperimentSpec &spec, const Experimen
     QStringList headers {QStringLiteral("case_index"), QStringLiteral("status"), QStringLiteral("case_run_seed")};
     for (const ExperimentParameter &parameter : spec.parameters)
         headers.push_back(QStringLiteral("parameter:") + parameter.nameKey);
+    for (const ExperimentLookupParameter &parameter : spec.lookupParameters) {
+        headers.push_back(QStringLiteral("lookup:") + parameter.nameKey);
+        headers.push_back(QStringLiteral("lookup-name:") + parameter.nameKey);
+    }
     for (const QString &target : spec.targets)
         headers.push_back(QStringLiteral("target:") + target);
     if (!file.writeRow(headers, errorMessage))
@@ -96,6 +100,15 @@ bool writeCases(const QString &path, const ExperimentSpec &spec, const Experimen
         QStringList row {QString::number(item.caseIndex), statusName(item.status), QString::number(item.caseRunSeed)};
         for (const ExperimentParameter &parameter : spec.parameters)
             row.push_back(number(item.values.value(parameter.nameKey)));
+        for (const ExperimentLookupParameter &parameter : spec.lookupParameters) {
+            const SimulationRunLookupChoice *selected = nullptr;
+            for (const SimulationRunLookupChoice &choice : item.lookupChoices) {
+                if (choice.lookupNameKey == parameter.nameKey)
+                    selected = &choice;
+            }
+            row.push_back(selected ? selected->choiceKey : QString());
+            row.push_back(selected ? selected->choiceDisplayName : QString());
+        }
         for (const QString &target : spec.targets) {
             row.push_back(item.status == SimulationRunStatus::Completed && item.summaries.contains(target)
                 ? number(item.summaries.value(target).finalValue) : QString());

@@ -70,6 +70,16 @@ DistributionSpec lookupDistribution(DistributionKind kind, const QString &nameKe
     return result;
 }
 
+LookupChoiceDistributionSpec fixedChoice(const QString &choiceKey)
+{
+    return {FixedLookupChoice {choiceKey}};
+}
+
+LookupChoiceDistributionSpec weightedChoices(const QVector<LookupChoiceWeight> &choices)
+{
+    return {choices};
+}
+
 double unit(std::mt19937 &engine)
 {
     return static_cast<double>(engine()) / 4294967296.0;
@@ -134,6 +144,7 @@ private slots:
     void distributionTimeUnionAndInvalidSeries();
     void parameterDistributions();
     void tableDistributions();
+    void lookupChoiceDistributions();
 };
 
 void TestExperiment::independentMatrixAndExecution()
@@ -801,6 +812,100 @@ void TestExperiment::tableDistributions()
     }
     const ExperimentMatrixResult repeated = buildExperimentMatrix(experiment, {{"frequency", 0.0}, {"ecdf", 0.0}});
     QCOMPARE(matrix.matrix.cases, repeated.matrix.cases);
+}
+
+void TestExperiment::lookupChoiceDistributions()
+{
+    const auto low = LookupDefinition::create({0.0, 1.0}, {1.0, 1.0}, LookupKind::Continuous);
+    const auto high = LookupDefinition::create({0.0, 2.0}, {3.0, 3.0}, LookupKind::Continuous);
+    QVERIFY(low && high);
+    const auto alternatives = LookupAlternatives::create({
+        LookupAlternative(QStringLiteral("low"), QStringLiteral("Low"), *low),
+        LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *high)}, QStringLiteral("low"));
+    QVERIFY(alternatives);
+
+    ExperimentSpec spec;
+    spec.mode = ExperimentMode::MonteCarlo;
+    spec.sampleCount = 32;
+    spec.designSeed = 123;
+    spec.parameters = {{"rate", "Rate", DistributionSpec {DistributionKind::Fixed, {1.0}}}};
+    spec.lookupParameters = {{"scale", "Scale", weightedChoices({{QStringLiteral("low"), 1.0}, {QStringLiteral("high"), 1.0}})}};
+    spec.lookupAlternatives.insert(QStringLiteral("scale"), *alternatives);
+    const ExperimentMatrixResult matrix = buildExperimentMatrix(spec, {{"rate", 1.0}});
+    QVERIFY(matrix.issues.isEmpty());
+    QCOMPARE(matrix.matrix.cases.size(), 32);
+    std::mt19937 engine(123);
+    for (int index = 0; index < 32; ++index) {
+        const bool expectLow = unit(engine) < 0.5;
+        const auto &input = matrix.matrix.cases[index];
+        QCOMPARE(input.literalValues.value("rate"), 1.0);
+        QCOMPARE(input.lookupChoices.size(), 1);
+        QCOMPARE(input.lookupChoices.front().lookupNameKey, QStringLiteral("scale"));
+        QCOMPARE(input.lookupChoices.front().lookupDisplayName, QStringLiteral("Scale"));
+        const QString expectedChoice = expectLow ? QStringLiteral("low") : QStringLiteral("high");
+        const QString expectedDisplay = expectLow ? QStringLiteral("Low") : QStringLiteral("High");
+        QCOMPARE(input.lookupChoices.front().choiceKey, expectedChoice);
+        QCOMPARE(input.lookupChoices.front().choiceDisplayName, expectedDisplay);
+    }
+
+    spec.lookupParameters = {{"scale", "Scale", fixedChoice(QStringLiteral("missing"))}};
+    QVERIFY(!buildExperimentMatrix(spec, {{"rate", 1.0}}).issues.isEmpty());
+    spec.lookupParameters = {{"scale", "Scale", weightedChoices({{QStringLiteral("low"), 0.0}, {QStringLiteral("high"), 0.0}})}};
+    QVERIFY(!buildExperimentMatrix(spec, {{"rate", 1.0}}).issues.isEmpty());
+    spec.lookupParameters = {{"scale", "Scale", weightedChoices({{QStringLiteral("low"), 1.0}})}};
+    QVERIFY(!buildExperimentMatrix(spec, {{"rate", 1.0}}).issues.isEmpty());
+    spec.lookupParameters = {{"scale", "Scale", weightedChoices({{QStringLiteral("low"), -1.0}, {QStringLiteral("high"), 2.0}})}};
+    QVERIFY(!buildExperimentMatrix(spec, {{"rate", 1.0}}).issues.isEmpty());
+
+    Document document;
+    const EntityId input = document.createVariable(kDefaultViewId, ElementKind::Data);
+    document.rename(input, "input");
+    const auto series = DataSeries::create({0.0, 1.0}, {2.0, 4.0});
+    QVERIFY(series && document.setRawSeries(input, *series));
+    const EntityId scale = document.createLookup(kDefaultViewId);
+    document.rename(scale, "Scale");
+    QVERIFY(document.setLookupAlternatives(scale, *alternatives));
+    QVERIFY(document.setModelParameter(scale, true));
+    const EntityId rate = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    document.rename(rate, "rate");
+    document.setEquation(rate, "1");
+    const EntityId derived = document.createVariable(kDefaultViewId, ElementKind::Data);
+    document.rename(derived, "scaled");
+    document.setEquation(derived, "\"Scale\"(input) * input");
+    const EntityId output = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    document.rename(output, "output");
+    document.setEquation(output, "scaled + rate");
+    const EntityId direct = document.createVariable(kDefaultViewId, ElementKind::Variable);
+    document.rename(direct, "direct");
+    document.setEquation(direct, "\"Scale\"(TIME) * 10");
+    document.setSimulationSettings({0.0, 1.0, 1.0, 1.0});
+    const SimulationCompileResult compiled = compileSimulation(document);
+    QVERIFY(compiled.plan);
+
+    spec.sampleCount = 24;
+    spec.runSeed = 42;
+    spec.targets = QStringList {QStringLiteral("output"), QStringLiteral("direct")};
+    spec.parameters = {{"rate", "Rate", lookupDistribution(DistributionKind::PiecewisePdf, QStringLiteral("scale"))}};
+    spec.distributionTables = distributionTableValues(document);
+    spec.lookupParameters = {{"scale", "Scale", weightedChoices({{QStringLiteral("low"), 1.0}, {QStringLiteral("high"), 1.0}})}};
+    const ExperimentResult result = evaluateExperiment(*compiled.plan, *compiled.dataSnapshot, *compiled.dataOptions,
+        *compiled.lookupValues, spec, {{"rate", 1.0}});
+    QCOMPARE(result.status, SimulationRunStatus::Completed);
+    QCOMPARE(result.cases.size(), 24);
+    QSet<QString> observed;
+    for (const ExperimentCase &item : result.cases) {
+        QCOMPARE(item.status, SimulationRunStatus::Completed);
+        QCOMPARE(item.lookupChoices.size(), 1);
+        const QString choice = item.lookupChoices.front().choiceKey;
+        observed.insert(choice);
+        QCOMPARE(item.run->lookupChoices(), item.lookupChoices);
+        const double factor = choice == QStringLiteral("low") ? 1.0 : 3.0;
+        QCOMPARE(item.run->series("output"), (QVector<double> {2.0 * factor + item.values.value("rate"),
+            4.0 * factor + item.values.value("rate")}));
+        QCOMPARE(item.run->series("direct"), (QVector<double> {10.0 * factor, 10.0 * factor}));
+        QVERIFY(item.values.value("rate") >= 0.0 && item.values.value("rate") <= (choice == QStringLiteral("low") ? 1.0 : 2.0));
+    }
+    QCOMPARE(observed, (QSet<QString> {QStringLiteral("low"), QStringLiteral("high")}));
 }
 
 } // namespace

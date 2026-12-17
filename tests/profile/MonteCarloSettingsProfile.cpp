@@ -29,6 +29,14 @@ int main(int argc, char **argv)
     const auto definition = LookupDefinition::create({0.0, 1.0, 2.0}, {0.0, 1.0, 0.0}, LookupKind::Continuous);
     if (!definition || !document.setLookup(pdf, definition))
         return 3;
+    const EntityId scenario = document.createLookup(kDefaultViewId);
+    document.rename(scenario, "scenario");
+    const auto alternatives = LookupAlternatives::create({
+        LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *definition),
+        LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *definition)}, QStringLiteral("base"));
+    if (!alternatives || !document.setLookupAlternatives(scenario, *alternatives)
+        || !document.setModelParameter(scenario, true))
+        return 3;
     DistributionSpec reference;
     reference.kind = DistributionKind::PiecewisePdf;
     reference.parameters = {1.0, 0.0};
@@ -39,6 +47,8 @@ int main(int argc, char **argv)
     inlineTable.parameters = {1.0, 0.0};
     inlineTable.table = DistributionTable {{0.8, 1.0, 1.2}, {0.25, 0.75, 1.0}};
     settings.parameters.insert(QStringLiteral("rate1"), inlineTable);
+    settings.lookupParameters.insert(QStringLiteral("scenario"), LookupChoiceDistributionSpec {
+        WeightedLookupChoices {{QStringLiteral("base"), 1.0}, {QStringLiteral("high"), 3.0}}});
     if (!document.setMonteCarloSettings(settings))
         return 4;
 

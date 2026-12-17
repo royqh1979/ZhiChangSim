@@ -281,6 +281,16 @@ private:
     quint64 m_generation;
 };
 
+LookupAlternativesValues experimentLookupAlternatives(const Document &document)
+{
+    LookupAlternativesValues result;
+    for (const ModelElement &element : document.model().elements()) {
+        if (element.kind() == ElementKind::Lookup)
+            result.insert(element.nameKey(), static_cast<const Lookup &>(element).alternatives());
+    }
+    return result;
+}
+
 QByteArray fileHash(const QString &path)
 {
     QFile file(path);
@@ -568,6 +578,7 @@ bool SimulationController::startExperiment(const ExperimentSpec &spec, const QSt
     m_taskKind = TaskKind::Experiment;
     ExperimentSpec resolvedSpec = spec;
     resolvedSpec.distributionTables = distributionTableValues(m_documentController->document());
+    resolvedSpec.lookupAlternatives = experimentLookupAlternatives(m_documentController->document());
     auto request = std::make_shared<ExperimentRunRequest>(m_cachedPlan, m_cachedDataSnapshot, m_cachedDataOptions, m_cachedLookupValues,
         std::move(resolvedSpec), currentLiteralValues(m_documentController->document()));
     m_cancelRequested = std::make_shared<std::atomic_bool>(false);
@@ -598,6 +609,7 @@ std::shared_ptr<const ExperimentResult> SimulationController::runExperimentSync(
     m_taskKind = TaskKind::Experiment;
     ExperimentSpec resolvedSpec = spec;
     resolvedSpec.distributionTables = distributionTableValues(m_documentController->document());
+    resolvedSpec.lookupAlternatives = experimentLookupAlternatives(m_documentController->document());
     const auto request = std::make_shared<ExperimentRunRequest>(m_cachedPlan, m_cachedDataSnapshot, m_cachedDataOptions, m_cachedLookupValues,
         std::move(resolvedSpec), currentLiteralValues(m_documentController->document()));
     m_cancelRequested = std::make_shared<std::atomic_bool>(false);

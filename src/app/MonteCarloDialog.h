@@ -45,6 +45,8 @@ private:
     QPointer<DocumentController> m_document;
     QPointer<SimulationController> m_simulation;
     QTableWidget *m_parameters;
+    QTableWidget *m_lookupParameters;
+    QTableWidget *m_selectedParameters = nullptr;
     QSpinBox *m_sampleCount;
     QPushButton *m_removeInvalid;
     QTabWidget *m_pages;

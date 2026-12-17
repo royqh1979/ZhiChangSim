@@ -86,6 +86,7 @@ private slots:
     void configurationAndResults();
     void zeroParameterInternalRandom();
     void lookupParameterIsNotNumericDistribution();
+    void lookupChoiceConfiguration();
     void parameterDialogAcceptAndCancel();
     void tableDistributionSources();
     void plotLabelsAndAxisRanges();
@@ -237,6 +238,96 @@ void TestMonteCarloDialog::lookupParameterIsNotNumericDistribution()
     auto *parameters = dialog.findChild<QTableWidget *>(QStringLiteral("parametersTable"));
     QVERIFY(parameters);
     QCOMPARE(parameters->rowCount(), 0);
+    auto *lookupParameters = dialog.findChild<QTableWidget *>(QStringLiteral("lookupParametersTable"));
+    QVERIFY(lookupParameters);
+    QCOMPARE(lookupParameters->rowCount(), 1);
+    auto *kind = qobject_cast<QComboBox *>(lookupParameters->cellWidget(0, 1));
+    QVERIFY(kind);
+    QCOMPARE(kind->currentText(), QStringLiteral("Fixed"));
+}
+
+void TestMonteCarloDialog::lookupChoiceConfiguration()
+{
+    DocumentController document;
+    SimulationController simulation(&document);
+    createModel(document);
+    const EntityId scale = document.createLookup(QPointF());
+    document.renameElement(scale, "Scale");
+    const auto low = LookupDefinition::create({0.0, 1.0}, {1.0, 1.0}, LookupKind::Continuous);
+    const auto high = LookupDefinition::create({0.0, 1.0}, {3.0, 3.0}, LookupKind::Continuous);
+    QVERIFY(low && high);
+    const auto alternatives = LookupAlternatives::create({
+        LookupAlternative(QStringLiteral("low"), QStringLiteral("Low"), *low),
+        LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *high)}, QStringLiteral("low"));
+    QVERIFY(alternatives);
+    QVERIFY(document.setLookupAlternatives(scale, *alternatives));
+    QVERIFY(document.setModelParameter(scale, true));
+    const ModelElement *output = document.document().findByName("output");
+    QVERIFY(output);
+    document.setEquation(output->id(), "\"Scale\"(TIME) * rate");
+
+    MonteCarloDialog dialog(&document, &simulation);
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    auto *lookupParameters = dialog.findChild<QTableWidget *>(QStringLiteral("lookupParametersTable"));
+    QVERIFY(lookupParameters);
+    QCOMPARE(lookupParameters->rowCount(), 1);
+    auto *kind = qobject_cast<QComboBox *>(lookupParameters->cellWidget(0, 1));
+    auto *editor = lookupParameters->cellWidget(0, 2);
+    QVERIFY(kind && editor);
+    kind->setCurrentIndex(1);
+    auto *button = editor->findChild<QToolButton *>(QStringLiteral("editLookupChoiceParameters"));
+    QVERIFY(button);
+    QTimer::singleShot(0, editor, []() {
+        auto *choiceDialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        QVERIFY(choiceDialog);
+        auto *lowWeight = choiceDialog->findChild<NumericSpinBox *>(QStringLiteral("lookupChoiceWeight0"));
+        auto *highWeight = choiceDialog->findChild<NumericSpinBox *>(QStringLiteral("lookupChoiceWeight1"));
+        QVERIFY(lowWeight && highWeight);
+        lowWeight->setValue(1.0);
+        highWeight->setValue(3.0);
+        choiceDialog->accept();
+    });
+    button->click();
+    LookupChoiceDistributionSpec configured = document.document().monteCarloSettings().lookupParameters.value(QStringLiteral("scale"));
+    const auto *weights = std::get_if<WeightedLookupChoices>(&configured.source);
+    QVERIFY(weights && weights->size() == 2);
+    QCOMPARE((*weights)[0].weight, 1.0);
+    QCOMPARE((*weights)[1].weight, 3.0);
+
+    document.undoStack().undo();
+    configured = document.document().monteCarloSettings().lookupParameters.value(QStringLiteral("scale"));
+    weights = std::get_if<WeightedLookupChoices>(&configured.source);
+    QVERIFY(weights && (*weights)[0].weight == 1.0 && (*weights)[1].weight == 1.0);
+    document.undoStack().undo();
+    configured = document.document().monteCarloSettings().lookupParameters.value(QStringLiteral("scale"));
+    QVERIFY(std::holds_alternative<FixedLookupChoice>(configured.source));
+    document.undoStack().redo();
+    document.undoStack().redo();
+    configured = document.document().monteCarloSettings().lookupParameters.value(QStringLiteral("scale"));
+    weights = std::get_if<WeightedLookupChoices>(&configured.source);
+    QVERIFY(weights && (*weights)[1].weight == 3.0);
+
+    QTimer::singleShot(0, editor, []() {
+        auto *choiceDialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        QVERIFY(choiceDialog);
+        choiceDialog->findChild<NumericSpinBox *>(QStringLiteral("lookupChoiceWeight1"))->setValue(1.0);
+        choiceDialog->reject();
+    });
+    button->click();
+    configured = document.document().monteCarloSettings().lookupParameters.value(QStringLiteral("scale"));
+    weights = std::get_if<WeightedLookupChoices>(&configured.source);
+    QVERIFY(weights && (*weights)[1].weight == 3.0);
+
+    dialog.findChild<QSpinBox *>(QStringLiteral("sampleCount"))->setValue(32);
+    dialog.findChild<QPushButton *>(QStringLiteral("monteCarloStart"))->click();
+    QCOMPARE(simulation.status(), SimulationSessionStatus::Completed);
+    auto *summary = dialog.findChild<QTableWidget *>(QStringLiteral("monteCarloSummary"));
+    QVERIFY(summary && summary->rowCount() == 11);
+    dialog.findChild<QComboBox *>(QStringLiteral("monteCarloTarget"))->setCurrentText(QStringLiteral("output"));
+    const double mean = summary->item(1, 1)->text().toDouble();
+    QVERIFY(mean >= 2.0 && mean <= 6.0);
+    QVERIFY(mean > 2.0);
 }
 
 void TestMonteCarloDialog::parameterDialogAcceptAndCancel()

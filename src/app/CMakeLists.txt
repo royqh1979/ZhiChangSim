@@ -46,6 +46,8 @@ add_library(qds-editor STATIC
     LoopAnalysisDialog.h
     LookupChoicePresentation.cpp
     LookupChoicePresentation.h
+    LookupChoiceDistributionEditor.cpp
+    LookupChoiceDistributionEditor.h
     DefinitionEditorDialogs.cpp
     DefinitionEditorDialogs.h
     DocumentController.cpp

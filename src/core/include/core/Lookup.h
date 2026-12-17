@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QString>
 #include <QVector>
 
@@ -118,17 +119,25 @@ public:
         return index < static_cast<std::size_t>(m_values.size()) ? &m_values[static_cast<int>(index)] : nullptr;
     }
 
-    bool operator==(const SimulationLookupValues &other) const { return m_values == other.m_values; }
+    std::shared_ptr<const SimulationLookupValues> withChoices(const QHash<QString, QString> &choiceKeys,
+        const QHash<QString, LookupAlternatives> &alternatives) const;
+
+    bool operator==(const SimulationLookupValues &other) const
+    {
+        return m_nameKeys == other.m_nameKeys && m_values == other.m_values;
+    }
     bool operator!=(const SimulationLookupValues &other) const { return !(*this == other); }
 
 private:
     friend std::shared_ptr<const SimulationLookupValues> prepareSimulationLookupValues(
         const SimulationPlan &plan, const Document &document);
-    explicit SimulationLookupValues(QVector<LookupDefinition> values)
-        : m_values(std::move(values))
+    explicit SimulationLookupValues(QVector<QString> nameKeys, QVector<LookupDefinition> values)
+        : m_nameKeys(std::move(nameKeys))
+        , m_values(std::move(values))
     {
     }
 
+    QVector<QString> m_nameKeys;
     QVector<LookupDefinition> m_values;
 };
 

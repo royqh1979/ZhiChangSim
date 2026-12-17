@@ -1704,6 +1704,12 @@ bool Document::rename(EntityId id, const QString &displayName)
         if (reference && reference->nameKey == oldNameKey)
             reference->nameKey = model->nameKey();
     }
+    auto lookupSetting = m_monteCarloSettings.lookupParameters.find(oldNameKey);
+    if (lookupSetting != m_monteCarloSettings.lookupParameters.end()) {
+        const LookupChoiceDistributionSpec value = lookupSetting.value();
+        m_monteCarloSettings.lookupParameters.erase(lookupSetting);
+        m_monteCarloSettings.lookupParameters.insert(model->nameKey(), value);
+    }
     return true;
 }
 
@@ -2089,6 +2095,12 @@ bool Document::setMonteCarloSettings(const MonteCarloSettings &settings)
         const ModelElement *parameter = findByNameKey(it.key());
         if (!parameter || !isModelParameter(parameter->id())
             || !validateDistributionSpec(it.value(), lookupTables).isEmpty())
+            return false;
+    }
+    for (auto it = settings.lookupParameters.constBegin(); it != settings.lookupParameters.constEnd(); ++it) {
+        const ModelElement *parameter = findByNameKey(it.key());
+        if (!parameter || parameter->kind() != ElementKind::Lookup || !isModelParameter(parameter->id())
+            || !validateLookupChoiceDistributionSpec(it.value(), static_cast<const Lookup *>(parameter)->alternatives()).isEmpty())
             return false;
     }
     m_monteCarloSettings = settings;

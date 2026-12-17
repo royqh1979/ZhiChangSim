@@ -4108,14 +4108,35 @@ std::shared_ptr<const SimulationLookupValues> prepareSimulationLookupValues(
     const SimulationPlan &plan, const Document &document)
 {
     QVector<LookupDefinition> values;
+    QVector<QString> nameKeys;
     values.reserve(planData(plan).m_lookupLayouts.size());
+    nameKeys.reserve(planData(plan).m_lookupLayouts.size());
     for (const LookupLayout &layout : planData(plan).m_lookupLayouts) {
         const ModelElement *element = document.findByNameKey(layout.nameKey);
         if (!element || !element->lookup())
             return {};
         values.push_back(*element->lookup());
+        nameKeys.push_back(layout.nameKey);
     }
-    return std::shared_ptr<const SimulationLookupValues>(new SimulationLookupValues(std::move(values)));
+    return std::shared_ptr<const SimulationLookupValues>(new SimulationLookupValues(std::move(nameKeys), std::move(values)));
+}
+
+std::shared_ptr<const SimulationLookupValues> SimulationLookupValues::withChoices(
+    const QHash<QString, QString> &choiceKeys, const QHash<QString, LookupAlternatives> &alternatives) const
+{
+    QVector<LookupDefinition> selected = m_values;
+    for (auto it = choiceKeys.constBegin(); it != choiceKeys.constEnd(); ++it) {
+        const auto definitions = alternatives.constFind(it.key());
+        if (definitions == alternatives.constEnd())
+            return {};
+        const LookupAlternative *choice = definitions->find(it.value());
+        if (!choice)
+            return {};
+        const int index = m_nameKeys.indexOf(it.key());
+        if (index >= 0)
+            selected[index] = choice->definition();
+    }
+    return std::shared_ptr<const SimulationLookupValues>(new SimulationLookupValues(m_nameKeys, std::move(selected)));
 }
 
 SimulationDataPreparationResult prepareSimulationDataSnapshot(const SimulationPlan &plan, const Document &document,

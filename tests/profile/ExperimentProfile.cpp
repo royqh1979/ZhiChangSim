@@ -173,8 +173,14 @@ int profileTableDistributions(int iterations, int steps, int literalCount, int t
     const auto addTable = [&fixture](const QString &name, const QVector<double> &y) {
         const EntityId id = fixture.document.createLookup(kDefaultViewId);
         fixture.document.rename(id, name);
-        const auto definition = LookupDefinition::create({0.8, 1.0, 1.2}, y, LookupKind::Continuous);
-        return definition && fixture.document.setLookup(id, *definition);
+        const auto base = LookupDefinition::create({0.8, 1.0, 1.2}, y, LookupKind::Continuous);
+        const auto high = LookupDefinition::create({0.4, 0.8, 1.6}, y, LookupKind::Continuous);
+        if (!base || !high)
+            return false;
+        const auto alternatives = LookupAlternatives::create({
+            LookupAlternative(QStringLiteral("base"), QStringLiteral("Base"), *base),
+            LookupAlternative(QStringLiteral("high"), QStringLiteral("High"), *high)}, QStringLiteral("base"));
+        return alternatives && fixture.document.setLookupAlternatives(id, *alternatives);
     };
     if (!addTable(QStringLiteral("frequency_table"), {1.0, 2.0, 1.0})
         || !addTable(QStringLiteral("ecdf_table"), {0.25, 0.75, 1.0})
@@ -185,6 +191,14 @@ int profileTableDistributions(int iterations, int steps, int literalCount, int t
     inlineSpec.runSeed = 123456;
     ExperimentSpec referenceSpec = inlineSpec;
     referenceSpec.distributionTables = distributionTableValues(fixture.document);
+    ExperimentSpec choiceSpec = referenceSpec;
+    for (const ModelElement &element : fixture.document.model().elements()) {
+        if (element.kind() == ElementKind::Lookup) {
+            choiceSpec.lookupAlternatives.insert(element.nameKey(), static_cast<const Lookup &>(element).alternatives());
+            choiceSpec.lookupParameters.push_back({element.nameKey(), element.displayName(), LookupChoiceDistributionSpec {
+                WeightedLookupChoices {{QStringLiteral("base"), 1.0}, {QStringLiteral("high"), 1.0}}}});
+        }
+    }
     const DistributionKind kinds[] {DistributionKind::FrequencyTable, DistributionKind::Ecdf, DistributionKind::PiecewisePdf};
     const QString names[] {QStringLiteral("frequency_table"), QStringLiteral("ecdf_table"), QStringLiteral("pdf_table")};
     const DistributionTable tables[] {
@@ -205,10 +219,10 @@ int profileTableDistributions(int iterations, int steps, int literalCount, int t
     const int caseCount = inlineSpec.sampleCount;
     const qint64 storedSeriesValues = static_cast<qint64>(caseCount)
         * fixture.compiled.plan->outputVariables().size() * (steps + 1);
-    QVector<SimulationLiteralValues> inlineCases;
+    QVector<ExperimentCaseInput> inlineCases;
     double expectedMatrixChecksum = 0.0;
-    const ExperimentSpec variants[] {inlineSpec, referenceSpec};
-    for (int variant = 0; variant < 2; ++variant) {
+    const ExperimentSpec variants[] {inlineSpec, referenceSpec, choiceSpec};
+    for (int variant = 0; variant < 3; ++variant) {
         const ExperimentSpec &spec = variants[variant];
         double matrixChecksum = 0.0;
         QElapsedTimer timer;
@@ -221,6 +235,18 @@ int profileTableDistributions(int iterations, int steps, int literalCount, int t
                 inlineCases = matrix.matrix.cases;
             if (variant == 1 && iteration == 0 && matrix.matrix.cases != inlineCases)
                 return 23;
+            if (variant == 2 && iteration == 0) {
+                int choiceCount = 0;
+                QSet<QString> observed;
+                for (const ExperimentCaseInput &input : matrix.matrix.cases) {
+                    choiceCount += input.lookupChoices.size();
+                    for (const SimulationRunLookupChoice &choice : input.lookupChoices)
+                        observed.insert(choice.choiceKey);
+                }
+                if (choiceCount != caseCount * 3 || !observed.contains(QStringLiteral("base"))
+                    || !observed.contains(QStringLiteral("high")))
+                    return 27;
+            }
             for (const SimulationLiteralValues &values : matrix.matrix.cases)
                 for (const ExperimentParameter &parameter : spec.parameters)
                     matrixChecksum += values.value(parameter.nameKey);
@@ -228,7 +254,7 @@ int profileTableDistributions(int iterations, int steps, int literalCount, int t
         const qint64 matrixNs = timer.nsecsElapsed();
         if (variant == 0)
             expectedMatrixChecksum = matrixChecksum;
-        else if (matrixChecksum != expectedMatrixChecksum)
+        else if (variant == 1 && matrixChecksum != expectedMatrixChecksum)
             return 24;
 
         double resultChecksum = 0.0;
@@ -260,7 +286,7 @@ int profileTableDistributions(int iterations, int steps, int literalCount, int t
             }
         }
         const qint64 totalNs = timer.nsecsElapsed();
-        out << (variant == 0 ? "monte_carlo_table_inline" : "monte_carlo_table_lookup") << ','
+        out << (variant == 0 ? "monte_carlo_table_inline" : variant == 1 ? "monte_carlo_table_lookup" : "monte_carlo_lookup_choices") << ','
             << iterations << ',' << steps << ',' << literalCount << ',' << targetCount << ','
             << caseCount << ',' << caseCount << ',' << static_cast<double>(matrixNs) / iterations << ','
             << static_cast<double>(totalNs) / iterations << ",0,0,0,"
