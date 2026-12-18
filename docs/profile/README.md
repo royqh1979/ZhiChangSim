@@ -70,6 +70,7 @@ python tests/profile/check_random_samples.py random-samples.csv
 
 结果记录：
 
+- [双语离线文档站点](user-documentation.md)：MkDocs 双语构建、23 页/79 文件、613 链接、离线浏览器与功能覆盖验收。
 - [MinGW 静态 MSI 与离线文档](mingw-static-build.md)：干净构建分阶段耗时、编译/链接计数、四份 HTML、144 个函数名称、MSI 字节与解包链接。
 - [主要功能示例](examples.md)：13 个正式 QDS 的真实打开、外部数据加载、编译、Run 次数、样本数和 checksum。
 - [核心与编辑器架构基线](sfd-item-architecture.md)。

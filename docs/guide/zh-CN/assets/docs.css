@@ -1,0 +1,43 @@
+:root {
+  --md-primary-fg-color: #175c5b;
+  --md-primary-fg-color--light: #287775;
+  --md-primary-fg-color--dark: #0d4242;
+  --md-accent-fg-color: #a74c28;
+}
+
+.md-typeset {
+  font-family: "Segoe UI", "Microsoft YaHei UI", "Noto Sans CJK SC", sans-serif;
+  font-size: 0.85rem;
+  line-height: 1.72;
+}
+
+.md-typeset h1,
+.md-typeset h2,
+.md-typeset h3 {
+  color: #153f46;
+  font-weight: 650;
+}
+
+.md-typeset table:not([class]) {
+  font-size: 0.76rem;
+}
+
+.md-typeset img {
+  border: 1px solid #c8d4d5;
+  border-radius: 4px;
+  box-shadow: 0 2px 10px rgb(20 50 55 / 12%);
+}
+
+.md-header,
+.md-tabs {
+  background-color: #175c5b;
+}
+
+@media print {
+  .md-header,
+  .md-sidebar,
+  .md-footer,
+  .md-top {
+    display: none;
+  }
+}

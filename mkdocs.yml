@@ -1,0 +1,78 @@
+site_name: ZhiChangSim User Guide
+site_description: Offline bilingual guide to system dynamics modeling and analysis with ZhiChangSim
+docs_dir: docs/guide
+use_directory_urls: false
+strict: true
+validation:
+  links:
+    not_found: info
+    unrecognized_links: info
+
+theme:
+  name: material
+  language: en
+  font: false
+  features:
+    - navigation.sections
+    - navigation.top
+    - toc.follow
+    - content.code.copy
+  palette:
+    primary: teal
+    accent: deep orange
+
+plugins:
+  - i18n:
+      docs_structure: folder
+      fallback_to_default: true
+      reconfigure_material: true
+      languages:
+        - locale: en
+          name: English
+          default: true
+          site_name: ZhiChangSim User Guide
+        - locale: zh-CN
+          name: 中文
+          site_name: 知常仿真用户指南
+          theme:
+            language: zh
+          nav_translations:
+            Home: 首页
+            User Guide: 用户指南
+            "Overview and features": 功能总览
+            "Modeling and diagrams": 建模与图形
+            "Parameters and interaction": 参数与交互
+            "Runs and results": 运行与结果
+            "Causal and model analysis": 因果与模型分析
+            "Distribution and sensitivity": 分布与敏感性
+            "Lookup, Data, and arrays": 查表、数据与数组
+            "Advanced modeling": 高级建模
+            Troubleshooting: 故障排查
+            "Modeling Language Reference": 建模语言参考
+
+markdown_extensions:
+  - admonition
+  - tables
+  - fenced_code
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.highlight
+  - toc:
+      permalink: true
+
+extra_css:
+  - assets/docs.css
+
+nav:
+  - Home: index.md
+  - User Guide:
+      - Overview and features: user-guide.md
+      - Modeling and diagrams: modeling.md
+      - Parameters and interaction: parameters.md
+      - Runs and results: runs.md
+      - Causal and model analysis: causal-analysis.md
+      - Distribution and sensitivity: experiments.md
+      - Lookup, Data, and arrays: data-arrays.md
+      - Advanced modeling: advanced.md
+      - Troubleshooting: troubleshooting.md
+  - Modeling Language Reference: modeling-reference.md

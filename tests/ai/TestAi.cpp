@@ -220,6 +220,18 @@ void TestAi::helpCatalogAndSearch()
     }
     QVERIFY2(missingEnglish.isEmpty(), qPrintable(missingEnglish.join(QStringLiteral(", "))));
     QVERIFY2(missingChinese.isEmpty(), qPrintable(missingChinese.join(QStringLiteral(", "))));
+    for (const QString &language : {QStringLiteral("en"), QStringLiteral("zh-CN")}) {
+        QFile reference(QStringLiteral(QDS_SOURCE_DIR) + QStringLiteral("/docs/guide/") + language
+            + QStringLiteral("/modeling-reference.md"));
+        QVERIFY(reference.open(QIODevice::ReadOnly));
+        const QString content = QString::fromUtf8(reference.readAll());
+        QStringList missing;
+        for (const QString &function : functions) {
+            if (!content.contains(function, Qt::CaseInsensitive))
+                missing.push_back(function);
+        }
+        QVERIFY2(missing.isEmpty(), qPrintable(language + QStringLiteral(": ") + missing.join(QStringLiteral(", "))));
+    }
 
     result = library.getHelp({{QStringLiteral("topicId"), QStringLiteral("elements.stock-flow")}});
     QVERIFY(result.succeeded());

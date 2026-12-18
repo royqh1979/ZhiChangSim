@@ -1,6 +1,6 @@
 # 中英文人类文档站点与 Help 入口设计
 
-状态：已定稿，MkDocs 站点与内容扩充待实施；现有 Pandoc 四页文档已实现。人类手册与 [AI Domain Help](ai-domain-help.md) 不再强求 prose 相同：前者重理解、任务与排错，后者重契约、约束与上下文效率。安装交付见 [MinGW 静态 Windows NSIS 安装包](mingw-static-build.md)。
+状态：MkDocs 双语站点、完整功能介绍、分章指南、效应图示例与离线验收已实现；旧 Pandoc 出口将在 NSIS 打包阶段移除。人类手册与 [AI Domain Help](ai-domain-help.md) 不再强求 prose 相同：前者重理解、任务与排错，后者重契约、约束与上下文效率。安装交付见 [MinGW 静态 Windows NSIS 安装包](mingw-static-build.md)。
 
 ## 1. 工具链与离线站点
 

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 人类文档迁移为 MkDocs Material 双语离线站点：左侧可折叠目录、顶部中英文切换和 23 个本地 HTML 页面；用户指南新增完整功能总览及建模、参数交互、Run、因果图、分布/敏感性、数据数组、高级建模与排错分章。Workforce–Inventory 示例补齐因果树/使用树、真实因果链、原因图和完整 PNG 导出步骤；全部本地链接、函数名称和 file:// 浏览器展示经过专项验证。
 - AI `tools/list` 现为全部 28 个工具提供独立 JSON Schema 2020-12 input/output 契约：统一注册表内嵌共享 `$defs`、必填字段、枚举和 28 个示例，完整描述 13 类原子编辑及 Run/Monte Carlo/Sensitivity/模型解释/渲染结果；删除通用空 Schema 占位。提供静态规范校验和真实 MCP 全工具响应校验，不改变既有合法调用和业务校验职责。
 - AI 应用新增 `list_help_topics` 与 `get_help`：16 个中英文精简主题内嵌于 `zhichangsim-ai`，支持关键词目录、相关工具/示例、12000 字符 Markdown 块分页和绑定版本/主题/语言的游标；覆盖全部核心注册函数名、非法参数与失效游标诊断，Help 不需要文档句柄且不修改 Document、Run 或 revision。Modeling skill 增加陌生概念先查 Help 的工作流。
 - 新增 MinGW 静态 Windows MSI 构建脚本：使用显式 MinGW、静态 Qt 5、WiX v3 与 Pandoc 工具链构建 GUI/AI Release，检查真实 PE 运行时依赖，并通过统一 CMake install/CPack 配置生成含两个应用、LICENSE、开始菜单快捷方式、中英文离线指南、正式 examples/伴生数据和通用 modeling skill 的 MSI。
