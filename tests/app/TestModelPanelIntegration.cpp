@@ -29,6 +29,7 @@ private slots:
     void nonemptyCategoriesAndSearch();
     void unifiedNewDefinitionsAndCancel();
     void mimeDropAndRepeatNoOp();
+    void editingHistoryAndClipboardKeepPanelAndSceneConsistent();
     void showFlowCloudLayersAndFailure();
     void addToViewCloudConfirmation();
 };
@@ -167,6 +168,64 @@ void TestModelPanelIntegration::mimeDropAndRepeatNoOp()
     QDropEvent flowDrop(position, Qt::CopyAction, &invalid, Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(view->viewport(), &flowDrop);
     QVERIFY(!controller->document().view(kDefaultViewId).isProjected(flow));
+}
+
+void TestModelPanelIntegration::editingHistoryAndClipboardKeepPanelAndSceneConsistent()
+{
+    DocumentController controller;
+    DiagramScene scene(&controller);
+    ModelPanel panel(&controller);
+    auto *tree = panel.findChild<QTreeWidget *>(QStringLiteral("modelTree"));
+    QVERIFY(tree);
+    const auto itemFor = [tree](EntityId id) -> QTreeWidgetItem * {
+        for (int category = 0; category < tree->topLevelItemCount(); ++category) {
+            QTreeWidgetItem *parent = tree->topLevelItem(category);
+            for (int row = 0; row < parent->childCount(); ++row) {
+                QTreeWidgetItem *item = parent->child(row);
+                if (item->data(0, Qt::UserRole).toULongLong() == id)
+                    return item;
+            }
+        }
+        return nullptr;
+    };
+
+    const EntityId stock = controller.createVariable(ElementKind::Stock, QPointF());
+    controller.renameElement(stock, QStringLiteral("Alpha"));
+    QVERIFY(itemFor(stock));
+    controller.renameElement(stock, QStringLiteral("Zulu"));
+    QCOMPARE(itemFor(stock)->text(0), QStringLiteral("Zulu"));
+    controller.undoStack().undo();
+    QCOMPARE(itemFor(stock)->text(0), QStringLiteral("Alpha"));
+    controller.undoStack().redo();
+    QCOMPARE(itemFor(stock)->text(0), QStringLiteral("Zulu"));
+
+    const ClipboardData clipboard = controller.copyElements({stock});
+    const QVector<EntityId> pasted = controller.pasteClipboard(clipboard, QPointF(200.0, 100.0));
+    QCOMPARE(pasted.size(), 1);
+    QVERIFY(pasted.front() != stock);
+    const auto *copy = static_cast<const ModelElement *>(controller.document().find(pasted.front()));
+    QVERIFY(itemFor(pasted.front()));
+    QCOMPARE(itemFor(pasted.front())->text(0), copy->displayName());
+    QVERIFY(scene.item(pasted.front()));
+    controller.undoStack().undo();
+    QVERIFY(!controller.document().find(pasted.front()));
+    QVERIFY(!itemFor(pasted.front()));
+    QVERIFY(!scene.item(pasted.front()));
+    controller.undoStack().redo();
+    QVERIFY(controller.document().find(pasted.front()));
+    QVERIFY(itemFor(pasted.front()));
+    QVERIFY(scene.item(pasted.front()));
+
+    controller.removeElements({stock});
+    QVERIFY(!itemFor(stock));
+    QVERIFY(!scene.item(stock));
+    controller.undoStack().undo();
+    QVERIFY(itemFor(stock));
+    QCOMPARE(itemFor(stock)->text(0), QStringLiteral("Zulu"));
+    QVERIFY(scene.item(stock));
+    controller.undoStack().redo();
+    QVERIFY(!itemFor(stock));
+    QVERIFY(!scene.item(stock));
 }
 
 void TestModelPanelIntegration::showFlowCloudLayersAndFailure()
