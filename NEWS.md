@@ -5,7 +5,7 @@
 - 人类文档迁移为 MkDocs Material 双语离线站点：左侧可折叠目录、顶部中英文切换和 23 个本地 HTML 页面；用户指南新增完整功能总览及建模、参数交互、Run、因果图、分布/敏感性、数据数组、高级建模与排错分章。Workforce–Inventory 示例补齐因果树/使用树、真实因果链、原因图和完整 PNG 导出步骤；全部本地链接、函数名称和 file:// 浏览器展示经过专项验证。
 - AI `tools/list` 现为全部 28 个工具提供独立 JSON Schema 2020-12 input/output 契约：统一注册表内嵌共享 `$defs`、必填字段、枚举和 28 个示例，完整描述 13 类原子编辑及 Run/Monte Carlo/Sensitivity/模型解释/渲染结果；删除通用空 Schema 占位。提供静态规范校验和真实 MCP 全工具响应校验，不改变既有合法调用和业务校验职责。
 - AI 应用新增 `list_help_topics` 与 `get_help`：16 个中英文精简主题内嵌于 `zhichangsim-ai`，支持关键词目录、相关工具/示例、12000 字符 Markdown 块分页和绑定版本/主题/语言的游标；覆盖全部核心注册函数名、非法参数与失效游标诊断，Help 不需要文档句柄且不修改 Document、Run 或 revision。Modeling skill 增加陌生概念先查 Help 的工作流。
-- Windows 发行迁移为单个 NSIS Setup.exe：MinGW/静态 Qt 5 构建并检查真实 PE 依赖，MkDocs 生成双语站点，CMake install 形成唯一载荷暂存目录。安装器提供启动中文/English 选择、Segoe UI 10pt 和高 DPI 支持，包含两个应用、最终用户 README、双语文档、examples/伴生数据及 modeling skill；升级受控移除旧程序，卸载按暂存文件清单逐项删除并仅清理空目录，不递归清空用户可能复用的安装目录。构建不自动执行安装器，不再维护 MSI/WiX/Pandoc 出口。
+- Windows 发行迁移为单个 NSIS Setup.exe：MinGW/静态 Qt 5 构建并检查真实 PE 依赖，MkDocs 生成双语站点，CMake install 形成唯一载荷暂存目录。安装器提供大字体中文/English 启动选择、中文 Microsoft YaHei UI/英文 Segoe UI 12pt 和高 DPI 支持，包含两个应用、最终用户 README、双语文档、examples/伴生数据及 modeling skill；升级受控移除旧程序，卸载按暂存文件清单逐项删除并仅清理空目录，不递归清空用户可能复用的安装目录。构建不自动执行安装器，不再维护 MSI/WiX/Pandoc 出口。
 - Help 新增 User Guide（F1）与 Modeling Language Reference：按当前已生效界面语言打开本地离线 HTML；指南直接使用随包 examples，参考手册覆盖模型元素、公式、参数、数组、Lookup/Data、单位、时间、状态/求解器、随机、宏、Assertions 和完整函数目录，缺失或打开失败提供明确诊断。
 - 现有 `zhichangsim-ai` 新增 `render_model_image`：将当前 Document 的指定 View/元素集合静态输出为工作区内 PNG/JPEG，保留 Layer、Route、极性、Loop、Chart 静态图框和 Parameter Panel；GUI/AI 共用 QtGui 绘制库，支持尺寸/像素限制、等比例 fit 和原子写入，不输出结果图、不修改 dirty/QDS。
 - AI 应用新增 Sensitivity 与模型解释工具：数值/Lookup 分类情景共享 Run 并返回五种指标；Causes/Uses 树、最短因果链、Loop 路径/极性和 Units Issue 均以 nameKey 结构化输出，支持存储结果查询与删除，不依赖 GUI 选择或图表。

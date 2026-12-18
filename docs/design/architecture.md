@@ -30,7 +30,7 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [UI 对象生命周期与指针规则](object-lifetime.md)：Qt 父子所有权、长期 QPointer 引用、Scene/Worker 析构通知及结果数据寿命。
 - [应用设置与通用设置对话框](app-settings.md)：图标目录页面注册、Appearance 值对象、QSettings 持久化、字体与彩色 SVG 图标即时应用及语言重启边界。
 - [应用版本号](application-version.md)：CMake 单一基础版本、Git 提交数构建号、应用标题与 Windows 文件属性；About 复用同一份版本元数据。
-- [MinGW 静态 Windows NSIS 安装包](mingw-static-build.md)：显式 MinGW/静态 Qt、GUI/AI 静态 exe、真实 PE DLL 门禁、统一 install 暂存、NSIS 单包中英文选择、10pt 字体与构建 Profile；迁移与解包验收已实现，真实安装/DPI 人工场景待授权环境。
+- [MinGW 静态 Windows NSIS 安装包](mingw-static-build.md)：显式 MinGW/静态 Qt、GUI/AI 静态 exe、真实 PE DLL 门禁、统一 install 暂存、NSIS 单包中英文选择、12pt 字体与构建 Profile；迁移与解包验收已实现，真实安装/DPI 人工场景待授权环境。
 - [中英文人类文档站点与 Help 入口](user-documentation.md)：MkDocs Material 离线站点、左侧可折叠目录、双语切换、完整功能介绍、示例驱动教程、中文术语与 TS 一致及本地 Help；站点与内容扩充已实现。
 - [AI 领域 Help、工具 Schema 与可发现性](ai-domain-help.md)：独立精简主题、MCP 目录/分页 Help、28 工具完整 JSON Schema、示例与校验闭环；阶段 A/B 均已实现。
 - [About 对话框](about-dialog.md)：Help 入口、模态生命周期、完整版本/Qt/项目链接与 GPL v3 信息；不包含更新检查或第二份版本来源。

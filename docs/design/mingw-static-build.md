@@ -46,8 +46,8 @@ scripts/msys/build-static.sh \
 新增 `packaging/windows/ZhiChangSim.nsi` 及必要的语言/辅助 include：
 
 - `Unicode True`、`ManifestDPIAware true`、MUI2、LZMA solid、安装/卸载图标使用现有应用 ICO。
-- 使用 `SetFont "Segoe UI" 10`，不使用旧 8pt Tahoma；100%、125%、150% DPI 下检查欢迎、许可、目录、进度、完成和卸载页面无截断。
-- 注册 English 与 SimpChinese MUI 语言，启动通过 `MUI_LANGDLL_DISPLAY` 选择，默认系统语言；自定义 LangString 分别提供 1033/2052，不在 C++ 或 NSI 中混用机器翻译文本。
+- 英文安装/卸载页使用 `SetFont /LANG=${LANG_ENGLISH} "Segoe UI" 12`，中文页使用 `SetFont /LANG=${LANG_SIMPCHINESE} "Microsoft YaHei UI" 12`，显式覆盖 SimpChinese NLF 自带的宋体 9pt；MUI 标题沿用其加粗样式。100%、125%、150% DPI 下检查欢迎、许可、目录、进度、完成和卸载页面无截断。
+- 注册 English 与 SimpChinese MUI 语言。LangDLL 插件没有字体接口，启动选择使用安装向导首项标准自定义页面，在受支持的页面生命周期内创建 nsDialogs 控件并显式应用 Microsoft YaHei UI 12pt；提供中英文标题、说明及 English/简体中文选项，继续使用 NSIS 原生下一步/取消按钮。默认跟随系统 UI 语言，保留既有 InstallerLanguage 注册表记忆、静默安装跳过和取消中止语义。独立小对话框与自定义大字体的组合需要另行设计专用 Win32 对话框组件，不把 nsDialogs 强行用作模态对话框；自定义 LangString 分别提供 1033/2052，不在 C++ 或 NSI 中混用机器翻译文本。
 - 卸载器通过 MUI 的 installer-language 获取机制沿用安装语言，不再次无意义地询问。
 - 保持 per-machine 默认安装语义，写入标准 Uninstall 注册信息、DisplayVersion/DisplayIcon/InstallLocation 和静默卸载命令；安装版本使用统一应用版本元数据。
 - 升级时识别同一产品的旧安装并受控卸载旧载荷；用户模型、Run 目录和配置不作为安装载荷删除。
@@ -57,7 +57,7 @@ scripts/msys/build-static.sh \
 
 - 静态：bash/NSI 语法、未知选项、缺少工具、路径门禁和暂存目录非空；任何文档或 PE 失败不得生成 Setup.exe。
 - 载荷：参考 RedPanda 的 7z 解包方式，在任务临时目录解出 Setup.exe，不注册应用；核对两个 exe、根目录发行 README、docs/examples/skills、PE 静态依赖、全部相对文档链接与 AI 启动。
-- UI：真实安装器人工验证启动语言选择、系统默认、中文/英文切换、10pt 字体和三档 DPI；随后在明确授权的临时安装场景验证安装、开始菜单、升级和卸载，不把自动系统注册作为普通构建测试。
+- UI：真实安装器人工验证启动语言选择、系统默认、中文/英文切换、12pt 字体和三档 DPI；随后在明确授权的临时安装场景验证安装、开始菜单、升级和卸载，不把自动系统注册作为普通构建测试。
 - 纯安装脚本/载荷调整不重复业务全量；若改变应用 Help 或资源代码，只运行对应专项与项目要求的最终回归。
 - Profile 记录 configure、compile/link、PE、MkDocs、暂存、makensis 分阶段耗时，以及载荷文件数、文档页数和 Setup.exe 字节；结果更新 `docs/profile/mingw-static-build.md`，无证据不优化生产代码。
 
