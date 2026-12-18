@@ -67,3 +67,9 @@ cmake --build <RELEASE_BUILD_DIR> --target profile-assertions-ui --parallel
 | 工具栏状态切换 | 0.239 | 2.388 | 50 |
 
 每次面板刷新均核对 7 个分类和 100 个断言条目；状态切换前后 simulation/compilation revision 完全不变。没有逐步创建对话框、重复编译或文档修订。构造计时包含 Qt 控件树建立，不作为仿真执行耗时；核心执行开销以上述 Core profile 为准。
+
+## 2026-12-18 断言后件与诊断文本修订
+
+前台 Release 重跑 `profile-assertions 1000 1000` 和 `profile-assertions-ui 100`。Euler/RK4 的 disabled、empty、boundaries、precondition false/true 与 violation 场景均保持原有检查、比较、短路和求值次数，所有 checksum 不变；例如每种完整条件场景仍为 1,001,000 次检查，false precondition 的 consequent 求值为 0，true precondition 为 1,001,000 次，violation 仍在 54,000 次总检查后按原边界结束。
+
+本轮总墙钟 70.943 秒（含构建与两个 Profile）；UI 构造在当前系统负载下为 Boundary 6396.080 ms、Assertion 3272.560 ms，Model 面板刷新 54.667 ms，工具栏切换 0.601 ms，校验值仍分别为 300、200、10000、50。文本翻译只在诊断产生时执行，成功路径没有新增公式求值、名称查找或 Plan 编译；现有计时没有提供需要修改生产代码的热点证据，不做额外优化。

@@ -11,7 +11,7 @@ Simulation Assertions 用于发现“公式合法、数值计算成功，但模�
 ```text
 Simulation Assertions
 ├─ Boundary Check：元素值必须位于声明区间
-├─ Conditional Assertion：precondition 成立时，一个或多个条件表达式必须成立
+├─ Conditional Assertion：precondition 成立时，一个或多个断言后件必须成立
 └─ Input Grid Check：用 Constant 与 Stock 初值的确定性笛卡尔网格主动运行上述断言
 ```
 
@@ -81,10 +81,11 @@ ConditionalAssertion
 - 语义为 `precondition → consequence_1 AND ... AND consequence_n`。
 - precondition 为假时不求值 consequences；为空时每个检查点都求值 consequences。
 - 多个 consequences 分别保存和报告，不把用户表达式拼成一个大 AND 字符串。
+- 用户界面统一称 **Consequents / 断言后件**，表示前置条件为真时必须全部成立的表达式；不得再显示为“结果”“后果”或“结果条件”。内部 Core 字段、QDS `<consequence>` 和 AI 协议 `consequences` 保持不变，不做持久化或协议迁移。
 - 名称在 Conditional Assertion 集合内唯一；它不是模型公式中的可调用名称或变量，不进入普通公式依赖图、Causes/Uses 或 Connector 一致性检查。
 - Model 面板在 Macros 后增加 **Assertions** 分类。与 Macro 一样，该类定义不入 View，不创建画布占位元素，也不需要 Layer/Route。
 - Assertions 分类空白和分组右键提供 New Assertion；条目提供 Edit/Delete。双击只打开断言编辑器，不执行 Add to Current View。
-- 编辑器包含 Name、Enabled、Precondition 和可增删的 Consequences 列表；OK 原子提交，Cancel 不修改 Document，支持 undo/redo。
+- 编辑器包含 Name、Enabled、Precondition 和可增删的 Consequents/断言后件列表；OK 原子提交，Cancel 不修改 Document，支持 undo/redo。名称、启用、前置条件、列表、编辑框及增删按钮均有已翻译的静态提示。
 - 普通元素改名通过共享 FormulaReferenceRename 同步更新断言公式。删除被引用元素后，活动断言在 Check Model/编译时明确报错，不猜测替代变量。
 
 ### 4.2 逻辑值与数组
@@ -140,9 +141,14 @@ ConditionalAssertion
 复用现有 Model validation/Model Check Dock 作为最新失败断言的展示入口，不新建常驻 Assertions Dock：
 
 ```text
-[Assertion] Run3, t=12.5, step=50: Inventory = -2 is below minimum 0.
-[Assertion] Run3, t=12.5, step=50: No workers no output: consequence 1 is false.
+Inventory: Assertion failed at time 12.5 (step 50): value -2 is below minimum 0
+Service stock floor: Assertion failed at time 12.5 (step 50): Inventory >= 40
 ```
+
+- 核心消息正文统一为 `Assertion failed at time ... (step ...): <原因>`，不重复所有者的显示名称；MainWindow 继续用 `symbolName` 或元素显示名添加 `<名称>: ` 前缀，RunFile 与 AI 保留结构化名称字段。
+- Conditional Assertion 的原因直接显示用户保存的失败表达式，不显示 `consequence 1` 等内部序号，也不重复断言名称。Boundary Check 的原因显示当前值、below/above 及对应上下限。
+- 中文共享同一结构，例如 `Service stock floor: 断言在时间 12.5（步 50）失败：Inventory >= 40`；边界原因翻译当前值、低于/高于和上下限，公式原文不改写。
+- 断言编辑器提示、编译诊断和上述运行期诊断全部接入 Qt 翻译；内部错误码、结构化字段和公式文本不翻译。
 
 - 断言失败时自动显示并 raise 面板；成功运行不弹出面板。
 - Boundary 条目双击定位当前模型元素；Conditional Assertion 条目双击打开对应断言编辑器。历史模型已删除目标时只显示历史名称，不创建替代对象。

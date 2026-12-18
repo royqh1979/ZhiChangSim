@@ -111,7 +111,7 @@ Initialization 建立初值；Runtime 在当前点和积分阶段求值；Commit
 
 ## 12. Assertions 与模型检查
 
-**Boundary Check** 为元素声明可选最小值/最大值。**Conditional Assertion** 包含 enabled、precondition 和一个或多个 consequences。开启 Assertion Checking 后，precondition 为真时 consequences 必须成立。违例产生诊断并使 Run Failed，不能静默降级为成功结果。
+**Boundary Check** 为元素声明可选最小值/最大值。**Conditional Assertion** 包含 enabled、precondition 和一个或多个 consequences（界面称“断言后件”）。开启 Assertion Checking 后，precondition 为真时所有断言后件必须成立。违例产生诊断并使 Run Failed，不能静默降级为成功结果。
 
 关闭检查不会删除 QDS 中的断言。Boundary/Conditional Assertions 补充而不替代结构校验、Units Check 和求解诊断。参见 [assertion-checking.qds](../../examples/assertion-checking.qds)。
 

@@ -76,8 +76,8 @@ void TestSimulationAssertions::boundaryViolationsAndFailurePrefix()
     QCOMPARE(initial.issues().size(), 1);
     QCOMPARE(initial.issues().front().code, QStringLiteral("assertion-violation"));
     QCOMPARE(initial.issues().front().elementNameKey, QStringLiteral("stock"));
-    QVERIFY(initial.issues().front().message.contains(QStringLiteral("-1")));
-    QVERIFY(initial.issues().front().message.contains(QStringLiteral("minimum 0")));
+    QCOMPARE(initial.issues().front().message,
+        QStringLiteral("Assertion failed at time 0 (step 0): value -1 is below minimum 0"));
 
     Document unsavedStep = inventoryDocument(1.0, "-0.6", 4.0, 1.0, 2.0);
     const auto *flow = static_cast<const ModelElement *>(unsavedStep.findByName("Flow"));
@@ -154,8 +154,12 @@ void TestSimulationAssertions::conditionalShortCircuitAndSamePointDiagnostics()
     QCOMPARE(run.issues().size(), 2);
     QCOMPARE(run.issues()[0].elementNameKey, QStringLiteral("consistent_inventory"));
     QCOMPARE(run.issues()[1].elementNameKey, QStringLiteral("consistent_inventory"));
-    QVERIFY(run.issues()[0].message.contains(QStringLiteral("consequence 1")));
-    QVERIFY(run.issues()[1].message.contains(QStringLiteral("consequence 2")));
+    QCOMPARE(run.issues()[0].message,
+        QStringLiteral("Assertion failed at time 1 (step 1): TIME < 0.5 OR Stock > 0"));
+    QCOMPARE(run.issues()[1].message,
+        QStringLiteral("Assertion failed at time 1 (step 1): TIME < 0.5"));
+    QCOMPARE(run.issues()[0].symbolName, QStringLiteral("Consistent inventory"));
+    QCOMPARE(run.issues()[1].symbolName, QStringLiteral("Consistent inventory"));
     QVERIFY(!hasIssue(run.issues(), QStringLiteral("assertion-evaluation")));
 }
 

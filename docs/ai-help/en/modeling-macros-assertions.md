@@ -16,8 +16,8 @@ A Boundary Check declares optional minimum and maximum values for an element. Wi
 
 ## Conditional Assertions
 
-A Conditional Assertion contains `displayName`, `enabled`, `precondition`, and one or more `consequences`. When Assertion Checking is enabled and precondition is true, every consequence must hold. A violation produces a structured diagnostic and a Failed Run.
+A Conditional Assertion contains `displayName`, `enabled`, `precondition`, and one or more `consequences`. When Assertion Checking is enabled and precondition is true, every consequent must hold. A violation produces a structured diagnostic and a Failed Run.
 
-Use `put_assertion` for complete ConditionalAssertionData and `remove_assertion` with its nameKey. Do not encode a consequence as an unconditional requirement if it only applies under a precondition. Conversely, do not disable checking to make an invalid scenario appear successful.
+Use `put_assertion` for complete ConditionalAssertionData and `remove_assertion` with its nameKey. Do not encode a consequent as an unconditional assertion if it only applies under a precondition. Conversely, do not disable checking to make an invalid scenario appear successful.
 
 Boundary and conditional assertions complement structural validation, dimensional checks, and solver diagnostics. See `assertion-checking.qds` for a passing baseline and a Demand-induced violation.
