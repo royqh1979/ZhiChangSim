@@ -1,6 +1,6 @@
 ---
 name: zhichangsim-modeling
-description: 使用知常仿真 AI MCP 工具创建、读取、修改、校验和保存原生 QDS 模型，执行普通 Run/What-if 并读取结构化结果，或制作带业务背景和操作说明的正式示例。适用于 .qds 建模、公式/Lookup/Data/参数/Chart/Parameter Panel 编辑、示例生成和普通仿真分析；不用于 GUI 画布鼠标操作。
+description: 使用知常仿真 AI MCP 工具创建、读取、修改、校验和保存原生 QDS 模型，执行普通 Run/What-if、Monte Carlo、Sensitivity 与模型解释，输出 View 模型图 PNG/JPEG，或制作带业务背景和操作说明的正式示例。适用于 .qds 建模、公式/Lookup/Data/参数/Chart/Parameter Panel 编辑、示例生成和普通仿真分析；不用于 GUI 画布鼠标操作。
 ---
 
 # 知常仿真建模
@@ -86,5 +86,12 @@ QDS 由本服务创建。README、CSV 等文本伴生文件可使用宿主提供
 - `describe_sensitivity` 只读已保存结果，不重跑。解释 Lookup 时使用 baseChoiceKey/scenarios，不伪造数值上下界。
 - `analyze_causes` 支持 causes/uses 树，`analyze_causal_chain` 读取最短因果链，`analyze_loops` 返回路径/极性/截断，`check_units` 返回结构化 Issue。
 - 这些分析显式传 nameKey，不依赖画布选择；空 Loop 只表示当前来源和范围内没有回路。
+
+## 8. 模型图 PNG/JPEG
+
+- `render_model_image` 使用当前 documentId，可指定 viewId/elementIds、png/jpeg、工作区内 path、scale/width/height 和 overwrite。
+- 只输出静态 QDS View：不包含选择、网格、编辑器或临时高亮；Chart 不含 Run 曲线，Panel 只显示当前参数。
+- 不提供结果曲线、统计图或因果分析图片。不要把模型图说成仿真结果图。
+- 默认不覆盖已有文件，扩展名必须与格式匹配。成功返回后核对 width/height/byteCount/path；渲染不修改 dirty 或 QDS。
 
 不提供 AI undo/redo、Live/Interactive。不要把普通单次 Run 描述成分布/敏感性分析，也不要把 Outdated 结果当作当前模型事实。

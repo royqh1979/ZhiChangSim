@@ -78,6 +78,7 @@ private slots:
     void parameterRangeUndoRedo();
     void definitionTypeUndoRedo();
     void namedRunsAndOverwrite();
+    void namedRunWaitsForThreadCompletion();
     void modelParameterPlanReuse();
     void definitionAndRoleRevisionRules();
     void lookupDefinitionRevisionRules();
@@ -475,6 +476,31 @@ void TestSimulationController::namedRunsAndOverwrite()
     QVERIFY(controller.isRunLoaded(replaced->id()));
     QVERIFY(!equilibrium.series("stock").isEmpty());
     QCOMPARE(equilibrium.series("stock"), (QVector<double> {0.0, 1.0, 2.0}));
+}
+
+void TestSimulationController::namedRunWaitsForThreadCompletion()
+{
+    DocumentController document;
+    createModel(document);
+    SimulationController controller(&document);
+    int completedRuns = 0;
+    bool busyAtTermination = false;
+    connect(&controller, &SimulationController::runTerminated, &controller,
+        [&completedRuns, &busyAtTermination, &controller](const std::shared_ptr<const SimulationRun> &run) {
+            if (run->status() != SimulationRunStatus::Completed)
+                return;
+            ++completedRuns;
+            busyAtTermination = controller.isBusy();
+        });
+
+    QVERIFY(controller.start("first"));
+    QTRY_COMPARE(completedRuns, 1);
+    QVERIFY(busyAtTermination);
+    QTRY_VERIFY(!controller.isBusy());
+    QVERIFY(controller.start("second"));
+    QTRY_COMPARE(completedRuns, 2);
+    QTRY_VERIFY(!controller.isBusy());
+    QCOMPARE(controller.runs().size(), 2);
 }
 
 void TestSimulationController::modelParameterPlanReuse()

@@ -10,7 +10,7 @@ add_library(qds-ai STATIC
 )
 add_library(QDS::AI ALIAS qds-ai)
 target_include_directories(qds-ai PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(qds-ai PUBLIC QDS::Document QDS::Analysis Qt5::Core)
+target_link_libraries(qds-ai PUBLIC QDS::Document QDS::Analysis QDS::DiagramRender Qt5::Core)
 
 add_executable(zhichangsim-ai main.cpp)
 target_link_libraries(zhichangsim-ai PRIVATE QDS::AI)

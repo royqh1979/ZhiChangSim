@@ -14,7 +14,6 @@ add_library(qds-editor STATIC
     AppearanceSettingsPage.h
     DiagramItems.cpp
     DiagramItems.h
-    DiagramPalette.h
     DiagramScene.cpp
     DiagramScene.h
     SceneLayer.h
@@ -145,6 +144,7 @@ target_link_libraries(qds-editor
         QDS::IO
         QDS::Document
         QDS::Analysis
+        QDS::DiagramRender
         Qt5::Widgets
         Qt5::Svg
         Qt5::Charts

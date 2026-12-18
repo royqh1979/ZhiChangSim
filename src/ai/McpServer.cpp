@@ -139,7 +139,7 @@ QJsonArray McpServer::tools() const
         QStringLiteral("zhichangsim.run_sensitivity"), QStringLiteral("zhichangsim.describe_sensitivity"),
         QStringLiteral("zhichangsim.delete_sensitivity"), QStringLiteral("zhichangsim.analyze_causes"),
         QStringLiteral("zhichangsim.analyze_causal_chain"), QStringLiteral("zhichangsim.analyze_loops"),
-        QStringLiteral("zhichangsim.check_units")};
+        QStringLiteral("zhichangsim.check_units"), QStringLiteral("zhichangsim.render_model_image")};
     QJsonArray result;
     for (const QString &name : names) {
         result.push_back(QJsonObject {{QStringLiteral("name"), name}, {QStringLiteral("title"), name},

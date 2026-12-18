@@ -328,6 +328,8 @@ SimulationController::SimulationController(DocumentController *documentControlle
     m_runCoordinator = new qds::analysis::RunCoordinator(m_documentController, this);
     connect(m_runCoordinator, &qds::analysis::RunCoordinator::compilationFailed,
         this, &SimulationController::compilationFailed);
+    connect(m_runCoordinator, &qds::analysis::RunCoordinator::busyChanged, this,
+        [this](bool) { emit busyChanged(isBusy()); });
     connect(m_runCoordinator, &qds::analysis::RunCoordinator::finished, this,
         [this](std::shared_ptr<const SimulationRun> run, quint64) {
             if (m_taskKind != TaskKind::Named || !m_activeRequest)
@@ -1133,7 +1135,8 @@ void SimulationController::reset()
 
 bool SimulationController::isBusy() const
 {
-    return m_thread != nullptr || m_status == SimulationSessionStatus::Compiling
+    return m_thread != nullptr || (m_runCoordinator && m_runCoordinator->isBusy())
+        || m_status == SimulationSessionStatus::Compiling
         || m_status == SimulationSessionStatus::Running || m_status == SimulationSessionStatus::Cancelling;
 }
 

@@ -276,6 +276,13 @@ add_executable(profile-ai-sensitivity
 target_link_libraries(profile-ai-sensitivity PRIVATE QDS::AI Qt5::Core)
 add_dependencies(all-profile-targets profile-ai-sensitivity)
 
+add_executable(profile-diagram-render
+    DiagramRenderProfile.cpp
+)
+target_link_libraries(profile-diagram-render PRIVATE QDS::DiagramRender QDS::IO Qt5::Gui)
+target_compile_definitions(profile-diagram-render PRIVATE QDS_RENDER_EXAMPLE_PATH="${CMAKE_SOURCE_DIR}/examples/workforce-inventory.qds")
+add_dependencies(all-profile-targets profile-diagram-render)
+
 add_executable(profile-slider-groups
     SliderGroupProfile.cpp
 )

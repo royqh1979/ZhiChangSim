@@ -2,6 +2,7 @@
 #include <AiJson.h>
 #include <core/simulation/Simulation.h>
 
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QProcess>
@@ -66,6 +67,7 @@ private slots:
     void mcpCancellation();
     void monteCarloDistribution();
     void sensitivityAndModelAnalysis();
+    void modelImageFiles();
 };
 
 void TestAi::serviceEditingLifecycle()
@@ -155,8 +157,10 @@ void TestAi::serviceEditingLifecycle()
 void TestAi::mcpEditingLifecycle()
 {
     for (const bool modern : {false, true}) {
+        QTemporaryDir workspace;
+        QVERIFY(workspace.isValid());
         QProcess process;
-        process.start(QStringLiteral(QDS_AI_EXECUTABLE), {QStringLiteral("--workspace-root"), QDir::currentPath()});
+        process.start(QStringLiteral(QDS_AI_EXECUTABLE), {QStringLiteral("--workspace-root"), workspace.path()});
         QVERIFY(process.waitForStarted());
         QJsonObject response = modern
             ? processRequest(process, mcpCall(1, QStringLiteral("server/discover"), {}, true))
@@ -166,7 +170,7 @@ void TestAi::mcpEditingLifecycle()
         QVERIFY(!response.isEmpty());
         QVERIFY(response.contains(QStringLiteral("result")));
         response = processRequest(process, mcpCall(2, QStringLiteral("tools/list"), {}, modern));
-        QCOMPARE(response.value(QStringLiteral("result")).toObject().value(QStringLiteral("tools")).toArray().size(), 25);
+        QCOMPARE(response.value(QStringLiteral("result")).toObject().value(QStringLiteral("tools")).toArray().size(), 26);
         response = processRequest(process, mcpCall(3, QStringLiteral("tools/call"), {
             {QStringLiteral("name"), QStringLiteral("zhichangsim.create_document")},
             {QStringLiteral("arguments"), QJsonObject {}}}, modern));
@@ -184,6 +188,15 @@ void TestAi::mcpEditingLifecycle()
         const QJsonObject run = response.value(QStringLiteral("result")).toObject().value(QStringLiteral("structuredContent")).toObject();
         QCOMPARE(run.value(QStringLiteral("status")).toString(), QStringLiteral("completed"));
         QVERIFY(!run.value(QStringLiteral("runId")).toString().isEmpty());
+        response = processRequest(process, mcpCall(6, QStringLiteral("tools/call"), {
+            {QStringLiteral("name"), QStringLiteral("zhichangsim.render_model_image")},
+            {QStringLiteral("arguments"), QJsonObject {{QStringLiteral("documentId"), documentId},
+                {QStringLiteral("path"), QStringLiteral("model.png")}, {QStringLiteral("format"), QStringLiteral("png")},
+                {QStringLiteral("width"), 400}, {QStringLiteral("height"), 300}}}}, modern));
+        const QJsonObject image = response.value(QStringLiteral("result")).toObject().value(QStringLiteral("structuredContent")).toObject();
+        QCOMPARE(image.value(QStringLiteral("format")).toString(), QStringLiteral("png"));
+        QVERIFY(QFileInfo::exists(workspace.filePath(QStringLiteral("model.png"))));
+        QVERIFY(!QImage(workspace.filePath(QStringLiteral("model.png"))).isNull());
         process.closeWriteChannel();
         QVERIFY(process.waitForFinished(10000));
         QCOMPARE(process.exitCode(), 0);
@@ -382,7 +395,43 @@ void TestAi::sensitivityAndModelAnalysis()
         {QStringLiteral("sensitivityId"), sensitivityId}}).succeeded());
 }
 
+void TestAi::modelImageFiles()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    AiDocumentService service(directory.path());
+    const QString documentId = service.call(QStringLiteral("zhichangsim.create_document"), {})
+        .data.value(QStringLiteral("documentId")).toString();
+    QVERIFY(service.call(QStringLiteral("zhichangsim.edit_document"),
+        editElement(documentId, variable(QStringLiteral("Demand"), QStringLiteral("100")))).succeeded());
+    AiToolResult result = service.call(QStringLiteral("zhichangsim.render_model_image"),
+        {{QStringLiteral("documentId"), documentId}, {QStringLiteral("path"), QStringLiteral("model.png")},
+            {QStringLiteral("format"), QStringLiteral("png")}, {QStringLiteral("scale"), 1.0}});
+    QVERIFY2(result.succeeded(), qPrintable(QString::fromUtf8(QJsonDocument(result.data).toJson())));
+    const QImage png(directory.filePath(QStringLiteral("model.png")));
+    QVERIFY(!png.isNull());
+    QVERIFY(result.data.value(QStringLiteral("byteCount")).toDouble() > 0.0);
+    AiToolResult duplicate = service.call(QStringLiteral("zhichangsim.render_model_image"),
+        {{QStringLiteral("documentId"), documentId}, {QStringLiteral("path"), QStringLiteral("model.png")}});
+    QVERIFY(!duplicate.succeeded());
+    QCOMPARE(duplicate.data.value(QStringLiteral("error")).toObject().value(QStringLiteral("code")).toString(),
+        QStringLiteral("file_exists"));
+    result = service.call(QStringLiteral("zhichangsim.render_model_image"),
+        {{QStringLiteral("documentId"), documentId}, {QStringLiteral("path"), QStringLiteral("model.jpg")},
+            {QStringLiteral("format"), QStringLiteral("jpeg")}, {QStringLiteral("width"), 300},
+            {QStringLiteral("height"), 200}});
+    QVERIFY(result.succeeded());
+    QVERIFY(!QImage(directory.filePath(QStringLiteral("model.jpg"))).isNull());
+    AiToolResult mismatch = service.call(QStringLiteral("zhichangsim.render_model_image"),
+        {{QStringLiteral("documentId"), documentId}, {QStringLiteral("path"), QStringLiteral("bad.png")},
+            {QStringLiteral("format"), QStringLiteral("jpeg")}});
+    QVERIFY(!mismatch.succeeded());
+    AiToolResult outside = service.call(QStringLiteral("zhichangsim.render_model_image"),
+        {{QStringLiteral("documentId"), documentId}, {QStringLiteral("path"), QStringLiteral("../outside.png")}});
+    QVERIFY(!outside.succeeded());
+}
+
 } // namespace
 
-QTEST_GUILESS_MAIN(TestAi)
+QTEST_MAIN(TestAi)
 #include "TestAi.moc"
