@@ -17,6 +17,12 @@
 - `test-app` 的各 Suite 使用真实 Windows 窗口、活动焦点、键盘输入和全局弹出菜单，不得并行争抢同一桌面。`tests/app/CMakeLists.txt` 的统一注册入口为每个 Suite 设置相同的 CTest `RESOURCE_LOCK=qds_windows_gui`，使 `ctest -j` 只并行非 GUI 工作并串行执行这些 Suite；直接手工启动多个 GUI 测试进程不受 CTest 锁保护。
 - GUI 测试中的可空查找必须先断言再解引用。输入或焦点失败应形成可诊断的 Qt Test 失败，不能因 `findByName(...)->...` 等空指针表达式退化为 SegFault；该断言不替代桌面串行门禁。
 
+## 编译器诊断
+
+- MSVC 使用 `/utf-8` 同时指定源字符集和执行字符集，确保测试中的 Unicode 转义和用户可见字符串不会按 Windows-1252 解释并产生 C4566。
+- 不为项目全局关闭 C4996。仅定义 `_SILENCE_STDEXT_ARR_ITERS_DEPRECATION_WARNING`，屏蔽 MSVC 标准库自身非标准 checked/unchecked array iterator 扩展的 STL4043 弃用回显；项目继续保留其它弃用与类型诊断。该提示在 C++17 Qt/STL 内部实例化中会展开成大量模板调用上下文，不能逐条当作项目算法缺陷处理。
+- 测试 lambda 按 C++17 一致规则显式捕获使用的局部 constexpr，不依赖 GCC 的宽松扩展。
+
 ## 后续模块划分
 
 核心库内部按模型结构、方程编译、积分器、运行结果、实验分析和文件互操作划分职责。XMILE/ZIP 读写属于核心或独立 I/O 模块，不得依赖 Widgets。桌面应用后续按画布、方程编辑、元素属性对话框、结果可视化和工作区组织。
