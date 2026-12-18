@@ -1,6 +1,7 @@
 #include "AiDocumentService.h"
 
 #include "AiJson.h"
+#include <DiagramRenderer.h>
 #include <core/CausalAnalysis.h>
 #include <core/LoopAnalysis.h>
 #include <core/UnitAnalysis.h>
@@ -291,6 +292,7 @@ AiToolResult AiDocumentService::call(const QString &name, const QJsonObject &arg
     if (name == QStringLiteral("zhichangsim.analyze_causal_chain")) return analyzeCausalChain(arguments);
     if (name == QStringLiteral("zhichangsim.analyze_loops")) return analyzeLoops(arguments);
     if (name == QStringLiteral("zhichangsim.check_units")) return checkUnits(arguments);
+    if (name == QStringLiteral("zhichangsim.render_model_image")) return renderModelImage(arguments);
     return failure(QStringLiteral("invalid_arguments"), QStringLiteral("Unknown tool: %1").arg(name));
 }
 
@@ -1202,6 +1204,50 @@ AiToolResult AiDocumentService::checkUnits(const QJsonObject &arguments)
         errors += issue.severity == IssueSeverity::Error ? 1 : 0;
     return success({{QStringLiteral("valid"), errors == 0}, {QStringLiteral("issues"), issuesToJson(issues)}},
         QStringLiteral("qds.ai-simulation/v1"));
+}
+
+AiToolResult AiDocumentService::renderModelImage(const QJsonObject &arguments)
+{
+    AiToolResult error;
+    Session *session = this->session(arguments, &error);
+    if (!session)
+        return error;
+    QString format = arguments.value(QStringLiteral("format")).toString(QStringLiteral("png")).toLower();
+    if (format == QStringLiteral("jpg"))
+        format = QStringLiteral("jpeg");
+    if (format != QStringLiteral("png") && format != QStringLiteral("jpeg"))
+        return failure(QStringLiteral("invalid_arguments"), QStringLiteral("Only png and jpeg images are supported."));
+    const QString requestedPath = arguments.value(QStringLiteral("path")).toString();
+    const QString path = resolvePath(requestedPath, false, &error);
+    if (path.isEmpty())
+        return error;
+    const QString suffix = QFileInfo(path).suffix().toLower();
+    if ((format == QStringLiteral("png") && suffix != QStringLiteral("png"))
+        || (format == QStringLiteral("jpeg") && suffix != QStringLiteral("jpg") && suffix != QStringLiteral("jpeg"))) {
+        return failure(QStringLiteral("invalid_path"), QStringLiteral("The image extension does not match its format."));
+    }
+    if (QFileInfo::exists(path) && !arguments.value(QStringLiteral("overwrite")).toBool())
+        return failure(QStringLiteral("file_exists"), QStringLiteral("The image already exists."));
+    qds::render::DiagramRenderOptions options;
+    options.viewId = arguments.value(QStringLiteral("viewId")).isUndefined()
+        ? session->editor->activeViewId() : idValue(arguments.value(QStringLiteral("viewId")));
+    for (const QJsonValue &id : arguments.value(QStringLiteral("elementIds")).toArray())
+        options.elementIds.insert(idValue(id));
+    options.scale = arguments.value(QStringLiteral("scale")).toDouble(2.0);
+    options.width = arguments.value(QStringLiteral("width")).toInt();
+    options.height = arguments.value(QStringLiteral("height")).toInt();
+    if (options.width < 0 || options.height < 0 || !std::isfinite(options.scale) || options.scale <= 0.0)
+        return failure(QStringLiteral("invalid_arguments"), QStringLiteral("Invalid image dimensions or scale."));
+    const qds::render::DiagramRenderResult rendered = qds::render::renderDocument(session->editor->document(), options);
+    if (rendered.image.isNull())
+        return failure(QStringLiteral("invalid_arguments"), QStringLiteral("The requested View cannot be rendered."));
+    QString message;
+    if (!qds::render::writeImage(rendered.image, path, format, 90, &message))
+        return failure(QStringLiteral("save_failed"), message);
+    return success({{QStringLiteral("path"), path}, {QStringLiteral("format"), format},
+        {QStringLiteral("width"), rendered.image.width()}, {QStringLiteral("height"), rendered.image.height()},
+        {QStringLiteral("viewId"), idString(options.viewId)}, {QStringLiteral("elementCount"), rendered.elementCount},
+        {QStringLiteral("byteCount"), QFileInfo(path).size()}}, QStringLiteral("qds.ai-rendering/v1"));
 }
 
 } // namespace qds::ai

@@ -8,6 +8,7 @@
 - `qds-io`（别名 `QDS::IO`）：QtCore I/O 静态库，负责标准 XMILE XML 和 ZIP deflate 容器读写。
 - `qds-document`（别名 `QDS::Document`）：QtCore 文档静态库，DocumentEditor 统一 Document/Workspace、编辑事务、可选历史、dirty、双 revision 和 native 文件生命周期，通过 Core/IO 工作。
 - `qds-analysis`（别名 `QDS::Analysis`）：QtCore 分析协调库，RunCoordinator 统一 GUI/AI 普通 Run 的 Plan、外部数据、输入覆盖、Worker 和取消。
+- `qds-diagram-render`（别名 `QDS::DiagramRender`）：QtGui 静态 View 绘制库，GUI 图片导出与 AI PNG/JPEG 工具共用，不依赖 Widgets/Charts。
 - 结果图表使用官方 Qt Charts，仅应用层依赖；Core、I/O 与 Document 不依赖图表模块。
 - 应用只能依赖核心库与 I/O 库的公开头文件，核心库不得依赖 Qt Widgets、画布对象或反向依赖应用。
 

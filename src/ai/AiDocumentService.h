@@ -83,6 +83,7 @@ private:
     AiToolResult analyzeCausalChain(const QJsonObject &arguments);
     AiToolResult analyzeLoops(const QJsonObject &arguments);
     AiToolResult checkUnits(const QJsonObject &arguments);
+    AiToolResult renderModelImage(const QJsonObject &arguments);
 
     Session *session(const QJsonObject &arguments, AiToolResult *error) const;
     QString resolvePath(const QString &path, bool mustExist, AiToolResult *error) const;

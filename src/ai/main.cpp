@@ -1,8 +1,8 @@
 #include "McpServer.h"
 
 #include <QCommandLineParser>
-#include <QCoreApplication>
 #include <QDir>
+#include <QGuiApplication>
 #include <QTextStream>
 #include <QThread>
 
@@ -27,7 +27,7 @@ signals:
 
 int main(int argc, char **argv)
 {
-    QCoreApplication application(argc, argv);
+    QGuiApplication application(argc, argv);
     QCommandLineParser parser;
     parser.addHelpOption();
     parser.addOption({QStringLiteral("workspace-root"), QStringLiteral("Authorized workspace root."), QStringLiteral("path")});

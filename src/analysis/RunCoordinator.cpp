@@ -487,7 +487,6 @@ void RunCoordinator::workerFinished(std::shared_ptr<const SimulationRun> run, qu
         return;
     m_busy = false;
     emit finished(std::move(run), generation);
-    emit busyChanged(false);
 }
 
 void RunCoordinator::experimentWorkerFinished(std::shared_ptr<const ExperimentResult> result, quint64 generation)
@@ -496,7 +495,6 @@ void RunCoordinator::experimentWorkerFinished(std::shared_ptr<const ExperimentRe
         return;
     m_busy = false;
     emit experimentFinished(std::move(result), generation);
-    emit busyChanged(false);
 }
 
 void RunCoordinator::sensitivityWorkerFinished(std::shared_ptr<const SensitivityResult> result, quint64 generation)
@@ -505,7 +503,6 @@ void RunCoordinator::sensitivityWorkerFinished(std::shared_ptr<const Sensitivity
         return;
     m_busy = false;
     emit sensitivityFinished(std::move(result), generation);
-    emit busyChanged(false);
 }
 
 void RunCoordinator::threadFinished(quint64 generation)
@@ -516,6 +513,7 @@ void RunCoordinator::threadFinished(quint64 generation)
     m_activeRequest.reset();
     m_activeExperiment.reset();
     m_cancelRequested.reset();
+    emit busyChanged(false);
 }
 
 } // namespace qds::analysis

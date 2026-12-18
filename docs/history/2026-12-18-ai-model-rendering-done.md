@@ -2,7 +2,7 @@
 
 创建时间：2026-12-18 07:36:38 +0800
 
-状态：实施中。当前设计见 [AI 模型图渲染](../design/ai-model-rendering.md)。
+状态：已完成。当前设计见 [AI 模型图渲染](../design/ai-model-rendering.md)。Release 与 Debug 全量 CTest 均为 63/63；专项、真实 MCP、GUI 导出和 Profile 已通过。
 
 ## 目标与边界
 

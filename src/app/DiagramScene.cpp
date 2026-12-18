@@ -1,4 +1,5 @@
 #include "DiagramScene.h"
+#include <DiagramRenderer.h>
 #include "DiagramPalette.h"
 
 #include "AppSettings.h"
@@ -593,73 +594,21 @@ QRectF DiagramScene::contentRect(bool selectionOnly) const
 
 QImage DiagramScene::renderImage(bool selectionOnly)
 {
-    const QRectF bounds = contentRect(selectionOnly);
-    if (bounds.isEmpty())
+    if (!m_controller)
         return {};
-    const double scale = std::max(0.01, std::min({2.0, 16384.0 / bounds.width(), 16384.0 / bounds.height()}));
-    QImage image(qMax(1, qCeil(bounds.width() * scale)), qMax(1, qCeil(bounds.height() * scale)), QImage::Format_RGB32);
-    image.fill(diagram_palette::CanvasBackgroundColor);
-
-    const QList<QGraphicsItem *> selection = selectedItems();
-    const bool gridVisible = m_gridVisible;
-    const bool rubberVisible = m_rubberLine && m_rubberLine->isVisible();
-    const bool creationPreviewVisible = m_creationPreview && m_creationPreview->isVisible();
-    const bool editorVisible = m_inlineEditor && m_inlineEditor->isVisible();
-    const bool literalEditorVisible = m_parameterEditor && m_parameterEditor->isVisible();
-    QWidget *editorWidget = m_inlineEditor ? m_inlineEditor->widget() : nullptr;
-    const bool editorSignalsBlocked = editorWidget && editorWidget->blockSignals(true);
-    if (m_rubberLine)
-        m_rubberLine->hide();
-    if (m_creationPreview)
-        m_creationPreview->hide();
-    if (m_inlineEditor)
-        m_inlineEditor->hide();
-    if (m_parameterEditor)
-        m_parameterEditor->hide();
-    for (QGraphicsItem *item : m_linkHighlights)
-        item->hide();
-    clearSelection();
-    setGridVisible(false);
-    {
-        QPainter painter(&image);
-        painter.setRenderHint(QPainter::Antialiasing);
-        painter.setRenderHint(QPainter::TextAntialiasing);
-        if (selectionOnly) {
-            painter.setWorldTransform(QTransform::fromScale(image.width() / bounds.width(), image.height() / bounds.height()), true);
-            painter.translate(-bounds.topLeft());
-            QList<QGraphicsItem *> ordered = selection;
-            std::sort(ordered.begin(), ordered.end(), [](const QGraphicsItem *left, const QGraphicsItem *right) {
-                return stackingZ(left) < stackingZ(right);
-            });
-            for (QGraphicsItem *item : ordered) {
-                painter.save();
-                painter.setWorldTransform(item->sceneTransform(), true);
-                QStyleOptionGraphicsItem option;
-                option.exposedRect = item->boundingRect();
-                option.levelOfDetail = QStyleOptionGraphicsItem::levelOfDetailFromTransform(painter.worldTransform());
-                item->paint(&painter, &option, nullptr);
-                painter.restore();
-            }
-        } else {
-            render(&painter, QRectF(QPointF(0.0, 0.0), QSizeF(image.size())), bounds, Qt::IgnoreAspectRatio);
-        }
+    qds::render::DiagramRenderOptions options;
+    options.viewId = m_controller->activeViewId();
+    options.boundsOverride = contentRect(selectionOnly);
+    options.padding = 0.0;
+    if (options.boundsOverride.isEmpty())
+        return {};
+    if (selectionOnly) {
+        const QVector<qds::core::EntityId> ids = selectedElementIds();
+        options.elementIds = QSet<qds::core::EntityId>(ids.begin(), ids.end());
+        if (options.elementIds.isEmpty())
+            return {};
     }
-    setGridVisible(gridVisible);
-    for (QGraphicsItem *item : selection)
-        item->setSelected(true);
-    if (m_rubberLine)
-        m_rubberLine->setVisible(rubberVisible);
-    if (m_creationPreview)
-        m_creationPreview->setVisible(creationPreviewVisible);
-    if (m_inlineEditor)
-        m_inlineEditor->setVisible(editorVisible);
-    if (m_parameterEditor)
-        m_parameterEditor->setVisible(literalEditorVisible);
-    for (QGraphicsItem *item : m_linkHighlights)
-        item->show();
-    if (editorWidget)
-        editorWidget->blockSignals(editorSignalsBlocked);
-    return image;
+    return qds::render::renderDocument(m_controller->document(), options).image;
 }
 
 void DiagramScene::refreshAppearance()
