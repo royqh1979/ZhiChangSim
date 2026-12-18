@@ -1,4 +1,3 @@
-configure_file(AppVersion.h.in AppVersion.h @ONLY)
 if(WIN32)
     set(QDS_WINDOWS_ICON_FILE "${CMAKE_CURRENT_SOURCE_DIR}/resources/ZhiChangSim.ico")
     configure_file(resources/windows_version.rc.in ZhiChangSim.rc @ONLY)
@@ -21,6 +20,8 @@ add_library(qds-editor STATIC
     LayerPanel.h
     DiagramView.cpp
     DiagramView.h
+    Documentation.cpp
+    Documentation.h
     CausesStripWidget.cpp
     CausesStripWidget.h
     CanvasChartWidget.cpp

@@ -10,6 +10,7 @@
 #include "DefinitionEditorDialogs.h"
 #include "DiagramView.h"
 #include "DocumentController.h"
+#include "Documentation.h"
 #include "ElementPropertyDialogs.h"
 #include "EditingSettingsPage.h"
 #include "ModelPanel.h"
@@ -1307,6 +1308,18 @@ void MainWindow::createActions()
 
     QMenu *helpMenu = menuBar()->addMenu(tr("&Help"));
     helpMenu->setObjectName(QStringLiteral("helpMenu"));
+    QAction *userGuideAction = new QAction(tr("User Guide"), this);
+    userGuideAction->setObjectName(QStringLiteral("userGuideAction"));
+    userGuideAction->setShortcut(QKeySequence(Qt::Key_F1));
+    helpMenu->addAction(userGuideAction);
+    connect(userGuideAction, &QAction::triggered, this,
+        [this]() { showDocumentation(DocumentationKind::UserGuide); });
+    QAction *modelingReferenceAction = new QAction(tr("Modeling Language Reference"), this);
+    modelingReferenceAction->setObjectName(QStringLiteral("modelingReferenceAction"));
+    helpMenu->addAction(modelingReferenceAction);
+    connect(modelingReferenceAction, &QAction::triggered, this,
+        [this]() { showDocumentation(DocumentationKind::ModelingReference); });
+    helpMenu->addSeparator();
     QAction *aboutAction = new QAction(tr("About ZhiChangSim..."), this);
     aboutAction->setObjectName(QStringLiteral("aboutAction"));
     aboutAction->setMenuRole(QAction::AboutRole);
@@ -2014,6 +2027,13 @@ void MainWindow::openAppSettings()
     connect(session, &SessionSettingsPage::autoSaveChanged, this, &MainWindow::setAutoSaveEnabled);
     dialog.addPage(session);
     dialog.exec();
+}
+
+void MainWindow::showDocumentation(DocumentationKind kind)
+{
+    QString error;
+    if (!openDocumentation(kind, &error))
+        QMessageBox::warning(this, tr("Documentation"), error);
 }
 
 void MainWindow::showAbout()

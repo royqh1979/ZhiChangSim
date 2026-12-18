@@ -30,6 +30,8 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [UI 对象生命周期与指针规则](object-lifetime.md)：Qt 父子所有权、长期 QPointer 引用、Scene/Worker 析构通知及结果数据寿命。
 - [应用设置与通用设置对话框](app-settings.md)：图标目录页面注册、Appearance 值对象、QSettings 持久化、字体与彩色 SVG 图标即时应用及语言重启边界。
 - [应用版本号](application-version.md)：CMake 单一基础版本、Git 提交数构建号、应用标题与 Windows 文件属性；About 复用同一份版本元数据。
+- [MinGW 静态 Windows MSI 构建脚本](mingw-static-build.md)：显式 MinGW/静态 Qt/WiX v3/Pandoc 工具链、GUI/AI 静态 exe、真实 PE DLL 门禁、统一 install/CPack MSI 与干净构建 Profile；已实现。
+- [中英文用户指南、参考手册与 Help 入口](user-documentation.md)：Pandoc 离线 HTML、示例驱动双语指南、公式/函数/宏手册、examples/skill 随包和按活动界面语言打开本地文档；已实现。
 - [About 对话框](about-dialog.md)：Help 入口、模态生命周期、完整版本/Qt/项目链接与 GPL v3 信息；不包含更新检查或第二份版本来源。
 - [应用图标](application-icon.md)：反馈环 + Stock 标识、SVG/ICO/ICNS 资源、窗口与多平台打包接入。
 - [中英文官方网站](official-website.md)：静态双语入口、高科技视觉、真实功能边界、无外部依赖与响应式验收。

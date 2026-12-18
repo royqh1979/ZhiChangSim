@@ -64,7 +64,7 @@ GUI SimulationController 保留 Named Run 持久化、RunCatalog、Live/Interact
 
 - 每个 documentId 同时最多一个活动普通 Run；不同文档可独立运行。
 - 请求建立后固定不可变快照。首版运行期间拒绝同一文档的编辑/load/import/close，允许状态查询和标准取消；其它文档不受影响。
-- 完成或取消后解除 busy。已完成 Run 随后续模型编辑标记 Current/Outdated，但始终可查询。
+- 完成或取消后解除 busy。RunCoordinator 的结果信号只表示结果已经发布，AI 同步普通 Run/Monte Carlo/Sensitivity 必须同时取得结果并等待协调器 `isBusy()==false`（QThread 收尾完成）后才返回，保证紧接着的下一次分析不会被旧线程拒绝。已完成 Run 随后续模型编辑标记 Current/Outdated，但始终可查询。
 - 编译失败返回结构化 Issue，不创建虚假成功 Run；执行失败可保留带诊断的 Failed Run；取消不发布部分 Run。
 - Worker 不持有 DocumentEditor 的裸指针，不直接响应后续编辑。
 - stdout 仍只承载 MCP 帧；状态/进度通知必须是协议消息，日志写 stderr。

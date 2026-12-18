@@ -716,14 +716,22 @@ AiToolResult AiDocumentService::runSimulation(const QJsonObject &arguments)
     }
     const std::shared_ptr<const qds::analysis::RunRequest> request = session->coordinator->activeRequest();
     std::shared_ptr<const SimulationRun> completed;
-    const QMetaObject::Connection finishedConnection = QObject::connect(session->coordinator.get(),
+    qds::analysis::RunCoordinator *coordinator = session->coordinator.get();
+    const QMetaObject::Connection finishedConnection = QObject::connect(coordinator,
         &qds::analysis::RunCoordinator::finished, &loop,
-        [&completed, &loop](std::shared_ptr<const SimulationRun> run, quint64) {
+        [&completed, &loop, coordinator](std::shared_ptr<const SimulationRun> run, quint64) {
             completed = std::move(run);
-            loop.quit();
+            if (!coordinator->isBusy())
+                loop.quit();
+        });
+    const QMetaObject::Connection idleConnection = QObject::connect(coordinator,
+        &qds::analysis::RunCoordinator::busyChanged, &loop, [&completed, &loop](bool busy) {
+            if (!busy && completed)
+                loop.quit();
         });
     loop.exec();
     QObject::disconnect(finishedConnection);
+    QObject::disconnect(idleConnection);
     if (!completed)
         return failure(QStringLiteral("internal_error"), QStringLiteral("The Run finished without a result."));
     QJsonObject result {{QStringLiteral("status"), runStatusName(completed->status())},
@@ -912,14 +920,22 @@ AiToolResult AiDocumentService::runMonteCarlo(const QJsonObject &arguments)
     const quint64 definitionRevision = session->editor->definitionRevision();
     QEventLoop loop;
     std::shared_ptr<const ExperimentResult> completed;
-    const QMetaObject::Connection connection = QObject::connect(session->coordinator.get(),
+    qds::analysis::RunCoordinator *coordinator = session->coordinator.get();
+    const QMetaObject::Connection connection = QObject::connect(coordinator,
         &qds::analysis::RunCoordinator::experimentFinished, &loop,
-        [&completed, &loop](std::shared_ptr<const ExperimentResult> result, quint64) {
+        [&completed, &loop, coordinator](std::shared_ptr<const ExperimentResult> result, quint64) {
             completed = std::move(result);
-            loop.quit();
+            if (!coordinator->isBusy())
+                loop.quit();
+        });
+    const QMetaObject::Connection idleConnection = QObject::connect(coordinator,
+        &qds::analysis::RunCoordinator::busyChanged, &loop, [&completed, &loop](bool busy) {
+            if (!busy && completed)
+                loop.quit();
         });
     loop.exec();
     QObject::disconnect(connection);
+    QObject::disconnect(idleConnection);
     if (!completed)
         return failure(QStringLiteral("internal_error"), QStringLiteral("Monte Carlo finished without a result."));
     QJsonObject response {{QStringLiteral("status"), runStatusName(completed->status)},
@@ -1057,14 +1073,22 @@ AiToolResult AiDocumentService::runSensitivity(const QJsonObject &arguments)
     const quint64 definitionRevision = session->editor->definitionRevision();
     QEventLoop loop;
     std::shared_ptr<const SensitivityResult> completed;
-    const QMetaObject::Connection connection = QObject::connect(session->coordinator.get(),
+    qds::analysis::RunCoordinator *coordinator = session->coordinator.get();
+    const QMetaObject::Connection connection = QObject::connect(coordinator,
         &qds::analysis::RunCoordinator::sensitivityFinished, &loop,
-        [&completed, &loop](std::shared_ptr<const SensitivityResult> result, quint64) {
+        [&completed, &loop, coordinator](std::shared_ptr<const SensitivityResult> result, quint64) {
             completed = std::move(result);
-            loop.quit();
+            if (!coordinator->isBusy())
+                loop.quit();
+        });
+    const QMetaObject::Connection idleConnection = QObject::connect(coordinator,
+        &qds::analysis::RunCoordinator::busyChanged, &loop, [&completed, &loop](bool busy) {
+            if (!busy && completed)
+                loop.quit();
         });
     loop.exec();
     QObject::disconnect(connection);
+    QObject::disconnect(idleConnection);
     if (!completed)
         return failure(QStringLiteral("internal_error"), QStringLiteral("Sensitivity finished without a result."));
     QJsonObject response {{QStringLiteral("status"), runStatusName(completed->status)},

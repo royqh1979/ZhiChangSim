@@ -51,6 +51,21 @@ cmake --build build-zhichangsim-qt5-release --parallel
 
 如 CMake 无法自动找到 Qt，请在配置时通过 `CMAKE_PREFIX_PATH` 指定 Qt 安装目录。Eigen 由 `3rdparty/eigen` 子模块提供，无需安装系统软件包。SDXorg/test-models 作为普通项目文件完整包含在 `3rdparty/test-models`，不需要单独的子模块或上游下载。
 
+### 静态 Windows MSI
+
+在 Windows Bash 环境中，使用 MinGW-w64、静态 Qt 5、WiX Toolset v3 和 Pandoc 可一次构建两个应用、生成中英文离线文档并创建 MSI：
+
+```bash
+scripts/msys/build-static.sh \
+  --qt-dir <STATIC_QT_PREFIX> \
+  --mingw-dir <MINGW_PREFIX> \
+  --wix-dir <WIX_V3_PREFIX> \
+  --pandoc <PANDOC_EXECUTABLE> \
+  --clean
+```
+
+默认输出为 `dist/ZhiChangSim-<version>-win64.msi`，包含两个应用、中英文用户/建模语言指南、可运行示例及伴生数据、AI modeling skill。脚本检查真实 PE 导入，发现 Qt、GCC、libstdc++ 或 winpthread 运行时 DLL 依赖即失败。可通过 `--build-dir`、`--output-dir` 和 `--jobs` 覆盖其它默认值，不会自动下载或安装工具。
+
 构建会通过 `qt5_create_translation` 更新 `translations/qds_zh_CN.ts` 并生成 QM，随后内嵌为 `:/i18n/qds_zh_CN.qm`。系统语言为中文时自动加载简体中文界面，其它语言保留英文；无需额外安装 QM 文件。
 
 ## 示例

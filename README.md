@@ -42,6 +42,21 @@ cmake --build build-zhichangsim-qt5-release --parallel
 
 Set `CMAKE_PREFIX_PATH` to the Qt installation prefix if CMake cannot locate Qt automatically. Eigen is provided by the `3rdparty/eigen` submodule; no system installation is required.
 
+### Static Windows MSI
+
+On Windows, use Bash with a MinGW-w64 toolchain, a static Qt 5 installation, WiX Toolset v3, and Pandoc to build both applications, generate bilingual offline documentation, and create one MSI:
+
+```bash
+scripts/msys/build-static.sh \
+  --qt-dir <STATIC_QT_PREFIX> \
+  --mingw-dir <MINGW_PREFIX> \
+  --wix-dir <WIX_V3_PREFIX> \
+  --pandoc <PANDOC_EXECUTABLE> \
+  --clean
+```
+
+The default output is `dist/ZhiChangSim-<version>-win64.msi`. The package includes both applications, bilingual user/reference guides, runnable examples with companion data, and the distributable AI modeling skill. The script checks the actual PE imports and rejects Qt, GCC, libstdc++, or winpthread runtime DLL dependencies. `--build-dir`, `--output-dir`, and `--jobs` override the other defaults. Tools are not downloaded or installed automatically.
+
 The SDXorg test models are included as ordinary project files under `3rdparty/test-models` and do not require a separate submodule or upstream download.
 
 ## Tests
@@ -84,8 +99,12 @@ src/document/            Shared DocumentEditor, history, and file lifecycle
 src/analysis/            Shared ordinary-run coordination and cancellation
 src/render/              Shared static QDS View image renderer
 src/ai/                  Headless AI MCP application and document tools
+cmake/                   Windows install and CPack MSI configuration
+scripts/msys/            MinGW static Release and MSI build entry point
+scripts/docs/            Pandoc HTML generation and offline-package link checks
 examples/                Runnable QDS models and operating instructions
 docs/design/             Architecture and module designs
+docs/guide/              Bilingual user guide and modeling-language reference sources
 translations/            Qt Linguist sources; QM files are embedded at build time
 3rdparty/test-models/    Fixed SDXorg test-model snapshot
 3rdparty/eigen/          Pinned Eigen 3.4.0 submodule

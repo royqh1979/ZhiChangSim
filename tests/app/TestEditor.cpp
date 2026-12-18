@@ -8,6 +8,7 @@
 #include "DiagramScene.h"
 #include "DiagramView.h"
 #include "DocumentController.h"
+#include "Documentation.h"
 #include "EditingSettingsPage.h"
 #include "EquationEditor.h"
 #include "MainWindow.h"
@@ -55,6 +56,7 @@
 #include <QFileInfo>
 #include <QFileDialog>
 #include <QDialogButtonBox>
+#include <QDesktopServices>
 #include <QFocusEvent>
 #include <QFontComboBox>
 #include <QFrame>
@@ -363,6 +365,12 @@ class TestEditor : public QObject
 {
     Q_OBJECT
 
+public slots:
+    void captureDocumentationUrl(const QUrl &url) { m_documentationUrl = url; }
+
+private:
+    QUrl m_documentationUrl;
+
 private slots:
     void createUndoRedo();
     void loopIdentifierUndoRedo();
@@ -470,6 +478,7 @@ private slots:
     void simulationSettingsAction();
     void appSettingsDialog();
     void appSettingsTooltips();
+    void documentationActions();
     void aboutDialog();
     void stockInitialValuePresentation();
     void recoveryRestoresWorkspace();
@@ -5374,7 +5383,7 @@ void TestEditor::mdlOpenAndDrop()
 void TestEditor::applicationVersion()
 {
     const QString version = QStringLiteral(QDS_APPLICATION_VERSION);
-    const QRegularExpression versionPattern(QStringLiteral("^1\\.0\\.0(?:\\.[0-9]+)?$"));
+    const QRegularExpression versionPattern(QStringLiteral("^0\\.9\\.0(?:\\.[0-9]+)?$"));
     QVERIFY(versionPattern.match(version).hasMatch());
 
     MainWindow window;
@@ -7298,6 +7307,56 @@ void TestEditor::appSettingsTooltips()
         QStringLiteral("every View")));
 }
 
+void TestEditor::documentationActions()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const QByteArray previousRoot = qgetenv("QDS_DOCUMENTATION_ROOT");
+    qputenv("QDS_DOCUMENTATION_ROOT", root.path().toUtf8());
+    for (const QString &language : {QStringLiteral("zh-CN"), QStringLiteral("en")}) {
+        QVERIFY(QDir().mkpath(root.filePath(language)));
+        QFile guide(root.filePath(language + QStringLiteral("/user-guide.html")));
+        QVERIFY(guide.open(QIODevice::WriteOnly));
+        guide.write("<html><body>Guide</body></html>");
+    }
+
+    MainWindow window;
+    auto *guide = window.findChild<QAction *>(QStringLiteral("userGuideAction"));
+    auto *reference = window.findChild<QAction *>(QStringLiteral("modelingReferenceAction"));
+    auto *about = window.findChild<QAction *>(QStringLiteral("aboutAction"));
+    auto *helpMenu = window.findChild<QMenu *>(QStringLiteral("helpMenu"));
+    QVERIFY(guide && reference && about && helpMenu);
+    QCOMPARE(guide->shortcut(), QKeySequence(Qt::Key_F1));
+    QCOMPARE(helpMenu->actions(), (QList<QAction *> {guide, reference, helpMenu->actions().at(2), about}));
+    QVERIFY(helpMenu->actions().at(2)->isSeparator());
+    QCOMPARE(documentationFilePath(DocumentationKind::UserGuide, QStringLiteral("zh_CN")),
+        root.filePath(QStringLiteral("zh-CN/user-guide.html")));
+    QCOMPARE(documentationFilePath(DocumentationKind::ModelingReference, QStringLiteral("en")),
+        root.filePath(QStringLiteral("en/modeling-reference.html")));
+    QVERIFY(documentationUrl(DocumentationKind::UserGuide).isLocalFile());
+    QDesktopServices::setUrlHandler(QStringLiteral("file"), this, "captureDocumentationUrl");
+    guide->trigger();
+    QDesktopServices::unsetUrlHandler(QStringLiteral("file"));
+    QCOMPARE(m_documentationUrl, documentationUrl(DocumentationKind::UserGuide));
+
+    const quint64 definitionRevision = window.findChild<DocumentController *>()->definitionRevision();
+    QString error;
+    QVERIFY(!openDocumentation(DocumentationKind::ModelingReference, &error));
+    QVERIFY(error.contains(QStringLiteral("modeling-reference.html")));
+    QTimer::singleShot(0, &window, []() {
+        auto *message = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        QVERIFY(message);
+        QCOMPARE(message->windowTitle(), QStringLiteral("Documentation"));
+        message->reject();
+    });
+    reference->trigger();
+    QCOMPARE(window.findChild<DocumentController *>()->definitionRevision(), definitionRevision);
+    if (previousRoot.isEmpty())
+        qunsetenv("QDS_DOCUMENTATION_ROOT");
+    else
+        qputenv("QDS_DOCUMENTATION_ROOT", previousRoot);
+}
+
 void TestEditor::aboutDialog()
 {
     MainWindow window;
@@ -7307,8 +7366,9 @@ void TestEditor::aboutDialog()
     auto *aboutAction = window.findChild<QAction *>(QStringLiteral("aboutAction"));
     auto *helpMenu = window.findChild<QMenu *>(QStringLiteral("helpMenu"));
     QVERIFY(controller && simulation && scene && aboutAction && helpMenu);
-    QCOMPARE(helpMenu->actions().size(), 1);
-    QCOMPARE(helpMenu->actions().front(), aboutAction);
+    QCOMPARE(helpMenu->actions().size(), 4);
+    QCOMPARE(helpMenu->actions().at(2)->isSeparator(), true);
+    QCOMPARE(helpMenu->actions().back(), aboutAction);
     QCOMPARE(aboutAction->menuRole(), QAction::AboutRole);
 
     const int commandCount = controller->undoStack().count();
@@ -7798,6 +7858,10 @@ void TestEditor::simplifiedChineseTranslation()
     QCOMPARE(menus[6]->text(), QStringLiteral("\u5E2E\u52A9(&H)"));
     QCOMPARE(window.findChild<QAction *>(QStringLiteral("aboutAction"))->text(),
         QStringLiteral("\u5173\u4E8E\u77E5\u5E38\u4EFF\u771F..."));
+    QCOMPARE(window.findChild<QAction *>(QStringLiteral("userGuideAction"))->text(),
+        QStringLiteral("\u7528\u6237\u6307\u5357"));
+    QCOMPARE(window.findChild<QAction *>(QStringLiteral("modelingReferenceAction"))->text(),
+        QStringLiteral("\u5EFA\u6A21\u8BED\u8A00\u53C2\u8003"));
     AboutDialog aboutDialog(&window);
     QCOMPARE(aboutDialog.findChild<QLabel *>(QStringLiteral("aboutTitleLabel"))->text(),
         QStringLiteral("\u77E5\u5E38\u4EFF\u771F"));

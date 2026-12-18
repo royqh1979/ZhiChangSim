@@ -1,5 +1,7 @@
 #include "McpServer.h"
 
+#include <AppVersion.h>
+
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -10,7 +12,7 @@ namespace {
 QJsonObject serverInfo()
 {
     return {{QStringLiteral("name"), QStringLiteral("zhichangsim-ai")},
-        {QStringLiteral("version"), QStringLiteral("1.0.0")}};
+        {QStringLiteral("version"), QStringLiteral(QDS_APPLICATION_VERSION)}};
 }
 
 QString requestKey(const QJsonValue &id)
