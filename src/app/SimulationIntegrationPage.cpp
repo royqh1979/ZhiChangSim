@@ -9,7 +9,7 @@
 using namespace qds::core;
 
 SimulationIntegrationPage::SimulationIntegrationPage(DocumentController *controller, QWidget *parent)
-    : SettingsPage(tr("Integration Method"), QIcon(QStringLiteral(":/icons/simulation-settings.svg")), parent)
+    : SettingsPage(tr("Integration Method"), QIcon(QStringLiteral(":/icons/integration-method.svg")), parent)
     , m_controller(controller)
     , m_method(new QComboBox(this))
 {

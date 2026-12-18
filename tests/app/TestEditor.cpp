@@ -361,6 +361,29 @@ QColor syntaxColorAt(const QTextDocument &document, int position)
     return {};
 }
 
+void verifySettingsDialogPresentation(SettingsDialog *dialog, int expectedPages)
+{
+    auto *list = dialog->findChild<QListWidget *>(QStringLiteral("settingsPageList"));
+    auto *pages = dialog->findChild<QStackedWidget *>(QStringLiteral("settingsPages"));
+    QVERIFY(list && pages && dialog->layout());
+    QCOMPARE(dialog->layout()->contentsMargins(), QMargins(6, 6, 6, 6));
+    QCOMPARE(dialog->layout()->spacing(), 6);
+    QVERIFY(pages->parentWidget()->layout());
+    QCOMPARE(pages->parentWidget()->layout()->contentsMargins(), QMargins(0, 0, 0, 0));
+    QCOMPARE(pages->parentWidget()->layout()->spacing(), 6);
+    QCOMPARE(list->count(), expectedPages);
+    QVector<QImage> renderedIcons;
+    for (int index = 0; index < list->count(); ++index) {
+        const QImage rendered = list->item(index)->icon().pixmap(24, 24).toImage();
+        QVERIFY(!rendered.isNull());
+        QVERIFY2(!renderedIcons.contains(rendered), qPrintable(QStringLiteral("Duplicate icon at row %1").arg(index)));
+        renderedIcons.push_back(rendered);
+        auto *page = qobject_cast<SettingsPage *>(pages->widget(index));
+        QVERIFY(page && page->layout());
+        QCOMPARE(page->layout()->contentsMargins(), QMargins(0, 0, 0, 0));
+    }
+}
+
 class TestEditor : public QObject
 {
     Q_OBJECT
@@ -7155,6 +7178,7 @@ void TestEditor::simulationSettingsAction()
         auto *dialog = qobject_cast<SettingsDialog *>(QApplication::activeModalWidget());
         if (!dialog)
             return;
+        verifySettingsDialogPresentation(dialog, 6);
         dialog->findChild<QDoubleSpinBox *>("timeStep")->setValue(0.5);
         dialog->findChild<QDoubleSpinBox *>("finalTime")->setValue(10.0);
         dialog->findChild<QComboBox *>("integrationMethod")->setCurrentIndex(1);
@@ -7288,6 +7312,7 @@ void TestEditor::appSettingsTooltips()
     dialog.addPage(new AppearanceSettingsPage);
     dialog.addPage(new EditingSettingsPage);
     dialog.addPage(new SessionSettingsPage);
+    verifySettingsDialogPresentation(&dialog, 3);
     const QStringList controlNames {
         QStringLiteral("appearanceFontFamily"),
         QStringLiteral("appearanceFontSize"),

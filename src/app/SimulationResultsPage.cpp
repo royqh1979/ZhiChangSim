@@ -12,7 +12,7 @@
 #include <QVBoxLayout>
 
 SimulationResultsPage::SimulationResultsPage(SimulationController *controller, QWidget *parent)
-    : SettingsPage(tr("Results"), QIcon(QStringLiteral(":/icons/save.svg")), parent)
+    : SettingsPage(tr("Results"), QIcon(QStringLiteral(":/icons/results-directory.svg")), parent)
     , m_controller(controller)
     , m_companion(new QRadioButton(tr("Model companion directory (default)"), this))
     , m_custom(new QRadioButton(tr("Custom directory"), this))

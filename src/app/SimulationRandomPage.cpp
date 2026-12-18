@@ -8,7 +8,7 @@
 #include <QVBoxLayout>
 
 SimulationRandomPage::SimulationRandomPage(DocumentController *controller, QWidget *parent)
-    : SettingsPage(tr("Random"), QIcon(QStringLiteral(":/icons/simulation-settings.svg")), parent)
+    : SettingsPage(tr("Random"), QIcon(QStringLiteral(":/icons/random.svg")), parent)
     , m_controller(controller)
     , m_fixedSeed(new QCheckBox(tr("Use fixed random seed"), this))
     , m_noiseSeed(new QSpinBox(this))

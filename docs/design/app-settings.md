@@ -23,6 +23,10 @@ Settings
 
 目录一项一页，没有隐藏父节点或索引转换。页面由 Qt 父子关系拥有，对话框不手工建立另一套拥有权。默认选择第一页；没有页面时不允许 OK/Apply。
 
+对话框统一采用紧凑边距：最外层 contents margins 与 spacing 均为 6px，右侧页面容器 margins 为 0、标题与页面间距为 6px；`addPage()` 将已构建页面根布局的 margins 归零，避免外层、页面容器和具体设置页三层默认边距叠加。页面内部表单间距、Splitters、目录宽度、24px 图标和对话框初始尺寸保持不变，不为紧凑布局压缩控件可读高度。
+
+页面图标按配置语义区分，不在整个目录重复使用同一个齿轮或滑块：Simulation Settings 的 Time Bounds、Integration Method、Random、Results 分别使用 `time-bounds`、`integration-method`、`random`、`results-directory`，Interactive Simulation 与 Model Parameters 复用已有 `interactive-simulation`、`slider-group`；App Settings 的 Editing 与 Session 使用 `editing`、`session`，Appearance 继续复用 `palette`。同一对话框内所有页面图标的 24px 渲染必须不同；新 SVG 沿用现有 24 viewBox、1.7 线宽和协调彩色分组，不使用 text/font，不改变两个设置入口 QAction 的既有图标。
+
 App Settings 与 Simulation Settings 的每个配置控件均提供 tooltip，说明用途、默认值和必要约束。字体、图标和语言的生效时机必须明确；tooltip 是静态英文 `tr()` 文案，中文只维护 TS，不在鼠标悬停时重新计算或读取 QSettings。已有说明的浏览按钮保持非空。专项测试逐页枚举配置控件并断言 tooltip 非空。
 
 ## 3. Appearance 设置
