@@ -50,4 +50,5 @@ started=$SECONDS
 NO_MKDOCS_2_WARNING=1 "$PYTHON" -m mkdocs build --quiet \
     --config-file "$SOURCE_DIR/mkdocs.yml" --site-dir "$OUTPUT_DIR"
 "$PYTHON" "$SOURCE_DIR/scripts/docs/finalize_documentation.py" "$OUTPUT_DIR"
+cp "$SOURCE_DIR/docs/website/assets/brand.svg" "$OUTPUT_DIR/assets/brand.svg"
 printf 'Documentation time: %s s\n' "$((SECONDS - started))"

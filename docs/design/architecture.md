@@ -40,7 +40,7 @@ M1 先交付 SFD 建模、方程编辑、Euler/RK4、折线图和文件保存，
 - [AI 领域 Help、工具 Schema 与可发现性](ai-domain-help.md)：独立精简主题、MCP 目录/分页 Help、28 工具完整 JSON Schema、示例与校验闭环；阶段 A/B 均已实现。
 - [About 对话框](about-dialog.md)：Help 入口、模态生命周期、完整版本/Qt/项目链接与 GPL v3 信息；不包含更新检查或第二份版本来源。
 - [应用图标](application-icon.md)：反馈环 + Stock 标识、SVG/ICO/ICNS 资源、窗口与多平台打包接入。
-- [中英文官方网站](official-website.md)：静态双语入口、高科技视觉、真实功能边界、无外部依赖与响应式验收。
+- [中英文官方网站](official-website.md)：双语各五个展示页并直连 MkDocs 文档首页、“知 + C”宣纸/墨黑/朱砂视觉、真实截图 Carousel、完整组合与离线双模式、页眉 GitHub/页脚友情链接、无外部依赖及 file:// 浏览器验收。
 - [Vensim、XMILE 与本程序概念对应](vensim-xmile-mapping.md)：元素、Rate、Arrow、Cloud、Comment 的语义和重构边界。
 - [Vensim MDL 导入设计](vensim-mdl.md)：记录解析、多方程归并、名称引用转换、Sketch 映射及兼容边界。
 - [公式分析器设计](formula-analysis.md)：Formula 用户/内部表示、标量 AST、Pratt Parser、符号解析、依赖图、诊断及分阶段实施。

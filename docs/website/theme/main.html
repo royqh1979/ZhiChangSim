@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block header %}
+{% set is_zh = config.theme.language == 'zh' %}
+{% set web = config.extra.website_root %}
+<header class="qds-site-header">
+  <div class="qds-site-header__inner">
+    <a class="qds-site-brand" href="{{ web ~ ('zh-CN/' if is_zh else '') ~ 'index.html' if web else 'index.html' }}" aria-label="{{ '知常仿真文档首页' if is_zh else 'ZhiChangSim documentation home' }}">
+      <img src="../assets/brand.svg" width="40" height="40" alt="">
+      <span><strong>{{ '知常仿真' if is_zh else 'ZhiChangSim' }}</strong><small>{{ '系统动力学' if is_zh else 'SYSTEM DYNAMICS' }}</small></span>
+    </a>
+    <nav class="qds-site-nav" aria-label="{{ '官网导航' if web and is_zh else 'Website navigation' if web else '文档导航' if is_zh else 'Documentation navigation' }}">
+      {% if web %}
+      <a href="{{ web ~ 'modeling.html' if not is_zh else web ~ 'zh-CN/modeling.html' }}">{{ '建模与分析' if is_zh else 'Modeling' }}</a>
+      <a href="{{ web ~ 'examples.html' if not is_zh else web ~ 'zh-CN/examples.html' }}">{{ '示例' if is_zh else 'Examples' }}</a>
+      <a class="qds-docs-home" href="index.html" aria-current="page">{{ '文档' if is_zh else 'Documentation' }}</a>
+      <a href="{{ web ~ 'ai.html' if not is_zh else web ~ 'zh-CN/ai.html' }}">{{ 'AI 与自动化' if is_zh else 'AI & Automation' }}</a>
+      <a href="{{ web ~ 'project.html' if not is_zh else web ~ 'zh-CN/project.html' }}">{{ '项目与平台' if is_zh else 'Project' }}</a>
+      <a class="qds-site-github" href="https://github.com/royqh1979/ZhiChangSim" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a class="qds-site-language" href="{{ '../zh-CN/index.html' if not is_zh else '../en/index.html' }}" lang="{{ 'zh-CN' if not is_zh else 'en' }}">{{ '中文' if not is_zh else 'English' }}</a>
+      {% else %}
+      <a href="index.html">{{ '文档首页' if is_zh else 'Documentation home' }}</a>
+      <a href="user-guide.html">{{ '用户指南' if is_zh else 'User Guide' }}</a>
+      <a href="modeling-reference.html">{{ '建模语言参考' if is_zh else 'Modeling Reference' }}</a>
+      {% endif %}
+    </nav>
+  </div>
+</header>
+{{ super() }}
+{% endblock %}

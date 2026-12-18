@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#f7f2e8">
+    <meta name="description" content="通过可选的 zhichangsim-ai MCP stdio 应用，在显式授权的工作区内创建、检查、运行并显式保存 QDS 模型。">
+    <title>AI 与自动化 — 知常仿真</title>
+    <link rel="icon" href="../assets/brand.svg" type="image/svg+xml"><link rel="alternate" hreflang="en" href="../ai.html"><link rel="alternate" hreflang="zh-CN" href="./ai.html"><link rel="stylesheet" href="../styles.css"><script src="../script.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主要内容</a>
+<header class="site-header"><nav class="nav container" aria-label="主导航">
+    <a class="brand" href="./index.html" aria-label="知常仿真首页"><img src="../assets/brand.svg" width="45" height="45" alt=""><span><span class="brand-name">知常仿真</span><span class="brand-subtitle">ZHICHANGSIM</span></span></a>
+    <button class="nav-toggle" type="button" aria-label="展开或收起导航" aria-expanded="false" aria-controls="nav-links"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
+    <div class="nav-links" id="nav-links"><a href="./index.html">首页</a><a href="./modeling.html">建模与分析</a><a href="./examples.html">示例</a><a href="../docs/zh-CN/index.html">文档</a><a href="./ai.html" aria-current="page">AI 与自动化</a><a href="./project.html">项目与平台</a><a class="nav-github" href="https://github.com/royqh1979/ZhiChangSim" target="_blank" rel="noopener noreferrer">GitHub</a><a class="language-link" data-language-switch href="../ai.html" lang="en" hreflang="en">English</a></div>
+</nav></header>
+<main id="main">
+    <section class="hero page-hero"><div class="container hero-grid">
+        <div class="hero-copy"><div class="eyebrow">可选 AI 应用</div><h1>让 MCP 客户端，在你授权的范围内处理模型。</h1><p class="hero-lead"><code>zhichangsim-ai</code> 是独立的无界面 MCP stdio 应用。兼容客户端可以通过结构化工具建模和分析，工作区边界由你指定，是否保存也由你明确决定。</p><div class="hero-actions"><a class="button button-primary" href="./project.html#installation">查看安装组件</a><a class="button button-secondary" href="https://github.com/royqh1979/ZhiChangSim" target="_blank" rel="noopener noreferrer">在 GitHub 检查项目</a></div></div>
+        <aside class="page-aside"><strong>没有传统应用窗口</strong><p>由兼容的 MCP 宿主启动进程并通过 stdio 通信。日常手动建模不需要安装这个组件。</p></aside>
+    </div></section>
+
+    <section class="section section-ink" aria-labelledby="flow-title"><div class="container">
+        <div class="section-heading"><div class="kicker">工作边界清晰可见</div><h2 id="flow-title">授权与保存，始终由你掌握。</h2><p class="section-intro">AI 应用复用桌面产品的文档与分析能力。协议本身不会创建云端工作区，也不会在后台替你制定保存策略。</p></div>
+        <ol class="steps">
+            <li class="step"><h3>授权工作区</h3><p>宿主启动 <code>zhichangsim-ai</code> 时明确给出工作区根目录，文件访问以该位置为边界。</p></li>
+            <li class="step"><h3>调用结构化工具</h3><p>MCP 客户端通过定义清楚的请求创建、打开、检查、编辑、校验或分析 QDS。</p></li>
+            <li class="step"><h3>检查结果</h3><p>查看诊断、模型解释、Run、实验结果，或导出的静态模型视图图片。</p></li>
+            <li class="step"><h3>明确保存</h3><p>编辑操作不会隐式保存，只有单独的保存动作才会把模型写入文件。</p></li>
+        </ol>
+    </div></section>
+
+    <section class="section" aria-labelledby="start-ai-title"><div class="container editorial-grid">
+        <div class="editorial-copy"><div class="kicker">从兼容的 MCP 宿主开始</div><h2 id="start-ai-title">一个可执行程序，一个明确授权的工作区。</h2><p>安装时选择 <strong>AI 应用程序</strong>组件，即可获得 <code>zhichangsim-ai.exe</code> 和建模 skill。在宿主中配置启动命令，并给出授权目录：</p><div class="code-block">zhichangsim-ai.exe --workspace-root &lt;已授权目录&gt;</div><p>应用本身提供带版本的 Help 和完整工具 Schema。建模 skill 可安装到兼容的 AI 宿主，用于说明建模约定与工具用法。</p></div>
+        <div class="editorial-copy"><div class="kicker">工具可以完成什么</div><ol class="feature-list">
+            <li class="feature-item"><span class="item-number">01</span><h3>建立并检查 QDS</h3><p>创建、打开、编辑、校验、解释和显式保存原生模型文档。</p></li>
+            <li class="feature-item"><span class="item-number">02</span><h3>执行分析</h3><p>通过共享协调层执行普通 Run、Monte Carlo、敏感性和模型结构分析。</p></li>
+            <li class="feature-item"><span class="item-number">03</span><h3>导出模型视图</h3><p>生成静态 PNG/JPEG 模型图；这里导出的是模型结构，不是结果曲线。</p></li>
+        </ol></div>
+    </div></section>
+
+    <section class="section section-tint" aria-labelledby="ai-boundaries"><div class="narrow">
+        <div class="kicker">使用边界</div><h2 id="ai-boundaries">让自动化服务于建模判断。</h2>
+        <p class="section-intro">AI 可以准备模型、检查定义或执行实验，但结构是否切合业务问题、结果是否值得保存，仍需要你判断。定量 Run 遵循模型公式；纯 CLD 依然是定性分析成果。</p>
+        <div class="fact-row"><div class="fact"><strong>可选组件</strong><span>桌面应用不依赖 AI 组件即可使用。</span></div><div class="fact"><strong>明确动作</strong><span>授权工作区和保存模型都需要显式进行。</span></div><div class="fact"><strong>本地协议</strong><span>MCP stdio 连接宿主与应用，不代表存在托管服务。</span></div></div>
+    </div></section>
+</main>
+<footer class="site-footer"><div class="container"><div class="footer-top"><div><a class="brand" href="./index.html"><img src="../assets/brand.svg" width="45" height="45" alt=""><span><span class="brand-name">知常仿真</span><span class="brand-subtitle">ZHICHANGSIM</span></span></a><p class="footer-tagline">让系统结构清晰可见，让动态行为可以接受检验。</p></div><div class="footer-groups"><div class="footer-group"><strong>资源</strong><a href="../docs/zh-CN/index.html">文档</a></div><div class="footer-group"><strong>开放项目</strong><a href="https://github.com/royqh1979/ZhiChangSim" target="_blank" rel="noopener noreferrer">GitHub</a><a href="./project.html">项目与平台</a></div><div class="footer-group"><strong>友情链接</strong><a class="friendly-link" href="https://royqh.net/redpandacpp" target="_blank" rel="noopener noreferrer">小熊猫C++</a></div></div></div><div class="footer-bottom"><span>© <span data-year>2026</span> ZhiChangSim contributors</span><span>结构 → 行为 → 理解</span></div></div></footer>
+</body>
+</html>

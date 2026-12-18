@@ -10,6 +10,7 @@ validation:
 
 theme:
   name: material
+  custom_dir: docs/website/theme
   language: en
   font: false
   features:
@@ -62,6 +63,9 @@ markdown_extensions:
   - pymdownx.highlight
   - toc:
       permalink: true
+
+extra:
+  website_root: !ENV [QDS_WEBSITE_ROOT, ""]
 
 extra_css:
   - assets/docs.css

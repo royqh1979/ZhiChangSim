@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f7f2e8">
+    <meta name="description" content="知常仿真是开源系统动力学工作区，支持系统循环图、存量—流量仿真、交互实验、Run 对比与模型分析。">
+    <title>知常仿真 — 看清反馈，检验行为</title>
+    <link rel="icon" href="../assets/brand.svg" type="image/svg+xml">
+    <link rel="alternate" hreflang="en" href="../index.html">
+    <link rel="alternate" hreflang="zh-CN" href="./index.html">
+    <link rel="stylesheet" href="../styles.css">
+    <script src="../script.js" defer></script>
+</head>
+<body>
+    <a class="skip-link" href="#main">跳到主要内容</a>
+    <header class="site-header">
+        <nav class="nav container" aria-label="主导航">
+            <a class="brand" href="./index.html" aria-label="知常仿真首页">
+                <img src="../assets/brand.svg" width="45" height="45" alt="">
+                <span><span class="brand-name">知常仿真</span><span class="brand-subtitle">ZHICHANGSIM</span></span>
+            </a>
+            <button class="nav-toggle" type="button" aria-label="展开或收起导航" aria-expanded="false" aria-controls="nav-links">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+            </button>
+            <div class="nav-links" id="nav-links">
+                <a href="./index.html" aria-current="page">首页</a>
+                <a href="./modeling.html">建模与分析</a>
+                <a href="./examples.html">示例</a>
+                <a href="../docs/zh-CN/index.html">文档</a>
+                <a href="./ai.html">AI 与自动化</a>
+                <a href="./project.html">项目与平台</a>
+                <a class="nav-github" href="https://github.com/royqh1979/ZhiChangSim" target="_blank" rel="noopener noreferrer">GitHub</a>
+                <a class="language-link" data-language-switch href="../index.html" lang="en" hreflang="en">English</a>
+            </div>
+        </nav>
+    </header>
+
+    <main id="main">
+        <section class="hero hero-home">
+            <div class="container hero-grid">
+                <div class="hero-copy">
+                    <img class="hero-seal" src="../assets/brand.svg" width="210" height="210" alt="" aria-hidden="true">
+                    <div class="eyebrow">为需要解释系统如何运作的人而做</div>
+                    <h1>看清反馈。<span class="accent">检验行为。</span></h1>
+                    <p class="hero-lead">需要讨论机制时，用系统循环图把因果假设讲清楚；需要回答数值问题时，建立存量—流量模型。知常仿真让结构、参数、Run 和分析结果保持在同一条可检查的思路中。</p>
+                    <div class="hero-actions">
+                        <a class="button button-primary" href="./modeling.html">选择建模路径</a>
+                        <a class="button button-secondary" href="../docs/zh-CN/index.html">阅读用户指南</a>
+                    </div>
+                    <p class="hero-note">以 GPL v3 开源 · 展示真实桌面模型与计算结果</p>
+                </div>
+                <div class="hero-visual">
+                    <div class="carousel" data-carousel role="region" aria-roledescription="carousel" aria-label="知常仿真产品截图" tabindex="0">
+                        <div class="carousel-viewport">
+                            <figure class="carousel-slide" data-slide role="group" aria-roledescription="slide" aria-label="第 1 张，共 5 张">
+                                <img class="app-screenshot" src="../assets/canvas-workspace-zh-CN.png" width="2468" height="1761" alt="中文知常仿真工作区，展示 Teacup 存量流量模型、参数面板和两条 Run 曲线" fetchpriority="high">
+                                <figcaption><strong>把结构与结果放在一起</strong><span>在模型旁调整参数，直接比较两次 Run 的温度轨迹。</span></figcaption>
+                            </figure>
+                            <figure class="carousel-slide" data-slide role="group" aria-roledescription="slide" aria-label="第 2 张，共 5 张" hidden>
+                                <img class="app-screenshot" src="../assets/cld-subscription-zh-CN.png" width="2468" height="1761" alt="订阅服务系统循环图，包含推荐增长正反馈与服务压力负反馈" loading="lazy">
+                                <figcaption><strong>先看清反馈，再讨论增长</strong><span>用极性、延迟和回路解释增长机制与制约机制。</span></figcaption>
+                            </figure>
+                            <figure class="carousel-slide" data-slide role="group" aria-roledescription="slide" aria-label="第 3 张，共 5 张" hidden>
+                                <img class="app-screenshot" src="../assets/run-comparison-zh-CN.png" width="2468" height="1761" alt="运行结果对话框中比较 Run1 与 Run2 的茶汤温度曲线" loading="lazy">
+                                <figcaption><strong>保留每次实验的证据</strong><span>比较命名 Run，并回到产生结果的输入与设置。</span></figcaption>
+                            </figure>
+                            <figure class="carousel-slide" data-slide role="group" aria-roledescription="slide" aria-label="第 4 张，共 5 张" hidden>
+                                <img class="app-screenshot" src="../assets/monte-carlo-time-bands-zh-CN.png" width="2468" height="1761" alt="蒙特卡洛时间分位数带，展示一万次样本的茶汤温度分布范围" loading="lazy">
+                                <figcaption><strong>观察不确定性如何展开</strong><span>用时间分位数带检查整条轨迹，而不只看一个终值。</span></figcaption>
+                            </figure>
+                            <figure class="carousel-slide" data-slide role="group" aria-roledescription="slide" aria-label="第 5 张，共 5 张" hidden>
+                                <img class="app-screenshot" src="../assets/interactive-teacup-zh-CN.png" width="2468" height="1761" alt="交互式仿真中编辑 Teacup Temperature 当前值，画布同时显示参数面板和历史曲线" loading="lazy">
+                                <figcaption><strong>在你选择的时刻干预</strong><span>控制前进与后退，编辑标量当前值，观察后续分支。</span></figcaption>
+                            </figure>
+                        </div>
+                        <div class="carousel-controls">
+                            <button class="carousel-arrow" type="button" data-prev aria-label="上一张截图"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m15 5-7 7 7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                            <div class="carousel-dots" role="group" aria-label="选择截图">
+                                <button class="carousel-dot is-active" type="button" data-slide-to="0" aria-label="显示第 1 张截图" aria-current="true">01</button>
+                                <button class="carousel-dot" type="button" data-slide-to="1" aria-label="显示第 2 张截图" aria-current="false">02</button>
+                                <button class="carousel-dot" type="button" data-slide-to="2" aria-label="显示第 3 张截图" aria-current="false">03</button>
+                                <button class="carousel-dot" type="button" data-slide-to="3" aria-label="显示第 4 张截图" aria-current="false">04</button>
+                                <button class="carousel-dot" type="button" data-slide-to="4" aria-label="显示第 5 张截图" aria-current="false">05</button>
+                            </div>
+                            <span class="carousel-count" aria-live="polite"><span data-current>1</span> / 5</span>
+                            <button class="carousel-arrow" type="button" data-next aria-label="下一张截图"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 5 7 7-7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="section" aria-labelledby="questions-title">
+            <div class="container">
+                <div class="section-heading">
+                    <div class="kicker">从问题出发</div>
+                    <h2 id="questions-title">要回答什么，决定该怎样表达系统。</h2>
+                    <p class="section-intro">不必从公式开始，但要想清楚：你现在是在讨论作用机制，还是需要计算一条随时间变化的轨迹？</p>
+                </div>
+                <div class="question-grid">
+                    <article class="question">
+                        <span class="question-number">01 / 定性分析</span>
+                        <h3>“什么在推动增长，什么又在形成制约？”</h3>
+                        <p>用系统循环图梳理影响方向、反馈和延迟，让团队能够检查彼此的因果假设。纯 CLD 不需要 Run，也不会给出数值预测。</p>
+                        <a class="text-link" href="./modeling.html#cld">了解系统循环图</a>
+                    </article>
+                    <article class="question">
+                        <span class="question-number">02 / 定量分析</span>
+                        <h3>“库存会降多少，又要多久才能恢复？”</h3>
+                        <p>用存量、流量和公式明确累积与变化速率。Run 展示当前假设和设置所蕴含的时间轨迹，供你比较和检验。</p>
+                        <a class="text-link" href="./modeling.html#sfd">了解存量—流量仿真</a>
+                    </article>
+                </div>
+            </div>
+        </section>
+
+        <section class="section section-tint" aria-labelledby="investigation-title">
+            <div class="container">
+                <div class="section-heading">
+                    <div class="kicker">一次完整的分析，需要不同证据</div>
+                    <h2 id="investigation-title">在结构、行为与解释之间往返。</h2>
+                    <p class="section-intro">模型、输入、结果和结构分析都留在同一个工作区。每种工具回答不同问题，模型假设是否可信，仍需要你来判断。</p>
+                </div>
+                <ol class="feature-list">
+                    <li class="feature-item"><span class="item-number">01</span><h3>让模型可以接受检查</h3><p>用视图、图层、模型检查、单位检查、回路分析和公式依赖工具，看清模型实际表达了什么。</p></li>
+                    <li class="feature-item"><span class="item-number">02</span><h3>探索输入，也保留基准</h3><p>Live 在参数变化后重算整条轨迹；Interactive 让你控制时间和当前值干预。命名 Run 则独立保存历史结果。</p></li>
+                    <li class="feature-item"><span class="item-number">03</span><h3>比较的不只是一条曲线</h3><p>检查图表、表格、Run 输入、Monte Carlo 分布、时间分位数带和有界敏感性实验。这些分析用于理解差异，不是优化器。</p></li>
+                </ol>
+                <div class="fact-row">
+                    <div class="fact"><strong>QDS + .qdsrun</strong><span>可编辑工作区与历史 Run 分开保存，各自职责清楚。</span></div>
+                    <div class="fact"><strong>15 个正式示例</strong><span>从真实业务问题开始，不必面对空白画布。</span></div>
+                    <div class="fact"><strong>GPL v3</strong><span>在 GitHub 检查源码、模型格式和具体实现。</span></div>
+                </div>
+            </div>
+        </section>
+
+        <section class="closing">
+            <div class="container closing-inner">
+                <h2>想边做边学？打开一个真实模型，跟随完整指南走一遍。</h2>
+                <a class="button button-primary" href="./examples.html">查看示例模型</a>
+            </div>
+        </section>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <div class="footer-top">
+                <div>
+                    <a class="brand" href="./index.html"><img src="../assets/brand.svg" width="45" height="45" alt=""><span><span class="brand-name">知常仿真</span><span class="brand-subtitle">ZHICHANGSIM</span></span></a>
+                    <p class="footer-tagline">让系统结构清晰可见，让动态行为可以接受检验。</p>
+                </div>
+                <div class="footer-groups">
+                    <div class="footer-group"><strong>资源</strong><a href="../docs/zh-CN/index.html">文档</a></div>
+                    <div class="footer-group"><strong>开放项目</strong><a href="https://github.com/royqh1979/ZhiChangSim" target="_blank" rel="noopener noreferrer">GitHub</a><a href="./project.html">项目与平台</a></div>
+                    <div class="footer-group"><strong>友情链接</strong><a class="friendly-link" href="https://royqh.net/redpandacpp" target="_blank" rel="noopener noreferrer">小熊猫C++</a></div>
+                </div>
+            </div>
+            <div class="footer-bottom"><span>© <span data-year>2026</span> ZhiChangSim contributors</span><span>结构 → 行为 → 理解</span></div>
+        </div>
+    </footer>
+</body>
+</html>

@@ -6,6 +6,8 @@ import sys
 
 
 ATTRIBUTE_URL = re.compile(r'(?P<prefix>\b(?:href|src)=")(?P<url>[^"]+)(?P<suffix>")')
+ALTERNATE_LINK = re.compile(
+    r'\s*<link rel="alternate"\s+href="[^"]+"\s+hreflang="[^"]+"\s*/?>')
 
 
 def rewrite(text, callback):
@@ -31,7 +33,8 @@ def main():
             source.unlink()
             continue
         target = english / source.name
-        source.write_text(rewrite(source.read_text(encoding="utf-8"), english_url), encoding="utf-8")
+        text = ALTERNATE_LINK.sub("", source.read_text(encoding="utf-8"))
+        source.write_text(rewrite(text, english_url), encoding="utf-8")
         source.replace(target)
 
     def chinese_url(url):
@@ -40,7 +43,8 @@ def main():
         return url
 
     for path in (root / "zh-CN").glob("*.html"):
-        path.write_text(rewrite(path.read_text(encoding="utf-8"), chinese_url), encoding="utf-8")
+        text = ALTERNATE_LINK.sub("", path.read_text(encoding="utf-8"))
+        path.write_text(rewrite(text, chinese_url), encoding="utf-8")
 
     (root / "index.html").write_text(
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
