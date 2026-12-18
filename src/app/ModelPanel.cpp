@@ -100,7 +100,17 @@ ModelPanel::ModelPanel(DocumentController *controller, QWidget *parent, QAction 
         activateItem(item);
     });
     if (m_controller) {
-        connect(m_controller, &DocumentController::documentChanged, this, &ModelPanel::refresh);
+        connect(m_controller, &DocumentController::documentChanged, this,
+            [this](const ChangeNotification &notification) {
+                if (notification.documentReset) {
+                    m_tree->clear();
+                    m_categories.clear();
+                    m_entries.clear();
+                    m_macroEntries.clear();
+                    m_assertionEntries.clear();
+                }
+                refresh();
+            });
         connect(m_controller, &DocumentController::activeViewChanged, this, &ModelPanel::refresh);
         connect(m_controller, &QObject::destroyed, this, &ModelPanel::refresh);
     }

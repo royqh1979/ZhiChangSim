@@ -14,6 +14,8 @@ Model 面板按 Stocks、Flows、Variables、Lookups、Data、Macros、Assertion
 - 组内按 displayName 本地化排序，使用 nameKey、EntityId、Macro 签名或 Assertion nameKey 保证稳定次序。Assertion 保持 Document 顺序作为同名列的稳定次序，不创建 View 项。
 - 名称搜索只过滤实际定义，不匹配 Comment 正文或未收录类型。搜索时只显示含匹配项的类别及匹配定义；无匹配则全部隐藏。清空搜索恢复全部非空类别，不恢复原本为空的类别。
 - 类别标题计数始终是定义总数，不随搜索匹配数变化。树中不显示 New XXX 伪元素，不为入口分配 EntityId。当前条目因删除或搜索隐藏后清除失效当前项，后续菜单、双击和拖放不得继续使用旧 EntityId。
+- `EntityId` 只在同一 Document 生命周期内稳定。收到 `documentReset` 时，Model 面板必须清空旧树节点及 EntityId/Macro/Assertion 索引，再按新 Document 重建；不能用新 Document 的 `find(id)` 判断旧缓存是否仍有效，因为新文档可能复用相同数字。分类计数和子项必须始终来自同一当前 Document，连续打开两个 QDS 不得残留前一文档的名称或可选择条目。
+- 普通改名、删除、undo/redo 和复制/粘贴不重建整个面板，但每次都须按 ChangeNotification 保持 Model 面板与 Scene 一致：改名更新显示文本和排序，删除同时移除面板条目和图元，undo/redo 恢复或再次移除同一 ID，粘贴添加新 ID 且其历史操作不留下失效条目。验收须连续组合这些操作，不只检查 Controller 数据或单个菜单入口。
 
 ### 1.2 统一 New 子菜单
 

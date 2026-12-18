@@ -62,6 +62,7 @@ class TestExamples : public QObject
 
 private slots:
     void comprehensiveExamplesOpenInMainWindow();
+    void sequentialOpenReplacesModelPanelEntries();
     void cldExampleOpensWithSketchLoops();
 };
 
@@ -174,6 +175,46 @@ void TestExamples::comprehensiveExamplesOpenInMainWindow()
     external.show();
     QApplication::processEvents();
     verifyCanvasDefinitions(external, false);
+}
+
+void TestExamples::sequentialOpenReplacesModelPanelEntries()
+{
+    MainWindow window;
+    QVERIFY(window.openFile(examplePath(QStringLiteral("workforce-inventory.qds"))));
+    window.show();
+    QApplication::processEvents();
+    auto *tree = window.findChild<QTreeWidget *>(QStringLiteral("modelTree"));
+    QVERIFY(tree);
+
+    const auto category = [tree](const QString &name) -> QTreeWidgetItem * {
+        for (int index = 0; index < tree->topLevelItemCount(); ++index) {
+            QTreeWidgetItem *item = tree->topLevelItem(index);
+            if (item->text(0).startsWith(name + QStringLiteral(" (")))
+                return item;
+        }
+        return nullptr;
+    };
+    QVERIFY(category(QStringLiteral("Stocks")));
+    QCOMPARE(category(QStringLiteral("Stocks"))->childCount(), 2);
+
+    QVERIFY(window.openFile(examplePath(QStringLiteral("assertion-checking.qds"))));
+    QApplication::processEvents();
+    QTreeWidgetItem *stocks = category(QStringLiteral("Stocks"));
+    QTreeWidgetItem *variables = category(QStringLiteral("Variables"));
+    QVERIFY(stocks && variables);
+    QCOMPARE(stocks->text(0), QStringLiteral("Stocks (1)"));
+    QCOMPARE(stocks->childCount(), 1);
+    QCOMPARE(stocks->child(0)->text(0), QStringLiteral("Inventory"));
+    QCOMPARE(variables->text(0), QStringLiteral("Variables (1)"));
+    QCOMPARE(variables->childCount(), 1);
+    QCOMPARE(variables->child(0)->text(0), QStringLiteral("Demand"));
+    for (int categoryIndex = 0; categoryIndex < tree->topLevelItemCount(); ++categoryIndex) {
+        QTreeWidgetItem *group = tree->topLevelItem(categoryIndex);
+        for (int itemIndex = 0; itemIndex < group->childCount(); ++itemIndex) {
+            QVERIFY(group->child(itemIndex)->text(0) != QStringLiteral("Workforce"));
+            QVERIFY(group->child(itemIndex)->text(0) != QStringLiteral("productivity"));
+        }
+    }
 }
 
 void TestExamples::cldExampleOpensWithSketchLoops()
