@@ -38,8 +38,8 @@ scripts/msys/build-static.sh \
 3. 用固定 Python 环境执行 MkDocs，生成完整离线站点到 `<build>/docs`。
 4. 执行 `cmake --install <build> --prefix <build>/package`。两个 exe、LICENSE、发行 `README.md`、docs/examples/skills 的文件清单只由 CMake install 规则定义。
 5. 对暂存 exe 再检查 PE 依赖，并验证发行 README、文档链接与示例伴生文件。
-6. 从暂存文件实际路径自动生成逐文件 Delete 与非递归 RMDir 卸载 include，避免维护第二份手工载荷清单。
-7. 调用 makensis，传入完整版本、最终文件名、暂存目录和卸载 include。NSI 只通过 `File /r` 消费整个暂存目录，不逐项复制第二份安装清单。
+6. 从暂存文件实际路径自动生成逐文件 Delete 与非递归 RMDir 卸载 include，按 Main/Examples/Help/AI 四组宏输出，避免维护第二份手工卸载清单；每组只包含该组件能够写入的文件和目录。
+7. 调用 makensis，传入完整版本、最终文件名、暂存目录和卸载 include。NSI 按组件消费暂存文件：Main 复制 GUI exe、LICENSE 与发行 README，Examples/Help 分别复制对应目录，AI 复制 AI exe 与 modeling skill；不得再用一个 `File /r` 绕过组件选择。
 
 ## 4. NSIS 界面、语言与卸载
 
@@ -48,7 +48,11 @@ scripts/msys/build-static.sh \
 - `Unicode True`、`ManifestDPIAware true`、MUI2、LZMA solid、安装/卸载图标使用现有应用 ICO。
 - 英文安装/卸载页使用 `SetFont /LANG=${LANG_ENGLISH} "Segoe UI" 12`，中文页使用 `SetFont /LANG=${LANG_SIMPCHINESE} "Microsoft YaHei UI" 12`，显式覆盖 SimpChinese NLF 自带的宋体 9pt；MUI 标题沿用其加粗样式。100%、125%、150% DPI 下检查欢迎、许可、目录、进度、完成和卸载页面无截断。
 - 注册 English 与 SimpChinese MUI 语言。LangDLL 插件没有字体接口，启动选择使用安装向导首项标准自定义页面，在受支持的页面生命周期内创建 nsDialogs 控件并显式应用 Microsoft YaHei UI 12pt；提供中英文标题、说明及 English/简体中文选项，继续使用 NSIS 原生下一步/取消按钮。默认跟随系统 UI 语言，保留既有 InstallerLanguage 注册表记忆、静默安装跳过和取消中止语义。独立小对话框与自定义大字体的组合需要另行设计专用 Win32 对话框组件，不把 nsDialogs 强行用作模态对话框；自定义 LangString 分别提供 1033/2052，不在 C++ 或 NSI 中混用机器翻译文本。
+- 用户可见产品名由统一 `ProductName` LangString 提供：English 为 `ZhiChangSim`，SimpChinese 为“知常仿真”。`Name`、`BrandingText`、MUI 默认 `^NameDA` 页面、Section、Windows 卸载显示名和开始菜单快捷方式都引用该值，中文界面不得残留英文产品名；卸载快捷方式另有对应语言的完整名称。`ZhiChangSim.exe`、`zhichangsim-ai.exe`、安装目录、注册表键和安装包文件名是稳定技术标识，不做翻译。
 - 卸载器通过 MUI 的 installer-language 获取机制沿用安装语言，不再次无意义地询问。
+- 组件页位于许可页之后、目录页之前，提供 Main Program、Examples、Offline Help Documentation 和 AI Application 四项及本地化说明。Main 为 `SectionIn RO` 必选；三个可选项默认勾选，静默安装保持既有完整载荷。AI 组件包含 `zhichangsim-ai.exe` 与 `skills/zhichangsim-modeling`，不创建额外开始菜单入口；Examples 与 Help 可独立选择。
+- 发行 README 始终随 Main 安装，并明确可选组件只有选择后才存在；未安装 Help 时 F1 沿用现有缺失诊断，未安装 Examples/AI 不承诺对应文件入口。升级仍先受控移除旧载荷，再按本次组件选择安装，不隐式记住旧选择。
+- 可选组件安装时分别写入 `InstalledExamples`、`InstalledHelp`、`InstalledAI` 注册标记。卸载按 Main/Examples/Help/AI 四组生成宏，只在对应标记存在时执行该组；Main 始终执行。这样未安装组件的载荷路径不会被触碰，各组件目录只非递归清理。开始菜单与卸载器本身始终属于 Main。
 - 保持 per-machine 默认安装语义，写入标准 Uninstall 注册信息、DisplayVersion/DisplayIcon/InstallLocation 和静默卸载命令；安装版本使用统一应用版本元数据。
 - 升级时识别同一产品的旧安装并受控卸载旧载荷；用户模型、Run 目录和配置不作为安装载荷删除。
 - 卸载只删除安装器实际写入的文件与快捷方式，不能用 `RMDir /r $INSTDIR` 清空用户可能复用的整个目录。
