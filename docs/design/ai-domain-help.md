@@ -1,6 +1,6 @@
 # AI 领域 Help、工具 Schema 与可发现性设计
 
-状态：已定稿，阶段 A/B 待实施。目标是让未预读项目内部设计的 AI 也能通过 MCP 自发现元素、公式和分析语义，再经示例与校验闭环正确建模。当前 modeling skill 只描述工作流程；`McpServer::emptySchema()` 仍返回通用 object，不能承担工具契约。人类文档与 AI Help 不强求 prose 相同，人类站点见 [双语离线文档与 Help 入口](user-documentation.md)。
+状态：阶段 A 已实现并通过 Release/Debug 各 63/63 回归；阶段 B 待实施。目标是让未预读项目内部设计的 AI 也能通过 MCP 自发现元素、公式和分析语义，再经示例与校验闭环正确建模。当前 modeling skill 只描述工作流程；`McpServer::emptySchema()` 仍返回通用 object，不能承担工具契约。人类文档与 AI Help 不强求 prose 相同，人类站点见 [双语离线文档与 Help 入口](user-documentation.md)。
 
 ## 1. 四层职责
 

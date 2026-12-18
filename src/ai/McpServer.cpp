@@ -129,6 +129,7 @@ void McpServer::handleRequest(const QJsonObject &request)
 QJsonArray McpServer::tools() const
 {
     const QStringList names {
+        QStringLiteral("zhichangsim.list_help_topics"), QStringLiteral("zhichangsim.get_help"),
         QStringLiteral("zhichangsim.create_document"), QStringLiteral("zhichangsim.open_document"),
         QStringLiteral("zhichangsim.describe_document"), QStringLiteral("zhichangsim.list_elements"),
         QStringLiteral("zhichangsim.get_element"), QStringLiteral("zhichangsim.edit_document"),
@@ -144,8 +145,12 @@ QJsonArray McpServer::tools() const
         QStringLiteral("zhichangsim.check_units"), QStringLiteral("zhichangsim.render_model_image")};
     QJsonArray result;
     for (const QString &name : names) {
+        const bool helpTool = name == QStringLiteral("zhichangsim.list_help_topics")
+            || name == QStringLiteral("zhichangsim.get_help");
         result.push_back(QJsonObject {{QStringLiteral("name"), name}, {QStringLiteral("title"), name},
-            {QStringLiteral("description"), QStringLiteral("ZhiChangSim native QDS document editing tool.")},
+            {QStringLiteral("description"), helpTool
+                ? QStringLiteral("Discover and read versioned ZhiChangSim modeling Help topics.")
+                : QStringLiteral("ZhiChangSim native QDS document editing tool.")},
             {QStringLiteral("inputSchema"), emptySchema()}, {QStringLiteral("outputSchema"), emptySchema()}});
     }
     return result;

@@ -1,6 +1,8 @@
 #include <AiDocumentService.h>
+#include <AiHelpLibrary.h>
 #include <AiJson.h>
 #include <AppVersion.h>
+#include <core/formula/Function.h>
 #include <core/simulation/Simulation.h>
 
 #include <QImage>
@@ -61,6 +63,9 @@ class TestAi : public QObject
     Q_OBJECT
 
 private slots:
+    void helpCatalogAndSearch();
+    void helpPaginationAndErrors();
+    void helpHasNoDocumentSideEffects();
     void serviceEditingLifecycle();
     void mcpEditingLifecycle();
     void jsonRoundTrip();
@@ -70,6 +75,155 @@ private slots:
     void sensitivityAndModelAnalysis();
     void modelImageFiles();
 };
+
+void TestAi::helpCatalogAndSearch()
+{
+    AiHelpLibrary library;
+    QVERIFY2(library.isValid(), qPrintable(library.errorString()));
+    QCOMPARE(library.topicCount(), 16);
+    QCOMPARE(library.markdownReadCount(), 32);
+    QVERIFY(library.contentCharacterCount() > 50000);
+
+    AiHelpResult result = library.listTopics({});
+    QVERIFY(result.succeeded());
+    QCOMPARE(result.data.value(QStringLiteral("protocolVersion")).toString(), QStringLiteral("qds.ai-help/v1"));
+    QCOMPARE(result.data.value(QStringLiteral("helpVersion")).toString(), QStringLiteral(QDS_APPLICATION_VERSION));
+    QCOMPARE(result.data.value(QStringLiteral("total")).toInt(), 16);
+    const QJsonArray catalog = result.data.value(QStringLiteral("items")).toArray();
+    QCOMPARE(catalog.size(), 16);
+    for (const QJsonValue &item : catalog) {
+        const QJsonArray examples = item.toObject().value(QStringLiteral("relatedExamples")).toArray();
+        for (const QJsonValue &example : examples) {
+            QVERIFY2(QFileInfo::exists(QStringLiteral(QDS_EXAMPLES_DIR) + QLatin1Char('/') + example.toString()),
+                qPrintable(example.toString()));
+        }
+    }
+    result = library.listTopics({{QStringLiteral("limit"), 1}});
+    QCOMPARE(result.data.value(QStringLiteral("items")).toArray().size(), 1);
+    QCOMPARE(result.data.value(QStringLiteral("total")).toInt(), 16);
+    result = library.listTopics({{QStringLiteral("query"), QStringLiteral("RANDOM UNIFORM")}});
+    QVERIFY(result.succeeded());
+    QCOMPARE(result.data.value(QStringLiteral("items")).toArray().first().toObject()
+        .value(QStringLiteral("topicId")).toString(), QStringLiteral("functions.random"));
+    QVERIFY(!result.data.value(QStringLiteral("items")).toArray().first().toObject()
+        .value(QStringLiteral("snippet")).toString().isEmpty());
+    result = library.listTopics({{QStringLiteral("language"), QStringLiteral("zh-CN")},
+        {QStringLiteral("query"), QStringLiteral("经验分布")}});
+    QVERIFY(result.succeeded());
+    QCOMPARE(result.data.value(QStringLiteral("items")).toArray().first().toObject()
+        .value(QStringLiteral("topicId")).toString(), QStringLiteral("functions.random"));
+    result = library.listTopics({{QStringLiteral("query"), QStringLiteral("no-such-help-term")}});
+    QCOMPARE(result.data.value(QStringLiteral("total")).toInt(), 0);
+
+    const QString english = library.concatenatedContent(QStringLiteral("en"));
+    const QString chinese = library.concatenatedContent(QStringLiteral("zh-CN"));
+    const QStringList functions = qds::core::builtinFunctionNames();
+    QVERIFY(functions.size() > 100);
+    QStringList missingEnglish;
+    QStringList missingChinese;
+    for (const QString &function : functions) {
+        if (!english.contains(function, Qt::CaseInsensitive))
+            missingEnglish.push_back(function);
+        if (!chinese.contains(function, Qt::CaseInsensitive))
+            missingChinese.push_back(function);
+    }
+    QVERIFY2(missingEnglish.isEmpty(), qPrintable(missingEnglish.join(QStringLiteral(", "))));
+    QVERIFY2(missingChinese.isEmpty(), qPrintable(missingChinese.join(QStringLiteral(", "))));
+
+    result = library.getHelp({{QStringLiteral("topicId"), QStringLiteral("elements.stock-flow")}});
+    QVERIFY(result.succeeded());
+    QCOMPARE(result.data.value(QStringLiteral("format")).toString(), QStringLiteral("markdown"));
+    QVERIFY(result.data.value(QStringLiteral("content")).toString().contains(QStringLiteral("Stock")));
+    QVERIFY(result.data.value(QStringLiteral("content")).toString().size() <= 12000);
+    QVERIFY(!library.getHelp({{QStringLiteral("topicId"), QStringLiteral("missing.topic")}}).succeeded());
+    QCOMPARE(library.getHelp({{QStringLiteral("topicId"), QStringLiteral("missing.topic")}}).data
+        .value(QStringLiteral("error")).toObject().value(QStringLiteral("code")).toString(),
+        QStringLiteral("unknown_help_topic"));
+    for (const QJsonObject &arguments : {
+        QJsonObject {{QStringLiteral("language"), QStringLiteral("fr")}},
+        QJsonObject {{QStringLiteral("language"), 1}},
+        QJsonObject {{QStringLiteral("query"), 1}},
+        QJsonObject {{QStringLiteral("limit"), 0}},
+        QJsonObject {{QStringLiteral("limit"), 51}},
+        QJsonObject {{QStringLiteral("limit"), 1.5}}}) {
+        const AiHelpResult invalid = library.listTopics(arguments);
+        QVERIFY(!invalid.succeeded());
+        QCOMPARE(invalid.data.value(QStringLiteral("error")).toObject().value(QStringLiteral("code")).toString(),
+            QStringLiteral("invalid_arguments"));
+    }
+}
+
+void TestAi::helpPaginationAndErrors()
+{
+    AiHelpLibrary library(2500);
+    QVERIFY2(library.isValid(), qPrintable(library.errorString()));
+    AiHelpResult first = library.getHelp({{QStringLiteral("topicId"), QStringLiteral("functions.random")}});
+    QVERIFY(first.succeeded());
+    QVERIFY(first.data.value(QStringLiteral("content")).toString().size() <= 2500);
+    const QString cursor = first.data.value(QStringLiteral("nextCursor")).toString();
+    QVERIFY(!cursor.isEmpty());
+    QString combined = first.data.value(QStringLiteral("content")).toString();
+    int pages = 1;
+    while (true) {
+        const AiHelpResult page = library.getHelp({{QStringLiteral("topicId"), QStringLiteral("functions.random")},
+            {QStringLiteral("cursor"), first.data.value(QStringLiteral("nextCursor"))}});
+        QVERIFY(page.succeeded());
+        const QString content = page.data.value(QStringLiteral("content")).toString();
+        QVERIFY(content.size() <= 2500);
+        QCOMPARE(content.count(QStringLiteral("```")) % 2, 0);
+        for (int index = 0; index < content.size(); ++index) {
+            if (content.at(index).isHighSurrogate())
+                QVERIFY(index + 1 < content.size() && content.at(index + 1).isLowSurrogate());
+        }
+        combined += content;
+        ++pages;
+        if (page.data.value(QStringLiteral("nextCursor")).isNull())
+            break;
+        first = page;
+    }
+    QVERIFY(pages >= 2);
+    QVERIFY(combined.contains(QStringLiteral("RANDOM FREQUENCY")));
+    QVERIFY(combined.contains(QStringLiteral("RANDOM PIECEWISE PDF")));
+
+    const AiHelpResult tampered = library.getHelp({{QStringLiteral("topicId"), QStringLiteral("functions.random")},
+        {QStringLiteral("cursor"), cursor + QStringLiteral("x")}});
+    QVERIFY(!tampered.succeeded());
+    QCOMPARE(tampered.data.value(QStringLiteral("error")).toObject().value(QStringLiteral("code")).toString(),
+        QStringLiteral("stale_cursor"));
+    const AiHelpResult wrongTopic = library.getHelp({{QStringLiteral("topicId"), QStringLiteral("functions.state")},
+        {QStringLiteral("cursor"), cursor}});
+    QCOMPARE(wrongTopic.data.value(QStringLiteral("error")).toObject().value(QStringLiteral("code")).toString(),
+        QStringLiteral("stale_cursor"));
+    const AiHelpResult wrongLanguage = library.getHelp({{QStringLiteral("topicId"), QStringLiteral("functions.random")},
+        {QStringLiteral("language"), QStringLiteral("zh-CN")}, {QStringLiteral("cursor"), cursor}});
+    QCOMPARE(wrongLanguage.data.value(QStringLiteral("error")).toObject().value(QStringLiteral("code")).toString(),
+        QStringLiteral("stale_cursor"));
+}
+
+void TestAi::helpHasNoDocumentSideEffects()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    AiDocumentService service(directory.path());
+    const QString documentId = service.call(QStringLiteral("zhichangsim.create_document"), {})
+        .data.value(QStringLiteral("documentId")).toString();
+    QVERIFY(service.call(QStringLiteral("zhichangsim.edit_document"),
+        editElement(documentId, variable(QStringLiteral("Demand"), QStringLiteral("100")))).succeeded());
+    QVERIFY(service.call(QStringLiteral("zhichangsim.run_simulation"), {{QStringLiteral("documentId"), documentId},
+        {QStringLiteral("targets"), QJsonArray {QStringLiteral("demand")}}}).succeeded());
+    const QJsonObject before = service.call(QStringLiteral("zhichangsim.describe_document"),
+        {{QStringLiteral("documentId"), documentId}}).data;
+    const QJsonObject runsBefore = service.call(QStringLiteral("zhichangsim.list_runs"),
+        {{QStringLiteral("documentId"), documentId}}).data;
+    QVERIFY(service.call(QStringLiteral("zhichangsim.list_help_topics"),
+        {{QStringLiteral("query"), QStringLiteral("stock")}}).succeeded());
+    QVERIFY(service.call(QStringLiteral("zhichangsim.get_help"),
+        {{QStringLiteral("topicId"), QStringLiteral("elements.stock-flow")}}).succeeded());
+    QCOMPARE(service.call(QStringLiteral("zhichangsim.describe_document"),
+        {{QStringLiteral("documentId"), documentId}}).data, before);
+    QCOMPARE(service.call(QStringLiteral("zhichangsim.list_runs"),
+        {{QStringLiteral("documentId"), documentId}}).data, runsBefore);
+}
 
 void TestAi::serviceEditingLifecycle()
 {
@@ -173,7 +327,21 @@ void TestAi::mcpEditingLifecycle()
         QCOMPARE(response.value(QStringLiteral("result")).toObject().value(QStringLiteral("serverInfo"))
             .toObject().value(QStringLiteral("version")).toString(), QStringLiteral(QDS_APPLICATION_VERSION));
         response = processRequest(process, mcpCall(2, QStringLiteral("tools/list"), {}, modern));
-        QCOMPARE(response.value(QStringLiteral("result")).toObject().value(QStringLiteral("tools")).toArray().size(), 26);
+        QCOMPARE(response.value(QStringLiteral("result")).toObject().value(QStringLiteral("tools")).toArray().size(), 28);
+        response = processRequest(process, mcpCall(30, QStringLiteral("tools/call"), {
+            {QStringLiteral("name"), QStringLiteral("zhichangsim.list_help_topics")},
+            {QStringLiteral("arguments"), QJsonObject {{QStringLiteral("query"), QStringLiteral("random uniform")}}}}, modern));
+        const QJsonObject helpCatalog = response.value(QStringLiteral("result")).toObject()
+            .value(QStringLiteral("structuredContent")).toObject();
+        QCOMPARE(helpCatalog.value(QStringLiteral("protocolVersion")).toString(), QStringLiteral("qds.ai-help/v1"));
+        QVERIFY(helpCatalog.value(QStringLiteral("total")).toInt() >= 1);
+        response = processRequest(process, mcpCall(31, QStringLiteral("tools/call"), {
+            {QStringLiteral("name"), QStringLiteral("zhichangsim.get_help")},
+            {QStringLiteral("arguments"), QJsonObject {{QStringLiteral("topicId"), QStringLiteral("functions.random")}}}}, modern));
+        const QJsonObject help = response.value(QStringLiteral("result")).toObject()
+            .value(QStringLiteral("structuredContent")).toObject();
+        QVERIFY(help.value(QStringLiteral("content")).toString().contains(QStringLiteral("RANDOM UNIFORM")));
+        QVERIFY(help.value(QStringLiteral("content")).toString().size() <= 12000);
         response = processRequest(process, mcpCall(3, QStringLiteral("tools/call"), {
             {QStringLiteral("name"), QStringLiteral("zhichangsim.create_document")},
             {QStringLiteral("arguments"), QJsonObject {}}}, modern));

@@ -267,6 +267,8 @@ AiToolResult AiDocumentService::failure(const QString &code, const QString &mess
 
 AiToolResult AiDocumentService::call(const QString &name, const QJsonObject &arguments)
 {
+    if (name == QStringLiteral("zhichangsim.list_help_topics")) return listHelpTopics(arguments);
+    if (name == QStringLiteral("zhichangsim.get_help")) return getHelp(arguments);
     if (name == QStringLiteral("zhichangsim.create_document")) return createDocument();
     if (name == QStringLiteral("zhichangsim.open_document")) return openDocument(arguments);
     if (name == QStringLiteral("zhichangsim.describe_document")) return describeDocument(arguments);
@@ -294,6 +296,16 @@ AiToolResult AiDocumentService::call(const QString &name, const QJsonObject &arg
     if (name == QStringLiteral("zhichangsim.check_units")) return checkUnits(arguments);
     if (name == QStringLiteral("zhichangsim.render_model_image")) return renderModelImage(arguments);
     return failure(QStringLiteral("invalid_arguments"), QStringLiteral("Unknown tool: %1").arg(name));
+}
+
+AiToolResult AiDocumentService::listHelpTopics(const QJsonObject &arguments)
+{
+    return {m_help.listTopics(arguments).data};
+}
+
+AiToolResult AiDocumentService::getHelp(const QJsonObject &arguments)
+{
+    return {m_help.getHelp(arguments).data};
 }
 
 AiDocumentService::Session *AiDocumentService::session(const QJsonObject &arguments, AiToolResult *error) const

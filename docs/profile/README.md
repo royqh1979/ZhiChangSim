@@ -9,6 +9,7 @@ cmake --build <RELEASE_BUILD_DIR> --target all-profile-targets --parallel
 <RELEASE_BUILD_DIR>/tests/profile/profile-editor.exe 1000
 <RELEASE_BUILD_DIR>/tests/profile/profile-editor.exe 2
 <RELEASE_BUILD_DIR>/tests/profile/profile-document-editor.exe 100
+<RELEASE_BUILD_DIR>/tests/profile/profile-ai-help.exe 1000
 <RELEASE_BUILD_DIR>/tests/profile/profile-ai-editing.exe 50
 <RELEASE_BUILD_DIR>/tests/profile/profile-ai-simulation.exe 50
 <RELEASE_BUILD_DIR>/tests/profile/profile-ai-monte-carlo.exe 200
@@ -72,6 +73,7 @@ python tests/profile/check_random_samples.py random-samples.csv
 - [主要功能示例](examples.md)：13 个正式 QDS 的真实打开、外部数据加载、编译、Run 次数、样本数和 checksum。
 - [核心与编辑器架构基线](sfd-item-architecture.md)。
 - [DocumentEditor 历史开关与文件生命周期](document-editor.md)。
+- [AI 领域 Help 索引与分页](ai-help.md)：16 主题、32 份资源、查询/分页吞吐、资源读取计数和驻留内容估算。
 - [AI 编辑服务与 MCP 传输](ai-editing.md)。
 - [AI 普通 Run 与结果查询](ai-simulation.md)。
 - [AI Monte Carlo 分布与 Cases](ai-monte-carlo.md)。

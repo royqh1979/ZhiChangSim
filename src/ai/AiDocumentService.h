@@ -1,5 +1,7 @@
 #pragma once
 
+#include "AiHelpLibrary.h"
+
 #include <DocumentEditor.h>
 #include <RunCoordinator.h>
 #include <core/experiment/Distribution.h>
@@ -58,6 +60,8 @@ private:
         QHash<QString, StoredSensitivity> sensitivities;
     };
 
+    AiToolResult listHelpTopics(const QJsonObject &arguments);
+    AiToolResult getHelp(const QJsonObject &arguments);
     AiToolResult createDocument();
     AiToolResult openDocument(const QJsonObject &arguments);
     AiToolResult describeDocument(const QJsonObject &arguments);
@@ -93,6 +97,7 @@ private:
     AiToolResult failure(const QString &code, const QString &message, QJsonObject details = {}) const;
 
     QString m_workspaceRoot;
+    AiHelpLibrary m_help;
     QHash<QString, std::shared_ptr<Session>> m_sessions;
 };
 

@@ -1,0 +1,116 @@
+{
+  "topics": [
+    {
+      "topicId": "protocol.documents",
+      "relatedTools": ["zhichangsim.create_document", "zhichangsim.open_document", "zhichangsim.describe_document", "zhichangsim.edit_document", "zhichangsim.validate_document", "zhichangsim.save_document"],
+      "relatedExamples": ["teacup.qds"],
+      "en": {"path": "en/protocol-documents.md", "title": "Documents, editing, views, and identifiers", "summary": "Document lifecycle, atomic replacement edits, projections, workspaces, and opaque identity.", "keywords": ["documentId", "sourceToken", "dirty", "nameKey", "projection", "workspace", "put_element"]},
+      "zh-CN": {"path": "zh-CN/protocol-documents.md", "title": "文档、编辑、视图与标识", "summary": "文档生命周期、原子完整替换、投影、工作区与不透明标识。", "keywords": ["文档", "源令牌", "未保存", "名称键", "投影", "工作区", "完整替换"]}
+    },
+    {
+      "topicId": "elements.stock-flow",
+      "relatedTools": ["zhichangsim.edit_document", "zhichangsim.get_element"],
+      "relatedExamples": ["teacup.qds", "workforce-inventory.qds"],
+      "en": {"path": "en/elements-stock-flow.md", "title": "Stocks, Flows, Variables, and Clouds", "summary": "Material accumulation, endpoint direction, equations, and cloud boundaries.", "keywords": ["stock", "flow", "variable", "cloud", "INTEG", "initialEquation"]},
+      "zh-CN": {"path": "zh-CN/elements-stock-flow.md", "title": "存量、流量、变量与云团", "summary": "物料累积、端点方向、方程和云团边界。", "keywords": ["存量", "流量", "变量", "云团", "初值", "积分"]}
+    },
+    {
+      "topicId": "elements.lookup-data",
+      "relatedTools": ["zhichangsim.edit_document", "zhichangsim.get_element"],
+      "relatedExamples": ["lookup-demand.qds", "external-sales.qds"],
+      "en": {"path": "en/elements-lookup-data.md", "title": "Lookup tables and Data", "summary": "Named lookup alternatives, raw/derived/external Data, interpolation, NA, and companion files.", "keywords": ["lookup", "alternative", "choiceKey", "data", "rawSeries", "interpolation", "external file"]},
+      "zh-CN": {"path": "zh-CN/elements-lookup-data.md", "title": "查表与数据", "summary": "命名备选表、原始/派生/外部数据、插值、缺失值与伴生文件。", "keywords": ["查表", "备选表", "选择键", "数据", "原始序列", "插值", "外部文件"]}
+    },
+    {
+      "topicId": "elements.visualization",
+      "relatedTools": ["zhichangsim.edit_document", "zhichangsim.render_model_image"],
+      "relatedExamples": ["workforce-inventory.qds", "lookup-demand.qds"],
+      "en": {"path": "en/elements-visualization.md", "title": "Connectors, loops, charts, and Parameter Panels", "summary": "Causal annotations, view-private visualization, chart bindings, and parameter controls.", "keywords": ["connector", "polarity", "loop identifier", "chart", "parameter panel", "slider", "combobox"]},
+      "zh-CN": {"path": "zh-CN/elements-visualization.md", "title": "连接、回路、图表与参数面板", "summary": "因果标注、视图私有可视化、图表绑定和参数控件。", "keywords": ["连接", "极性", "环标记", "图表", "参数面板", "滑块", "组合框"]}
+    },
+    {
+      "topicId": "modeling.parameters",
+      "relatedTools": ["zhichangsim.edit_document", "zhichangsim.run_simulation"],
+      "relatedExamples": ["teacup.qds", "lookup-demand.qds"],
+      "en": {"path": "en/modeling-parameters.md", "title": "Model Parameters and value inputs", "summary": "Literal eligibility, numeric ranges, categorical Lookup choices, revisions, and Run inputs.", "keywords": ["modelParameter", "parameterRange", "literal", "minimum", "maximum", "step", "lookup choice"]},
+      "zh-CN": {"path": "zh-CN/modeling-parameters.md", "title": "模型参数与数值输入", "summary": "字面量资格、数值范围、分类查表选择、修订和运行输入。", "keywords": ["模型参数", "参数范围", "字面量", "最小值", "最大值", "步长", "查表选择"]}
+    },
+    {
+      "topicId": "formulas.expressions",
+      "relatedTools": ["zhichangsim.edit_document", "zhichangsim.validate_document"],
+      "relatedExamples": ["workforce-inventory.qds"],
+      "en": {"path": "en/formulas-expressions.md", "title": "Expressions, names, units, and missing values", "summary": "Operators, references, conditionals, literal semantics, units, NA, and diagnostics.", "keywords": ["formula", "operator", "quoted name", "IF THEN ELSE", "unit", "NA", "literal"]},
+      "zh-CN": {"path": "zh-CN/formulas-expressions.md", "title": "表达式、名称、单位与缺失值", "summary": "运算符、引用、条件值、字面量语义、单位、缺失值和诊断。", "keywords": ["公式", "运算符", "引用名称", "条件", "单位", "缺失值", "字面量"]}
+    },
+    {
+      "topicId": "arrays.dimensions",
+      "relatedTools": ["zhichangsim.edit_document", "zhichangsim.get_run_series"],
+      "relatedExamples": ["array-operations.qds", "matrix-analysis.qds", "market-allocation.qds"],
+      "en": {"path": "en/arrays-dimensions.md", "title": "Arrays, dimensions, and element access", "summary": "Dimension definitions, broadcasting, subscripts, reductions, row-major values, and array results.", "keywords": ["array", "dimension", "subscript", "broadcast", "elementEquations", "reduction", "row-major"]},
+      "zh-CN": {"path": "zh-CN/arrays-dimensions.md", "title": "数组、维度与元素访问", "summary": "维度定义、广播、下标、归约、行主序值和数组结果。", "keywords": ["数组", "维度", "下标", "广播", "逐元素公式", "归约", "行主序"]}
+    },
+    {
+      "topicId": "simulation.time-state",
+      "relatedTools": ["zhichangsim.edit_document", "zhichangsim.run_simulation", "zhichangsim.validate_document"],
+      "relatedExamples": ["supply-chain.qds", "teacup.qds"],
+      "en": {"path": "en/simulation-time-state.md", "title": "Time, integration, and execution phases", "summary": "Simulation settings, Euler/RK4, initialization/runtime/commit phases, state ownership, and valid cycles.", "keywords": ["initialTime", "finalTime", "timeStep", "savePeriod", "Euler", "RK4", "commit", "state"]},
+      "zh-CN": {"path": "zh-CN/simulation-time-state.md", "title": "时间、积分与执行阶段", "summary": "仿真设置、欧拉/四阶龙格－库塔、初始化/运行/提交阶段、状态所有权和合法环。", "keywords": ["初始时间", "终止时间", "时间步", "保存间隔", "积分", "提交", "状态"]}
+    },
+    {
+      "topicId": "functions.scalar-time",
+      "relatedTools": ["zhichangsim.edit_document", "zhichangsim.validate_document"],
+      "relatedExamples": ["workforce-inventory.qds", "array-operations.qds"],
+      "en": {"path": "en/functions-scalar-time.md", "title": "Scalar mathematics, reductions, time inputs, and history", "summary": "Signatures and boundaries for scalar math, array reductions, time inputs, and historical values.", "keywords": ["ABS", "SUM", "MEAN", "STEP", "PULSE", "RAMP", "PREVIOUS", "IF THEN ELSE"]},
+      "zh-CN": {"path": "zh-CN/functions-scalar-time.md", "title": "标量数学、归约、时间输入与历史值", "summary": "标量数学、数组归约、时间输入和历史值函数的签名与边界。", "keywords": ["数学", "归约", "阶跃", "脉冲", "斜坡", "历史值", "条件函数"]}
+    },
+    {
+      "topicId": "functions.state",
+      "relatedTools": ["zhichangsim.edit_document", "zhichangsim.validate_document"],
+      "relatedExamples": ["supply-chain.qds", "financial-investment.qds", "asset-depreciation.qds"],
+      "en": {"path": "en/functions-state.md", "title": "Integration, delays, queues, and financial state", "summary": "Stateful function signatures, placement rules, commit behavior, delays, queues, conveyors, and finance.", "keywords": ["INTEG", "DELAY", "SMOOTH", "QUEUE", "CONVEYOR", "NPV", "DEPRECIATE", "IRR"]},
+      "zh-CN": {"path": "zh-CN/functions-state.md", "title": "积分、延迟、队列与财务状态", "summary": "状态函数签名、位置规则、提交行为、延迟、队列、输送和财务函数。", "keywords": ["积分", "延迟", "平滑", "队列", "输送", "净现值", "折旧", "内部收益率"]}
+    },
+    {
+      "topicId": "functions.lookup-array",
+      "relatedTools": ["zhichangsim.edit_document", "zhichangsim.validate_document"],
+      "relatedExamples": ["lookup-demand.qds", "array-operations.qds", "matrix-analysis.qds"],
+      "en": {"path": "en/functions-lookup-array.md", "title": "Lookup, vector, selection, and matrix functions", "summary": "Lookup operations, vector mapping/order/selection, and batched matrix inversion.", "keywords": ["WITH LOOKUP", "LOOKUP AREA", "VECTOR SELECT", "VECTOR SORT ORDER", "INVERT MATRIX"]},
+      "zh-CN": {"path": "zh-CN/functions-lookup-array.md", "title": "查表、向量、选择与矩阵函数", "summary": "查表运算、向量映射/排序/选择和批量矩阵求逆。", "keywords": ["查表函数", "向量选择", "排序", "重排", "逆矩阵"]}
+    },
+    {
+      "topicId": "functions.allocation-data",
+      "relatedTools": ["zhichangsim.edit_document", "zhichangsim.validate_document"],
+      "relatedExamples": ["market-allocation.qds", "external-sales.qds", "market-equilibrium.qds"],
+      "en": {"path": "en/functions-allocation-data.md", "title": "Allocation, Data access, and algebraic solvers", "summary": "Priority allocation, market profiles, Data queries, external text input, and restricted algebraic solvers.", "keywords": ["ALLOCATE BY PRIORITY", "ALLOC P", "GET DATA", "GET DIRECT DATA", "SIMULTANEOUS", "FIND ZERO"]},
+      "zh-CN": {"path": "zh-CN/functions-allocation-data.md", "title": "分配、数据访问与代数求解器", "summary": "优先级分配、市场曲线、数据查询、外部文本输入和受限代数求解器。", "keywords": ["分配", "市场", "数据查询", "外部数据", "联立求解", "求根"]}
+    },
+    {
+      "topicId": "functions.random",
+      "relatedTools": ["zhichangsim.edit_document", "zhichangsim.run_monte_carlo"],
+      "relatedExamples": ["lookup-demand.qds", "demand-distributions.qds"],
+      "en": {"path": "en/functions-random.md", "title": "Random distributions and reproducibility", "summary": "Simple and extended random functions, table distributions, streams, truncation, and seeds.", "keywords": ["RANDOM UNIFORM", "RANDOM NORMAL", "RANDOM FREQUENCY", "RANDOM ECDF", "RANDOM PIECEWISE PDF", "stream", "seed"]},
+      "zh-CN": {"path": "zh-CN/functions-random.md", "title": "随机分布与可复现性", "summary": "基础和扩展随机函数、表格分布、随机流、截断与种子。", "keywords": ["随机", "均匀分布", "正态分布", "频数分布", "经验分布", "分段密度", "随机流", "种子"]}
+    },
+    {
+      "topicId": "modeling.macros-assertions",
+      "relatedTools": ["zhichangsim.edit_document", "zhichangsim.validate_document"],
+      "relatedExamples": ["macro-reporting.qds", "assertion-checking.qds"],
+      "en": {"path": "en/modeling-macros-assertions.md", "title": "Macros, Boundary Checks, and Conditional Assertions", "summary": "Static macro expansion, multiple outputs, recursion restrictions, and runtime assertion contracts.", "keywords": ["macro", "parameter", "output", "boundaryCheck", "precondition", "consequences", "assertion"]},
+      "zh-CN": {"path": "zh-CN/modeling-macros-assertions.md", "title": "宏、边界检查与条件断言", "summary": "宏静态展开、多输出、递归限制和运行期断言协议。", "keywords": ["宏", "参数", "输出", "边界检查", "前置条件", "后果", "断言"]}
+    },
+    {
+      "topicId": "analysis.runs-experiments",
+      "relatedTools": ["zhichangsim.run_simulation", "zhichangsim.get_run_series", "zhichangsim.run_monte_carlo", "zhichangsim.run_sensitivity"],
+      "relatedExamples": ["workforce-inventory.qds", "demand-distributions.qds", "lookup-demand.qds"],
+      "en": {"path": "en/analysis-runs-experiments.md", "title": "Runs, What-if, Monte Carlo, and Sensitivity", "summary": "Immutable runs, temporary input overrides, distribution analysis, numeric and categorical sensitivity.", "keywords": ["run", "what-if", "Monte Carlo", "sensitivity", "designSeed", "runSeed", "quantile", "case"]},
+      "zh-CN": {"path": "zh-CN/analysis-runs-experiments.md", "title": "运行、假设分析、蒙特卡洛与敏感性", "summary": "不可变运行、临时输入覆盖、分布分析、数值与分类敏感性。", "keywords": ["运行", "假设分析", "蒙特卡洛", "敏感性", "设计种子", "运行种子", "分位数", "案例"]}
+    },
+    {
+      "topicId": "analysis.diagnostics",
+      "relatedTools": ["zhichangsim.validate_document", "zhichangsim.analyze_causes", "zhichangsim.analyze_causal_chain", "zhichangsim.analyze_loops", "zhichangsim.check_units"],
+      "relatedExamples": ["workforce-inventory.qds", "assertion-checking.qds"],
+      "en": {"path": "en/analysis-diagnostics.md", "title": "Validation, causal analysis, loops, units, and common errors", "summary": "Structured issues, formula-based causality, loop polarity, dimensional checks, and safe repair patterns.", "keywords": ["validation", "issue", "causes", "uses", "causal chain", "loop", "units", "unknown symbol"]},
+      "zh-CN": {"path": "zh-CN/analysis-diagnostics.md", "title": "校验、因果分析、回路、单位与常见错误", "summary": "结构化问题、公式因果、回路极性、量纲检查和安全修复方式。", "keywords": ["校验", "诊断", "原因", "用途", "因果链", "回路", "单位", "未知名称"]}
+    }
+  ]
+}

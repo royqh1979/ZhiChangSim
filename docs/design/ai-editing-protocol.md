@@ -81,6 +81,8 @@ JSON 与 Core `ElementSnapshot` 一一对应，按 kind 使用字段：
 
 ## 3. 工具列表
 
+`zhichangsim.list_help_topics` 与 `zhichangsim.get_help` 使用独立 `qds.ai-help/v1`，不属于文档会话。前者接受 en/zh-CN、可选 query 和 1–50 的 limit；后者按 topicId/language/cursor 返回不超过 12000 个 QString 字符的 Markdown 块页。错误使用 `unknown_help_topic`、`stale_cursor` 或 `invalid_arguments`，完整协议见 [AI 领域 Help、工具 Schema 与可发现性设计](ai-domain-help.md)。
+
 ### 3.1 `zhichangsim.create_document`
 
 输入为空对象。创建带默认 View/Layer 和默认设置的内存 DocumentEditor，构造时设置 undoEnabled=false；Qt 信号、dirty、双 revision 和文件生命周期保持启用。
