@@ -50,7 +50,7 @@ QDoubleSpinBox *timeEditor(QWidget *parent, const QString &name, bool positive)
 } // namespace
 
 SimulationTimeBoundsPage::SimulationTimeBoundsPage(DocumentController *controller, QWidget *parent)
-    : SettingsPage(tr("Time Bounds"), QIcon(QStringLiteral(":/icons/simulation-settings.svg")), parent)
+    : SettingsPage(tr("Time Bounds"), QIcon(QStringLiteral(":/icons/time-bounds.svg")), parent)
     , m_controller(controller)
     , m_initialTime(timeEditor(this, QStringLiteral("initialTime"), false))
     , m_finalTime(timeEditor(this, QStringLiteral("finalTime"), false))

@@ -7,7 +7,7 @@
 #include <QVBoxLayout>
 
 SimulationInteractivePage::SimulationInteractivePage(DocumentController *controller, QWidget *parent)
-    : SettingsPage(tr("Interactive Simulation"), QIcon(QStringLiteral(":/icons/simulation-settings.svg")), parent)
+    : SettingsPage(tr("Interactive Simulation"), QIcon(QStringLiteral(":/icons/interactive-simulation.svg")), parent)
     , m_controller(controller)
     , m_checkpointInterval(new QSpinBox(this))
 {

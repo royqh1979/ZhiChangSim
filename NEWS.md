@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 设置对话框改为 6px 紧凑外边距并消除页面容器与设置页的重复留白；Simulation Settings 六个页面和 App Settings 三个页面使用各自可区分的图标，新增时间范围、积分方法、随机、结果目录、编辑和会话 SVG，不改变设置行为与入口图标。
 - 修复连续打开不同 QDS 后 Model 面板残留上一文档条目、分类计数与子项不一致的问题；`documentReset` 现在清空旧 EntityId/Macro/Assertion 索引和树节点后完整重建，避免新文档复用 ID 时误保留旧名称。
 - 断言编辑器将 Consequences/结果条件统一更名为 Consequents/断言后件，并补齐名称、前置条件、列表及增删按钮提示和断言编译/运行诊断的中文翻译。条件断言与 Boundary Check 违例统一为 `名称: Assertion failed at time ... (step ...): 原因`，条件断言直接显示失败表达式，边界断言显示当前值及越界原因，不再输出内部 consequence 序号。
 - NSIS 新增组件选择：主程序必选，Examples、离线 Help 文档和 AI 应用程序可选且默认全部安装；AI 组件包含 `zhichangsim-ai.exe` 与 modeling skill，卸载按实际安装标记执行对应载荷清单，发行 README 说明可选入口。用户指南首页与功能总览补充 AI 应用定位。

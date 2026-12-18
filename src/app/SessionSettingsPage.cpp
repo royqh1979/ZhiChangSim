@@ -6,7 +6,7 @@
 #include <QVBoxLayout>
 
 SessionSettingsPage::SessionSettingsPage(QWidget *parent)
-    : SettingsPage(tr("Session"), QIcon(QStringLiteral(":/icons/settings.svg")), parent)
+    : SettingsPage(tr("Session"), QIcon(QStringLiteral(":/icons/session.svg")), parent)
     , m_autoSaveEnabled(new QCheckBox(tr("Enable session auto-save"), this))
 {
     setObjectName(QStringLiteral("sessionSettingsPage"));

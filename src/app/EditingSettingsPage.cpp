@@ -8,7 +8,7 @@
 #include <QVBoxLayout>
 
 EditingSettingsPage::EditingSettingsPage(QWidget *parent)
-    : SettingsPage(tr("Editing"), QIcon(QStringLiteral(":/icons/settings.svg")), parent)
+    : SettingsPage(tr("Editing"), QIcon(QStringLiteral(":/icons/editing.svg")), parent)
     , m_canvasDeleteAction(new QComboBox(this))
 {
     setObjectName(QStringLiteral("editingSettingsPage"));

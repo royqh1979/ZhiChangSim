@@ -35,6 +35,8 @@ SettingsDialog::SettingsDialog(QWidget *parent)
     m_pageTitle->setStyleSheet(QStringLiteral("font-weight: bold;"));
 
     auto *pageLayout = new QVBoxLayout;
+    pageLayout->setContentsMargins(0, 0, 0, 0);
+    pageLayout->setSpacing(6);
     pageLayout->addWidget(m_pageTitle);
     pageLayout->addWidget(m_pages, 1);
     auto *splitter = new QSplitter(this);
@@ -46,6 +48,8 @@ SettingsDialog::SettingsDialog(QWidget *parent)
     splitter->setStretchFactor(1, 1);
     splitter->setSizes({180, 540});
     auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(6, 6, 6, 6);
+    layout->setSpacing(6);
     layout->addWidget(splitter, 1);
     layout->addWidget(m_buttons);
     resize(760, 520);
@@ -64,6 +68,8 @@ void SettingsDialog::addPage(SettingsPage *page)
 {
     if (!page)
         return;
+    if (page->layout())
+        page->layout()->setContentsMargins(0, 0, 0, 0);
     const int index = m_pages->addWidget(page);
     auto *item = new QListWidgetItem(page->icon(), page->title(), m_pageList);
     item->setData(Qt::UserRole, index);

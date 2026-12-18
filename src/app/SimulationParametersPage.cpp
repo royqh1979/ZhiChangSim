@@ -20,7 +20,7 @@ constexpr int kLookupParameterKind = 1000;
 }
 
 SimulationParametersPage::SimulationParametersPage(DocumentController *controller, QWidget *parent)
-    : SettingsPage(tr("Model Parameters"), QIcon(QStringLiteral(":/icons/simulation-settings.svg")), parent)
+    : SettingsPage(tr("Model Parameters"), QIcon(QStringLiteral(":/icons/slider-group.svg")), parent)
     , m_controller(controller)
     , m_filter(new QLineEdit(this))
     , m_kindFilter(new QComboBox(this))

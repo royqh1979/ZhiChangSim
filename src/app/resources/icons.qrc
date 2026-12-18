@@ -63,6 +63,12 @@
         <file>icons/unhold.svg</file>
         <file>icons/cancel.svg</file>
         <file>icons/simulation-settings.svg</file>
+        <file>icons/time-bounds.svg</file>
+        <file>icons/integration-method.svg</file>
+        <file>icons/random.svg</file>
+        <file>icons/results-directory.svg</file>
+        <file>icons/editing.svg</file>
+        <file>icons/session.svg</file>
         <file>icons/graph.svg</file>
         <file>icons/canvas-chart.svg</file>
         <file>icons/slider-group.svg</file>
