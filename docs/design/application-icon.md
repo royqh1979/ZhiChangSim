@@ -2,9 +2,9 @@
 
 ## 1. 视觉与资源
 
-应用图标使用无文字的“反馈环 + Stock”标识：深色圆角方形底板，青色双向反馈环，中央浅色 Stock 矩形与流量线。它表达系统动力学和反馈分析，不使用字母、商标截图或工具栏图标简单放大。
+应用图标使用“知 + C”反馈环标识：宣纸米白渐变圆角底板，朱砂 C 形外环的两端箭头表达反馈，偏左的大号墨黑毛笔“知”覆盖外环形成前后层次。已移除旧 Stock 方框、横向箭头和中央 Z；“知”使用自包含几何路径，不依赖运行期字体、外部字体文件或 `<text>`。Windows 字体仅用于原始图形设计，不分发字体文件；图形 logo 使用边界见 [Microsoft Font redistribution FAQ](https://learn.microsoft.com/en-us/typography/fonts/font-faq)。
 
-- 16px 下优先辨认外轮廓、Stock 和反馈方向，细节线宽不得依赖高分辨率。
+- 16px 下优先辨认 C 外轮廓、毛笔主体和反馈方向，细节线宽不得依赖高分辨率。
 - 深色底板与浅色主体在 Windows/macOS/Linux 明暗主题下均保持对比；青色只用于强调，不作为细灰文字。
 - `src/app/resources/icons/application.svg` 是 Qt 窗口和对话框的权威可缩放资源。
 - `src/app/resources/ZhiChangSim.png` 保存 1024×1024 主图；`ZhiChangSim.ico` 包含 16/24/32/48/64/128/256px；`ZhiChangSim.icns` 用于 macOS Bundle。

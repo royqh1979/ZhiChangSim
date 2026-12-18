@@ -1,39 +1,46 @@
+import math
+import re
 from pathlib import Path
 
 from PIL import Image, ImageDraw
 
 SIZE = 1024
 OUTPUT = Path(__file__).resolve().parent
-
-TOP_START = (150, 480)
-TOP_C1 = (120, 230)
-TOP_C2 = (380, 105)
-TOP_END = (600, 190)
-TOP_C3 = (735, 235)
-TOP_C4 = (820, 320)
-TOP_TIP = (855, 455)
-BOTTOM_START = (874, 544)
-BOTTOM_C1 = (904, 794)
-BOTTOM_C2 = (644, 919)
-BOTTOM_END = (424, 834)
-BOTTOM_C3 = (289, 789)
-BOTTOM_C4 = (204, 704)
-BOTTOM_TIP = (169, 569)
-CYAN = (77, 232, 210, 255)
-BLUE = (101, 169, 255, 255)
-WHITE = (244, 251, 255, 255)
+CENTER = (512.0, 512.0)
+RADIUS = 340.0
+C_START = 52.0
+C_END = 308.0
+VERMILION = (184, 74, 57, 255)
+INK = (32, 35, 31, 255)
+PAPER_TOP = (247, 242, 232)
+PAPER_BOTTOM = (233, 223, 201)
+ZHI_SVG_PATH = """M571.6093189964158 439.37026647966337Q591.4014336917562 419.6227208976157 623.7885304659499 400.32398316970546Q656.1756272401435 381.0252454417952 674.1684587813621 375.1907433380084Q692.1612903225807 369.3562412342216 709.7043010752689 356.3408134642356Q727.247311827957 343.32538569424963 741.6415770609319 343.32538569424963Q756.0358422939069 343.32538569424963 767.7311827956989 353.1991584852735Q779.426523297491 363.0729312762973 802.8172043010753 373.3955119214586Q826.2078853046596 383.71809256661993 836.1039426523298 398.5287517531557Q846.0 413.33941093969145 846.0 430.84291725105186Q846.0 448.3464235624123 832.505376344086 468.09396914446006Q819.010752688172 487.84151472650774 782.1254480286739 563.2412342215989Q803.7168458781362 595.5553997194951 803.7168458781362 616.2005610098176Q803.7168458781362 626.9719495091164 798.7688172043011 631.0112201963534Q793.820788530466 635.0504908835904 778.9767025089606 635.0504908835904Q764.1326164874552 635.0504908835904 748.3888888888889 629.2159887798036Q732.6451612903227 623.3814866760168 693.0609318996417 623.3814866760168Q653.4767025089607 623.3814866760168 614.7921146953406 637.7433380084151Q616.5913978494625 647.6171107994389 616.5913978494625 654.7980364656381Q616.5913978494625 670.0575035063114 608.494623655914 670.0575035063114Q596.7992831541219 670.0575035063114 565.3118279569893 625.6255259467041Q533.8243727598567 581.1935483870968 533.8243727598567 504.8962131837307Q533.8243727598567 479.76297335203367 529.7759856630825 475.2748948106592Q525.7275985663082 470.7868162692847 514.0322580645161 471.6844319775596Q506.8351254480287 471.6844319775596 504.1362007168459 459.11781206171105Q460.95340501792117 454.6297335203366 386.28315412186384 490.5343618513324Q379.98566308243727 512.0771388499298 363.7921146953405 576.7054698457223Q387.18279569892474 567.7293127629733 432.16487455197137 570.422159887798Q445.65949820788535 500.40813464235623 449.7078853046595 500.40813464235623Q453.7562724014337 500.40813464235623 451.95698924731187 570.422159887798Q478.0465949820789 577.6030855539972 492.4408602150538 594.6577840112202Q506.8351254480287 611.7124824684432 506.8351254480287 631.0112201963534Q506.8351254480287 650.3099579242637 496.48924731182797 665.5694249649368Q486.14336917562724 680.8288920056101 466.35125448028674 680.8288920056101Q446.55913978494624 680.8288920056101 415.97132616487454 647.1683029453015Q385.3835125448029 613.507713884993 355.69534050179215 613.507713884993Q347.59856630824373 681.726507713885 303.9659498207885 724.3632538569425Q260.33333333333337 767.0 234.24372759856632 767.0Q221.64874551971326 767.0 215.35125448028674 756.6774193548388Q209.05376344086022 746.3548387096774 209.05376344086022 733.3394109396914Q209.05376344086022 720.3239831697055 221.64874551971326 699.2300140252455Q234.24372759856632 678.1360448807854 237.39247311827958 678.1360448807854Q240.54121863799284 678.1360448807854 240.54121863799284 686.6633941093969Q240.54121863799284 695.1907433380084 242.3405017921147 695.1907433380084Q248.63799283154123 695.1907433380084 271.578853046595 639.9873772791024Q294.51971326164875 584.7840112201964 302.61648745519716 537.2103786816269Q226.14695340501794 616.2005610098176 212.65232974910396 631.4600280504908Q199.15770609318997 646.719495091164 182.51433691756273 646.719495091164Q165.8709677419355 646.719495091164 140.6810035842294 639.0897615708275Q115.4910394265233 631.4600280504909 104.24551971326164 620.2398316970547Q93.0 609.0196353436185 93.0 603.1851332398317Q93.0 597.3506311360449 100.19713261648745 593.7601683029453Q127.18637992831542 582.0911640953716 212.20250896057348 507.58906030855536Q297.21863799283153 433.0869565217391 316.11111111111114 398.07994389901825Q317.01075268817203 388.2061711079944 317.01075268817203 380.5764375876578Q317.01075268817203 372.94670406732115 312.06272401433694 372.94670406732115Q307.1146953405018 372.94670406732115 296.3189964157706 378.3323983169705Q285.52329749103944 383.71809256661993 280.1254480286739 383.71809256661993Q259.4336917562724 383.71809256661993 245.93906810035844 347.8134642356241Q232.44444444444446 311.90883590462835 232.44444444444446 295.30294530154276Q232.44444444444446 278.69705469845724 244.13978494623657 272.41374474053293Q251.336917562724 267.92566619915846 262.1326164874552 247.72931276297334Q272.9283154121864 227.53295932678822 272.9283154121864 205.09256661991583Q272.9283154121864 170.9831697054699 259.4336917562724 159.31416549789617Q250.4372759856631 151.2356241234222 250.4372759856631 139.1178120617111Q250.4372759856631 127.0 254.0358422939068 127.0Q257.63440860215053 127.0 267.5304659498208 131.48807854137448Q277.42652329749103 135.97615708274895 313.41218637992836 158.86535764375878Q349.3978494623656 181.7545582047686 360.6433691756273 190.73071528751757Q371.8888888888889 199.70687237026652 379.0860215053764 209.58064516129033Q386.28315412186384 219.45441795231415 390.331541218638 219.45441795231415Q394.3799283154122 219.45441795231415 402.92652329749103 214.9663394109397Q411.4731182795699 210.47826086956525 430.81541218637994 210.47826086956525Q450.15770609319 210.47826086956525 469.0501792114695 223.04488078541377Q487.94265232974914 235.6115007012623 487.94265232974914 252.66619915848526Q487.94265232974914 292.1612903225806 390.78136200716847 398.07994389901825Q395.27956989247315 405.2608695652174 395.27956989247315 412.44179523141656Q413.27240143369175 414.23702664796633 428.1164874551971 405.2608695652174Q442.9605734767025 396.2847124824684 463.65232974910396 396.2847124824684Q519.4301075268818 396.2847124824684 571.6093189964158 439.37026647966337ZM342.20071684587816 370.2538569424965Q362.8924731182796 344.2230014025245 362.8924731182796 336.1444600280505Q362.8924731182796 334.3492286115007 361.0931899641578 334.3492286115007Q359.2939068100359 334.3492286115007 353.44623655913983 340.6325385694249Q347.59856630824373 346.9158485273492 342.2007168458781 350.0575035063114Q336.80286738351253 353.1991584852735 336.80286738351253 359.4824684431977Q336.80286738351253 365.765778401122 342.20071684587816 370.2538569424965ZM702.9569892473119 549.7769985974754Q720.9498207885306 532.7223001402524 732.6451612903227 493.22720897615704Q744.3405017921148 453.7321178120617 744.3405017921148 432.18934081346424Q744.3405017921148 425.90603085553994 740.2921146953405 425.90603085553994Q736.2437275985662 425.90603085553994 711.0537634408602 444.75596072931273Q685.8637992831541 463.6058906030855 666.0716845878136 473.0308555399719Q646.2795698924731 482.4558204768583 599.4982078853047 494.1248246844319Q604.8960573476702 520.1556802244039 604.8960573476702 574.0126227208976Q678.6666666666667 555.1626928471248 702.9569892473119 549.7769985974754Z"""
 
 
-def cubic(p0, p1, p2, p3, steps=48):
-    points = []
-    for index in range(steps + 1):
-        t = index / steps
-        u = 1.0 - t
-        points.append((
-            u ** 3 * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t ** 3 * p3[0],
-            u ** 3 * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t ** 3 * p3[1]
-        ))
-    return points
+def arc_point(degree):
+    angle = math.radians(degree)
+    return (CENTER[0] + RADIUS * math.cos(angle), CENTER[1] + RADIUS * math.sin(angle))
+
+
+def arc_points():
+    count = 160
+    return [arc_point(C_START + (C_END - C_START) * index / count) for index in range(count + 1)]
+
+
+def arrow_points(degree, reverse=False):
+    angle = math.radians(degree)
+    point = arc_point(degree)
+    tangent = (-math.sin(angle), math.cos(angle))
+    direction = -1.0 if reverse else 1.0
+    tangent = (tangent[0] * direction, tangent[1] * direction)
+    normal = (-tangent[1], tangent[0])
+    tip = (point[0] + tangent[0] * 58.0, point[1] + tangent[1] * 58.0)
+    base = (point[0] - tangent[0] * 48.0, point[1] - tangent[1] * 48.0)
+    return (
+        tip,
+        (base[0] + normal[0] * 64.0, base[1] + normal[1] * 64.0),
+        (base[0] - normal[0] * 64.0, base[1] - normal[1] * 64.0)
+    )
 
 
 def smooth_line(draw, points, color, width):
@@ -43,59 +50,108 @@ def smooth_line(draw, points, color, width):
         draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=color)
 
 
+def glyph_polygons():
+    tokens = re.findall(r"[MQZ]|[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?", ZHI_SVG_PATH)
+    contours = []
+    contour = []
+    command = None
+    index = 0
+    while index < len(tokens):
+        if tokens[index] in {"M", "Q", "Z"}:
+            command = tokens[index]
+            index += 1
+        if command == "M":
+            if contour:
+                contours.append(contour)
+            contour = [(float(tokens[index]), float(tokens[index + 1]))]
+            index += 2
+            command = None
+        elif command == "Q":
+            start = contour[-1]
+            control = (float(tokens[index]), float(tokens[index + 1]))
+            end = (float(tokens[index + 2]), float(tokens[index + 3]))
+            for step in range(1, 17):
+                t = step / 16
+                u = 1.0 - t
+                contour.append((
+                    u * u * start[0] + 2 * u * t * control[0] + t * t * end[0],
+                    u * u * start[1] + 2 * u * t * control[1] + t * t * end[1]
+                ))
+            index += 4
+            command = None
+        elif command == "Z":
+            contours.append(contour)
+            contour = []
+            command = None
+        else:
+            raise ValueError("Unexpected glyph path command")
+    if contour:
+        contours.append(contour)
+    return contours
+
+
+def polygon_area(points):
+    return sum(points[index][0] * points[(index + 1) % len(points)][1]
+        - points[(index + 1) % len(points)][0] * points[index][1] for index in range(len(points))) / 2.0
+
+
+def draw_zhi(image):
+    polygons = sorted(glyph_polygons(), key=lambda points: abs(polygon_area(points)), reverse=True)
+    outer_sign = 1.0 if polygon_area(polygons[0]) > 0.0 else -1.0
+    mask = Image.new("L", image.size, 0)
+    draw = ImageDraw.Draw(mask)
+    for points in polygons:
+        sign = 1.0 if polygon_area(points) > 0.0 else -1.0
+        draw.polygon(points, fill=255 if sign == outer_sign else 0)
+    image.paste(Image.new("RGBA", image.size, INK), (0, 0), mask)
+
+
+def svg_point(point):
+    return f"{point[0]:.2f} {point[1]:.2f}"
+
+
+def svg_polygon(points):
+    return " ".join(svg_point(point) for point in points)
+
+
 def make_image():
     image = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
     gradient = Image.new("RGBA", (SIZE, SIZE))
     pixels = gradient.load()
     for y in range(SIZE):
         ratio = y / (SIZE - 1)
-        color = (
-            round(7 + 8 * ratio),
-            round(24 + 29 * ratio),
-            round(39 + 32 * ratio),
-            255
-        )
+        color = tuple(round(PAPER_TOP[channel] + (PAPER_BOTTOM[channel] - PAPER_TOP[channel]) * ratio)
+            for channel in range(3)) + (255,)
         for x in range(SIZE):
             pixels[x, y] = color
     mask = Image.new("L", (SIZE, SIZE), 0)
     ImageDraw.Draw(mask).rounded_rectangle((36, 36, 988, 988), radius=220, fill=255)
     image.paste(gradient, (0, 0), mask)
     draw = ImageDraw.Draw(image)
-    draw.rounded_rectangle((42, 42, 982, 982), radius=210, outline=(77, 232, 210, 70), width=8)
-    draw.line((116, 512, 320, 512), fill=CYAN, width=42)
-    draw.polygon(((320, 465), (376, 512), (320, 559)), fill=CYAN)
-    draw.line((704, 512, 908, 512), fill=CYAN, width=42)
-    draw.polygon(((908, 465), (964, 512), (908, 559)), fill=CYAN)
-    top = cubic(TOP_START, TOP_C1, TOP_C2, TOP_END) + cubic(TOP_END, TOP_C3, TOP_C4, TOP_TIP)[1:]
-    bottom = cubic(BOTTOM_START, BOTTOM_C1, BOTTOM_C2, BOTTOM_END) + cubic(BOTTOM_END, BOTTOM_C3, BOTTOM_C4, BOTTOM_TIP)[1:]
-    smooth_line(draw, top, CYAN, 44)
-    smooth_line(draw, bottom, CYAN, 44)
-    draw.polygon(((855, 455), (766, 439), (842, 367)), fill=CYAN)
-    draw.polygon(((169, 569), (258, 585), (182, 657)), fill=CYAN)
-    draw.rounded_rectangle((300, 350, 724, 674), radius=40, fill=WHITE, outline=BLUE, width=28)
-    draw.line((376, 512, 648, 512), fill=BLUE, width=26)
-    draw.polygon(((648, 468), (704, 512), (648, 556)), fill=BLUE)
+    draw.rounded_rectangle((42, 42, 982, 982), radius=210, outline=(184, 74, 57, 70), width=8)
+    smooth_line(draw, arc_points(), VERMILION, 86)
+    draw.polygon(arrow_points(C_START, True), fill=VERMILION)
+    draw.polygon(arrow_points(C_END), fill=VERMILION)
+    draw_zhi(image)
     return image
 
 
 def write_svg():
+    start = arc_point(C_START)
+    end = arc_point(C_END)
     svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#071827"/>
-      <stop offset="1" stop-color="#0f3547"/>
+      <stop offset="0" stop-color="#f7f2e8"/>
+      <stop offset="1" stop-color="#e9dfc9"/>
     </linearGradient>
   </defs>
   <rect x="36" y="36" width="952" height="952" rx="220" fill="url(#bg)"/>
-  <rect x="42" y="42" width="940" height="940" rx="210" fill="none" stroke="#4de8d2" stroke-opacity=".27" stroke-width="8"/>
-  <path d="M116 512H320M704 512H908" fill="none" stroke="#4de8d2" stroke-width="42"/>
-  <path d="M320 465 376 512 320 559ZM908 465 964 512 908 559Z" fill="#4de8d2"/>
-  <path d="M150 480C120 230 380 105 600 190C735 235 820 320 855 455" fill="none" stroke="#4de8d2" stroke-width="44" stroke-linecap="round"/>
-  <path d="M874 544C904 794 644 919 424 834C289 789 204 704 169 569" fill="none" stroke="#4de8d2" stroke-width="44" stroke-linecap="round"/>
-  <path d="M855 455 766 439 842 367ZM169 569 258 585 182 657Z" fill="#4de8d2"/>
-  <rect x="300" y="350" width="424" height="324" rx="40" fill="#f4fbff" stroke="#65a9ff" stroke-width="28"/>
-  <path d="M376 512H648" fill="none" stroke="#65a9ff" stroke-width="26"/>
-  <path d="M648 468 704 512 648 556Z" fill="#65a9ff"/>
+  <rect x="42" y="42" width="940" height="940" rx="210" fill="none" stroke="#b84a39" stroke-opacity=".27" stroke-width="8"/>
+  <path id="feedback-c" d="M{svg_point(start)}A{RADIUS:.0f} {RADIUS:.0f} 0 1 1 {svg_point(end)}" fill="none" stroke="#b84a39" stroke-width="86" stroke-linecap="round"/>
+  <path d="M{svg_polygon(arrow_points(C_START, True))}Z" fill="#b84a39"/>
+  <path d="M{svg_polygon(arrow_points(C_END))}Z" fill="#b84a39"/>
+  <path id="brush-zhi" d="{ZHI_SVG_PATH}" fill="#20231f"/>
 </svg>
 '''
     (OUTPUT / "icons" / "application.svg").write_text(svg, encoding="utf-8")
