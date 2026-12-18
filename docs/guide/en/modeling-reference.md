@@ -111,7 +111,7 @@ Actual arguments are evaluated once at the defined phase. Each expanded call has
 
 ## 12. Assertions and model checks
 
-A **Boundary Check** declares an optional minimum and maximum for an element. A **Conditional Assertion** has an enabled flag, a precondition, and one or more consequence expressions. When Assertion Checking is enabled, a true precondition requires its consequences to hold. A violation produces a diagnostic and a Failed Run; it is not a warning that can silently become a successful result.
+A **Boundary Check** declares an optional minimum and maximum for an element. A **Conditional Assertion** has an enabled flag, a precondition, and one or more consequent expressions (stored in the `consequences` protocol field). When Assertion Checking is enabled, a true precondition requires all consequents to hold. A violation produces a diagnostic and a Failed Run; it is not a warning that can silently become a successful result.
 
 Assertion definitions remain in QDS when checking is disabled. Boundary and conditional assertions complement, rather than replace, structural validation, dimensional checks, and solver diagnostics. See [assertion-checking.qds](../../examples/assertion-checking.qds).
 

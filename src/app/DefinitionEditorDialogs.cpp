@@ -1109,8 +1109,11 @@ AssertionEditorDialog::AssertionEditorDialog(DocumentController *controller, con
     m_removeConsequence->setObjectName(QStringLiteral("removeConsequenceButton"));
     m_name->setToolTip(tr("Unique name within the assertion collection."));
     m_enabled->setToolTip(tr("Enable this assertion when Assertion Checking is active."));
-    m_precondition->setToolTip(tr("Optional scalar condition. Leave empty to check consequences at every integration point."));
+    m_precondition->setToolTip(tr("Optional scalar condition. Leave empty to check all consequents at every integration point."));
+    m_consequences->setToolTip(tr("All consequents must evaluate to nonzero when the precondition holds."));
     m_consequence->setToolTip(tr("Scalar expression that must be nonzero when the precondition holds."));
+    m_addConsequence->setToolTip(tr("Add a consequent."));
+    m_removeConsequence->setToolTip(tr("Remove the selected consequent. At least one consequent must remain."));
 
     const ConditionalAssertion *stored = m_controller ? m_controller->document().findAssertion(nameKey) : nullptr;
     const ConditionalAssertionData initial = stored ? stored->data() : ConditionalAssertionData {};
@@ -1140,7 +1143,7 @@ AssertionEditorDialog::AssertionEditorDialog(DocumentController *controller, con
     layout->addLayout(form);
     layout->addWidget(new QLabel(tr("Precondition"), this));
     layout->addWidget(m_precondition);
-    layout->addWidget(new QLabel(tr("Consequences"), this));
+    layout->addWidget(new QLabel(tr("Consequents"), this));
     layout->addWidget(m_consequences, 1);
     auto *buttons = new QHBoxLayout;
     buttons->addWidget(m_addConsequence);
@@ -1212,7 +1215,7 @@ void AssertionEditorDialog::accept()
         || std::any_of(assertion.consequences.begin(), assertion.consequences.end(),
             [](const QString &source) { return source.trimmed().isEmpty(); })) {
         QMessageBox::warning(this, tr("Invalid assertion"),
-            tr("Enter a name and at least one nonempty consequence."));
+            tr("Enter a name and at least one nonempty consequent."));
         return;
     }
     const bool applied = m_nameKey.isEmpty() ? m_controller->defineAssertion(assertion)

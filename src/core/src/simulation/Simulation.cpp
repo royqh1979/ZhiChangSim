@@ -20,6 +20,7 @@
 #include <core/formula/Analysis.h>
 #include <core/formula/Function.h>
 
+#include <QCoreApplication>
 #include <QMap>
 #include <QSet>
 
@@ -415,7 +416,7 @@ bool validAssertionContent(const FormulaNode *root, const QString &owner, Simula
     visitFormula(root, [&](const FormulaNode *current) {
         if (current->kind() == FormulaNodeKind::Reference
             && static_cast<const ReferenceNode *>(current)->nameKey() == QStringLiteral("self")) {
-            addIssue(result, owner, "Assertions cannot use stateful or random expressions", "impure-assertion",
+            addIssue(result, owner, QCoreApplication::translate("Simulation", "Assertions cannot use stateful or random expressions"), "impure-assertion",
                 current->span());
             valid = false;
             return;
@@ -428,7 +429,7 @@ bool validAssertionContent(const FormulaNode *root, const QString &owner, Simula
                 && !assertionRandomFunction(signature->id) && !isExternalDataFunction(signature->id)))) {
             return;
         }
-        addIssue(result, owner, "Assertions cannot use stateful, random, external or output expressions",
+        addIssue(result, owner, QCoreApplication::translate("Simulation", "Assertions cannot use stateful, random, external or output expressions"),
             "impure-assertion", current->span());
         valid = false;
     });
@@ -2591,7 +2592,7 @@ public:
         m_inElementEquation = false;
         CompiledFormula compiled = compileFormula(formula);
         if (formula.root() && !compiled.root())
-            addIssue(result, owner, "Failed to bind assertion formula", "simulation-binding", formula.root()->span());
+            addIssue(result, owner, QCoreApplication::translate("Simulation", "Failed to bind assertion formula"), "simulation-binding", formula.root()->span());
         return compiled;
     }
 
@@ -3193,12 +3194,12 @@ private:
                 addIssue(*m_result, QString(), "Delay state size overflows storage", "simulation-state-overflow", node.span());
                 return nullptr;
             }
-            const std::size_t slots = capacity * m_arrayCount;
-            if (slots > std::numeric_limits<std::size_t>::max() - m_delaySlots) {
+            const std::size_t slotCount = capacity * m_arrayCount;
+            if (slotCount > std::numeric_limits<std::size_t>::max() - m_delaySlots) {
                 addIssue(*m_result, QString(), "Delay state size overflows storage", "simulation-state-overflow", node.span());
                 return nullptr;
             }
-            m_delaySlots += slots;
+            m_delaySlots += slotCount;
             planData(m_plan).m_delays.push_back({kind, m_arrayCount, base, order, generic, generic || kind == DelayKind::Fixed,
                 false, m_dimensions, m_shape});
             planData(m_plan).m_delays.back().owner = m_owner;
@@ -3919,7 +3920,7 @@ SimulationCompileResult compileSimulationInternal(const Document &document, quin
             if (!element.boundaryCheck() || !element.boundaryCheck()->enabled)
                 continue;
             if (planData(plan).m_arrayLayouts.contains(element.id())) {
-                addIssue(result, element.nameKey(), "Array Boundary Check is not available in this implementation stage",
+                addIssue(result, element.nameKey(), QCoreApplication::translate("Simulation", "Array Boundary Check is not available in this implementation stage"),
                     "unsupported-assertion-array");
                 continue;
             }
@@ -3955,7 +3956,7 @@ SimulationCompileResult compileSimulationInternal(const Document &document, quin
                 for (std::size_t consequence = 0; consequence < source.consequences().size(); ++consequence) {
                     Formula &formula = expandedAssertions.assertions.consequences[index][consequence];
                     if (!formula.root()) {
-                        addIssue(result, source.nameKey(), "Assertion consequence has no formula",
+                        addIssue(result, source.nameKey(), QCoreApplication::translate("Simulation", "Assertion consequent has no formula"),
                             "missing-assertion-formula");
                         continue;
                     }
@@ -4627,6 +4628,12 @@ ModelIssue conditionalAssertionIssue(const ConditionalAssertionPlan &assertion, 
         source.userSpan(span).value_or(SourceSpan {}), assertion.displayName};
 }
 
+QString assertionFailureMessage(double currentTime, quint64 stepIndex, const QString &reason)
+{
+    return QCoreApplication::translate("Simulation", "Assertion failed at time %1 (step %2): %3")
+        .arg(currentTime).arg(stepIndex).arg(reason);
+}
+
 std::optional<double> evaluateAssertionScalar(const CompiledFormula &formula, const Formula &source,
     EvaluationContext &context, const ConditionalAssertionPlan &assertion, ModelIssue &issue)
 {
@@ -4634,7 +4641,7 @@ std::optional<double> evaluateAssertionScalar(const CompiledFormula &formula, co
     const auto *scalar = evaluated.value ? std::get_if<double>(&*evaluated.value) : nullptr;
     if (!scalar || !std::isfinite(*scalar) || isMissingValue(*scalar)) {
         const QString message = evaluated.value
-            ? QStringLiteral("Assertion formula must produce a finite scalar value")
+            ? QCoreApplication::translate("Simulation", "Assertion formula must produce a finite scalar value")
             : evaluated.error;
         const SourceSpan span = evaluated.value ? formula.root()->span() : evaluated.errorSpan;
         issue = conditionalAssertionIssue(assertion, message, QStringLiteral("assertion-evaluation"), source, span);
@@ -4654,7 +4661,7 @@ bool SimulationExecution::checkCurrentAssertions()
         const auto *value = std::get_if<double>(&values.value(assertion.state));
         if (!value) {
             run.m_issues.push_back({planData(m_plan).m_model.find(assertion.source)->nameKey(), IssueSeverity::Error,
-                QStringLiteral("Boundary Check requires a scalar value at time %1 (step %2)")
+                QCoreApplication::translate("Simulation", "Boundary Check requires a scalar value at time %1 (step %2)")
                     .arg(currentTime).arg(stepIndex),
                 QStringLiteral("assertion-evaluation"), {}});
             failed = true;
@@ -4665,12 +4672,12 @@ bool SimulationExecution::checkCurrentAssertions()
         const bool above = *value > assertion.maximum;
         if (!below && !above)
             continue;
-        const QString limit = below ? QStringLiteral("minimum") : QStringLiteral("maximum");
         const double bound = below ? assertion.minimum : assertion.maximum;
+        const QString reason = below
+            ? QCoreApplication::translate("Simulation", "value %1 is below minimum %2").arg(*value).arg(bound)
+            : QCoreApplication::translate("Simulation", "value %1 is above maximum %2").arg(*value).arg(bound);
         run.m_issues.push_back({planData(m_plan).m_model.find(assertion.source)->nameKey(), IssueSeverity::Error,
-            QStringLiteral("Assertion at time %1 (step %2): %3 = %4 is %5 %6 %7.")
-                .arg(currentTime).arg(stepIndex).arg(assertion.displayName).arg(*value)
-                .arg(below ? QStringLiteral("below") : QStringLiteral("above"), limit).arg(bound),
+            assertionFailureMessage(currentTime, stepIndex, reason),
             QStringLiteral("assertion-violation"), {}});
         failed = true;
     }
@@ -4702,8 +4709,7 @@ bool SimulationExecution::checkCurrentAssertions()
             if (*consequence != 0.0)
                 continue;
             run.m_issues.push_back(conditionalAssertionIssue(assertion,
-                QStringLiteral("Assertion '%1' at time %2 (step %3): consequence %4 is false.")
-                    .arg(assertion.displayName).arg(currentTime).arg(stepIndex).arg(index + 1),
+                assertionFailureMessage(currentTime, stepIndex, assertion.consequenceSources[index].source()),
                 QStringLiteral("assertion-violation"), assertion.consequenceSources[index],
                 assertion.consequences[index].root()->span()));
             failed = true;

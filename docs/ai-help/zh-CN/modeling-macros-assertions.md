@@ -16,8 +16,8 @@
 
 ## 条件断言
 
-条件断言包含 `displayName`、`enabled`、`precondition` 和一个或多个 `consequences`。开启检查且前置条件为真时，每个后果都必须成立。违例产生结构化诊断并使运行失败。
+条件断言包含 `displayName`、`enabled`、`precondition` 和一个或多个 `consequences`。开启检查且前置条件为真时，每个断言后件都必须成立。违例产生结构化诊断并使运行失败。
 
-`put_assertion` 使用完整 ConditionalAssertionData，`remove_assertion` 使用 nameKey。只在特定条件成立的要求必须保留前置条件，不能写成无条件要求；也不能通过关闭检查让非法场景看似成功。
+`put_assertion` 使用完整 ConditionalAssertionData，`remove_assertion` 使用 nameKey。只在特定条件下适用的断言后件必须保留前置条件，不能写成无条件断言；也不能通过关闭检查让非法场景看似成功。
 
 边界和条件断言补充而不替代结构校验、单位检查和求解诊断。`assertion-checking.qds` 提供正常基准和需求提高后的违例场景。

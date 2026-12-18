@@ -145,13 +145,25 @@
     </message>
     <message>
         <location filename="../src/app/DefinitionEditorDialogs.cpp" line="1112"/>
-        <source>Optional scalar condition. Leave empty to check consequences at every integration point.</source>
-        <translation>可选标量条件。留空则在每个积分点检查所有结果条件。</translation>
+        <source>Optional scalar condition. Leave empty to check all consequents at every integration point.</source>
+        <translation>可选标量条件。留空则在每个积分点检查所有断言后件。</translation>
     </message>
     <message>
         <location filename="../src/app/DefinitionEditorDialogs.cpp" line="1113"/>
+        <source>All consequents must evaluate to nonzero when the precondition holds.</source>
+        <translation>前置条件为真时，所有断言后件都必须为非零值。</translation>
+    </message>
+    <message>
         <source>Scalar expression that must be nonzero when the precondition holds.</source>
-        <translation>前置条件成立时必须非零的标量表达式。</translation>
+        <translation>前置条件为真时必须非零的标量表达式。</translation>
+    </message>
+    <message>
+        <source>Add a consequent.</source>
+        <translation>添加断言后件。</translation>
+    </message>
+    <message>
+        <source>Remove the selected consequent. At least one consequent must remain.</source>
+        <translation>移除所选断言后件。至少保留一个断言后件。</translation>
     </message>
     <message>
         <location filename="../src/app/DefinitionEditorDialogs.cpp" line="1120"/>
@@ -170,8 +182,8 @@
     </message>
     <message>
         <location filename="../src/app/DefinitionEditorDialogs.cpp" line="1143"/>
-        <source>Consequences</source>
-        <translation>结果条件</translation>
+        <source>Consequents</source>
+        <translation>断言后件</translation>
     </message>
     <message>
         <location filename="../src/app/DefinitionEditorDialogs.cpp" line="1214"/>
@@ -181,8 +193,8 @@
     </message>
     <message>
         <location filename="../src/app/DefinitionEditorDialogs.cpp" line="1215"/>
-        <source>Enter a name and at least one nonempty consequence.</source>
-        <translation>请输入名称和至少一个非空结果条件。</translation>
+        <source>Enter a name and at least one nonempty consequent.</source>
+        <translation>请输入名称，并至少填写一个非空断言后件。</translation>
     </message>
     <message>
         <location filename="../src/app/DefinitionEditorDialogs.cpp" line="1222"/>
@@ -4733,6 +4745,49 @@ Count: %2</source>
         <location filename="../src/app/SettingsDialog.cpp" line="113"/>
         <source>Choose Apply to save, Discard to reload, or Cancel to stay on this page.</source>
         <translation>选择“应用”保存修改，“放弃”重新加载，或“取消”留在当前页面。</translation>
+    </message>
+</context>
+<context>
+    <name>Simulation</name>
+    <message>
+        <source>Assertions cannot use stateful or random expressions</source>
+        <translation>断言不得使用有状态或随机表达式</translation>
+    </message>
+    <message>
+        <source>Assertions cannot use stateful, random, external or output expressions</source>
+        <translation>断言不得使用有状态、随机、外部数据或输出表达式</translation>
+    </message>
+    <message>
+        <source>Failed to bind assertion formula</source>
+        <translation>无法绑定断言公式</translation>
+    </message>
+    <message>
+        <source>Array Boundary Check is not available in this implementation stage</source>
+        <translation>当前实现阶段不支持数组边界检查</translation>
+    </message>
+    <message>
+        <source>Assertion consequent has no formula</source>
+        <translation>断言后件没有公式</translation>
+    </message>
+    <message>
+        <source>Assertion formula must produce a finite scalar value</source>
+        <translation>断言公式必须产生有限的标量值</translation>
+    </message>
+    <message>
+        <source>Boundary Check requires a scalar value at time %1 (step %2)</source>
+        <translation>时间 %1（步 %2）的边界检查需要标量值</translation>
+    </message>
+    <message>
+        <source>Assertion failed at time %1 (step %2): %3</source>
+        <translation>断言在时间 %1（步 %2）失败：%3</translation>
+    </message>
+    <message>
+        <source>value %1 is below minimum %2</source>
+        <translation>当前值 %1 低于下限 %2</translation>
+    </message>
+    <message>
+        <source>value %1 is above maximum %2</source>
+        <translation>当前值 %1 高于上限 %2</translation>
     </message>
 </context>
 <context>

@@ -43,7 +43,7 @@ Open [assertion-checking.qds](../../examples/assertion-checking.qds):
 2. Increase `Demand` to 20 and run again. A conditional inventory or service-capacity constraint is violated, and the Run fails.
 3. Read the Issue in **Model validation** and locate the corresponding element or Assertion.
 
-A **Boundary Check** declares an element's acceptable range. A **Conditional Assertion** requires consequences to hold when its precondition is true. Disabling checking retains the definitions but skips them for that execution. Keep failing scenarios for diagnosis; disabling Assertions or replacing failed values with zero must not be used to present an invalid case as successful.
+A **Boundary Check** declares an element's acceptable range. A **Conditional Assertion** requires all consequents to hold when its precondition is true. Disabling checking retains the definitions but skips them for that execution. Keep failing scenarios for diagnosis; disabling Assertions or replacing failed values with zero must not be used to present an invalid case as successful.
 
 ## Algebraic systems and root finding: solve only valid structures
 

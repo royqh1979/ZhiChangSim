@@ -11,6 +11,7 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDockWidget>
+#include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
@@ -246,6 +247,17 @@ void TestAssertionUI::assertionEditorAndControllerCommands()
     auto *consequence = dialog.findChild<EquationEditor *>(QStringLiteral("assertionConsequenceEdit"));
     auto *add = dialog.findChild<QPushButton *>(QStringLiteral("addConsequenceButton"));
     QVERIFY(name && precondition && consequences && consequence && add);
+    bool consequentsLabelFound = false;
+    for (QLabel *label : dialog.findChildren<QLabel *>())
+        consequentsLabelFound = consequentsLabelFound || label->text() == QStringLiteral("Consequents");
+    QVERIFY(consequentsLabelFound);
+    QCOMPARE(precondition->toolTip(),
+        QStringLiteral("Optional scalar condition. Leave empty to check all consequents at every integration point."));
+    QCOMPARE(consequences->toolTip(),
+        QStringLiteral("All consequents must evaluate to nonzero when the precondition holds."));
+    QCOMPARE(consequence->toolTip(),
+        QStringLiteral("Scalar expression that must be nonzero when the precondition holds."));
+    QCOMPARE(add->toolTip(), QStringLiteral("Add a consequent."));
     name->setText(QStringLiteral("Stock contract"));
     precondition->setText(QStringLiteral("TIME >= 0"));
     consequences->setCurrentRow(0);
@@ -339,7 +351,8 @@ void TestAssertionUI::runtimeDiagnosticsAndStaticCheckIsolation()
     QVERIFY(issues->item(0)->text().contains(QStringLiteral("Assertion Run")));
     QVERIFY(issues->item(0)->text().contains(QStringLiteral("time 0")));
     QVERIFY(issues->item(0)->text().contains(QStringLiteral("step 0")));
-    QVERIFY(issues->item(1)->text().contains(QStringLiteral("Runtime contract")));
+    QCOMPARE(issues->item(1)->text(),
+        QStringLiteral("Run Assertion Run: [Error] Runtime contract: Assertion failed at time 0 (step 0): Stock >= 0."));
 
     bool editorShown = false;
     QTimer::singleShot(0, &window, [&editorShown]() {

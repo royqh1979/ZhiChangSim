@@ -7908,6 +7908,25 @@ void TestEditor::simplifiedChineseTranslation()
     QCOMPARE(loopDialog.findChild<QComboBox *>(QStringLiteral("loopSource"))->itemText(1), QStringLiteral("\u8349\u56FE"));
     QCOMPARE(loopDialog.findChild<QLabel *>(QStringLiteral("loopStatusLabel"))->text(),
         QStringLiteral("\u8349\u56FE\u4E2D\u672A\u627E\u5230\u56DE\u8DEF\u3002"));
+    AssertionEditorDialog assertionDialog(nullptr, QString());
+    QStringList assertionLabels;
+    for (QLabel *label : assertionDialog.findChildren<QLabel *>())
+        assertionLabels.push_back(label->text());
+    QVERIFY(assertionLabels.contains(QStringLiteral("\u65ad\u8a00\u540e\u4ef6")));
+    QCOMPARE(assertionDialog.findChild<EquationEditor *>(QStringLiteral("assertionPrecondition"))->toolTip(),
+        QStringLiteral("\u53ef\u9009\u6807\u91cf\u6761\u4ef6\u3002\u7559\u7a7a\u5219\u5728\u6bcf\u4e2a\u79ef\u5206\u70b9\u68c0\u67e5\u6240\u6709\u65ad\u8a00\u540e\u4ef6\u3002"));
+    QCOMPARE(assertionDialog.findChild<QListWidget *>(QStringLiteral("assertionConsequences"))->toolTip(),
+        QStringLiteral("\u524d\u7f6e\u6761\u4ef6\u4e3a\u771f\u65f6\uff0c\u6240\u6709\u65ad\u8a00\u540e\u4ef6\u90fd\u5fc5\u987b\u4e3a\u975e\u96f6\u503c\u3002"));
+    QCOMPARE(assertionDialog.findChild<QPushButton *>(QStringLiteral("addConsequenceButton"))->toolTip(),
+        QStringLiteral("\u6dfb\u52a0\u65ad\u8a00\u540e\u4ef6\u3002"));
+    QCOMPARE(assertionDialog.findChild<QPushButton *>(QStringLiteral("removeConsequenceButton"))->toolTip(),
+        QStringLiteral("\u79fb\u9664\u6240\u9009\u65ad\u8a00\u540e\u4ef6\u3002\u81f3\u5c11\u4fdd\u7559\u4e00\u4e2a\u65ad\u8a00\u540e\u4ef6\u3002"));
+    QCOMPARE(QCoreApplication::translate("Simulation", "Assertion failed at time %1 (step %2): %3"),
+        QStringLiteral("\u65ad\u8a00\u5728\u65f6\u95f4 %1\uff08\u6b65 %2\uff09\u5931\u8d25\uff1a%3"));
+    QCOMPARE(QCoreApplication::translate("Simulation", "value %1 is below minimum %2"),
+        QStringLiteral("\u5f53\u524d\u503c %1 \u4f4e\u4e8e\u4e0b\u9650 %2"));
+    QCOMPARE(QCoreApplication::translate("Simulation", "value %1 is above maximum %2"),
+        QStringLiteral("\u5f53\u524d\u503c %1 \u9ad8\u4e8e\u4e0a\u9650 %2"));
     QApplication::removeTranslator(&translator);
 
     QFile source(QStringLiteral(QDS_ZH_CN_TS_PATH));
