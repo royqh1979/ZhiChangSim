@@ -146,7 +146,7 @@ void TestModelPanelIntegration::mimeDropAndRepeatNoOp()
     const EntityId stock = controller->createVariable(ElementKind::Stock, QPointF());
     controller->removeProjections({stock});
     QMimeData mime;
-    mime.setData(QString::fromLatin1(kModelElementMimeType), QByteArray::number(stock));
+    mime.setData(QString::fromLatin1(kModelElementMimeType), QByteArray::number(static_cast<qulonglong>(stock)));
     const QPointF position = view->viewport()->rect().center();
     QDragEnterEvent enter(position.toPoint(), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(view->viewport(), &enter);
@@ -164,7 +164,7 @@ void TestModelPanelIntegration::mimeDropAndRepeatNoOp()
     const EntityId flow = controller->createFlow(cloud, stock);
     controller->removeProjections({flow});
     QMimeData invalid;
-    invalid.setData(QString::fromLatin1(kModelElementMimeType), QByteArray::number(flow));
+    invalid.setData(QString::fromLatin1(kModelElementMimeType), QByteArray::number(static_cast<qulonglong>(flow)));
     QDropEvent flowDrop(position, Qt::CopyAction, &invalid, Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(view->viewport(), &flowDrop);
     QVERIFY(!controller->document().view(kDefaultViewId).isProjected(flow));

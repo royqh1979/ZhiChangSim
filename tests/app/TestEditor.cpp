@@ -2629,7 +2629,7 @@ void TestEditor::bidirectionalFlowBoundaries()
     QStyleOptionGraphicsItem option;
     flow->paint(&painter, &option, nullptr);
     painter.end();
-    const auto pixelAt = [&image, bounds](const QPointF &point) {
+    const auto pixelAt = [&image, bounds, scale](const QPointF &point) {
         const QPointF scaled = (point - bounds.topLeft()) * scale;
         return image.pixelColor(qRound(scaled.x()), qRound(scaled.y()));
     };
@@ -3764,7 +3764,12 @@ void TestEditor::spatialIndexAndRouter()
         const QLineF segment(points[i - 1], points[i]);
         for (const QLineF &edge : edges) {
             QPointF intersection;
-            if (segment.intersect(edge, &intersection) == QLineF::BoundedIntersection) {
+#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+            const QLineF::IntersectType intersectionType = segment.intersects(edge, &intersection);
+#else
+            const QLineF::IntersectType intersectionType = segment.intersect(edge, &intersection);
+#endif
+            if (intersectionType == QLineF::BoundedIntersection) {
                 collision = true;
                 break;
             }
@@ -7501,7 +7506,7 @@ void TestEditor::recoveryRestoresWorkspace()
     expectedViewport.hasScrollValues = true;
     expectedViewport.scrollX = view->horizontalScrollBar()->value();
     expectedViewport.scrollY = view->verticalScrollBar()->value();
-    expected.views.push_back(expectedViewport);
+    expected.views = {expectedViewport};
     QString error;
     QVERIFY2(qds::io::DocumentFile::save(path, document, expected, &error), qPrintable(error));
 
