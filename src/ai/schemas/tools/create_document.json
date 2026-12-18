@@ -1,0 +1,4 @@
+{
+  "input": {"type": "object", "properties": {}, "additionalProperties": false, "examples": [{}]},
+  "output": {"type": "object", "anyOf": [{"$ref": "#/$defs/documentSummary"}, {"$ref": "#/$defs/errorResponse"}]}
+}

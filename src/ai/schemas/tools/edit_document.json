@@ -1,0 +1,135 @@
+{
+  "input": {
+    "type": "object",
+    "required": ["documentId", "change"],
+    "properties": {
+      "documentId": {"$ref": "#/$defs/documentId"},
+      "change": {
+        "type": "object",
+        "oneOf": [
+          {
+            "type": "object", "required": ["type", "element"],
+            "properties": {
+              "type": {"const": "put_element"}, "element": {"$ref": "#/$defs/element"},
+              "projections": {"type": "array", "items": {"$ref": "#/$defs/newProjection"}}
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object", "required": ["type", "elementId"],
+            "properties": {
+              "type": {"const": "remove_element"}, "elementId": {"$ref": "#/$defs/id"},
+              "allowCascade": {"type": "boolean", "default": false}
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object", "required": ["type", "projection"],
+            "properties": {"type": {"const": "put_projection"}, "projection": {"$ref": "#/$defs/projection"}},
+            "additionalProperties": false
+          },
+          {
+            "type": "object", "required": ["type", "viewId", "elementId"],
+            "properties": {
+              "type": {"const": "remove_projection"}, "viewId": {"$ref": "#/$defs/id"},
+              "elementId": {"$ref": "#/$defs/id"}, "allowCascade": {"type": "boolean", "default": false}
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object", "required": ["type", "settings"],
+            "properties": {"type": {"const": "set_simulation_settings"}, "settings": {"$ref": "#/$defs/simulationSettings"}},
+            "additionalProperties": false
+          },
+          {
+            "type": "object", "required": ["type", "settings"],
+            "properties": {"type": {"const": "set_monte_carlo_settings"}, "settings": {"$ref": "#/$defs/monteCarloSettings"}},
+            "additionalProperties": false
+          },
+          {
+            "type": "object", "required": ["type", "workspace"],
+            "properties": {"type": {"const": "set_workspace"}, "workspace": {"$ref": "#/$defs/workspace"}},
+            "additionalProperties": false
+          },
+          {
+            "type": "object", "required": ["type", "seed"],
+            "properties": {
+              "type": {"const": "set_noise_seed"},
+              "seed": {"anyOf": [{"$ref": "#/$defs/seed"}, {"type": "null"}]}
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object", "required": ["type", "displayName"],
+            "properties": {
+              "type": {"const": "define_dimension"}, "displayName": {"type": "string", "minLength": 1},
+              "size": {"type": "integer", "minimum": 1},
+              "elements": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}
+            },
+            "oneOf": [{"required": ["size"], "not": {"required": ["elements"]}}, {"required": ["elements"], "not": {"required": ["size"]}}],
+            "additionalProperties": false
+          },
+          {
+            "type": "object", "required": ["type", "macro"],
+            "properties": {
+              "type": {"const": "put_macro"}, "macro": {"$ref": "#/$defs/macro"},
+              "signature": {"$ref": "#/$defs/macroSignature"}
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object", "required": ["type", "signature"],
+            "properties": {"type": {"const": "remove_macro"}, "signature": {"$ref": "#/$defs/macroSignature"}},
+            "additionalProperties": false
+          },
+          {
+            "type": "object", "required": ["type", "assertion"],
+            "properties": {
+              "type": {"const": "put_assertion"}, "assertion": {"$ref": "#/$defs/assertion"},
+              "nameKey": {"$ref": "#/$defs/nameKey"}
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object", "required": ["type", "nameKey"],
+            "properties": {"type": {"const": "remove_assertion"}, "nameKey": {"$ref": "#/$defs/nameKey"}},
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "additionalProperties": false,
+    "examples": [
+      {
+        "documentId": "doc_example",
+        "change": {
+          "type": "put_element",
+          "element": {"kind": "variable", "displayName": "Demand", "equation": "100"},
+          "projections": [{"viewId": "1", "layerId": "1", "x": 80, "y": 60}]
+        }
+      }
+    ]
+  },
+  "output": {
+    "type": "object",
+    "anyOf": [
+      {
+        "type": "object", "required": ["protocolVersion", "documentId", "changed", "dirty", "result"],
+        "properties": {
+          "protocolVersion": {"const": "qds.ai-editing/v1"}, "documentId": {"$ref": "#/$defs/documentId"},
+          "changed": {"type": "boolean"}, "dirty": {"type": "boolean"},
+          "result": {
+            "type": "object",
+            "properties": {
+              "elementId": {"$ref": "#/$defs/id"}, "nameKey": {"type": "string"},
+              "removedIds": {"type": "array", "items": {"$ref": "#/$defs/id"}}
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {"$ref": "#/$defs/errorResponse"}
+    ]
+  }
+}

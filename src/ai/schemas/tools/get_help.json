@@ -1,0 +1,31 @@
+{
+  "input": {
+    "type": "object",
+    "required": ["topicId"],
+    "properties": {
+      "topicId": {"type": "string", "minLength": 1},
+      "language": {"type": "string", "enum": ["en", "zh-CN"], "default": "en"},
+      "cursor": {"$ref": "#/$defs/cursor", "default": null}
+    },
+    "additionalProperties": false,
+    "examples": [{"topicId": "elements.stock-flow", "language": "en", "cursor": null}]
+  },
+  "output": {
+    "type": "object",
+    "anyOf": [
+      {
+        "type": "object",
+        "required": ["protocolVersion", "helpVersion", "topicId", "language", "title", "format", "content", "nextCursor", "relatedTools", "relatedExamples"],
+        "properties": {
+          "protocolVersion": {"const": "qds.ai-help/v1"}, "helpVersion": {"type": "string"},
+          "topicId": {"type": "string"}, "language": {"type": "string", "enum": ["en", "zh-CN"]},
+          "title": {"type": "string"}, "format": {"const": "markdown"},
+          "content": {"type": "string", "maxLength": 12000}, "nextCursor": {"$ref": "#/$defs/cursor"},
+          "relatedTools": {"$ref": "#/$defs/stringArray"}, "relatedExamples": {"$ref": "#/$defs/stringArray"}
+        },
+        "additionalProperties": false
+      },
+      {"$ref": "#/$defs/errorResponse"}
+    ]
+  }
+}

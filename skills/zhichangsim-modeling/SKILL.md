@@ -11,6 +11,8 @@ description: 使用知常仿真 AI MCP 工具创建、读取、修改、校验�
 
 - 服务以 `zhichangsim-ai --workspace-root <已授权目录>` 启动，使用 MCP stdio。
 - 工具名以 `zhichangsim.` 开头。先用 `tools/list` 获取当前 inputSchema/outputSchema；本 skill 不替代实时 Schema。
+- 遇到陌生元素、字段或函数时，先用 `zhichangsim.list_help_topics` 按用户语言选择 `en` 或 `zh-CN` 查询，再用 `zhichangsim.get_help` 分页读取。只采用当前 `helpVersion` 的签名，不凭 Vensim 记忆补未支持功能。
+- `relatedExamples` 只提供稳定示例名称；无法访问安装 examples 时明确说明，不猜文件路径。Help 读取成功不等于模型正确，修改后仍须 validate/Run。
 - 只操作工作区内路径。遇到 `path_outside_workspace`、`file_changed` 或 `file_exists` 时不得绕开授权或默认覆盖。
 - 服务提供 `qds.ai-editing/v1`。每个文档使用返回的不透明 `documentId`，元素使用实际 `elementId/nameKey`。
 

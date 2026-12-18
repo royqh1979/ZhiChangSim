@@ -1,0 +1,25 @@
+{
+  "input": {
+    "type": "object", "required": ["documentId", "source", "target"],
+    "properties": {
+      "documentId": {"$ref": "#/$defs/documentId"}, "source": {"$ref": "#/$defs/nameKey"},
+      "target": {"$ref": "#/$defs/nameKey"}
+    },
+    "additionalProperties": false,
+    "examples": [{"documentId": "doc_example", "source": "productivity", "target": "inventory"}]
+  },
+  "output": {
+    "type": "object",
+    "anyOf": [
+      {
+        "type": "object", "required": ["protocolVersion", "path"],
+        "properties": {
+          "protocolVersion": {"const": "qds.ai-simulation/v1"},
+          "path": {"type": "array", "items": {"$ref": "#/$defs/namedNode"}}
+        },
+        "additionalProperties": false
+      },
+      {"$ref": "#/$defs/errorResponse"}
+    ]
+  }
+}

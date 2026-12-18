@@ -49,9 +49,12 @@
 4. 在 Run results 的 Run 列表右键选择一个 Current Run，执行 **Apply Model Parameters from Run**；当前参数按该 Run 更新，不自动开始新 Run。
 5. 使用 **Compare Parameters** 并列查看多个 Current Run 的 Model Parameters；不设置基准或计算差值，Outdated/Unknown Run 不列参数值。
 6. 开启 **Interactive simulation**，选择标量元素后编辑当前值，使用 Forward/Backward、Hold/Unhold 和 Edit history；终点可保存含编辑日志的 Snapshot。
-7. 使用 Model 菜单中的因果树、使用树、因果链、Loop Analysis 和 Units Check 分析同一模型。
-8. 使用 **Sensitivity to all...** 选择一个或多个目标并运行双向扰动。
-9. 打开 Monte Carlo 对话框。模型已保存 200 次样本配置：`productivity` 使用 Uniform(0.8, 1.2)，`inventory coverage` 使用带 1–5 截断的 Normal(3, 0.3)。启动后可查看 Summary、Histogram、Box plot 和时间分位数带，或导出 CSV。
+7. 选中 `Inventory`，使用 **Model → Causes Tree**。默认 Causes Depth=2、Uses Depth=0；增加 Uses Depth 可同时查看上下游。沿箭头应能找到 `productivity → production → Inventory`，并通过 `target workforce → net hire rate → Workforce → production` 解释劳动力调整路径。双击节点定位真实元素，`(cycle)` 表示当前递归分支截断。
+8. 在因果图对话框切换 **Fit to Window**、滚轮缩放和平移，再使用 **Copy** 或 **Save PNG**。导出的是完整白底因果场景，不受当前视口缩放/滚动影响，也不是模型 View 或结果曲线图。模型编辑后重新打开对话框以取得新分析快照。
+9. 使用 **Model → Causal Chain** 查看 `productivity → Inventory`：应包含 `productivity → production → Inventory` 和经过 `target workforce`、`net hire rate`、`Workforce`、`production` 的第二条路径。使用 **Causes Strip** 对照 `Inventory` 与直接原因的数值历史，区分它与依赖拓扑图的用途。
+10. 使用 **Loop Analysis** 和 **Units Check** 检查同一模型的反馈极性与量纲；公式/Sketch 来源保持独立，自动分析不改写手工环标记。
+11. 使用 **Sensitivity to all...** 选择一个或多个目标并运行双向扰动。
+12. 打开 Monte Carlo 对话框。模型已保存 200 次样本配置：`productivity` 使用 Uniform(0.8, 1.2)，`inventory coverage` 使用带 1–5 截断的 Normal(3, 0.3)。启动后可查看 Summary、Histogram、Box plot 和时间分位数带，或导出 CSV。
 
 ## 3. Assertion Checking：业务约束通过与违例
 

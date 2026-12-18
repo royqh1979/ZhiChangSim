@@ -20,12 +20,6 @@ QString requestKey(const QJsonValue &id)
     return id.toVariant().toString();
 }
 
-QJsonObject emptySchema()
-{
-    return {{QStringLiteral("$schema"), QStringLiteral("https://json-schema.org/draft/2020-12/schema")},
-        {QStringLiteral("type"), QStringLiteral("object")}};
-}
-
 } // namespace
 
 McpServer::McpServer(const QString &workspaceRoot, QObject *parent)
@@ -128,27 +122,7 @@ void McpServer::handleRequest(const QJsonObject &request)
 
 QJsonArray McpServer::tools() const
 {
-    const QStringList names {
-        QStringLiteral("zhichangsim.create_document"), QStringLiteral("zhichangsim.open_document"),
-        QStringLiteral("zhichangsim.describe_document"), QStringLiteral("zhichangsim.list_elements"),
-        QStringLiteral("zhichangsim.get_element"), QStringLiteral("zhichangsim.edit_document"),
-        QStringLiteral("zhichangsim.validate_document"), QStringLiteral("zhichangsim.save_document"),
-        QStringLiteral("zhichangsim.close_document"), QStringLiteral("zhichangsim.run_simulation"),
-        QStringLiteral("zhichangsim.list_runs"), QStringLiteral("zhichangsim.describe_run"),
-        QStringLiteral("zhichangsim.get_run_series"), QStringLiteral("zhichangsim.delete_run"),
-        QStringLiteral("zhichangsim.run_monte_carlo"), QStringLiteral("zhichangsim.describe_monte_carlo"),
-        QStringLiteral("zhichangsim.get_monte_carlo_cases"), QStringLiteral("zhichangsim.delete_monte_carlo"),
-        QStringLiteral("zhichangsim.run_sensitivity"), QStringLiteral("zhichangsim.describe_sensitivity"),
-        QStringLiteral("zhichangsim.delete_sensitivity"), QStringLiteral("zhichangsim.analyze_causes"),
-        QStringLiteral("zhichangsim.analyze_causal_chain"), QStringLiteral("zhichangsim.analyze_loops"),
-        QStringLiteral("zhichangsim.check_units"), QStringLiteral("zhichangsim.render_model_image")};
-    QJsonArray result;
-    for (const QString &name : names) {
-        result.push_back(QJsonObject {{QStringLiteral("name"), name}, {QStringLiteral("title"), name},
-            {QStringLiteral("description"), QStringLiteral("ZhiChangSim native QDS document editing tool.")},
-            {QStringLiteral("inputSchema"), emptySchema()}, {QStringLiteral("outputSchema"), emptySchema()}});
-    }
-    return result;
+    return m_toolRegistry.tools();
 }
 
 void McpServer::writeResult(const QJsonValue &id, const QJsonObject &result)

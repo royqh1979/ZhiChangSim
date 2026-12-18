@@ -1,0 +1,23 @@
+{
+  "input": {
+    "type": "object", "required": ["documentId", "target"],
+    "properties": {
+      "documentId": {"$ref": "#/$defs/documentId"}, "target": {"$ref": "#/$defs/nameKey"},
+      "direction": {"type": "string", "enum": ["causes", "uses"], "default": "causes"},
+      "maxDepth": {"type": "integer", "minimum": -1, "maximum": 16, "default": -1}
+    },
+    "additionalProperties": false,
+    "examples": [{"documentId": "doc_example", "target": "inventory", "direction": "causes", "maxDepth": 2}]
+  },
+  "output": {
+    "type": "object",
+    "anyOf": [
+      {
+        "type": "object", "required": ["protocolVersion", "root"],
+        "properties": {"protocolVersion": {"const": "qds.ai-simulation/v1"}, "root": {"$ref": "#/$defs/causalNode"}},
+        "additionalProperties": false
+      },
+      {"$ref": "#/$defs/errorResponse"}
+    ]
+  }
+}

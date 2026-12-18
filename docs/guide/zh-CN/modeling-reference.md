@@ -5,7 +5,7 @@ lang: zh-CN
 
 # 知常仿真建模语言参考
 
-本手册定义模型与计算语义。函数名不区分大小写，可按本文使用多词形式；示例统一使用大写。菜单与操作步骤见[用户指南](user-guide.html)。
+本手册定义模型与计算语义。函数名不区分大小写，可按本文使用多词形式；示例统一使用大写。菜单与操作步骤见[用户指南](user-guide.md)。
 
 ## 1. 模型元素与方程
 
@@ -172,7 +172,7 @@ Initialization 建立初值；Runtime 在当前点和积分阶段求值；Commit
 | `DELAY FIXED(input,delay,initial)` | 固定延迟。 |
 | `DELAY1(input,delay[,initial])`、`DELAY1I(input,delay,initial)` | 一阶物料延迟。 |
 | `DELAY3(...)`、`DELAY3I(...)` | 三阶物料延迟。 |
-| `DELAY N(input,delay,initial,order)` | N 阶物料延迟。 |
+| `DELAY N(input,delay,initial,order)`、`DELAYN(...)` | N 阶物料延迟，两种注册拼写等价。 |
 | `DELAYP(input,delay)` | 管道物料延迟。 |
 | `SMOOTH(input,time[,initial])`、`SMTH1(...)`、`SMOOTHI(...)` | 一阶信息平滑。 |
 | `SMOOTH3(...)`、`SMTH3(...)`、`SMOOTH3I(...)` | 三阶平滑。 |

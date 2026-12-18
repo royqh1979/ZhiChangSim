@@ -1,0 +1,24 @@
+{
+  "input": {
+    "type": "object", "required": ["documentId", "sensitivityId"],
+    "properties": {"documentId": {"$ref": "#/$defs/documentId"}, "sensitivityId": {"type": "string", "minLength": 1}},
+    "additionalProperties": false,
+    "examples": [{"documentId": "doc_example", "sensitivityId": "sens_example"}]
+  },
+  "output": {
+    "type": "object",
+    "anyOf": [
+      {
+        "type": "object", "required": ["protocolVersion", "sensitivityId", "status", "runCount", "targets", "issues", "outdated"],
+        "properties": {
+          "protocolVersion": {"const": "qds.ai-simulation/v1"}, "sensitivityId": {"type": "string"},
+          "status": {"$ref": "#/$defs/runStatus"}, "runCount": {"type": "integer", "minimum": 0},
+          "targets": {"type": "array", "items": {"$ref": "#/$defs/sensitivityTarget"}},
+          "issues": {"$ref": "#/$defs/issues"}, "outdated": {"type": "boolean"}
+        },
+        "additionalProperties": false
+      },
+      {"$ref": "#/$defs/errorResponse"}
+    ]
+  }
+}

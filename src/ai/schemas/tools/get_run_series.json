@@ -1,0 +1,40 @@
+{
+  "input": {
+    "type": "object", "required": ["documentId", "runId", "target"],
+    "properties": {
+      "documentId": {"$ref": "#/$defs/documentId"}, "runId": {"type": "string", "minLength": 1},
+      "target": {"$ref": "#/$defs/nameKey"}, "offset": {"type": "integer", "minimum": 0, "default": 0},
+      "pageSize": {"type": "integer", "minimum": 1, "maximum": 200, "default": 200}
+    },
+    "additionalProperties": false,
+    "examples": [{"documentId": "doc_example", "runId": "run_example", "target": "inventory", "offset": 0, "pageSize": 200}]
+  },
+  "output": {
+    "type": "object",
+    "anyOf": [
+      {
+        "type": "object", "required": ["protocolVersion", "target", "array", "offset", "nextOffset", "values"],
+        "properties": {
+          "protocolVersion": {"const": "qds.ai-simulation/v1"}, "target": {"type": "string"},
+          "array": {"type": "boolean"}, "offset": {"type": "integer", "minimum": 0},
+          "nextOffset": {"$ref": "#/$defs/nullableInteger"},
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "object", "required": ["time"],
+              "properties": {
+                "time": {"type": "number"}, "value": {"$ref": "#/$defs/nullableNumber"},
+                "dimensions": {"$ref": "#/$defs/stringArray"},
+                "shape": {"type": "array", "items": {"type": "integer", "minimum": 0}},
+                "values": {"$ref": "#/$defs/numberArray"}
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      {"$ref": "#/$defs/errorResponse"}
+    ]
+  }
+}

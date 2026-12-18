@@ -1,0 +1,12 @@
+{
+  "input": {
+    "type": "object", "required": ["documentId"],
+    "properties": {
+      "documentId": {"$ref": "#/$defs/documentId"}, "path": {"type": "string", "pattern": "(?i)\\.qds$"},
+      "overwrite": {"type": "boolean", "default": false}
+    },
+    "additionalProperties": false,
+    "examples": [{"documentId": "doc_example", "path": "model.qds", "overwrite": false}]
+  },
+  "output": {"type": "object", "anyOf": [{"$ref": "#/$defs/documentSummary"}, {"$ref": "#/$defs/errorResponse"}]}
+}

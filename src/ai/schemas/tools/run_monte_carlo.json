@@ -1,0 +1,40 @@
+{
+  "input": {
+    "type": "object", "required": ["documentId"],
+    "properties": {
+      "documentId": {"$ref": "#/$defs/documentId"}, "settings": {"$ref": "#/$defs/monteCarloSettings"},
+      "sampleCount": {"type": "integer", "minimum": 1}, "designSeed": {"$ref": "#/$defs/seed"},
+      "runSeed": {"$ref": "#/$defs/seed"}, "assertionsEnabled": {"type": "boolean", "default": false},
+      "targets": {"$ref": "#/$defs/targets"}
+    },
+    "additionalProperties": false,
+    "examples": [{"documentId": "doc_example", "sampleCount": 10000, "designSeed": 42, "runSeed": 7, "targets": ["inventory"]}]
+  },
+  "output": {
+    "type": "object",
+    "anyOf": [
+      {
+        "type": "object", "required": ["protocolVersion", "status", "runCount", "dirty"],
+        "properties": {
+          "protocolVersion": {"const": "qds.ai-simulation/v1"}, "status": {"$ref": "#/$defs/runStatus"},
+          "runCount": {"type": "integer", "minimum": 0}, "dirty": {"type": "boolean"},
+          "experimentId": {"type": "string"}, "successfulCases": {"type": "integer", "minimum": 0},
+          "failedCases": {"type": "integer", "minimum": 0},
+          "summaries": {
+            "type": "array",
+            "items": {
+              "type": "object", "required": ["nameKey", "displayName", "unit", "statistics"],
+              "properties": {
+                "nameKey": {"type": "string"}, "displayName": {"type": "string"}, "unit": {"type": "string"},
+                "statistics": {"$ref": "#/$defs/distributionStatistics"}
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      {"$ref": "#/$defs/errorResponse"}
+    ]
+  }
+}

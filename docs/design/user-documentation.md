@@ -1,93 +1,108 @@
-# 中英文用户指南、参考手册与 Help 入口设计
+# 中英文人类文档站点与 Help 入口设计
 
-状态：已实现。本功能与 [MinGW 静态 Windows MSI 构建脚本](mingw-static-build.md) 配套交付，不将内部设计文档直接当作用户手册。
+状态：MkDocs 双语站点、完整功能介绍、分章指南、效应图示例与离线验收已实现；旧 Pandoc 出口已移除。人类手册与 [AI Domain Help](ai-domain-help.md) 不再强求 prose 相同：前者重理解、任务与排错，后者重契约、约束与上下文效率。安装交付见 [MinGW 静态 Windows NSIS 安装包](mingw-static-build.md)。
 
-## 1. 目标与交付物
+## 1. 工具链与离线站点
 
-新增示例驱动、可离线阅读的中英文文档：
+人类文档改用 **MkDocs Material + mkdocs-static-i18n**，依赖在 `docs/requirements.txt` 固定版本。Pandoc 能转换 Markdown，但当前需求已包含多页导航、可折叠左目录、双语切换、内容分组和长期维护，不再自建 Pandoc 模板/JavaScript 文档框架。
 
-- `docs/guide/zh-CN/user-guide.md` 与 `docs/guide/en/user-guide.md`；
-- `docs/guide/zh-CN/modeling-reference.md` 与 `docs/guide/en/modeling-reference.md`；
-- 共享 `docs/guide/guide.css`，不加载网络字体、脚本、数学库或其它远程资源；
-- 使用 Pandoc 生成 standalone HTML、TOC 和 MathML，生成文件进入构建目录，不提交为第二份权威源。
+站点必须完全离线：
 
-MSI 安装布局：
+- 左侧为站点目录和当前页章节，分组可展开/收缩，默认只展开当前分支；窄屏转为可打开抽屉。
+- 顶部提供“中文 / English”切换，尽量落到当前页对应语言，不存在对应页时回该语言首页并明确提示。
+- 使用 `use_directory_urls: false` 和相对链接，保证 `file://` 打开、页面互跳和 examples 链接有效。
+- 字体使用本地系统字体，不请求 Google Fonts、CDN、远程 MathJax 或统计脚本；Material 静态资源全部随包。
+- 数学公式采用构建期或本地可离线渲染方案。站内搜索只有在 `file://` 实测可用才开启，否则首版关闭，不留下看似可用但实际受浏览器 CORS 限制的搜索框。
+- 保留稳定入口 `docs/en/user-guide.html`、`docs/en/modeling-reference.html` 及 zh-CN 对应文件，供 app Help 使用；其它章节拆成独立 HTML。
+
+普通开发构建不依赖 Python 文档栈，只有显式文档/安装包构建需要固定依赖。
+
+## 2. 内容结构：从速查页扩成可读手册
+
+现有两份长 Markdown 作为内容种子，不继续把全部章节塞进两个页面。站点导航至少分为：
+
+### 2.1 用户指南
+
+1. 功能总览：按用户任务完整介绍应用能力、适用问题、入口、输入/输出和主要限制，并链接到对应详解与示例；这是指南的基本内容，不能由少数教程或建模语言参考代替。
+2. 入门与界面：系统动力学基本概念、第一次打开/运行/保存、界面术语。
+3. 建模：存量、流量、变量、连接、公式编辑、单位、视图与图层。
+4. 参数与交互：模型参数、实时仿真、交互干预、快照。
+5. 运行与结果：命名 Run、图表、表格、持久化、参数比较。
+6. 分析：敏感性、Monte Carlo、Causes/Uses 因果分析图、Causal Chain、Causes Strip、回路、单位检查。
+7. 数据与数组：Lookup、Data、外部文件、维度、数组结果。
+8. 宏、断言与求解器：完整工作流、限制和常见错误。
+9. 故障排查：按症状和结构化诊断组织，不只罗列函数。
+
+功能介绍以 MainWindow 实际菜单、工具栏、画布对象、设置页和分析对话框为核对来源，逐项覆盖普通用户可使用的功能。每项至少回答“它是什么、为什么使用、从哪里打开、需要什么输入、得到什么结果、有什么限制”，并指向详细操作或参考页；相近小按钮可归组，但不能漏掉 Causes/Uses 图形导出这类独立用户价值。仅列出名称、只写公式语法或只给一个操作示例均不算完整介绍。
+
+各任务章包含业务背景、要解决的问题、前置概念、实际 examples、清晰步骤、预期结果、结果解释、常见误区和后续阅读。语言可以简练专业，但必须解释“为什么这样做”和“结果说明什么”，不能只写按钮清单或一行结论。关键流程使用真实应用截图/标注图和本地替代文本；截图不伪造未实现 UI。
+
+效应图与原因分析必须形成可操作章节，不能停留在功能名称列表。现有 Causes/Uses 因果分析图和 Causes Strip 均已实现，直接复用 `workforce-inventory.qds`，不另建重复 QDS：
+
+- 以 `Inventory` 为工作变量，说明从 Model 菜单打开 Causes/Uses 图、默认深度、独立调整上下游深度、箭头方向、重复节点与 `(cycle)` 的含义；用模型中真实的 `productivity → production → Inventory` 等路径解释“原因”来自公式依赖而非 Connector 外观。
+- 演示 Fit to Window、手动缩放/平移、双击定位、Copy 和 Save PNG；明确导出的是完整图而非当前视口，并给出可观察的预期图象。
+- 以 Causes Strip 对比工作变量与直接原因，说明共享时间轴、历史 Run 原因映射以及它与因果树的区别。
+- `examples/README.md` 同步提供上述入口、操作和预期结果，不再只写“支持因果分析”。指南与示例共用同一真实验收场景和截图，不伪造额外分析能力。
+
+### 2.2 建模语言参考
+
+按模型元素、表达式、参数、数组、Lookup、Data、单位、时间、状态/求解器、随机、宏、Assertions 和函数分类拆页。每个元素/复杂函数根据需要包含：
+
+- 用途与适用场景；
+- 签名/字段、参数表、返回语义；
+- 初始化、数组、单位、NA 和执行阶段边界；
+- 至少一个可读示例及解释；
+- 非法输入、常见诊断与修复；
+- 相关正式 example 和相邻主题。
+
+完整函数目录仍须覆盖全部注册名称，但简单纯函数可共用紧凑表格，复杂状态/求解/数组函数不能只给一行描述。中英文签名和数值事实一致，自然语言教程无需逐句镜像。
+
+## 3. 中文术语与界面一致性
+
+- `translations/ZhiChangSim_zh_CN.ts` 是 UI 术语权威；手册建立审校术语表，菜单、面板、元素和诊断用语必须与 app 当前中文一致。
+- 标题使用规范中文，不在标题中用括号附英文，例如使用“模型参数”“建模语言参考”，而不是“模型参数（Model Parameters）”。
+- 正文首次确有需要时可写“中文术语（English）”，后续使用中文。函数名、参数名、文件名、公式、代码标识和标准缩写保持原文。
+- 不把 Stock/Flow/Variable/Lookup/Data 等常见词在中英文之间随意混用；无统一译法时先修 TS/术语表，再写手册。
+- 中英文共用同一正式 examples 和预期结果。UI 变化时同步 TS、截图、指南与术语表。
+
+## 4. 发行 README 与源码仓库 README
+
+安装根目录必须包含 `README.md`，但不能直接复制面向开发者的仓库根 README。新增 `packaging/README.md` 作为独立发行说明源文件，由 CMake install 到包根目录，用简明的中英文分节说明：
+
+- 应用用途、GUI/AI 两个程序的角色和首次启动入口；
+- 本地 User Guide、Modeling Language Reference 与 examples 的相对链接；
+- 建议先打开 `teacup.qds` 和 `workforce-inventory.qds`，外部数据示例需保留伴生文件；
+- QDS 与 Run 分开保存、AI 必须显式授权 workspace 且不会隐式保存；
+- 安装/卸载、GPL v3/LICENSE 和项目入口，不写源码编译、测试或打包命令。
+
+仓库根 `README.md` 与 `README_CN.md` 仍服务源码访问者，实施 NSIS/MkDocs 时同步更新功能概览、构建依赖、输出文件名、目录索引和示例入口。`README_CN.md` 已按现行功能重写旧 Arrow/Rate、Runs Compare 差值和 MSI/Pandoc 说明，而非只替换安装器名称。发行说明与仓库说明共享正式文档和 examples 链接，但不互相复制构建说明或形成第二份功能权威。
+
+## 5. 安装布局与 Help
+
+NSIS 暂存布局保持：
 
 ```text
 ZhiChangSim/
 ├── ZhiChangSim.exe
 ├── zhichangsim-ai.exe
 ├── LICENSE
-├── docs/
-│   ├── guide.css
-│   ├── zh-CN/user-guide.html
-│   ├── zh-CN/modeling-reference.html
-│   ├── en/user-guide.html
-│   └── en/modeling-reference.html
-├── examples/
-│   ├── *.qds
-│   ├── external-sales.csv
-│   └── README.md
+├── README.md             面向最终用户的中英文发行说明
+├── docs/                 完整双语离线站点与本地静态资源
+├── examples/             QDS、伴生数据和说明
 └── skills/zhichangsim-modeling/SKILL.md
 ```
 
-examples 只安装用户需要的 QDS、伴生数据和说明，不安装 ExampleGenerator、ExampleCatalog 或 CMake 开发文件。原相对路径保持不变。
+Help 菜单仍为 User Guide（F1）、Modeling Language Reference、分隔符、About。按当前已生效界面语言打开对应稳定入口；用户可在页面顶部自行切换语言，该浏览器选择不回写 app 语言设置。缺失文件/打开失败继续明确诊断，不自动跳网络文档。打开文档不修改模型、Run 或 revision。
 
-## 2. 文档内容与语言规则
+AI Help 使用独立 `docs/ai-help` 嵌入资源，不读取此站点，也不要求 AI 加载截图、导航脚本或长篇教程。
 
-### 2.1 示例驱动 User Guide
+## 6. 验证与 Profile
 
-指南直接引用随包 examples，不复制另一套教程模型。每个操作章节包含业务问题、学习目标、打开哪个 QDS、具体菜单/画布步骤、预期图表/数值/诊断和参考手册链接。覆盖基本建模、Live/Interactive、普通 Run、Lookup 情景、Monte Carlo、Sensitivity、外部 Data、数组、宏、断言与结果分析。
+- 构建：固定依赖可复现，所有静态资源本地化，无空页、远程资源或机器路径；file:// 实测导航、折叠、语言切换、公式和 stable Help 入口。
+- 内容：以实际 UI 功能清单逐项核对功能介绍，确认每项都有用途、入口、输入/输出、限制及详解/示例链接；导航页完整、中文术语与 TS 一致、标题无英文括号、函数名覆盖、example 链接与预期结果有效；中英文数值事实一致。Causes/Uses 图和 Causes Strip 必须按 `workforce-inventory.qds` 实际走通并核对导出的 PNG。
+- 发行说明：包根 `README.md` 的应用入口、文档/examples 相对链接、AI workspace 和卸载说明在解包环境实际有效；仓库中英文 README 不再保留旧 MSI/Pandoc、旧交互或旧比较语义。
+- UI：桌面左目录可展开/收缩，当前页状态清晰，窄屏抽屉可用；浏览器控制台无本地资源错误，不要求像素级布局不变。
+- 安装包：7z 解包后运行链接检查，确保全部站点资源、examples 和 skill 完整；纯载荷变化不重复业务全量。
+- Profile：记录 MkDocs 总构建和分语言耗时、页面数、静态资源数/字节、链接数与 NSIS 增量打包耗时；只有重复构建证据才优化，不为静态文档设运行期性能门槛。
 
-中英文使用同一批 QDS 和等价操作步骤，仅自然语言说明不同。HTML 使用相对链接，例如 `docs/zh-CN/user-guide.html` 链接 `../../examples/teacup.qds`；点击 QDS 的浏览器行为不作为打开模型语义，指南同时明确通过应用 File/Open 打开。
-
-### 2.2 Modeling Language Reference
-
-手册面向用户而非 Core 维护者，按以下完整语义范围组织，不把标题中的公式、函数或宏误认为全部内容：
-
-1. **模型元素与方程**：Stock 初值/净流入、Flow、Variable、Cloud、Connector 极性/Delay、Loop Identifier，以及结构关系与公式依赖的区别。
-2. **表达式基础**：名称和引用、数值/字符串、Literal、运算符、优先级、条件、注释和特殊值。
-3. **Model Parameters**：三类数值参数、Lookup choice、范围与普通 Literal/模型定义的区别。
-4. **数组与维度**：Dimension、逐元素方程、下标、归约、广播、维度映射、行主序和数组结果边界。
-5. **Lookup**：点表、连续/离散/外推、命名备选表、默认 choice、查询函数和面积/斜率/反查。
-6. **Data**：Raw/Derived/External、插值和缺失点、外部来源、派生序列初始化与取数范围。
-7. **单位与数值边界**：单位表达式、量纲检查、NA、INF、非法定义域和诊断。
-8. **时间与执行语义**：TIME/INITIAL TIME/FINAL TIME/TIME STEP/SAVEPER、Euler/RK4、初始化/运行期/提交阶段、依赖与代数环。
-9. **状态与求解器**：INTEG、INITIAL/PREVIOUS、Delay/Smooth、队列/Conveyor、SIMULTANEOUS、FIND ZERO 及各自约束。
-10. **随机性**：随机函数、表格分布、NOISE SEED、独立 Stream ID、复现边界，以及 Monte Carlo 分布输入与普通 Run 的区别。
-11. **宏**：参数、默认值、局部方程、多输出、静态展开、数组 owner、嵌套和递归限制。
-12. **Assertions 与模型检查**：元素 Boundary Check、Conditional Assertion 的 precondition/consequences、Assertion Checking 默认状态、违例诊断与 Failed Run；另含 Connector-公式一致性和 Units Check 的语义边界。
-13. **内置函数目录**：按类别列出当前实际支持的全部函数和别名，每项给签名、参数、返回值、边界、至少一个例子和相关示例。
-
-支持集合以当前 Core/Formula/Document 实现和正式测试为事实来源，不宣称尚未实现的 Vensim/XMILE 功能。中英文签名与示例保持一致；不复制内部类名和实现细节。Live/Interactive、Sensitivity、Monte Carlo 和结果查看的具体操作由 User Guide 承担，Reference 只定义它们引用的模型与分析输入语义。
-
-## 3. HTML 构建
-
-新增独立文档构建脚本，接收 Pandoc 可执行文件和输出目录；MSI 脚本增加 `--pandoc <FILE>`，也可从 PATH 找到 Pandoc。缺少 Pandoc 时 MSI 构建明确失败，不静默省略文档，也不自动下载工具。
-
-每份 Markdown 使用相同 Pandoc 参数和 CSS，生成 UTF-8 standalone HTML、目录与 MathML。构建后检查四个 HTML 和 CSS 全部非空，并检查文档引用的本地 examples/文档目标存在。生成 HTML 不进入源码仓库；普通无 Pandoc 的开发构建不增加依赖，只有显式文档/MSI 构建需要 Pandoc。
-
-## 4. Help 菜单与文档定位
-
-Help 菜单顺序：
-
-1. `User Guide`（F1，`userGuideAction`）；
-2. `Modeling Language Reference`（`modelingReferenceAction`）；
-3. 分隔符；
-4. `About ZhiChangSim...`。
-
-- 通过 `QDesktopServices::openUrl()` 用系统默认浏览器打开本地 HTML，不在 MainWindow 内实现另一套 HTML 阅读器。
-- 文档语言与**当前已生效的界面语言**一致：中文打开 `zh-CN`，英文打开 `en`。语言设置尚未重启生效时，不提前切换文档语言。Translation 启动逻辑与文档入口共享同一个活动语言判定，避免重复规则。
-- 默认文档根为 `QCoreApplication::applicationDirPath()/docs`。开发/自动化可用明确的 `QDS_DOCUMENTATION_ROOT` 环境变量指向生成文档根；安装包正常运行不需要环境变量。
-- 文件不存在、不是文件或 `openUrl()` 返回失败时显示英文源字符串经 `tr()` 翻译的警告，不静默失败、不自动访问网站。两种语言文档均随包提供，不在中文缺失时悄悄改用英文。
-- 打开文档不修改 Document、dirty、Run、选择、锁定或双 revision。
-
-## 5. 验证与 Profile
-
-- 文档构建：中英文四份 HTML、CSS、目录、MathML、无远程资源；相对 examples/文档链接存在；中英文函数签名与示例索引一致。
-- MSI：只增加载荷时执行增量打包和 `msiexec /a` 解包，核对 docs/examples/skills、伴生 CSV 和既有 exe/LICENSE，不重复无关业务全量测试。
-- Help：真实 MainWindow 菜单顺序、F1、当前语言/重启边界、文档根定位、成功 URL、缺失文件与打开失败；About 保持原行为。使用临时文档根和可观察 URL 适配，不真的依赖用户默认浏览器。
-- 应用代码最终执行相关 `test-app` 专项及项目要求的最终 Release/Debug 回归；不在每次纯 MSI 载荷调整后重复全量。
-- Profile 记录四个 HTML 的 Pandoc 分文件耗时、输出字节、链接/函数条目计数和 MSI 增量打包耗时；只据重复生成或链接错误证据优化流程，不为文档生成设置运行期性能门槛。
-
-完成后更新 README/README_CN、NEWS、MSI 设计、应用设置/窗口菜单相关设计及本索引。实现后停止等待审核，不自动提交、合并或推送。
+完成后更新 README/README_CN、NEWS、NSIS 设计、应用菜单/About 设计和架构索引。评审通过后实施，不自动提交、合并或推送。

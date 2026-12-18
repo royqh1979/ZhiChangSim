@@ -1,0 +1,26 @@
+{
+  "input": {
+    "type": "object", "required": ["documentId"],
+    "properties": {
+      "documentId": {"$ref": "#/$defs/documentId"},
+      "mode": {"type": "string", "enum": ["static", "compile"], "default": "compile"}
+    },
+    "additionalProperties": false,
+    "examples": [{"documentId": "doc_example", "mode": "compile"}]
+  },
+  "output": {
+    "type": "object",
+    "anyOf": [
+      {
+        "type": "object", "required": ["protocolVersion", "valid", "errorCount", "warningCount", "issues"],
+        "properties": {
+          "protocolVersion": {"const": "qds.ai-editing/v1"}, "valid": {"type": "boolean"},
+          "errorCount": {"type": "integer", "minimum": 0}, "warningCount": {"type": "integer", "minimum": 0},
+          "issues": {"$ref": "#/$defs/issues"}
+        },
+        "additionalProperties": false
+      },
+      {"$ref": "#/$defs/errorResponse"}
+    ]
+  }
+}

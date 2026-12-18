@@ -1,0 +1,32 @@
+{
+  "tools": [
+    {"name": "zhichangsim.list_help_topics", "title": "List Help topics", "description": "Search the versioned embedded modeling Help catalog without a document session.", "schema": "list_help_topics.json"},
+    {"name": "zhichangsim.get_help", "title": "Get Help topic", "description": "Read a bounded Markdown page of an embedded modeling Help topic using an opaque cursor.", "schema": "get_help.json"},
+    {"name": "zhichangsim.create_document", "title": "Create QDS document", "description": "Create an unsaved in-memory native QDS document with a default View and Layer.", "schema": "create_document.json"},
+    {"name": "zhichangsim.open_document", "title": "Open QDS document", "description": "Open a native QDS document inside the authorized workspace without implicit saving.", "schema": "open_document.json"},
+    {"name": "zhichangsim.describe_document", "title": "Describe document", "description": "Read document identity, settings, dimensions, macros, assertions, Views, Layers, and Workspace.", "schema": "describe_document.json"},
+    {"name": "zhichangsim.list_elements", "title": "List model elements", "description": "Page through stable element summaries with an optional kind filter.", "schema": "list_elements.json"},
+    {"name": "zhichangsim.get_element", "title": "Get complete element", "description": "Read a complete ElementSnapshot and all View projections before replacement editing.", "schema": "get_element.json"},
+    {"name": "zhichangsim.edit_document", "title": "Edit document atomically", "description": "Apply one complete replacement or settings change through DocumentEditor; never a merge patch.", "schema": "edit_document.json"},
+    {"name": "zhichangsim.validate_document", "title": "Validate document", "description": "Run static or formal compilation validation and return structured Issues without executing a Run.", "schema": "validate_document.json"},
+    {"name": "zhichangsim.save_document", "title": "Save QDS document", "description": "Explicitly save to a workspace QDS path with source-conflict and overwrite protection.", "schema": "save_document.json"},
+    {"name": "zhichangsim.close_document", "title": "Close document", "description": "Close an idle document session, requiring explicit authorization to discard unsaved changes.", "schema": "close_document.json"},
+    {"name": "zhichangsim.run_simulation", "title": "Run simulation or What-if", "description": "Execute an immutable ordinary Run with optional temporary settings, parameter, Lookup, seed, and assertion overrides.", "schema": "run_simulation.json"},
+    {"name": "zhichangsim.list_runs", "title": "List stored Runs", "description": "List immutable in-session Run identities, status, definition revision, and outdated state.", "schema": "list_runs.json"},
+    {"name": "zhichangsim.describe_run", "title": "Describe Run", "description": "Read Run settings, inputs, variables, target summaries, and Issues without rerunning.", "schema": "describe_run.json"},
+    {"name": "zhichangsim.get_run_series", "title": "Get Run series", "description": "Read an offset-based page of scalar or array time-series values from an immutable Run.", "schema": "get_run_series.json"},
+    {"name": "zhichangsim.delete_run", "title": "Delete stored Run", "description": "Release an in-session Run handle; this does not edit the QDS document.", "schema": "delete_run.json"},
+    {"name": "zhichangsim.run_monte_carlo", "title": "Run Monte Carlo", "description": "Execute total-case distribution analysis using numeric and categorical Model Parameter settings and separate seeds.", "schema": "run_monte_carlo.json"},
+    {"name": "zhichangsim.describe_monte_carlo", "title": "Describe Monte Carlo", "description": "Read final-value statistics and optional target time bands from a stored experiment without rerunning.", "schema": "describe_monte_carlo.json"},
+    {"name": "zhichangsim.get_monte_carlo_cases", "title": "Get Monte Carlo Cases", "description": "Page actual parameter values, Lookup choices, Case seeds, target finals, status, and Issues.", "schema": "get_monte_carlo_cases.json"},
+    {"name": "zhichangsim.delete_monte_carlo", "title": "Delete Monte Carlo result", "description": "Release a stored Monte Carlo experiment handle and its lazy distribution result.", "schema": "delete_monte_carlo.json"},
+    {"name": "zhichangsim.run_sensitivity", "title": "Run Sensitivity analysis", "description": "Run shared numeric lower/upper perturbations and categorical Lookup scenarios for explicit targets.", "schema": "run_sensitivity.json"},
+    {"name": "zhichangsim.describe_sensitivity", "title": "Describe Sensitivity result", "description": "Read stored numeric bars, categorical scenarios, metrics, Issues, and outdated state without rerunning.", "schema": "describe_sensitivity.json"},
+    {"name": "zhichangsim.delete_sensitivity", "title": "Delete Sensitivity result", "description": "Release a stored Sensitivity analysis handle without changing the document.", "schema": "delete_sensitivity.json"},
+    {"name": "zhichangsim.analyze_causes", "title": "Analyze Causes or Uses", "description": "Return a formula-dependency tree for a target nameKey, including dynamic Flow-to-Stock relations.", "schema": "analyze_causes.json"},
+    {"name": "zhichangsim.analyze_causal_chain", "title": "Analyze shortest causal chain", "description": "Return the shortest directed formula-dependency path between two model nameKeys.", "schema": "analyze_causal_chain.json"},
+    {"name": "zhichangsim.analyze_loops", "title": "Analyze causal loops", "description": "Enumerate equation or sketch loops with path, link polarity, overall polarity, and truncation metadata.", "schema": "analyze_loops.json"},
+    {"name": "zhichangsim.check_units", "title": "Check model units", "description": "Run dimensional analysis and return structured Issues without implicit unit conversion.", "schema": "check_units.json"},
+    {"name": "zhichangsim.render_model_image", "title": "Render model View image", "description": "Write a static PNG/JPEG of a QDS View inside the workspace; result plots are not included.", "schema": "render_model_image.json"}
+  ]
+}

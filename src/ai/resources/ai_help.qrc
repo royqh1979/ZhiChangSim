@@ -1,0 +1,37 @@
+<RCC>
+    <qresource prefix="/ai-help">
+        <file alias="topics.json">../../../docs/ai-help/topics.json</file>
+        <file alias="en/protocol-documents.md">../../../docs/ai-help/en/protocol-documents.md</file>
+        <file alias="en/elements-stock-flow.md">../../../docs/ai-help/en/elements-stock-flow.md</file>
+        <file alias="en/elements-lookup-data.md">../../../docs/ai-help/en/elements-lookup-data.md</file>
+        <file alias="en/elements-visualization.md">../../../docs/ai-help/en/elements-visualization.md</file>
+        <file alias="en/modeling-parameters.md">../../../docs/ai-help/en/modeling-parameters.md</file>
+        <file alias="en/formulas-expressions.md">../../../docs/ai-help/en/formulas-expressions.md</file>
+        <file alias="en/arrays-dimensions.md">../../../docs/ai-help/en/arrays-dimensions.md</file>
+        <file alias="en/simulation-time-state.md">../../../docs/ai-help/en/simulation-time-state.md</file>
+        <file alias="en/functions-scalar-time.md">../../../docs/ai-help/en/functions-scalar-time.md</file>
+        <file alias="en/functions-state.md">../../../docs/ai-help/en/functions-state.md</file>
+        <file alias="en/functions-lookup-array.md">../../../docs/ai-help/en/functions-lookup-array.md</file>
+        <file alias="en/functions-allocation-data.md">../../../docs/ai-help/en/functions-allocation-data.md</file>
+        <file alias="en/functions-random.md">../../../docs/ai-help/en/functions-random.md</file>
+        <file alias="en/modeling-macros-assertions.md">../../../docs/ai-help/en/modeling-macros-assertions.md</file>
+        <file alias="en/analysis-runs-experiments.md">../../../docs/ai-help/en/analysis-runs-experiments.md</file>
+        <file alias="en/analysis-diagnostics.md">../../../docs/ai-help/en/analysis-diagnostics.md</file>
+        <file alias="zh-CN/protocol-documents.md">../../../docs/ai-help/zh-CN/protocol-documents.md</file>
+        <file alias="zh-CN/elements-stock-flow.md">../../../docs/ai-help/zh-CN/elements-stock-flow.md</file>
+        <file alias="zh-CN/elements-lookup-data.md">../../../docs/ai-help/zh-CN/elements-lookup-data.md</file>
+        <file alias="zh-CN/elements-visualization.md">../../../docs/ai-help/zh-CN/elements-visualization.md</file>
+        <file alias="zh-CN/modeling-parameters.md">../../../docs/ai-help/zh-CN/modeling-parameters.md</file>
+        <file alias="zh-CN/formulas-expressions.md">../../../docs/ai-help/zh-CN/formulas-expressions.md</file>
+        <file alias="zh-CN/arrays-dimensions.md">../../../docs/ai-help/zh-CN/arrays-dimensions.md</file>
+        <file alias="zh-CN/simulation-time-state.md">../../../docs/ai-help/zh-CN/simulation-time-state.md</file>
+        <file alias="zh-CN/functions-scalar-time.md">../../../docs/ai-help/zh-CN/functions-scalar-time.md</file>
+        <file alias="zh-CN/functions-state.md">../../../docs/ai-help/zh-CN/functions-state.md</file>
+        <file alias="zh-CN/functions-lookup-array.md">../../../docs/ai-help/zh-CN/functions-lookup-array.md</file>
+        <file alias="zh-CN/functions-allocation-data.md">../../../docs/ai-help/zh-CN/functions-allocation-data.md</file>
+        <file alias="zh-CN/functions-random.md">../../../docs/ai-help/zh-CN/functions-random.md</file>
+        <file alias="zh-CN/modeling-macros-assertions.md">../../../docs/ai-help/zh-CN/modeling-macros-assertions.md</file>
+        <file alias="zh-CN/analysis-runs-experiments.md">../../../docs/ai-help/zh-CN/analysis-runs-experiments.md</file>
+        <file alias="zh-CN/analysis-diagnostics.md">../../../docs/ai-help/zh-CN/analysis-diagnostics.md</file>
+    </qresource>
+</RCC>

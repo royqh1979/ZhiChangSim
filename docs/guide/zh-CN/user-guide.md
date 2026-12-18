@@ -1,141 +1,62 @@
----
-title: "知常仿真用户指南"
-lang: zh-CN
----
+# 功能总览
 
-# 知常仿真用户指南
+知常仿真用存量、流量、变量和因果关系表达系统，模拟系统随时间的行为，并分析输入和结构如何解释这种行为。模型不只是图形：公式决定计算，视图负责组织同一套定义的不同展示方式。
 
-知常仿真用于系统动力学建模与仿真。本指南直接使用安装目录 `examples` 中的正式模型。如果浏览器没有把 QDS 交给应用，请通过 **文件 → 打开** 打开链接模型；使用 **模拟 → Run** 执行普通 Run；方程与计算语义见 **帮助 → 建模语言参考**。
+本章首先介绍应用能够做什么，后续章节再给出完整操作流程、结果解释和限制。公式的准确语义以建模语言参考为准。
 
-## 1. 第一个模型与结果
+## 第一个模型
 
-从 [teacup.qds](../../examples/teacup.qds) 开始。模型描述热茶向室温散热，同时加热器持续补偿热量。
+1. 启动 `ZhiChangSim.exe`，选择**文件 → 打开**。
+2. 打开安装示例中的 [teacup.qds](../../examples/teacup.qds)。
+3. 选择**模拟 → Run**，图表显示茶汤温度随时间变化。
+4. 开启**实时仿真**，移动参数滑块，应用使用新输入从初始时间重新计算轨迹。
+5. 选择**建立快照**，把当前实时结果保存为不可变命名 Run。
 
-1. 打开模型并 Run，画布 Chart 显示温度随时间变化。
-2. 开启 **Live simulation**，在 Parameter Panel 调整 `Characteristic Time`、`Room Temperature`、`Teacup Temperature` 初值或 `Heating Rate`，每次输入变化都会从初始时间重算曲线。
-3. 点击 **Take snapshot**，把当前实时结果保存为命名 Run。
-4. 在 **Simulation settings → Integration Method** 比较 Euler 与 RK4，保持输入和时间步一致。
+完整工作文档保存为 `.qds`。XMILE 和兼容 MDL 用于交换或导入，不能替代 QDS 保存完整布局与工作区。
 
-Run 是不可变历史结果。为下一次运行修改参数不会改写既有 Run。Model Parameter 数值变化复用执行 Plan；结构或非参数定义变化可能使旧 Run 过期。
+![存量流量编辑器与模型图](assets/editor-zh-CN.png)
 
-## 2. 建立 Stock–Flow 模型
+## 完整功能介绍
 
-使用绘图工具栏创建 Stock、Variable、Flow、Cloud 和 Connector。双击语义元素编辑名称与公式。Stock 具有初始方程并累积流入减流出；Flow 具有流量方程；Cloud 表示无限源或汇。
+| 功能 | 用途与用户可观察结果 | 入口与重要边界 |
+| --- | --- | --- |
+| 原生文档 | 将模型方程、视图、图层、可视化对象、设置和工作区一起保存。 | **文件 → 打开 / 保存 / 另存为**；QDS 是权威可编辑文档。 |
+| XMILE 与 MDL 交换 | 打开兼容的外部系统动力学模型，或导出 XMILE。 | **文件 → 打开 / 导出 XMILE**；不支持的结构明确诊断，不静默丢弃。 |
+| 存量流量编辑 | 创建存量、流量、变量、云团和公式，描述累积与物料转移。 | 绘图工具栏和定义编辑器；流量端点定义正方向，云团不是存量。 |
+| 因果回路绘图 | 添加连接极性、延迟记号和命名的正/负反馈环标记。 | 连接与环标记工具组；标注解释结构，不代替公式。 |
+| 多视图与图层 | 为同一模型组织多份展示，并按视图控制显隐、锁定和布局。 | 视图标签和图层面板；视图不是模型副本，删除投影不同于删除定义。 |
+| 模型面板 | 查找实际模型定义、新建支持的定义、编辑并加入当前视图。 | **视图 → 面板 → 模型**；只显示非空类别。 |
+| 模型检查 | 诊断未知名称、非法方程、端点、图–公式一致性和编译错误。 | **模型 → 检查模型**；草稿能保存不代表能运行。 |
+| 单位检查 | 检查量纲一致性，包括流量到存量的每时间单位。 | **模型 → 单位检查**；不自动换算数值。 |
+| 模型参数 | 把字面量变量、数值存量初值、恒定流量或独立查表选择声明为输入。 | 仿真设置 → 模型参数，或定义编辑器；只有合格标量字面量与查表选择可用。 |
+| 元素控件与参数面板 | 用滑块调整数值，用组合框选择查表情景，直接放在视图中。 | 绘图工具栏、元素控件和参数面板设置；面板引用参数，不创建参数资格。 |
+| 实时仿真 | 每次输入变化后重算完整轨迹，并与命名 Run 对照。 | **模拟 → 实时仿真**；一个会话共享外部数据和会话随机种子政策。 |
+| 交互式仿真 | 逐步执行、查看当前标量值、设置/保持/取消保持干预并检查分支。 | **模拟 → 交互式仿真**和步进工具栏；改变当前轨迹，不改变模型定义。 |
+| 快照 | 把当前实时或交互结果及其输入保存为命名不可变 Run。 | **建立快照**；不会覆盖旧 Run。 |
+| 命名 Run 与持久化 | 每个 Run 独立保存为 `.qdsrun`，重开模型后发现并显式加载。 | **模拟 → 管理 Run**；Run 不嵌入 QDS，结果目录可配置。 |
+| 图表与数据表 | 在共享时间轴上查看多个 Run，并复制只读数值结果。 | **模拟 → 图表 / 数据表**，或创建画布图表；数组逐元素展示有特定界面边界，计算仍完整。 |
+| 原因图 | 在同步时间轴上比较结果与直接原因。 | **模拟 → 原因图**，或原因图类型画布图表；解释直接驱动，不是统计因果推断。 |
+| 参数比较 | 并列显示所选当前 Run 的模型参数。 | 运行结果 → 参数比较；无强制基准或差值列，过期 Run 不提供参数值。 |
+| 因果树与使用树 | 绘制上下游公式依赖、调整深度、定位元素、复制或保存 PNG。 | 单选元素后选择**模型 → 因果树 / 使用树**；连接外观本身不定义计算。 |
+| 因果链 | 枚举源到目标的有向依赖路径。 | 至少选择两个元素后选择**模型 → 因果链**；AI 协议返回最短路径。 |
+| 回路分析 | 枚举反馈回路，检查逐链接和整环极性，并在画布定位。 | **模型 → 回路分析**；公式与草图来源分开，不改写手工环标记。 |
+| 蒙特卡洛 | 抽样不确定模型参数，查看终值统计、直方图、箱线图、时间带和案例。 | **模拟 → 蒙特卡洛**；样本数是总案例数，不额外执行基准案例。 |
+| 敏感性分析 | 对一个或多个目标比较数值上下扰动和命名查表情景。 | **模拟 → 全参数敏感性分析**；提供五种指标，切换指标不重跑。 |
+| 查表备选表 | 在一个查表中保存多组命名表，不改公式即可切换情景。 | 定义编辑器和模型参数；查表自身没有输出序列。 |
+| 原始、派生与外部数据 | 使用保存的样本、逐 Run 派生序列或 CSV/TAB/TXT/DAT 输入，并明确缺失与插值规则。 | 数据定义编辑器和数据函数；新分析重读外部输入，同一分析案例共享。 |
+| 数组与维度 | 表达逐元素公式、广播、下标、归约、分配、排序和批量矩阵。 | 模型面板 → 维度和数组公式；普通下标从 1 开始，逻辑值为行主序。 |
+| 宏 | 定义具有输入、局部量、默认值、嵌套调用和多输出的静态展开方程。 | 模型面板 → 宏；递归宏被拒绝。 |
+| 断言 | 声明元素边界和条件业务约束，违例可使 Run 失败。 | 定义编辑器、模型面板 → 断言和断言检查开关；关闭检查不删除定义。 |
+| 状态函数与求解器 | 使用延迟、平滑、队列、输送、财务、联立方程和求根，并遵守状态协议。 | 建模语言参考；参数个数正确不代表位置合法。 |
+| 离线双语帮助 | 无网络阅读指南和语言参考，并在浏览器切换文档语言。 | **帮助 → 用户指南**（F1）或**帮助 → 建模语言参考**；浏览器选择不改变应用语言。 |
+| 无界面 AI 应用 | 让 MCP 客户端创建、编辑、校验、保存 QDS，执行分析并输出静态模型视图 PNG/JPEG。 | `zhichangsim-ai --workspace-root <授权目录>`；无传统界面，不隐式保存。 |
 
-- 使用 **编辑 → 撤销/重做** 恢复编辑操作。
-- **Check Model** 检查缺失方程、未知引用、非法结构以及图–公式一致性。
-- **Units Check** 提供量纲诊断，不会隐式换算数值。
-- Connector 表达因果结构。连接存在但目标公式没有对应依赖时给出警告；公式依赖存在但缺少 Connector 时给出较低级别 Note。
+## 选择合适的分析方式
 
-完整工作保存为 `.qds`。XMILE 和兼容 MDL 是交换格式，QDS 才保存完整模型、布局和工作区。
+- 需要调整输入时立即看到完整轨迹，使用**实时仿真**。
+- 需要研究某个执行时点的干预，使用**交互式仿真**。
+- 输入不确定、目标是输出分布，使用**蒙特卡洛**。
+- 需要比较有界参数变化或命名查表选择的影响，使用**敏感性分析**。
+- 需要解释变量由哪些关系产生或影响哪些关系，先使用**因果分析**，不要只凭数值相关性判断。
 
-## 3. 反馈、情景与多 Run
-
-打开 [workforce-inventory.qds](../../examples/workforce-inventory.qds)。第 20 个月销售从 100 增至 150，库存和劳动力通过生产、招聘反馈逐步调整，而不是瞬时跳变。
-
-1. Run 后观察 `Inventory` 与 `Workforce`。
-2. 切换 Default 和 Analysis View。View 保存同一定义的投影，不复制模型。
-3. 用不同 Model Parameters 创建 Run。在 Run 列表对 Current Run 执行 **Apply Model Parameters from Run**，只把参数写回模型，不自动开始新 Run。
-4. **Compare Parameters** 并列显示所选 Current Run 的参数；Outdated/Unknown Run 保留身份但不提供可比较值。
-5. 在模型菜单使用 **Causes Tree**、**Uses Tree**、**Causal Chain**、**Loop Analysis** 和 **Units Check**。
-6. **Causes Strip** 在共享时间轴上比较结果与直接原因。
-
-[lookup-demand.qds](../../examples/lookup-demand.qds) 提供命名 Lookup 备选表。在 Model Parameters 页或画布 ComboBox 将 `Demand Curve` 在 Base 与 High 间切换。TIME=2.5、10 时，Base 分别为 30、100，High 分别为 50、120。命名 Run 和 Snapshot 同时保存数值与 Lookup 输入。
-
-## 4. 交互式研究
-
-Live 在参数变化后重算完整轨迹；Interactive 则允许在逐步执行中查看、修改当前标量值。
-
-在 `workforce-inventory.qds` 中：
-
-1. 启动 **Interactive simulation**。
-2. 修改当前标量值，用 Forward/Backward 检查分支。
-3. 使用 **Hold/Unhold** 固定当前值或恢复公式。
-4. 查看 **Edit history**，在终点保存 Snapshot。
-
-交互编辑是对当前轨迹的干预，不等于修改模型定义，也不同于为下一次普通 Run 准备 Model Parameter。
-
-## 5. Monte Carlo 分布分析
-
-Monte Carlo 对不确定 Model Parameters 抽样，计算目标输出的分布。样本数是一次实验的总 Case 数，不是每个参数各自的样本数，也不额外执行基准 Case。
-
-- `workforce-inventory.qds` 保存了 200 Case：productivity 使用均匀分布，inventory coverage 使用截断正态分布。
-- [demand-distributions.qds](../../examples/demand-distributions.qds) 中 Base Demand 使用 ECDF，Contract Demand 使用 Frequency Table，Custom Demand 使用 Piecewise PDF；分布可使用内联表或模型 Lookup。
-- `lookup-demand.qds` 中 Demand Curve 使用权重 3/1 的 Base/High 加权选择。
-
-打开 **Monte Carlo...**，选择目标并查看 Summary、Histogram、Box plot 和 Time bands。分位数带描述模拟输出分布，不是拟合参数的置信区间。失败 Case 保持失败，不能当成零。固定 design/run seed 可复现同一配置。
-
-## 6. Sensitivity 分析
-
-选择一个或多个结果目标，启动 **Sensitivity to all...**。数值参数执行 lower/upper 扰动；Lookup Model Parameter 则逐非基准备选表建立分类情景，不虚构数值上下界。
-
-使用 `lookup-demand.qds` 对照 Demand Scale 数值行与 Demand Curve 分类情景。适用时全部情景共享随机批次种子。报告提供多种时间序列指标，切换显示指标不会重跑实验。
-
-## 7. Assertions 与合法行为
-
-打开 [assertion-checking.qds](../../examples/assertion-checking.qds)。
-
-1. 开启 **Assertion Checking**，保持默认 Demand 运行，模型正常完成。
-2. 将 Demand 提高到 20 再运行，Conditional Assertion 被违反，Run 以失败结束。
-3. 在 Model Check 诊断中定位相关元素或断言。
-4. 在 Definition Editor 编辑元素 Boundary Check，在 Model 面板编辑 Conditional Assertions。
-
-Boundary Check 限定元素合法值；Conditional Assertion 组合 precondition 与 consequences。检查开关可关闭，但关闭不会删除或改写断言定义。
-
-## 8. 外部与派生 Data
-
-保持 [external-sales.qds](../../examples/external-sales.qds) 与 [external-sales.csv](../../examples/external-sales.csv) 的相对位置。Raw 方式下，TIME=0…4 的 `Observed Sales` 为 100、120、NA、150、170；Interpolate 会在 TIME=2 补为 135。
-
-将 Sales Scale 改为 2 并重新 Run，`Scaled Sales` 为 200、240、NA、300、340。派生 Data 在新 Run 初始化时计算，不改写源 CSV 或历史 Run。新分析读取外部文件，同一分析内各 Case 共享该输入。
-
-## 9. 延迟与平滑
-
-打开 [supply-chain.qds](../../examples/supply-chain.qds)。订单在 TIME=5 从 100 升至 150，生产经 `DELAY1(...,3)` 响应，出货经 `SMOOTH(...,2)` 平滑。生产连续接近新订单率，而不是在 TIME=8 瞬时跳变。
-
-比较时间常数、Euler/RK4 和 TIME STEP，保持业务输入一致。Delay/Smooth 保存 Run 状态，不是普通代数缩放函数。
-
-## 10. 数组、分配与矩阵
-
-### 市场分配
-
-[market-allocation.qds](../../examples/market-allocation.qds) 比较 `ALLOC P` + `MARKETP` 与 `ALLOCATE BY PRIORITY` 在 Boston、Dayton、Fresno 的分配。最终需求和出货均为 9。函数约定要求时，最后一维是分配维。
-
-### 排序与排名
-
-[array-operations.qds](../../examples/array-operations.qds) 排序五家公司收入。升序为 2500、3000、5000、6000、8000，降序为其逆序；演示 `VECTOR SORT ORDER`、`VECTOR RANK` 和 `VECTOR REORDER`。
-
-### 逆矩阵
-
-[matrix-analysis.qds](../../examples/matrix-analysis.qds) 包含单批与多批逆矩阵。`[[4,7],[2,6]]` 的逆矩阵按逻辑行主序为 `0.6, -0.7, -0.2, 0.4`。
-
-数组结果是真正的多元素值，不能把首个显示值当成完整数组。
-
-## 11. 财务函数
-
-[financial-investment.qds](../../examples/financial-investment.qds) 演示 NPV、NPVE 与 INTERNAL RATE OF RETURN。TIME STEP 和 SAVEPER 均为 1 年，与财期口径一致，`Investment Return` 初值为 0.2。
-
-[asset-depreciation.qds](../../examples/asset-depreciation.qds) 使用 0.4、0.15、0.15、0.15、0.15 的五期计划。TIME=0、12 的折旧为 0.4、0.55。财务函数采用明确财期协议，不是通用连续时间利息公式。
-
-## 12. 宏
-
-打开 [macro-reporting.qds](../../examples/macro-reporting.qds)。`Summarize` 宏同时返回 A/B/C 三条产线的总产量、最小值和最大值，预期为 60、10、30。
-
-在 **Model 面板 → Macros** 编辑。参数、局部方程、输出和默认值在编译期静态展开；直接/间接递归宏会被拒绝。宏变化要求下一次 Run 使用新 Plan，不改写历史 Run。
-
-## 13. 代数系统与求根
-
-打开 [market-equilibrium.qds](../../examples/market-equilibrium.qds)。`SIMULTANEOUS` 求解相互依赖的市场价格组，`FIND ZERO` 搜索使产能残差为零的解。预期 Market Price=2、Sales Capacity=3、Capacity Residual=0。
-
-求解器具有明确依赖和纯度约束，任意循环公式并不自动可解。非法嵌套、状态副作用、不收敛或参数错误诊断必须保留，不能通过删除场景绕过。
-
-## 14. Run、文件与复现
-
-- Run 独立保存在配置的结果目录，QDS 保存模型、布局和工作区。
-- **Manage Runs...** 管理加载、卸载、改名和目录记录，不把结果嵌入 QDS。
-- 比较时对齐积分方法、TIME STEP、SAVEPER、外部数据和随机种子。
-- 固定 NOISE SEED 可复现未改变的普通 Run；非零独立 Stream ID 隔离随机子序列。
-- Outdated Run 仍有历史价值，但不能当作当前模型结果。
-
-## 15. 离线帮助与示例
-
-**帮助 → 用户指南**（F1）打开本指南；**帮助 → 建模语言参考** 打开完整手册。二者按当前已生效界面语言读取应用旁本地文件。`skills` 目录提供可选 AI 建模 Agent Skill，GUI 使用不依赖该 skill。
+继续阅读[建模与图形](modeling.md)，或打开 [workforce-inventory.qds](../../examples/workforce-inventory.qds) 体验完整反馈模型。

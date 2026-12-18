@@ -81,6 +81,8 @@ JSON 与 Core `ElementSnapshot` 一一对应，按 kind 使用字段：
 
 ## 3. 工具列表
 
+`zhichangsim.list_help_topics` 与 `zhichangsim.get_help` 使用独立 `qds.ai-help/v1`，不属于文档会话。前者接受 en/zh-CN、可选 query 和 1–50 的 limit；后者按 topicId/language/cursor 返回不超过 12000 个 QString 字符的 Markdown 块页。错误使用 `unknown_help_topic`、`stale_cursor` 或 `invalid_arguments`，完整协议见 [AI 领域 Help、工具 Schema 与可发现性设计](ai-domain-help.md)。
+
 ### 3.1 `zhichangsim.create_document`
 
 输入为空对象。创建带默认 View/Layer 和默认设置的内存 DocumentEditor，构造时设置 undoEnabled=false；Qt 信号、dirty、双 revision 和文件生命周期保持启用。
@@ -292,7 +294,7 @@ no-op 返回 changed=false，dirty 保持原值。任何失败均不改变 Docum
 
 ## 6. MCP 表示
 
-- `tools/list` 按本文工具名固定排序，并提供完整 JSON Schema 2020-12 inputSchema/outputSchema。
+- `tools/list` 按工具名固定排序。统一 AiToolRegistry 为全部 28 个工具提供独立 JSON Schema 2020-12 inputSchema/outputSchema，嵌入共享 `$defs`、必填字段、枚举和示例；不再保留通用 object 占位。静态规范与示例检查见 `scripts/docs/check_ai_schemas.py`，真实 MCP 全工具响应检查见 `tests/ai/check_mcp_schemas.py`。
 - 正常业务结果放入 `structuredContent`；同时以序列化 JSON 放入一个 TextContent，兼容只读取 content 的客户端。
 - 工具执行错误同样包含结构化 error 和 TextContent，并设置 isError=true。
 - 现代 `2026-07-28` 结果携带 `resultType` 和该版本要求的缓存元数据；legacy `2025-11-25` 不伪造现代字段。

@@ -1,0 +1,10 @@
+{
+  "input": {
+    "type": "object",
+    "required": ["path"],
+    "properties": {"path": {"type": "string", "minLength": 1, "pattern": "(?i)\\.qds$"}},
+    "additionalProperties": false,
+    "examples": [{"path": "examples/teacup.qds"}]
+  },
+  "output": {"type": "object", "anyOf": [{"$ref": "#/$defs/documentSummary"}, {"$ref": "#/$defs/errorResponse"}]}
+}

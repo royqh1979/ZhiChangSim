@@ -16,10 +16,13 @@ For a system dynamics tool, this idea means helping users understand the structu
 - Undo/redo, clipboard operations, alignment, routing, inline editing, property panels, and model diagnostics.
 - Native `.qds` documents, uncompressed XMILE 1.1 import/export, and import of compatible `.mdl` model files.
 - Scalar and array models with Euler and Runge–Kutta 4 integration.
-- Named simulation runs, result tables, multi-run charts, causal inspection, and run comparison.
-- Built-in functions for time inputs, random distributions, lookups, arrays, delays, queues, and iterative simultaneous equations.
-- External time-series input from CSV/TAB/TXT and DAT files.
-- Simplified Chinese and English user interfaces.
+- Model Parameters, numeric/Lookup Parameter Panels, Live simulation, Interactive interventions, and immutable snapshots.
+- Named `.qdsrun` persistence, result tables, multi-run charts, Causes Strip, and Current Run parameter comparison.
+- Causes/Uses graphs with PNG export, causal chains, loop analysis, and unit checking.
+- Monte Carlo distributions and numeric/categorical Sensitivity analysis with reproducible seeds.
+- Built-in functions for time inputs, random distributions, lookups, arrays, delays, queues, finance, and constrained algebraic solvers.
+- Raw, derived, and external time-series Data from CSV/TAB/TXT and DAT files.
+- Offline bilingual user/reference documentation and Simplified Chinese/English user interfaces.
 
 See [requirement.md](requirement.md) for the current requirements and `docs/design/` for architecture and module designs.
 
@@ -42,20 +45,20 @@ cmake --build build-zhichangsim-qt5-release --parallel
 
 Set `CMAKE_PREFIX_PATH` to the Qt installation prefix if CMake cannot locate Qt automatically. Eigen is provided by the `3rdparty/eigen` submodule; no system installation is required.
 
-### Static Windows MSI
+### Static Windows Setup
 
-On Windows, use Bash with a MinGW-w64 toolchain, a static Qt 5 installation, WiX Toolset v3, and Pandoc to build both applications, generate bilingual offline documentation, and create one MSI:
+On Windows, use Bash with a MinGW-w64 toolchain, static Qt 5, NSIS, and Python to build both applications, generate the MkDocs bilingual offline site, and create one Setup.exe. Install the pinned documentation tools with `python -m pip install -r docs/requirements.txt` before packaging.
 
 ```bash
 scripts/msys/build-static.sh \
   --qt-dir <STATIC_QT_PREFIX> \
   --mingw-dir <MINGW_PREFIX> \
-  --wix-dir <WIX_V3_PREFIX> \
-  --pandoc <PANDOC_EXECUTABLE> \
+  --makensis <MAKENSIS_EXECUTABLE> \
+  --python <PYTHON_EXECUTABLE> \
   --clean
 ```
 
-The default output is `dist/ZhiChangSim-<version>-win64.msi`. The package includes both applications, bilingual user/reference guides, runnable examples with companion data, and the distributable AI modeling skill. The script checks the actual PE imports and rejects Qt, GCC, libstdc++, or winpthread runtime DLL dependencies. `--build-dir`, `--output-dir`, and `--jobs` override the other defaults. Tools are not downloaded or installed automatically.
+The default output is `dist/ZhiChangSim-<version>-win64-setup.exe`. The installer offers Simplified Chinese or English and includes both applications, a user-facing README, bilingual documentation, runnable examples with companion data, and the AI modeling skill. The script checks actual PE imports and rejects Qt, GCC, libstdc++, or winpthread runtime DLL dependencies. It stages files through `cmake --install`, but never executes the generated installer. `--build-dir`, `--output-dir`, and `--jobs` override other defaults. Tools are not downloaded or installed automatically.
 
 The SDXorg test models are included as ordinary project files under `3rdparty/test-models` and do not require a separate submodule or upstream download.
 
@@ -99,9 +102,10 @@ src/document/            Shared DocumentEditor, history, and file lifecycle
 src/analysis/            Shared ordinary-run coordination and cancellation
 src/render/              Shared static QDS View image renderer
 src/ai/                  Headless AI MCP application and document tools
-cmake/                   Windows install and CPack MSI configuration
-scripts/msys/            MinGW static Release and MSI build entry point
-scripts/docs/            Pandoc HTML generation and offline-package link checks
+cmake/                   Windows install staging rules
+packaging/               Distribution README and NSIS installer sources
+scripts/msys/            MinGW static Release and NSIS build entry point
+scripts/docs/            MkDocs site generation and offline-package link checks
 examples/                Runnable QDS models and operating instructions
 docs/design/             Architecture and module designs
 docs/guide/              Bilingual user guide and modeling-language reference sources

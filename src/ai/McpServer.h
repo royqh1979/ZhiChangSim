@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AiDocumentService.h"
+#include "AiToolRegistry.h"
 
 #include <QObject>
 
@@ -26,6 +27,7 @@ private:
     QJsonArray tools() const;
     bool isModern(const QJsonObject &request) const;
 
+    AiToolRegistry m_toolRegistry;
     AiDocumentService m_documents;
     Era m_era = Era::Unknown;
     QHash<QString, QString> m_runRequests;

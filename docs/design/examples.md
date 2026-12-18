@@ -35,7 +35,7 @@
 | QDS | 业务背景 | 主要覆盖 |
 | --- | --- | --- |
 | `teacup.qds` | 茶汤在室温下冷却，并可由恒温加热器补偿热量损失 | 三类 Model Parameters、元素/面板 Slider、Canvas Chart、Euler/RK4、Live、Snapshot、单位 |
-| `workforce-inventory.qds` | 销售阶跃后，企业通过招聘和库存调整恢复交付能力 | 完整 SFD、STEP、Connector/反馈环、多 View/Layer、Run 管理与持久化、Apply Model Parameters、Compare Parameters、Interactive、Causes/Loop/Units、Sensitivity、预配置 Monte Carlo |
+| `workforce-inventory.qds` | 销售阶跃后，企业通过招聘和库存调整恢复交付能力 | 完整 SFD、STEP、Connector/反馈环、多 View/Layer、Run 管理与持久化、Apply Model Parameters、Compare Parameters、Interactive、Causes/Uses 因果分析图与 PNG 导出、Causal Chain、Causes Strip、Loop/Units、Sensitivity、预配置 Monte Carlo |
 | `assertion-checking.qds` | 库存与服务能力的业务约束 | Boundary/Conditional Assertions、开关、通过与违例诊断；沿用现有模型 |
 | `lookup-demand.qds` | 需求随时间按非线性曲线变化，并叠加政策阶跃和随机扰动 | Base/High 命名备选表、Lookup Model Parameter/Current choice、数值/Lookup 混合 Parameter Panel、Live ComboBox、Run 选择持久化/tooltip/Apply/Compare Parameters、Monte Carlo Fixed/Weighted Choices、Sensitivity 分类情景、Continuous/Extrapolate、STEP、固定随机种子、图表 |
 | `external-sales.qds` + `external-sales.csv` | 导入带缺失记录的历史销售序列，并按业务比例形成调整序列 | Data、GET DIRECT DATA、相对路径、插值、NA、派生 Data 按 Run 初始参数重算及结果展示 |
@@ -54,6 +54,6 @@
 - `example-generator` 是显式运行的可重复生成工具，使用 Core/IO 正式 API 创建或导入模型并保存 QDS；测试和 profile 不调用它，不改写源码目录。
 - `test-io --suite=TestExamples` 逐个打开全部示例，检查专项语义并执行实际仿真；外部 Sales 使用 `compileSimulationWithExternalData` 和示例目录，验证相对资源及 Sales Scale 改变后的派生序列。Lookup Demand 验证保存的 Weighted Choices；Demand Distributions 验证三种 MC 分布及表格来源、两种随机公式形式的支撑值和独立 Stream ID 复现。另以临时目录执行 QDS 保存/重开验收。
 - `profile-examples` 对全部示例重复执行打开、编译和 Run，逐模型输出样本数、checksum、状态及分阶段耗时/计数，用于发现异常解析、编译和结果复制；不设置脱离示例验收需要的性能阈值。固定结果见 [示例 Profile](../profile/examples.md)。
-- 主综合示例还需在真实 MainWindow 中验收 Chart、Slider 面板、View/Layer 和 Model 面板可见语义，不能只凭 Core 编译推断 UI 可用。Lookup Demand 与 Demand Distributions 还需打开真实 Monte Carlo 对话框，确认保存的样本数和参数配置已进入正式 UI；Lookup 分类 Sensitivity 通过现有正式执行路径验证情景结果。
+- 主综合示例还需在真实 MainWindow 中验收 Chart、Slider 面板、View/Layer 和 Model 面板可见语义，不能只凭 Core 编译推断 UI 可用。Workforce–Inventory 另按说明实际打开 Causes/Uses 图、调整深度、导出 PNG 并查看 Causes Strip，核对文档中的真实路径与预期图象；这些场景已由功能专项测试保护，文档验收复用其正式入口，不新增平行分析算法。Lookup Demand 与 Demand Distributions 还需打开真实 Monte Carlo 对话框，确认保存的样本数和参数配置已进入正式 UI；Lookup 分类 Sensitivity 通过现有正式执行路径验证情景结果。
 
 实施时不借补示例顺带修改生产功能；发现功能 bug 时先记录并报告根因，由用户决定是否另立修复工作。完成后执行适用的自动化验证和全量回归，停止等待审核，不自动提交、合并或推送。

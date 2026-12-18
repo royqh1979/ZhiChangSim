@@ -1,6 +1,6 @@
 # 性能 Profile 索引
 
-所有仿真与界面 profile 使用 Release 可执行文件直接运行，不在调试器中计时。MSI 构建 profile 由 `scripts/msys/build-static.sh --clean` 输出分阶段耗时，解包链接检查使用 `python scripts/docs/check_documentation.py <PACKAGE_ROOT>`，结果见 [MinGW 静态 MSI 与离线文档](mingw-static-build.md)。构建 `all-profile-targets`，在源码根目录执行：
+所有仿真与界面 profile 使用 Release 可执行文件直接运行，不在调试器中计时。NSIS 构建 profile 由 `scripts/msys/build-static.sh --clean` 输出分阶段耗时，7z 解包链接检查使用 `python scripts/docs/check_documentation.py <PACKAGE_ROOT>`，结果见 [MinGW 静态 NSIS 与离线文档](mingw-static-build.md)。构建 `all-profile-targets`，在源码根目录执行：
 
 ```bash
 cmake --build <RELEASE_BUILD_DIR> --target all-profile-targets --parallel
@@ -9,6 +9,8 @@ cmake --build <RELEASE_BUILD_DIR> --target all-profile-targets --parallel
 <RELEASE_BUILD_DIR>/tests/profile/profile-editor.exe 1000
 <RELEASE_BUILD_DIR>/tests/profile/profile-editor.exe 2
 <RELEASE_BUILD_DIR>/tests/profile/profile-document-editor.exe 100
+<RELEASE_BUILD_DIR>/tests/profile/profile-ai-schemas.exe 1000
+<RELEASE_BUILD_DIR>/tests/profile/profile-ai-help.exe 1000
 <RELEASE_BUILD_DIR>/tests/profile/profile-ai-editing.exe 50
 <RELEASE_BUILD_DIR>/tests/profile/profile-ai-simulation.exe 50
 <RELEASE_BUILD_DIR>/tests/profile/profile-ai-monte-carlo.exe 200
@@ -68,10 +70,13 @@ python tests/profile/check_random_samples.py random-samples.csv
 
 结果记录：
 
-- [MinGW 静态 MSI 与离线文档](mingw-static-build.md)：干净构建分阶段耗时、编译/链接计数、四份 HTML、144 个函数名称、MSI 字节与解包链接。
+- [双语离线文档站点](user-documentation.md)：MkDocs 双语构建、23 页/79 文件、613 链接、离线浏览器与功能覆盖验收。
+- [MinGW 静态 NSIS 与离线文档](mingw-static-build.md)：干净构建分阶段耗时、双语安装器、23 页站点、发行 README、Setup.exe 字节、99 文件 SHA-256 与解包 AI 验收。
 - [主要功能示例](examples.md)：13 个正式 QDS 的真实打开、外部数据加载、编译、Run 次数、样本数和 checksum。
 - [核心与编辑器架构基线](sfd-item-architecture.md)。
 - [DocumentEditor 历史开关与文件生命周期](document-editor.md)。
+- [AI 工具 Schema 注册表](ai-schemas.md)：28 工具、56 契约、资源读取计数、完整目录序列化与真实 MCP outputSchema 校验。
+- [AI 领域 Help 索引与分页](ai-help.md)：16 主题、32 份资源、查询/分页吞吐、资源读取计数和驻留内容估算。
 - [AI 编辑服务与 MCP 传输](ai-editing.md)。
 - [AI 普通 Run 与结果查询](ai-simulation.md)。
 - [AI Monte Carlo 分布与 Cases](ai-monte-carlo.md)。

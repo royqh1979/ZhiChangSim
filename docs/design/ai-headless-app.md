@@ -101,7 +101,7 @@ AI app 通过 DocumentEditor 使用 Document、Snapshot 和 ChangeSet；Editor �
 
 - 使用 MCP stdio，stdout 只写协议规定的换行分隔 UTF-8 JSON-RPC 消息；日志、Qt 警告和诊断写 stderr。
 - 传输适配层支持现代 `2026-07-28` 与 legacy `2025-11-25` 两个明确版本。现代路径使用 `server/discover` 和逐请求 `_meta`；legacy 路径使用 `initialize`/`notifications/initialized`。二者共享同一工具注册表和领域 Schema，不实现其它历史版本。
-- 工具列表顺序稳定，所有工具提供 inputSchema/outputSchema；业务结果使用 `structuredContent`，同时提供序列化 JSON TextContent 兼容旧客户端。
+- 工具列表顺序稳定。`list_help_topics` 与 `get_help` 通过内嵌 `docs/ai-help` 的只读 AiHelpLibrary 提供版本化双语言目录、搜索和 Markdown 块分页，不需要 documentId，也不访问工作区文件或修改会话；全部工具的 inputSchema/outputSchema 由 AiToolRegistry 从同一内嵌 JSON Schema 2020-12 注册表提供，名称、描述和契约不再分散维护。业务结果使用 `structuredContent`，同时提供序列化 JSON TextContent 兼容旧客户端。
 - JSON-RPC 结构错误与可恢复的领域错误分离，详细规则见协议文档。
 - 首版编辑和校验在 QCoreApplication 主事件循环中同步完成，不引入 Worker。请求帧、元素数量、分页大小和编译时间必须有限制；后续长时间仿真不能沿用阻塞读取循环，需要单独设计取消和异步生命周期。
 - stdin EOF、客户端退出和未初始化进程终止均释放全部会话；不弹出提示，不写文件。

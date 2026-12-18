@@ -5,7 +5,7 @@ lang: en
 
 # ZhiChangSim Modeling Language Reference
 
-This manual defines model and computation semantics. Function names are case-insensitive and may be written with spaces as shown. Examples use uppercase names for readability. See the [User Guide](user-guide.html) for operating instructions.
+This manual defines model and computation semantics. Function names are case-insensitive and may be written with spaces as shown. Examples use uppercase names for readability. See the [User Guide](user-guide.md) for operating instructions.
 
 ## 1. Model elements and equations
 
@@ -172,7 +172,7 @@ Signatures use optional arguments in brackets. Complex vector/state functions mu
 | `DELAY FIXED(input,delay,initial)` | Fixed-delay form. |
 | `DELAY1(input,delay[,initial])`, `DELAY1I(input,delay,initial)` | First-order material delay. |
 | `DELAY3(...)`, `DELAY3I(...)` | Third-order material delay. |
-| `DELAY N(input,delay,initial,order)` | Nth-order material delay. |
+| `DELAY N(input,delay,initial,order)`, `DELAYN(...)` | Nth-order material delay; both registered spellings are equivalent. |
 | `DELAYP(input,delay)` | Pipeline material delay. |
 | `SMOOTH(input,time[,initial])`, `SMTH1(...)`, `SMOOTHI(...)` | First-order information smoothing. |
 | `SMOOTH3(...)`, `SMTH3(...)`, `SMOOTH3I(...)` | Third-order smoothing. |

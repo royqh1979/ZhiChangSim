@@ -1,0 +1,48 @@
+{
+  "input": {
+    "type": "object", "required": ["documentId"],
+    "properties": {
+      "documentId": {"$ref": "#/$defs/documentId"}, "selected": {"$ref": "#/$defs/nameKey"},
+      "resultLimit": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 100},
+      "source": {"type": "string", "enum": ["equations", "sketch"], "default": "equations"}
+    },
+    "additionalProperties": false,
+    "examples": [{"documentId": "doc_example", "source": "equations", "resultLimit": 100}]
+  },
+  "output": {
+    "type": "object",
+    "anyOf": [
+      {
+        "type": "object", "required": ["protocolVersion", "loops", "enumeratedLoops", "truncated"],
+        "properties": {
+          "protocolVersion": {"const": "qds.ai-simulation/v1"},
+          "loops": {
+            "type": "array",
+            "items": {
+              "type": "object", "required": ["path", "links", "polarity"],
+              "properties": {
+                "path": {"type": "array", "items": {"$ref": "#/$defs/namedNode"}},
+                "links": {
+                  "type": "array",
+                  "items": {
+                    "type": "object", "required": ["source", "target", "polarity"],
+                    "properties": {
+                      "source": {"$ref": "#/$defs/id"}, "target": {"$ref": "#/$defs/id"},
+                      "polarity": {"type": "string", "enum": ["positive", "negative", "unknown"]}
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "polarity": {"type": "string", "enum": ["positive", "negative", "unknown"]}
+              },
+              "additionalProperties": false
+            }
+          },
+          "enumeratedLoops": {"type": "integer", "minimum": 0}, "truncated": {"type": "boolean"}
+        },
+        "additionalProperties": false
+      },
+      {"$ref": "#/$defs/errorResponse"}
+    ]
+  }
+}

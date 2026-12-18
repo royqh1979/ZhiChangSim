@@ -1,0 +1,30 @@
+{
+  "input": {
+    "type": "object", "required": ["documentId"],
+    "properties": {
+      "documentId": {"$ref": "#/$defs/documentId"}, "label": {"type": "string"},
+      "settings": {"$ref": "#/$defs/simulationSettings"},
+      "parameterValues": {"type": "object", "additionalProperties": {"type": "number"}},
+      "lookupChoices": {"type": "object", "additionalProperties": {"type": "string"}},
+      "randomSeed": {"$ref": "#/$defs/seed"}, "assertionsEnabled": {"type": "boolean", "default": false},
+      "targets": {"$ref": "#/$defs/targets"}
+    },
+    "additionalProperties": false,
+    "examples": [{"documentId": "doc_example", "label": "Baseline", "parameterValues": {"demand": 100}, "targets": ["inventory"]}]
+  },
+  "output": {
+    "type": "object",
+    "anyOf": [
+      {
+        "type": "object", "required": ["protocolVersion", "status", "dirty"],
+        "properties": {
+          "protocolVersion": {"const": "qds.ai-simulation/v1"}, "status": {"$ref": "#/$defs/runStatus"},
+          "dirty": {"type": "boolean"}, "runId": {"type": "string"},
+          "summaries": {"type": "array", "items": {"$ref": "#/$defs/runSummary"}}
+        },
+        "additionalProperties": false
+      },
+      {"$ref": "#/$defs/errorResponse"}
+    ]
+  }
+}
