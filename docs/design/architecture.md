@@ -12,6 +12,11 @@
 - 结果图表使用官方 Qt Charts，仅应用层依赖；Core、I/O 与 Document 不依赖图表模块。
 - 应用只能依赖核心库与 I/O 库的公开头文件，核心库不得依赖 Qt Widgets、画布对象或反向依赖应用。
 
+## 测试执行
+
+- `test-app` 的各 Suite 使用真实 Windows 窗口、活动焦点、键盘输入和全局弹出菜单，不得并行争抢同一桌面。`tests/app/CMakeLists.txt` 的统一注册入口为每个 Suite 设置相同的 CTest `RESOURCE_LOCK=qds_windows_gui`，使 `ctest -j` 只并行非 GUI 工作并串行执行这些 Suite；直接手工启动多个 GUI 测试进程不受 CTest 锁保护。
+- GUI 测试中的可空查找必须先断言再解引用。输入或焦点失败应形成可诊断的 Qt Test 失败，不能因 `findByName(...)->...` 等空指针表达式退化为 SegFault；该断言不替代桌面串行门禁。
+
 ## 后续模块划分
 
 核心库内部按模型结构、方程编译、积分器、运行结果、实验分析和文件互操作划分职责。XMILE/ZIP 读写属于核心或独立 I/O 模块，不得依赖 Widgets。桌面应用后续按画布、方程编辑、元素属性对话框、结果可视化和工作区组织。
