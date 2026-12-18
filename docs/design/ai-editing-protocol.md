@@ -292,7 +292,7 @@ no-op 返回 changed=false，dirty 保持原值。任何失败均不改变 Docum
 
 ## 6. MCP 表示
 
-- `tools/list` 按本文工具名固定排序，并提供完整 JSON Schema 2020-12 inputSchema/outputSchema。
+- `tools/list` 按工具名固定排序。当前实现仍以通用 object Schema 占位，完整 JSON Schema 2020-12 inputSchema/outputSchema 是 [AI 领域 Help、工具 Schema 与可发现性设计](ai-domain-help.md) 的阶段 B 范围；在该阶段完成前不得把占位描述成完整契约。
 - 正常业务结果放入 `structuredContent`；同时以序列化 JSON 放入一个 TextContent，兼容只读取 content 的客户端。
 - 工具执行错误同样包含结构化 error 和 TextContent，并设置 isError=true。
 - 现代 `2026-07-28` 结果携带 `resultType` 和该版本要求的缓存元数据；legacy `2025-11-25` 不伪造现代字段。
