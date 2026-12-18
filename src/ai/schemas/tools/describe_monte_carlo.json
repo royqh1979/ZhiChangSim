@@ -1,0 +1,51 @@
+{
+  "input": {
+    "type": "object", "required": ["documentId", "experimentId"],
+    "properties": {
+      "documentId": {"$ref": "#/$defs/documentId"}, "experimentId": {"type": "string", "minLength": 1},
+      "target": {"$ref": "#/$defs/nameKey"}
+    },
+    "additionalProperties": false,
+    "examples": [{"documentId": "doc_example", "experimentId": "mc_example", "target": "inventory"}]
+  },
+  "output": {
+    "type": "object",
+    "anyOf": [
+      {
+        "type": "object", "required": ["protocolVersion", "experimentId", "status", "runCount", "targets", "issues", "outdated"],
+        "properties": {
+          "protocolVersion": {"const": "qds.ai-simulation/v1"}, "experimentId": {"type": "string"},
+          "status": {"$ref": "#/$defs/runStatus"}, "runCount": {"type": "integer", "minimum": 0},
+          "targets": {
+            "type": "array",
+            "items": {
+              "type": "object", "required": ["nameKey", "displayName", "unit", "statistics"],
+              "properties": {
+                "nameKey": {"type": "string"}, "displayName": {"type": "string"}, "unit": {"type": "string"},
+                "statistics": {"$ref": "#/$defs/distributionStatistics"},
+                "timePoints": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["time", "count", "mean", "p05", "p25", "p50", "p75", "p95"],
+                    "properties": {
+                      "time": {"type": "number"}, "count": {"type": "integer", "minimum": 0},
+                      "mean": {"$ref": "#/$defs/nullableNumber"}, "p05": {"$ref": "#/$defs/nullableNumber"},
+                      "p25": {"$ref": "#/$defs/nullableNumber"}, "p50": {"$ref": "#/$defs/nullableNumber"},
+                      "p75": {"$ref": "#/$defs/nullableNumber"}, "p95": {"$ref": "#/$defs/nullableNumber"}
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "issues": {"$ref": "#/$defs/issues"}, "outdated": {"type": "boolean"}
+        },
+        "additionalProperties": false
+      },
+      {"$ref": "#/$defs/errorResponse"}
+    ]
+  }
+}

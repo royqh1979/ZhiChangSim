@@ -1,0 +1,40 @@
+{
+  "input": {
+    "type": "object", "required": ["documentId", "runId"],
+    "properties": {"documentId": {"$ref": "#/$defs/documentId"}, "runId": {"type": "string", "minLength": 1}},
+    "additionalProperties": false,
+    "examples": [{"documentId": "doc_example", "runId": "run_example"}]
+  },
+  "output": {
+    "type": "object",
+    "anyOf": [
+      {
+        "type": "object",
+        "required": ["protocolVersion", "runId", "label", "status", "settings", "literalValues", "lookupChoices", "definitionRevision", "outdated", "sampleCount", "variables", "summaries", "issues"],
+        "properties": {
+          "protocolVersion": {"const": "qds.ai-simulation/v1"}, "runId": {"type": "string"},
+          "label": {"type": "string"}, "status": {"$ref": "#/$defs/runStatus"},
+          "settings": {"$ref": "#/$defs/simulationSettings"},
+          "literalValues": {"type": "object", "additionalProperties": {"type": "number"}},
+          "lookupChoices": {"type": "array", "items": {"$ref": "#/$defs/lookupChoice"}},
+          "definitionRevision": {"type": "integer", "minimum": 0}, "outdated": {"type": "boolean"},
+          "sampleCount": {"type": "integer", "minimum": 0},
+          "variables": {
+            "type": "array",
+            "items": {
+              "type": "object", "required": ["nameKey", "displayName", "unit"],
+              "properties": {
+                "nameKey": {"type": "string"}, "displayName": {"type": "string"}, "unit": {"type": "string"}
+              },
+              "additionalProperties": false
+            }
+          },
+          "summaries": {"type": "array", "items": {"$ref": "#/$defs/runSummary"}},
+          "issues": {"$ref": "#/$defs/issues"}
+        },
+        "additionalProperties": false
+      },
+      {"$ref": "#/$defs/errorResponse"}
+    ]
+  }
+}

@@ -1,6 +1,7 @@
 #include <AiDocumentService.h>
 #include <AiHelpLibrary.h>
 #include <AiJson.h>
+#include <AiToolRegistry.h>
 #include <AppVersion.h>
 #include <core/formula/Function.h>
 #include <core/simulation/Simulation.h>
@@ -58,11 +59,37 @@ QJsonObject processRequest(QProcess &process, const QJsonObject &request)
     return QJsonDocument::fromJson(line).object();
 }
 
+bool referencesResolve(const QJsonValue &value, const QJsonObject &definitions)
+{
+    if (value.isArray()) {
+        for (const QJsonValue &item : value.toArray()) {
+            if (!referencesResolve(item, definitions))
+                return false;
+        }
+        return true;
+    }
+    if (!value.isObject())
+        return true;
+    const QJsonObject object = value.toObject();
+    const QString reference = object.value(QStringLiteral("$ref")).toString();
+    if (!reference.isEmpty()) {
+        if (!reference.startsWith(QStringLiteral("#/$defs/"))
+            || !definitions.contains(reference.mid(QStringLiteral("#/$defs/").size())))
+            return false;
+    }
+    for (const QJsonValue &item : object) {
+        if (!referencesResolve(item, definitions))
+            return false;
+    }
+    return true;
+}
+
 class TestAi : public QObject
 {
     Q_OBJECT
 
 private slots:
+    void toolSchemasAndDispatch();
     void helpCatalogAndSearch();
     void helpPaginationAndErrors();
     void helpHasNoDocumentSideEffects();
@@ -75,6 +102,70 @@ private slots:
     void sensitivityAndModelAnalysis();
     void modelImageFiles();
 };
+
+void TestAi::toolSchemasAndDispatch()
+{
+    AiToolRegistry registry;
+    QVERIFY2(registry.isValid(), qPrintable(registry.errorString()));
+    const QJsonArray tools = registry.tools();
+    QCOMPARE(tools.size(), 28);
+    QCOMPARE(registry.toolNames().size(), 28);
+    QCOMPARE(registry.resourceReadCount(), 30);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    AiDocumentService service(directory.path());
+    QSet<QString> names;
+    QJsonObject editExample;
+    for (const QJsonValue &value : tools) {
+        const QJsonObject tool = value.toObject();
+        const QString name = tool.value(QStringLiteral("name")).toString();
+        QVERIFY(name.startsWith(QStringLiteral("zhichangsim.")));
+        QVERIFY(!names.contains(name));
+        names.insert(name);
+        QVERIFY(!tool.value(QStringLiteral("description")).toString().isEmpty());
+        for (const QString &key : {QStringLiteral("inputSchema"), QStringLiteral("outputSchema")}) {
+            const QJsonObject schema = tool.value(key).toObject();
+            QCOMPARE(schema.value(QStringLiteral("$schema")).toString(),
+                QStringLiteral("https://json-schema.org/draft/2020-12/schema"));
+            QVERIFY(!schema.isEmpty());
+            QVERIFY(referencesResolve(schema, schema.value(QStringLiteral("$defs")).toObject()));
+        }
+        const QJsonArray examples = tool.value(QStringLiteral("inputSchema")).toObject()
+            .value(QStringLiteral("examples")).toArray();
+        QVERIFY(!examples.isEmpty());
+        if (name == QStringLiteral("zhichangsim.edit_document")) {
+            editExample = examples.first().toObject();
+            const QJsonArray changes = tool.value(QStringLiteral("inputSchema")).toObject()
+                .value(QStringLiteral("properties")).toObject().value(QStringLiteral("change")).toObject()
+                .value(QStringLiteral("oneOf")).toArray();
+            QCOMPARE(changes.size(), 13);
+        }
+        const AiToolResult dispatch = service.call(name, {});
+        if (!dispatch.succeeded()) {
+            QVERIFY(!dispatch.data.value(QStringLiteral("error")).toObject().value(QStringLiteral("message"))
+                .toString().startsWith(QStringLiteral("Unknown tool:")));
+        }
+    }
+    QVERIFY(!editExample.isEmpty());
+    const QString documentId = service.call(QStringLiteral("zhichangsim.create_document"), {})
+        .data.value(QStringLiteral("documentId")).toString();
+    editExample.insert(QStringLiteral("documentId"), documentId);
+    const AiToolResult edited = service.call(QStringLiteral("zhichangsim.edit_document"), editExample);
+    QVERIFY2(edited.succeeded(), qPrintable(QString::fromUtf8(QJsonDocument(edited.data).toJson())));
+    const AiToolResult missingPath = service.call(QStringLiteral("zhichangsim.open_document"), {});
+    QVERIFY(!missingPath.succeeded());
+    const AiToolResult unknownKind = service.call(QStringLiteral("zhichangsim.edit_document"),
+        {{QStringLiteral("documentId"), documentId}, {QStringLiteral("change"), QJsonObject {
+            {QStringLiteral("type"), QStringLiteral("put_element")},
+            {QStringLiteral("element"), QJsonObject {{QStringLiteral("kind"), QStringLiteral("unknown")}}}}}});
+    QVERIFY(!unknownKind.succeeded());
+    QCOMPARE(unknownKind.data.value(QStringLiteral("error")).toObject().value(QStringLiteral("code")).toString(),
+        QStringLiteral("invalid_arguments"));
+    const AiToolResult unknownTool = service.call(QStringLiteral("zhichangsim.not_registered"), {});
+    QVERIFY(!unknownTool.succeeded());
+    QVERIFY(unknownTool.data.value(QStringLiteral("error")).toObject().value(QStringLiteral("message"))
+        .toString().startsWith(QStringLiteral("Unknown tool:")));
+}
 
 void TestAi::helpCatalogAndSearch()
 {

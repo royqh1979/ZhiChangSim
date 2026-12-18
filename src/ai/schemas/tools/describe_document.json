@@ -1,0 +1,43 @@
+{
+  "input": {
+    "type": "object", "required": ["documentId"],
+    "properties": {"documentId": {"$ref": "#/$defs/documentId"}},
+    "additionalProperties": false,
+    "examples": [{"documentId": "doc_example"}]
+  },
+  "output": {
+    "type": "object",
+    "anyOf": [
+      {
+        "type": "object",
+        "required": ["protocolVersion", "documentId", "path", "dirty", "sourceToken", "elementCount", "activeViewId", "simulationSettings", "interactiveSimulationSettings", "monteCarloSettings", "noiseSeed", "workspace", "dimensions", "macros", "assertions", "views"],
+        "properties": {
+          "protocolVersion": {"const": "qds.ai-editing/v1"}, "documentId": {"$ref": "#/$defs/documentId"},
+          "path": {"$ref": "#/$defs/nullableString"}, "dirty": {"type": "boolean"},
+          "sourceToken": {"$ref": "#/$defs/nullableString"}, "elementCount": {"type": "integer", "minimum": 0},
+          "activeViewId": {"$ref": "#/$defs/id"}, "simulationSettings": {"$ref": "#/$defs/simulationSettings"},
+          "interactiveSimulationSettings": {"$ref": "#/$defs/interactiveSimulationSettings"},
+          "monteCarloSettings": {"$ref": "#/$defs/monteCarloSettings"},
+          "noiseSeed": {"anyOf": [{"$ref": "#/$defs/seed"}, {"type": "null"}]},
+          "workspace": {"$ref": "#/$defs/workspace"},
+          "dimensions": {"type": "array", "items": {"type": "object"}},
+          "macros": {"type": "array", "items": {"type": "object"}},
+          "assertions": {"type": "array", "items": {"type": "object"}},
+          "views": {
+            "type": "array",
+            "items": {
+              "type": "object", "required": ["viewId", "name", "defaultLayerId", "layers"],
+              "properties": {
+                "viewId": {"$ref": "#/$defs/id"}, "name": {"type": "string"}, "defaultLayerId": {"$ref": "#/$defs/id"},
+                "layers": {"type": "array", "items": {"type": "object"}}
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      {"$ref": "#/$defs/errorResponse"}
+    ]
+  }
+}

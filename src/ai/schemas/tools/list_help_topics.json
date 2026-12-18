@@ -1,0 +1,41 @@
+{
+  "input": {
+    "type": "object",
+    "properties": {
+      "language": {"type": "string", "enum": ["en", "zh-CN"], "default": "en"},
+      "query": {"type": "string", "default": ""},
+      "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 20}
+    },
+    "additionalProperties": false,
+    "examples": [{"language": "en", "query": "random uniform", "limit": 20}]
+  },
+  "output": {
+    "type": "object",
+    "anyOf": [
+      {
+        "type": "object",
+        "required": ["protocolVersion", "helpVersion", "items", "total"],
+        "properties": {
+          "protocolVersion": {"const": "qds.ai-help/v1"},
+          "helpVersion": {"type": "string"},
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["topicId", "title", "summary", "snippet", "relatedTools", "relatedExamples"],
+              "properties": {
+                "topicId": {"type": "string"}, "title": {"type": "string"}, "summary": {"type": "string"},
+                "snippet": {"type": "string"}, "relatedTools": {"$ref": "#/$defs/stringArray"},
+                "relatedExamples": {"$ref": "#/$defs/stringArray"}
+              },
+              "additionalProperties": false
+            }
+          },
+          "total": {"type": "integer", "minimum": 0}
+        },
+        "additionalProperties": false
+      },
+      {"$ref": "#/$defs/errorResponse"}
+    ]
+  }
+}

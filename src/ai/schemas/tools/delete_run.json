@@ -1,0 +1,21 @@
+{
+  "input": {
+    "type": "object", "required": ["documentId", "runId"],
+    "properties": {"documentId": {"$ref": "#/$defs/documentId"}, "runId": {"type": "string", "minLength": 1}},
+    "additionalProperties": false,
+    "examples": [{"documentId": "doc_example", "runId": "run_example"}]
+  },
+  "output": {
+    "type": "object",
+    "anyOf": [
+      {
+        "type": "object", "required": ["protocolVersion", "deleted", "runId"],
+        "properties": {
+          "protocolVersion": {"const": "qds.ai-simulation/v1"}, "deleted": {"const": true}, "runId": {"type": "string"}
+        },
+        "additionalProperties": false
+      },
+      {"$ref": "#/$defs/errorResponse"}
+    ]
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "input": {
+    "type": "object", "required": ["documentId", "path"],
+    "properties": {
+      "documentId": {"$ref": "#/$defs/documentId"}, "path": {"type": "string", "minLength": 1},
+      "format": {"type": "string", "enum": ["png", "jpeg", "jpg"], "default": "png"},
+      "viewId": {"$ref": "#/$defs/id"}, "elementIds": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
+      "scale": {"type": "number", "exclusiveMinimum": 0, "default": 2},
+      "width": {"type": "integer", "minimum": 0, "default": 0},
+      "height": {"type": "integer", "minimum": 0, "default": 0},
+      "overwrite": {"type": "boolean", "default": false}
+    },
+    "additionalProperties": false,
+    "examples": [{"documentId": "doc_example", "path": "model.png", "format": "png", "scale": 2, "overwrite": false}]
+  },
+  "output": {
+    "type": "object",
+    "anyOf": [
+      {
+        "type": "object", "required": ["protocolVersion", "path", "format", "width", "height", "viewId", "elementCount", "byteCount"],
+        "properties": {
+          "protocolVersion": {"const": "qds.ai-rendering/v1"}, "path": {"type": "string"},
+          "format": {"type": "string", "enum": ["png", "jpeg"]},
+          "width": {"type": "integer", "minimum": 1}, "height": {"type": "integer", "minimum": 1},
+          "viewId": {"$ref": "#/$defs/id"}, "elementCount": {"type": "integer", "minimum": 0},
+          "byteCount": {"type": "integer", "minimum": 1}
+        },
+        "additionalProperties": false
+      },
+      {"$ref": "#/$defs/errorResponse"}
+    ]
+  }
+}

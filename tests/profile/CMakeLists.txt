@@ -250,6 +250,12 @@ add_executable(profile-document-editor
 target_link_libraries(profile-document-editor PRIVATE QDS::Document Qt5::Core)
 add_dependencies(all-profile-targets profile-document-editor)
 
+add_executable(profile-ai-schemas
+    AiSchemaProfile.cpp
+)
+target_link_libraries(profile-ai-schemas PRIVATE QDS::AI Qt5::Core)
+add_dependencies(all-profile-targets profile-ai-schemas)
+
 add_executable(profile-ai-help
     AiHelpProfile.cpp
 )

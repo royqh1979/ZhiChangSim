@@ -1,0 +1,22 @@
+{
+  "input": {
+    "type": "object", "required": ["documentId", "elementId"],
+    "properties": {"documentId": {"$ref": "#/$defs/documentId"}, "elementId": {"$ref": "#/$defs/id"}},
+    "additionalProperties": false,
+    "examples": [{"documentId": "doc_example", "elementId": "2"}]
+  },
+  "output": {
+    "type": "object",
+    "anyOf": [
+      {
+        "type": "object", "required": ["protocolVersion", "element", "projections"],
+        "properties": {
+          "protocolVersion": {"const": "qds.ai-editing/v1"}, "element": {"$ref": "#/$defs/element"},
+          "projections": {"type": "array", "items": {"$ref": "#/$defs/projection"}}
+        },
+        "additionalProperties": false
+      },
+      {"$ref": "#/$defs/errorResponse"}
+    ]
+  }
+}

@@ -1,0 +1,515 @@
+{
+  "$defs": {
+    "id": {"type": "string", "minLength": 1, "description": "Opaque Core identity encoded as a string."},
+    "documentId": {"type": "string", "minLength": 1, "description": "Opaque document session handle."},
+    "nameKey": {"type": "string", "minLength": 1},
+    "nullableString": {"type": ["string", "null"]},
+    "nullableNumber": {"type": ["number", "null"]},
+    "nullableInteger": {"type": ["integer", "null"]},
+    "cursor": {"type": ["string", "null"]},
+    "stringArray": {"type": "array", "items": {"type": "string"}},
+    "numberArray": {"type": "array", "items": {"type": ["number", "null"]}},
+    "seed": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+    "runStatus": {"type": "string", "enum": ["completed", "cancelled", "failed"]},
+    "targets": {"type": "array", "items": {"$ref": "#/$defs/nameKey"}, "uniqueItems": true},
+    "errorResponse": {
+      "type": "object",
+      "required": ["protocolVersion", "error"],
+      "properties": {
+        "protocolVersion": {"type": "string"},
+        "error": {
+          "type": "object",
+          "required": ["code", "message", "details", "retryable"],
+          "properties": {
+            "code": {"type": "string"},
+            "message": {"type": "string"},
+            "details": {"type": "object"},
+            "retryable": {"type": "boolean"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "issue": {
+      "type": "object",
+      "required": ["severity", "code", "message", "elementNameKey", "symbolName", "span"],
+      "properties": {
+        "severity": {"type": "string", "enum": ["note", "warning", "error"]},
+        "code": {"type": "string"},
+        "message": {"type": "string"},
+        "elementNameKey": {"type": "string"},
+        "symbolName": {"type": "string"},
+        "span": {
+          "type": "object",
+          "required": ["begin", "end"],
+          "properties": {"begin": {"type": "integer"}, "end": {"type": "integer"}},
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "issues": {"type": "array", "items": {"$ref": "#/$defs/issue"}},
+    "documentSummary": {
+      "type": "object",
+      "required": ["protocolVersion", "documentId", "path", "dirty", "sourceToken", "elementCount", "activeViewId"],
+      "properties": {
+        "protocolVersion": {"const": "qds.ai-editing/v1"},
+        "documentId": {"$ref": "#/$defs/documentId"},
+        "path": {"$ref": "#/$defs/nullableString"},
+        "dirty": {"type": "boolean"},
+        "sourceToken": {"$ref": "#/$defs/nullableString"},
+        "elementCount": {"type": "integer", "minimum": 0},
+        "activeViewId": {"$ref": "#/$defs/id"}
+      },
+      "additionalProperties": false
+    },
+    "simulationSettings": {
+      "type": "object",
+      "required": ["initialTime", "finalTime", "timeStep", "savePeriod", "integrationMethod"],
+      "properties": {
+        "initialTime": {"type": "number"},
+        "finalTime": {"type": "number"},
+        "timeStep": {"type": "number", "exclusiveMinimum": 0},
+        "savePeriod": {"type": "number", "exclusiveMinimum": 0},
+        "integrationMethod": {"type": "string", "enum": ["euler", "rk4"]},
+        "timeUnit": {"type": "string"},
+        "savePerTimeStep": {"type": "boolean"}
+      },
+      "additionalProperties": false
+    },
+    "interactiveSimulationSettings": {
+      "type": "object",
+      "required": ["checkpointInterval"],
+      "properties": {"checkpointInterval": {"type": "integer", "minimum": 0}},
+      "additionalProperties": false
+    },
+    "workspace": {
+      "type": "object",
+      "required": ["activeViewId", "views", "customRunDirectory", "runDirectory"],
+      "properties": {
+        "activeViewId": {"$ref": "#/$defs/id"},
+        "views": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["viewId", "hasViewport", "zoom", "centerX", "centerY", "hasScrollValues", "scrollX", "scrollY"],
+            "properties": {
+              "viewId": {"$ref": "#/$defs/id"},
+              "hasViewport": {"type": "boolean"},
+              "zoom": {"type": "number", "exclusiveMinimum": 0},
+              "centerX": {"type": "number"},
+              "centerY": {"type": "number"},
+              "hasScrollValues": {"type": "boolean"},
+              "scrollX": {"type": "integer"},
+              "scrollY": {"type": "integer"}
+            },
+            "additionalProperties": false
+          }
+        },
+        "customRunDirectory": {"type": "boolean"},
+        "runDirectory": {"type": "string"}
+      },
+      "additionalProperties": false
+    },
+    "lookupDefinition": {
+      "type": "object",
+      "required": ["kind", "x", "y"],
+      "properties": {
+        "kind": {"type": "string", "enum": ["continuous", "extrapolate", "discrete"]},
+        "x": {"$ref": "#/$defs/numberArray"},
+        "y": {"$ref": "#/$defs/numberArray"}
+      },
+      "additionalProperties": false
+    },
+    "lookupAlternatives": {
+      "type": "object",
+      "required": ["defaultChoiceKey", "choices"],
+      "properties": {
+        "defaultChoiceKey": {"type": "string"},
+        "choices": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["choiceKey", "displayName", "definition"],
+            "properties": {
+              "choiceKey": {"type": "string", "minLength": 1},
+              "displayName": {"type": "string"},
+              "definition": {"$ref": "#/$defs/lookupDefinition"}
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "parameterRange": {
+      "type": ["object", "null"],
+      "required": ["minimum", "maximum", "step"],
+      "properties": {
+        "minimum": {"type": "number"},
+        "maximum": {"type": "number"},
+        "step": {"type": "number", "exclusiveMinimum": 0}
+      },
+      "additionalProperties": false
+    },
+    "boundaryCheck": {
+      "type": ["object", "null"],
+      "required": ["enabled", "minimum", "maximum"],
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "minimum": {"type": "number"},
+        "maximum": {"$ref": "#/$defs/nullableNumber"}
+      },
+      "additionalProperties": false
+    },
+    "arrayValue": {
+      "type": "object",
+      "required": ["dimensions", "shape", "values"],
+      "properties": {
+        "dimensions": {"$ref": "#/$defs/stringArray"},
+        "shape": {"type": "array", "items": {"type": "integer", "minimum": 0}},
+        "values": {"$ref": "#/$defs/numberArray"}
+      },
+      "additionalProperties": false
+    },
+    "rawSeries": {
+      "type": "object",
+      "required": ["times", "values"],
+      "properties": {
+        "times": {"$ref": "#/$defs/numberArray"},
+        "values": {
+          "type": "array",
+          "items": {"anyOf": [{"type": ["number", "null"]}, {"$ref": "#/$defs/arrayValue"}]}
+        }
+      },
+      "additionalProperties": false
+    },
+    "axisRange": {
+      "type": ["object", "null"],
+      "required": ["minimum", "maximum"],
+      "properties": {"minimum": {"type": "number"}, "maximum": {"type": "number"}},
+      "additionalProperties": false
+    },
+    "chartData": {
+      "type": "object",
+      "required": ["variableNameKey", "width", "height"],
+      "properties": {
+        "type": {"type": "string", "enum": ["graph", "causes_strip"]},
+        "seriesStyle": {"type": "string", "enum": ["line", "line_points", "points"]},
+        "variableNameKey": {"type": "string"},
+        "title": {"type": "string"},
+        "width": {"type": "number", "exclusiveMinimum": 0},
+        "height": {"type": "number", "exclusiveMinimum": 0},
+        "timeRange": {"$ref": "#/$defs/axisRange"},
+        "valueRange": {"$ref": "#/$defs/axisRange"}
+      },
+      "additionalProperties": false
+    },
+    "parameterPanelData": {
+      "type": "object",
+      "required": ["parameterIds", "width", "height"],
+      "properties": {
+        "parameterIds": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
+        "width": {"type": "number", "exclusiveMinimum": 0},
+        "height": {"type": "number", "exclusiveMinimum": 0}
+      },
+      "additionalProperties": false
+    },
+    "element": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "elementId": {"$ref": "#/$defs/id"},
+        "nameKey": {"type": "string"},
+        "kind": {"type": "string", "enum": ["stock", "variable", "flow", "lookup", "data", "cloud", "connector", "comment", "loop", "chart", "parameter_panel"]},
+        "displayName": {"type": "string"},
+        "equation": {"type": "string"},
+        "initialEquation": {"type": "string"},
+        "dimensions": {"$ref": "#/$defs/stringArray"},
+        "elementEquations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["indices", "equation"],
+            "properties": {
+              "indices": {"type": "array", "items": {"type": "integer", "minimum": 0}},
+              "equation": {"type": "string"}
+            },
+            "additionalProperties": false
+          }
+        },
+        "unit": {"type": "string"},
+        "comment": {"type": "string"},
+        "lookup": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/lookupDefinition"}]},
+        "lookupAlternatives": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/lookupAlternatives"}]},
+        "modelParameter": {"type": "boolean"},
+        "parameterRange": {"$ref": "#/$defs/parameterRange"},
+        "boundaryCheck": {"$ref": "#/$defs/boundaryCheck"},
+        "dataInterpolation": {"type": "string", "enum": ["interpolate", "hold_backward", "look_forward", "raw"]},
+        "rawSeries": {"$ref": "#/$defs/rawSeries"},
+        "content": {"type": "string"},
+        "from": {"$ref": "#/$defs/id"},
+        "to": {"$ref": "#/$defs/id"},
+        "flowEndpoints": {
+          "type": "object",
+          "required": ["from", "to"],
+          "properties": {"from": {"$ref": "#/$defs/id"}, "to": {"$ref": "#/$defs/id"}},
+          "additionalProperties": false
+        },
+        "polarity": {"type": "string", "enum": ["positive", "negative", "none"]},
+        "delayMark": {"type": "boolean"},
+        "loopKind": {"type": "string", "enum": ["reinforcing", "balancing", "generic"]},
+        "loopDirection": {"type": "string", "enum": ["clockwise", "counterclockwise"]},
+        "loopName": {"type": "string"},
+        "loopSerial": {"type": "integer", "minimum": 0},
+        "chartData": {"$ref": "#/$defs/chartData"},
+        "parameterPanelData": {"$ref": "#/$defs/parameterPanelData"}
+      },
+      "allOf": [
+        {"if": {"properties": {"kind": {"const": "stock"}}}, "then": {"required": ["displayName", "equation", "initialEquation"]}},
+        {"if": {"properties": {"kind": {"const": "variable"}}}, "then": {"required": ["displayName", "equation"]}},
+        {"if": {"properties": {"kind": {"const": "flow"}}}, "then": {"required": ["displayName", "equation", "flowEndpoints"]}},
+        {"if": {"properties": {"kind": {"const": "lookup"}}}, "then": {"required": ["displayName", "lookupAlternatives"]}},
+        {"if": {"properties": {"kind": {"const": "data"}}}, "then": {"required": ["displayName", "equation", "dataInterpolation", "rawSeries"]}},
+        {"if": {"properties": {"kind": {"const": "connector"}}}, "then": {"required": ["from", "to", "polarity", "delayMark"]}},
+        {"if": {"properties": {"kind": {"const": "comment"}}}, "then": {"required": ["content"]}},
+        {"if": {"properties": {"kind": {"const": "loop"}}}, "then": {"required": ["loopKind", "loopDirection", "loopName"]}},
+        {"if": {"properties": {"kind": {"const": "chart"}}}, "then": {"required": ["chartData"]}},
+        {"if": {"properties": {"kind": {"const": "parameter_panel"}}}, "then": {"required": ["parameterPanelData"]}}
+      ],
+      "additionalProperties": false
+    },
+    "route": {
+      "type": "object",
+      "properties": {
+        "mode": {"type": "string", "enum": ["straight", "orthogonal", "bezier"]},
+        "manual": {"type": "boolean"},
+        "locked": {"type": "boolean"},
+        "controlPoints": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["x", "y", "automatic"],
+            "properties": {
+              "x": {"type": "number"}, "y": {"type": "number"}, "automatic": {"type": "boolean"}
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "projection": {
+      "type": "object",
+      "required": ["viewId", "elementId", "x", "y", "layerId"],
+      "properties": {
+        "viewId": {"$ref": "#/$defs/id"},
+        "elementId": {"$ref": "#/$defs/id"},
+        "x": {"type": "number"},
+        "y": {"type": "number"},
+        "layerId": {"$ref": "#/$defs/id"},
+        "fontFamily": {"type": "string"},
+        "fontPointSize": {"type": "integer"},
+        "route": {"$ref": "#/$defs/route"}
+      },
+      "additionalProperties": false
+    },
+    "newProjection": {
+      "type": "object",
+      "required": ["viewId", "x", "y", "layerId"],
+      "properties": {
+        "viewId": {"$ref": "#/$defs/id"},
+        "x": {"type": "number"},
+        "y": {"type": "number"},
+        "layerId": {"$ref": "#/$defs/id"},
+        "fontFamily": {"type": "string"},
+        "fontPointSize": {"type": "integer"},
+        "route": {"$ref": "#/$defs/route"}
+      },
+      "additionalProperties": false
+    },
+    "distribution": {
+      "type": "object",
+      "required": ["kind", "parameters"],
+      "properties": {
+        "kind": {"type": "string", "enum": ["fixed", "uniform", "normal", "lognormal", "exponential", "gamma", "weibull", "beta", "triangular", "pareto", "bounded_power_law", "binomial", "negative_binomial", "poisson", "frequency_table", "ecdf", "piecewise_pdf"]},
+        "parameters": {"type": "array", "items": {"type": "number"}},
+        "table": {
+          "type": "object",
+          "required": ["source"],
+          "properties": {
+            "source": {"type": "string", "enum": ["inline", "lookup"]},
+            "x": {"$ref": "#/$defs/numberArray"},
+            "y": {"$ref": "#/$defs/numberArray"},
+            "nameKey": {"$ref": "#/$defs/nameKey"}
+          },
+          "allOf": [
+            {"if": {"properties": {"source": {"const": "inline"}}}, "then": {"required": ["x", "y"]}},
+            {"if": {"properties": {"source": {"const": "lookup"}}}, "then": {"required": ["nameKey"]}}
+          ],
+          "additionalProperties": false
+        },
+        "truncateMinimum": {"$ref": "#/$defs/nullableNumber"},
+        "truncateMaximum": {"$ref": "#/$defs/nullableNumber"}
+      },
+      "additionalProperties": false
+    },
+    "monteCarloSettings": {
+      "type": "object",
+      "required": ["sampleCount", "parameters", "lookupParameters"],
+      "properties": {
+        "sampleCount": {"type": "integer", "minimum": 1},
+        "parameters": {"type": "object", "additionalProperties": {"$ref": "#/$defs/distribution"}},
+        "lookupParameters": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": {
+              "kind": {"type": "string", "enum": ["fixed", "weighted"]},
+              "choiceKey": {"type": "string"},
+              "choices": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["choiceKey", "weight"],
+                  "properties": {"choiceKey": {"type": "string"}, "weight": {"type": "number", "minimum": 0}},
+                  "additionalProperties": false
+                }
+              }
+            },
+            "allOf": [
+              {"if": {"properties": {"kind": {"const": "fixed"}}}, "then": {"required": ["choiceKey"]}},
+              {"if": {"properties": {"kind": {"const": "weighted"}}}, "then": {"required": ["choices"]}}
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "macroSignature": {
+      "type": "object",
+      "required": ["nameKey", "parameterCount", "outputCount"],
+      "properties": {
+        "nameKey": {"$ref": "#/$defs/nameKey"},
+        "parameterCount": {"type": "integer", "minimum": 0},
+        "outputCount": {"type": "integer", "minimum": 1}
+      },
+      "additionalProperties": false
+    },
+    "macro": {
+      "type": "object",
+      "required": ["displayName", "parameters", "equations", "outputs"],
+      "properties": {
+        "displayName": {"type": "string", "minLength": 1},
+        "parameters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["displayName", "defaultEquation"],
+            "properties": {"displayName": {"type": "string"}, "defaultEquation": {"type": "string"}},
+            "additionalProperties": false
+          }
+        },
+        "equations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["displayName", "equation"],
+            "properties": {"displayName": {"type": "string"}, "equation": {"type": "string"}},
+            "additionalProperties": false
+          }
+        },
+        "outputs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["displayName"],
+            "properties": {"displayName": {"type": "string"}},
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "assertion": {
+      "type": "object",
+      "required": ["displayName", "enabled", "precondition", "consequences"],
+      "properties": {
+        "displayName": {"type": "string", "minLength": 1},
+        "enabled": {"type": "boolean"},
+        "precondition": {"type": "string"},
+        "consequences": {"type": "array", "minItems": 1, "items": {"type": "string"}}
+      },
+      "additionalProperties": false
+    },
+    "runSummary": {
+      "type": "object",
+      "required": ["nameKey", "array"],
+      "properties": {
+        "nameKey": {"type": "string"},
+        "array": {"type": "boolean"},
+        "count": {"type": "integer", "minimum": 0},
+        "finalValue": {"$ref": "#/$defs/nullableNumber"},
+        "minimum": {"$ref": "#/$defs/nullableNumber"},
+        "maximum": {"$ref": "#/$defs/nullableNumber"},
+        "mean": {"$ref": "#/$defs/nullableNumber"}
+      },
+      "additionalProperties": false
+    },
+    "distributionStatistics": {
+      "type": "object",
+      "required": ["count", "mean", "standardDeviation", "standardError", "minimum", "p05", "p25", "p50", "p75", "p95", "maximum"],
+      "properties": {
+        "count": {"type": "integer", "minimum": 0},
+        "mean": {"type": "number"}, "standardDeviation": {"type": "number"}, "standardError": {"type": "number"},
+        "minimum": {"type": "number"}, "p05": {"type": "number"}, "p25": {"type": "number"},
+        "p50": {"type": "number"}, "p75": {"type": "number"}, "p95": {"type": "number"}, "maximum": {"type": "number"}
+      },
+      "additionalProperties": false
+    },
+    "namedNode": {
+      "type": "object",
+      "required": ["nameKey", "displayName"],
+      "properties": {"nameKey": {"type": "string"}, "displayName": {"type": "string"}},
+      "additionalProperties": false
+    },
+    "causalNode": {
+      "type": "object",
+      "required": ["elementId", "cycle", "children"],
+      "properties": {
+        "elementId": {"$ref": "#/$defs/id"},
+        "nameKey": {"type": "string"},
+        "displayName": {"type": "string"},
+        "cycle": {"type": "boolean"},
+        "children": {"type": "array", "items": {"$ref": "#/$defs/causalNode"}}
+      },
+      "additionalProperties": false
+    },
+    "lookupChoice": {
+      "type": "object",
+      "required": ["lookupNameKey", "choiceKey", "choiceDisplayName"],
+      "properties": {
+        "lookupNameKey": {"type": "string"}, "choiceKey": {"type": "string"}, "choiceDisplayName": {"type": "string"}
+      },
+      "additionalProperties": false
+    },
+    "sensitivityTarget": {
+      "type": "object",
+      "required": ["targetNameKey", "targetName", "status", "bars", "choiceBars", "issues"],
+      "properties": {
+        "targetNameKey": {"type": "string"},
+        "targetName": {"type": "string"},
+        "status": {"$ref": "#/$defs/runStatus"},
+        "bars": {"type": "array", "items": {"type": "object"}},
+        "choiceBars": {"type": "array", "items": {"type": "object"}},
+        "issues": {"$ref": "#/$defs/issues"}
+      },
+      "additionalProperties": false
+    }
+  }
+}

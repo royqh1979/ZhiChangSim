@@ -1,6 +1,6 @@
 # AI 领域 Help、工具 Schema 与可发现性设计
 
-状态：阶段 A 已实现并通过 Release/Debug 各 63/63 回归；阶段 B 待实施。目标是让未预读项目内部设计的 AI 也能通过 MCP 自发现元素、公式和分析语义，再经示例与校验闭环正确建模。当前 modeling skill 只描述工作流程；`McpServer::emptySchema()` 仍返回通用 object，不能承担工具契约。人类文档与 AI Help 不强求 prose 相同，人类站点见 [双语离线文档与 Help 入口](user-documentation.md)。
+状态：阶段 A/B 均已实现，专项、真实 MCP Schema 校验及 Release/Debug 各 63/63 全量回归通过。目标是让未预读项目内部设计的 AI 也能通过 MCP 自发现元素、公式和分析语义，再经示例与校验闭环正确建模。当前 modeling skill 只描述工作流程；`McpServer::emptySchema()` 仍返回通用 object，不能承担工具契约。人类文档与 AI Help 不强求 prose 相同，人类站点见 [双语离线文档与 Help 入口](user-documentation.md)。
 
 ## 1. 四层职责
 
@@ -135,6 +135,6 @@ Skill 只增加以下规则，不复制整本手册：
 - MCP：legacy initialize 与现代 server/discover 后均能 list/get，结构化错误、stdout 纯净、页大小和工具总数正确。
 - Schema（阶段 B）：所有工具唯一且有非空契约，共享 `$defs` 可解析；代表性合法请求实际成功，缺字段/错误枚举实际失败，不能只验证 JSON 文件语法。
 - Profile：记录嵌入主题数/字符数、首次索引耗时、1000 次 query、1000 次分页读取、峰值分配和重复解析计数；首次索引之后不得每次重读全部文件。Release 直接运行，随后按项目门禁执行 Release/Debug 回归。
-- 人类站点字体、导航和安装器语言不属于 AiHelpLibrary 测试，分别由文档站点和 MSI 验收覆盖。
+- 人类站点字体、导航和安装器语言不属于 AiHelpLibrary 测试，分别由文档站点和 NSIS 验收覆盖。
 
 非目标：任意文件/网络检索、AI 自动执行 Help 中的代码、MCP Sampling、由大模型生成工具 Schema、让人类 prose 与 AI prose 逐句一致。实现完成后停止等待审核，不自动提交、合并或推送。

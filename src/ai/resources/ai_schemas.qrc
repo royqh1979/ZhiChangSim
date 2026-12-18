@@ -1,0 +1,34 @@
+<RCC>
+    <qresource prefix="/ai-schemas">
+        <file alias="common.json">../schemas/common.json</file>
+        <file alias="tools.json">../schemas/tools.json</file>
+        <file alias="tools/list_help_topics.json">../schemas/tools/list_help_topics.json</file>
+        <file alias="tools/get_help.json">../schemas/tools/get_help.json</file>
+        <file alias="tools/create_document.json">../schemas/tools/create_document.json</file>
+        <file alias="tools/open_document.json">../schemas/tools/open_document.json</file>
+        <file alias="tools/describe_document.json">../schemas/tools/describe_document.json</file>
+        <file alias="tools/list_elements.json">../schemas/tools/list_elements.json</file>
+        <file alias="tools/get_element.json">../schemas/tools/get_element.json</file>
+        <file alias="tools/edit_document.json">../schemas/tools/edit_document.json</file>
+        <file alias="tools/validate_document.json">../schemas/tools/validate_document.json</file>
+        <file alias="tools/save_document.json">../schemas/tools/save_document.json</file>
+        <file alias="tools/close_document.json">../schemas/tools/close_document.json</file>
+        <file alias="tools/run_simulation.json">../schemas/tools/run_simulation.json</file>
+        <file alias="tools/list_runs.json">../schemas/tools/list_runs.json</file>
+        <file alias="tools/describe_run.json">../schemas/tools/describe_run.json</file>
+        <file alias="tools/get_run_series.json">../schemas/tools/get_run_series.json</file>
+        <file alias="tools/delete_run.json">../schemas/tools/delete_run.json</file>
+        <file alias="tools/run_monte_carlo.json">../schemas/tools/run_monte_carlo.json</file>
+        <file alias="tools/describe_monte_carlo.json">../schemas/tools/describe_monte_carlo.json</file>
+        <file alias="tools/get_monte_carlo_cases.json">../schemas/tools/get_monte_carlo_cases.json</file>
+        <file alias="tools/delete_monte_carlo.json">../schemas/tools/delete_monte_carlo.json</file>
+        <file alias="tools/run_sensitivity.json">../schemas/tools/run_sensitivity.json</file>
+        <file alias="tools/describe_sensitivity.json">../schemas/tools/describe_sensitivity.json</file>
+        <file alias="tools/delete_sensitivity.json">../schemas/tools/delete_sensitivity.json</file>
+        <file alias="tools/analyze_causes.json">../schemas/tools/analyze_causes.json</file>
+        <file alias="tools/analyze_causal_chain.json">../schemas/tools/analyze_causal_chain.json</file>
+        <file alias="tools/analyze_loops.json">../schemas/tools/analyze_loops.json</file>
+        <file alias="tools/check_units.json">../schemas/tools/check_units.json</file>
+        <file alias="tools/render_model_image.json">../schemas/tools/render_model_image.json</file>
+    </qresource>
+</RCC>

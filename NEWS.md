@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- AI `tools/list` 现为全部 28 个工具提供独立 JSON Schema 2020-12 input/output 契约：统一注册表内嵌共享 `$defs`、必填字段、枚举和 28 个示例，完整描述 13 类原子编辑及 Run/Monte Carlo/Sensitivity/模型解释/渲染结果；删除通用空 Schema 占位。提供静态规范校验和真实 MCP 全工具响应校验，不改变既有合法调用和业务校验职责。
 - AI 应用新增 `list_help_topics` 与 `get_help`：16 个中英文精简主题内嵌于 `zhichangsim-ai`，支持关键词目录、相关工具/示例、12000 字符 Markdown 块分页和绑定版本/主题/语言的游标；覆盖全部核心注册函数名、非法参数与失效游标诊断，Help 不需要文档句柄且不修改 Document、Run 或 revision。Modeling skill 增加陌生概念先查 Help 的工作流。
 - 新增 MinGW 静态 Windows MSI 构建脚本：使用显式 MinGW、静态 Qt 5、WiX v3 与 Pandoc 工具链构建 GUI/AI Release，检查真实 PE 运行时依赖，并通过统一 CMake install/CPack 配置生成含两个应用、LICENSE、开始菜单快捷方式、中英文离线指南、正式 examples/伴生数据和通用 modeling skill 的 MSI。
 - Help 新增 User Guide（F1）与 Modeling Language Reference：按当前已生效界面语言打开本地离线 HTML；指南直接使用随包 examples，参考手册覆盖模型元素、公式、参数、数组、Lookup/Data、单位、时间、状态/求解器、随机、宏、Assertions 和完整函数目录，缺失或打开失败提供明确诊断。

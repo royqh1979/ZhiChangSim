@@ -1,0 +1,42 @@
+{
+  "input": {
+    "type": "object", "required": ["documentId", "experimentId"],
+    "properties": {
+      "documentId": {"$ref": "#/$defs/documentId"}, "experimentId": {"type": "string", "minLength": 1},
+      "offset": {"type": "integer", "minimum": 0, "default": 0},
+      "pageSize": {"type": "integer", "minimum": 1, "maximum": 200, "default": 100}
+    },
+    "additionalProperties": false,
+    "examples": [{"documentId": "doc_example", "experimentId": "mc_example", "offset": 0, "pageSize": 100}]
+  },
+  "output": {
+    "type": "object",
+    "anyOf": [
+      {
+        "type": "object", "required": ["protocolVersion", "offset", "nextOffset", "items"],
+        "properties": {
+          "protocolVersion": {"const": "qds.ai-simulation/v1"}, "offset": {"type": "integer", "minimum": 0},
+          "nextOffset": {"$ref": "#/$defs/nullableInteger"},
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["caseIndex", "status", "caseRunSeed", "values", "lookupChoices", "targets", "issues"],
+              "properties": {
+                "caseIndex": {"type": "integer", "minimum": 0}, "status": {"$ref": "#/$defs/runStatus"},
+                "caseRunSeed": {"$ref": "#/$defs/seed"},
+                "values": {"type": "object", "additionalProperties": {"type": "number"}},
+                "lookupChoices": {"type": "array", "items": {"$ref": "#/$defs/lookupChoice"}},
+                "targets": {"type": "object", "additionalProperties": {"$ref": "#/$defs/nullableNumber"}},
+                "issues": {"$ref": "#/$defs/issues"}
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      {"$ref": "#/$defs/errorResponse"}
+    ]
+  }
+}
