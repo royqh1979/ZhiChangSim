@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DiagramScene.h"
+#include "Documentation.h"
 #include "RecentFiles.h"
 #include <core/Validation.h>
 #include <io/DocumentFile.h>
@@ -137,6 +138,7 @@ private:
     void showCausalChainDialog(CausalChainDialog *dialog);
     void showLoopAnalysisDialog(LoopAnalysisDialog *dialog);
     void openAppSettings();
+    void showDocumentation(DocumentationKind kind);
     void showAbout();
     void applyAppearanceSettings(const AppearanceSettings &settings);
     void setAutoSaveEnabled(bool enabled);

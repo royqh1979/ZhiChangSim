@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 新增 MinGW 静态 Windows MSI 构建脚本：使用显式 MinGW、静态 Qt 5、WiX v3 与 Pandoc 工具链构建 GUI/AI Release，检查真实 PE 运行时依赖，并通过统一 CMake install/CPack 配置生成含两个应用、LICENSE、开始菜单快捷方式、中英文离线指南、正式 examples/伴生数据和通用 modeling skill 的 MSI。
+- Help 新增 User Guide（F1）与 Modeling Language Reference：按当前已生效界面语言打开本地离线 HTML；指南直接使用随包 examples，参考手册覆盖模型元素、公式、参数、数组、Lookup/Data、单位、时间、状态/求解器、随机、宏、Assertions 和完整函数目录，缺失或打开失败提供明确诊断。
 - 现有 `zhichangsim-ai` 新增 `render_model_image`：将当前 Document 的指定 View/元素集合静态输出为工作区内 PNG/JPEG，保留 Layer、Route、极性、Loop、Chart 静态图框和 Parameter Panel；GUI/AI 共用 QtGui 绘制库，支持尺寸/像素限制、等比例 fit 和原子写入，不输出结果图、不修改 dirty/QDS。
 - AI 应用新增 Sensitivity 与模型解释工具：数值/Lookup 分类情景共享 Run 并返回五种指标；Causes/Uses 树、最短因果链、Loop 路径/极性和 Units Issue 均以 nameKey 结构化输出，支持存储结果查询与删除，不依赖 GUI 选择或图表。
 - AI 应用新增 Monte Carlo 分布计算：复用 QDS 数值/Lookup 分布配置和共享 Plan/外部分析快照，支持样本数与种子覆盖、成功/失败 Case 统计、最终值统计、Time bands 和 Cases 分页；固定种子可复现，不执行基准 Run，查询不重跑实验。
@@ -49,7 +51,7 @@
 - MDL 导入兼容整个方程右侧的 `GAME(expression)`：普通仿真按 expression 计算；支持 `GAME(INTEG(...))`，嵌套、嵌入式、数组和 Data GAME 明确拒绝。GAME 不再生成逐元素 Interactive 权限，全部合法标量均可在交互式仿真中直接修改当前值。
 - 修复 Qt 5.15.2/Linux 构建中 `QVector<SimulationRun>::prepend` 触发私有默认构造，以及 EntityId 写入 QVariant、QByteArray 数字转换的重载歧义，保持 Run 不可变约束、ID 和结果顺序不变。
 - 新增 Help → About ZhiChangSim 模态对话框，复用统一应用版本元数据，展示 Qt 运行时版本、项目主页与只读 GPL v3 说明，支持 Close、Escape 和窗口关闭。
-- 应用基础版本设为 1.0.0，Git 构建自动附加提交数构建号；主窗口标题显示完整版本，Windows 可执行文件写入一致的 FileVersion/ProductVersion，后续 About 对话框复用同一版本元数据。
+- 应用基础版本设为 0.9.0，Git 构建自动附加提交数构建号；主窗口标题显示完整版本，Windows 可执行文件写入一致的 FileVersion/ProductVersion，后续 About 对话框复用同一版本元数据。
 - Simulation Settings 与 App Settings 的每个配置控件均新增静态 tooltip，说明用途、默认值、关键约束和生效时机，中文界面同步提供翻译。
 - 新增交互式仿真界面：全部无维度 Stock/Variable/Flow 均可直接编辑当前值；主 Simulation 菜单/工具栏提供带独立图标的开关，专用步进工具栏默认隐藏并随会话在新一行显示，提供 Backward/Forward/Forward to End、相邻步数输入、当前步/总步数和独立前进到结束图标。画布在不扩大原元素轮廓的情况下以同字号持续显示全部标量当前值，统一使用普通实体颜色并支持就地 Textbox 精确输入；Run results 显示活动分支及 Results/Edit history 页，终点可保存含编辑日志的 Snapshot。
 - 普通 Run 和每个成功 Live 结果在当前 View 没有 Graph 画布对象时自动打开 Run results，即使用户此前关闭也会重新打开；自动位置避开活动 Slider。Interactive 因画布直接显示当前值而不自动弹出结果对话框。

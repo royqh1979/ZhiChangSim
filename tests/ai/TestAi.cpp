@@ -1,5 +1,6 @@
 #include <AiDocumentService.h>
 #include <AiJson.h>
+#include <AppVersion.h>
 #include <core/simulation/Simulation.h>
 
 #include <QImage>
@@ -169,6 +170,8 @@ void TestAi::mcpEditingLifecycle()
                 {QStringLiteral("capabilities"), QJsonObject {}}, {QStringLiteral("clientInfo"), QJsonObject {}}}));
         QVERIFY(!response.isEmpty());
         QVERIFY(response.contains(QStringLiteral("result")));
+        QCOMPARE(response.value(QStringLiteral("result")).toObject().value(QStringLiteral("serverInfo"))
+            .toObject().value(QStringLiteral("version")).toString(), QStringLiteral(QDS_APPLICATION_VERSION));
         response = processRequest(process, mcpCall(2, QStringLiteral("tools/list"), {}, modern));
         QCOMPARE(response.value(QStringLiteral("result")).toObject().value(QStringLiteral("tools")).toArray().size(), 26);
         response = processRequest(process, mcpCall(3, QStringLiteral("tools/call"), {

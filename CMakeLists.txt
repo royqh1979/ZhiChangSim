@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(ZhiChangSim VERSION 1.0.0 LANGUAGES CXX)
+project(ZhiChangSim VERSION 0.9.0 LANGUAGES CXX)
 
 set(QDS_VERSION_BUILD "")
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git")
@@ -46,6 +46,8 @@ endif()
 option(QDS_ENABLE_XMILE_CORPUS_TESTS "Validate all SDXorg XMILE models during testing" OFF)
 option(QDS_PROFILE_EXPERIMENT_TIMING "Instrument experiment matrix, run and summary phases" OFF)
 
+configure_file(src/app/AppVersion.h.in src/app/AppVersion.h @ONLY)
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -70,6 +72,7 @@ add_subdirectory(src/render)
 add_subdirectory(src/analysis)
 add_subdirectory(src/ai)
 add_subdirectory(src/app)
+include(cmake/ZhiChangSimPackaging.cmake)
 
 include(CTest)
 if(BUILD_TESTING)

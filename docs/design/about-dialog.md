@@ -9,7 +9,7 @@
 ## 2. 入口与生命周期
 
 - 主菜单末尾新增 `Help`，顺序固定为 File、Edit、View、Model、Simulation、Tools、Help。
-- Help 中首版只有 `About ZhiChangSim...`，对象名 `aboutAction`；不新增工具栏按钮或默认快捷键。
+- Help 当前依次为 User Guide、Modeling Language Reference、分隔符和 `About ZhiChangSim...`；About 对象名为 `aboutAction`，位于分隔符之后，不新增工具栏按钮或 About 默认快捷键。文档入口见 [中英文用户指南、参考手册与 Help 入口](user-documentation.md)。
 - Action 使用 `QAction::AboutRole`，在 macOS 可遵循系统 About 位置，Windows 保持 Help 菜单入口。
 - 点击后以 MainWindow 为 parent 创建栈上模态 `AboutDialog` 并执行；关闭返回后自动析构，不在 MainWindow 保存长期指针，也不加入 Panels/Toolbars 或布局持久化。
 - About 不修改 Document、选择、Lock、undo/redo、Run、QSettings 或仿真会话。
