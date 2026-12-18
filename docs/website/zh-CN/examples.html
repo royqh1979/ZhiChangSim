@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#f7f2e8">
+    <meta name="description" content="通过 15 个真实 QDS 示例学习知常仿真，涵盖订阅服务反馈、库存与劳动力、参数交互、分布、外部数据、数组和断言。">
+    <title>示例 — 从真实模型开始 | 知常仿真</title>
+    <link rel="icon" href="../assets/brand.svg" type="image/svg+xml"><link rel="alternate" hreflang="en" href="../examples.html"><link rel="alternate" hreflang="zh-CN" href="./examples.html"><link rel="stylesheet" href="../styles.css"><script src="../script.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主要内容</a>
+<header class="site-header"><nav class="nav container" aria-label="主导航">
+    <a class="brand" href="./index.html" aria-label="知常仿真首页"><img src="../assets/brand.svg" width="45" height="45" alt=""><span><span class="brand-name">知常仿真</span><span class="brand-subtitle">ZHICHANGSIM</span></span></a>
+    <button class="nav-toggle" type="button" aria-label="展开或收起导航" aria-expanded="false" aria-controls="nav-links"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
+    <div class="nav-links" id="nav-links"><a href="./index.html">首页</a><a href="./modeling.html">建模与分析</a><a href="./examples.html" aria-current="page">示例</a><a href="../docs/zh-CN/index.html">文档</a><a href="./ai.html">AI 与自动化</a><a href="./project.html">项目与平台</a><a class="nav-github" href="https://github.com/royqh1979/ZhiChangSim" target="_blank" rel="noopener noreferrer">GitHub</a><a class="language-link" data-language-switch href="../examples.html" lang="en" hreflang="en">English</a></div>
+</nav></header>
+<main id="main">
+    <section class="hero page-hero"><div class="container hero-grid">
+        <div class="hero-copy"><div class="eyebrow">示例 / 15 个完整 QDS 模型</div><h1>从一个能理解的业务情境开始。</h1><p class="hero-lead">空白画布很难说明建模选择为什么重要。这些示例先提出业务问题，再给出完整模型和观察重点。用知常仿真打开文件，并跟随相应指南操作即可。</p></div>
+        <aside class="page-aside"><strong>两条主要学习路径</strong><p>用订阅服务理解定性反馈，用 Workforce–Inventory 理解定量动态，都不必从零建模。</p></aside>
+    </div></section>
+
+    <section class="section" aria-labelledby="subscription-title"><div class="container editorial-grid">
+        <div class="editorial-copy"><span class="example-tag">定性分析 / CLD</span><h2 id="subscription-title">订阅服务的增长，为什么可能自己放缓？</h2><p>现有客户带来推荐，客户增加也会提高服务负载。响应时间经过延迟后影响满意度和推荐。两条反馈回路共享同一段增长路径。</p><ul><li>读懂正负连接线和延迟记号。</li><li>用草图回路分析找到一条正反馈和一条负反馈。</li><li>切换到方程来源，理解纯 CLD 的结果为何为空。</li></ul><div class="example-actions"><a class="button button-primary" href="../examples/cld-subscription-service.qds" download>下载 CLD 模型</a><a class="text-link" href="../docs/zh-CN/index.html">打开完整入门</a></div></div>
+        <figure class="editorial-media"><img src="../assets/cld-subscription-zh-CN.png" width="2468" height="1761" alt="订阅服务系统循环图，包含推荐增长与服务压力两条回路" loading="lazy"><figcaption class="figure-caption"><span>不点击 Run，也能通过草图回路分析检查这张图实际表达的反馈。</span></figcaption></figure>
+    </div></section>
+
+    <section class="section section-tint" aria-labelledby="workforce-title"><div class="container editorial-grid reverse">
+        <div class="editorial-copy"><span class="example-tag">定量分析 / SFD</span><h2 id="workforce-title">第 20 个月销售上升后，会发生什么？</h2><p>销售从每月 100 增至 150。生产尚未跟上时库存先下降，招聘则逐步调整劳动力。值得观察的是完整调整路径：初始缺口、过度修正、振荡和逐渐收敛。</p><ul><li>运行模型，对照 Inventory 与 Workforce。</li><li>在 Live 中调整生产率、库存覆盖和调整时间。</li><li>比较 Run、追踪原因、检查回路与单位，再尝试敏感性和已保存的 Monte Carlo 配置。</li></ul><div class="example-actions"><a class="button button-primary" href="../examples/workforce-inventory.qds" download>下载 Workforce–Inventory</a><a class="text-link" href="../docs/zh-CN/index.html">打开完整入门</a></div></div>
+        <figure class="editorial-media"><img src="../assets/causal-analysis-zh-CN.png" width="2468" height="1761" alt="Workforce–Inventory 因果分析展示库存的生产率、生产、销售与人员调整原因" loading="lazy"><figcaption class="figure-caption"><span>同一定量模型可继续进入因果分析，不必另建一套解释模型。</span></figcaption></figure>
+    </div></section>
+
+    <section class="section" aria-labelledby="teacup-title"><div class="container editorial-grid">
+        <div class="editorial-copy"><span class="example-tag">第一次参数实验</span><h2 id="teacup-title">加热与散热，如何共同塑造冷却曲线？</h2><p>Teacup 适合低负担地学习参数控制。调整初始温度、室温、加热速率或特征时间，Live 会重算轨迹；值得保留的结果可以建立快照。</p><ul><li>尝试元素 Slider 和集中参数面板。</li><li>在画布图表上比较命名 Run。</li><li>在同一个业务问题下切换 Euler 与 RK4。</li></ul><div class="example-actions"><a class="button button-primary" href="../examples/teacup.qds" download>下载 Teacup</a><a class="text-link" href="../docs/zh-CN/index.html">阅读 Live 与 Slider</a></div></div>
+        <figure class="editorial-media figure-stack"><img src="../assets/canvas-workspace-zh-CN.png" width="2468" height="1761" alt="Teacup 模型、四个参数滑块和两条 Run 曲线组成的工作区" loading="lazy"><img src="../assets/parameter-slider-zh-CN.png" width="2468" height="1761" alt="选中 Characteristic Time 后显示在元素附近的参数滑块" loading="lazy"><figcaption class="figure-caption"><span>既可使用集中参数面板，也可在元素附近调整 Slider；模型结构与 Run 对比仍共享一个视图。</span></figcaption></figure>
+    </div></section>
+
+    <section class="section section-light" aria-labelledby="assertion-title"><div class="container editorial-grid reverse">
+        <div class="editorial-copy"><span class="example-tag">业务约束</span><h2 id="assertion-title">需求突破库存规则时，会怎样？</h2><p>模型声明库存非负边界和最低服务库存条件。默认 Run 满足约束；把 Demand 提高到 20，服务库存断言会在具体时点失败，产生诊断和失败 Run。</p><ul><li>运行前开启断言检查。</li><li>查看诊断并定位相应断言。</li><li>编辑前置条件和断言后件，同时区分断言与单位检查。</li></ul><div class="example-actions"><a class="button button-primary" href="../examples/assertion-checking.qds" download>下载断言示例</a><a class="text-link" href="../docs/zh-CN/index.html">阅读仿真断言</a></div></div>
+        <figure class="editorial-media figure-stack"><img src="../assets/assertion-checking-zh-CN.png" width="2469" height="1761" alt="断言示例中库存持续下降，模型检查面板显示最低服务库存约束违例" loading="lazy"><img src="../assets/assertion-editor-zh-CN.png" width="2469" height="1761" alt="断言编辑器中设置 Nonnegative inventory 的前置条件和断言后件 Inventory 大于等于零" loading="lazy"><figcaption class="figure-caption"><span>在编辑器中明确业务条件；违例诊断则保留发生时间、断言和失败原因，不会静默当作成功结果。</span></figcaption></figure>
+    </div></section>
+
+    <section class="section section-tint" aria-labelledby="more-title"><div class="container">
+        <div class="section-heading"><div class="kicker">带着具体建模问题继续</div><h2 id="more-title">另外 11 个完整模型。</h2><p class="section-intro">每个链接都是真实 QDS 文件。高级函数的准确语义以建模语言参考为准，何时使用、如何判断结果则见用户指南。</p></div>
+        <ul class="model-list">
+            <li class="model-item"><h3>查表需求</h3><p>比较命名非线性需求表、政策阶跃、随机扰动和分类情景。</p><a href="../examples/lookup-demand.qds" download>lookup-demand.qds ↓</a></li>
+            <li class="model-item"><h3>需求分布</h3><p>用经验分布、频数表和分段概率密度表达补货需求。</p><a href="../examples/demand-distributions.qds" download>demand-distributions.qds ↓</a></li>
+            <li class="model-item"><h3>外部销售数据</h3><p>读取 CSV 观测，保留缺失数据，并生成逐 Run 的派生序列。</p><a href="../examples/external-sales.qds" download>external-sales.qds ↓</a></li>
+            <li class="model-item"><h3>供应链</h3><p>观察生产延迟与出货平滑如何改变订单冲击后的库存响应。</p><a href="../examples/supply-chain.qds" download>supply-chain.qds ↓</a></li>
+            <li class="model-item"><h3>市场分配</h3><p>比较有限供给在不同优先级地区之间的两种分配路径。</p><a href="../examples/market-allocation.qds" download>market-allocation.qds ↓</a></li>
+            <li class="model-item"><h3>财务投资</h3><p>检查折现现金流、等价财期值和投资回报。</p><a href="../examples/financial-investment.qds" download>financial-investment.qds ↓</a></li>
+            <li class="model-item"><h3>资产折旧</h3><p>用五财期计划管理年龄层资产，观察逐期折旧。</p><a href="../examples/asset-depreciation.qds" download>asset-depreciation.qds ↓</a></li>
+            <li class="model-item"><h3>宏汇总</h3><p>用多输出宏汇总三条产线的总产量、最低值和最高值。</p><a href="../examples/macro-reporting.qds" download>macro-reporting.qds ↓</a></li>
+            <li class="model-item"><h3>数组操作</h3><p>对公司收入排序、排名和重排，并处理分地区批次。</p><a href="../examples/array-operations.qds" download>array-operations.qds ↓</a></li>
+            <li class="model-item"><h3>矩阵分析</h3><p>计算独立与批量逆矩阵，明确维度和批次含义。</p><a href="../examples/matrix-analysis.qds" download>matrix-analysis.qds ↓</a></li>
+            <li class="model-item"><h3>市场均衡</h3><p>探索合法代数联立组和受限残差求根问题。</p><a href="../examples/market-equilibrium.qds" download>market-equilibrium.qds ↓</a></li>
+        </ul>
+        <div class="doc-note">外部销售数据示例需要同时下载 <a class="text-link" href="../examples/external-sales.csv" download>external-sales.csv</a>，并将它与 QDS 文件放在同一目录。数组示例会完整参与计算；当前界面仅对逐元素结果的展示有所限制。</div>
+    </div></section>
+</main>
+<footer class="site-footer"><div class="container"><div class="footer-top"><div><a class="brand" href="./index.html"><img src="../assets/brand.svg" width="45" height="45" alt=""><span><span class="brand-name">知常仿真</span><span class="brand-subtitle">ZHICHANGSIM</span></span></a><p class="footer-tagline">让系统结构清晰可见，让动态行为可以接受检验。</p></div><div class="footer-groups"><div class="footer-group"><strong>资源</strong><a href="../docs/zh-CN/index.html">文档</a></div><div class="footer-group"><strong>开放项目</strong><a href="https://github.com/royqh1979/ZhiChangSim" target="_blank" rel="noopener noreferrer">GitHub</a><a href="./project.html">项目与平台</a></div><div class="footer-group"><strong>友情链接</strong><a class="friendly-link" href="https://royqh.net/redpandacpp" target="_blank" rel="noopener noreferrer">小熊猫C++</a></div></div></div><div class="footer-bottom"><span>© <span data-year>2026</span> ZhiChangSim contributors</span><span>结构 → 行为 → 理解</span></div></div></footer>
+</body>
+</html>

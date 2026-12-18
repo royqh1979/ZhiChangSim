@@ -54,7 +54,7 @@
 - 画布名称与交互式当前值统一为单选后单击文字进入编辑，提供手型光标提示，并使用 Qt 的距离/时间阈值区分拖动；不保留独立双击分支。当前值 Textbox 使用支持科学计数法的 QDoubleValidator 过滤非数值输入，提交时仍检查完整有限数值。Esc 由各编辑器或画布操作自行处理，Select 与仿真 Cancel 均不注册 Esc。
 - 选中元素的轮廓外名称和当前值现在使用选中色，覆盖 Flow 名称/数值及普通 Variable 的外部当前值；Stock 名称和轮廓内文字保持实体色。
 - 画布 Chart、Slider 面板及其它非模型图元现在直接执行 Remove from View，不再显示 Delete from Model 选择或受全局删除偏好影响；模型元素删除规则和 undo/redo 不变。
-- 新增 `docs/website/` 中英文静态官方网站：浅色高科技响应式布局，展示真实编辑与 Live/Run 折线图截图，支持桌面/移动导航、语言切换和 reduced-motion，无外部资源依赖。
+- 重写 `docs/website/` 为中英文各五个展示页并直连完整文档的多页面官方网站：沿用“知 + C”图标的宣纸米白、墨黑与朱砂视觉，以 CLD 定性分析和存量—流量定量仿真双入口组织 Home、Modeling、Examples、Documentation、AI 与 Project；首页真实截图 Carousel、移动导航、键盘操作和 reduced-motion 完整；所有展示页提供页眉 GitHub 与小熊猫C++友情链接。Project 页集中说明 Windows 64 位 NSIS 安装器、macOS/Linux 源码构建路径、构建要求与 CI 验证边界，中文示例模型标题全部本地化。Documentation 直接复用 MkDocs 完整 User Guide 与 Modeling Language Reference，新增可重复组合构建及全站链接检查，共享品牌页眉且保留独立离线 Help，无外部资源依赖。
 - 修复 Monte Carlo 对话框确认关闭后再次打开仍停留 Results 的问题；关闭清理后重设 Parameters，取消关闭继续保留当前结果页。
 - 修复 Monte Carlo 直方图按 bin 创建多个 Area Series 导致的 Count/C... 和省略文本重复绘制；改为单阶梯 Series，保持数值轴、无间隙柱体和逐 bin tooltip 不变。
 - Model 面板外边距及搜索框与模型列表间距统一收紧为 5px，与 Layer 面板一致，不再依赖平台默认布局留白。

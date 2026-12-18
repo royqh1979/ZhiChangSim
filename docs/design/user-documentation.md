@@ -17,6 +17,8 @@
 
 普通开发构建不依赖 Python 文档栈，只有显式文档/安装包构建需要固定依赖。
 
+官方网站通过 `docs/website/theme/main.html` 和双语 `assets/docs.css` 复用“知 + C”图标、宣纸/墨黑/朱砂色彩及官网导航，不改变本文档正文权威源。`QDS_WEBSITE_ROOT` 默认为空，独立离线 Help 的页眉只提供有效文档入口；组合官网构建设为 `../../`，指向部署根目录的展示页。最终化保留可见语言菜单并移除会触发 Material 运行时 sitemap 请求的文档头部 alternate link，确保 `file://` 无跨域错误。完整边界与命令见 [中英文官方网站设计](official-website.md)。
+
 ## 2. 内容架构：先理解问题，再完成任务
 
 ### 2.1 阅读原则

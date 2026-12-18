@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#f7f2e8">
+    <meta name="description" content="Get ZhiChangSim on Windows, build from source on macOS or Linux, review build requirements and installation components, and participate in the GPL v3 open project.">
+    <title>Platforms, Source &amp; Participation — ZhiChangSim</title>
+    <link rel="icon" href="./assets/brand.svg" type="image/svg+xml"><link rel="alternate" hreflang="en" href="./project.html"><link rel="alternate" hreflang="zh-CN" href="./zh-CN/project.html"><link rel="stylesheet" href="./styles.css"><script src="./script.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header"><nav class="nav container" aria-label="Primary navigation">
+    <a class="brand" href="./index.html" aria-label="ZhiChangSim home"><img src="./assets/brand.svg" width="45" height="45" alt=""><span><span class="brand-name">ZhiChangSim</span><span class="brand-subtitle">SYSTEM DYNAMICS</span></span></a>
+    <button class="nav-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="nav-links"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
+    <div class="nav-links" id="nav-links"><a href="./index.html">Home</a><a href="./modeling.html">Modeling</a><a href="./examples.html">Examples</a><a href="./docs/en/index.html">Documentation</a><a href="./ai.html">AI &amp; Automation</a><a href="./project.html" aria-current="page">Project</a><a class="nav-github" href="https://github.com/royqh1979/ZhiChangSim" target="_blank" rel="noopener noreferrer">GitHub</a><a class="language-link" data-language-switch href="./zh-CN/project.html" lang="zh-CN" hreflang="zh-CN">中文</a></div>
+</nav></header>
+<main id="main">
+    <section class="hero page-hero"><div class="container hero-grid">
+        <div class="hero-copy"><div class="eyebrow">Platforms / Source / Participation</div><h1>Get, build, and contribute to ZhiChangSim.</h1><p class="hero-lead">Use the 64-bit Windows installer, or build from source on macOS and Linux with the repository guide. The GitHub project brings together build instructions, source code, issue reports, and the GPL v3 license.</p><div class="hero-actions"><a class="button button-primary" href="#platforms">Choose your platform</a><a class="button button-secondary" href="https://github.com/royqh1979/ZhiChangSim" target="_blank" rel="noopener noreferrer">Open the GitHub project</a></div></div>
+        <aside class="page-aside"><strong>Start with your operating system</strong><p>Windows has an installer. macOS and Linux follow the source-build path. CI validation environments and build requirements are stated separately.</p></aside>
+    </div></section>
+
+    <section class="section" id="platforms" aria-labelledby="platforms-title"><div class="container">
+        <div class="section-heading"><div class="kicker">Platforms and getting started</div><h2 id="platforms-title">Three desktop paths, one open project.</h2><p class="section-intro">ZhiChangSim is a cross-platform C++17 application built with Qt 5 and CMake. Choose the route that matches your operating system.</p></div>
+        <div class="doc-grid">
+            <article class="doc-card" id="platform-windows" data-platform="windows"><span class="doc-number">WINDOWS / INSTALLER</span><h3>Windows</h3><p>The current Windows distribution is a 64-bit NSIS Setup.exe. Its Chinese or English setup interface installs the Main Program with optional Examples, Offline Help Documentation, and AI Application components.</p><a class="text-link" href="#installation">View Windows installation components</a></article>
+            <article class="doc-card" id="platform-macos" data-platform="macos"><span class="doc-number">MACOS / SOURCE BUILD</span><h3>macOS</h3><p>On macOS, follow the repository guide to build from source. The build uses CMake, a C++17 compiler, Qt 5, and the pinned Eigen submodule.</p><a class="text-link" href="https://github.com/royqh1979/ZhiChangSim#build" target="_blank" rel="noopener noreferrer">Open the source build guide</a></article>
+            <article class="doc-card" id="platform-linux" data-platform="linux"><span class="doc-number">LINUX / SOURCE BUILD</span><h3>Linux</h3><p>On Linux, follow the repository guide to build from source. Install the required compiler, CMake and Qt development packages for your distribution, then use the pinned Eigen submodule.</p><a class="text-link" href="https://github.com/royqh1979/ZhiChangSim#build" target="_blank" rel="noopener noreferrer">Open the source build guide</a></article>
+        </div>
+        <div class="doc-note" id="build-requirements"><strong>Source build requirements:</strong> CMake 3.16 or newer, a C++17 compiler, and Qt 5.12 or newer with Widgets, Svg, Charts, and LinguistTools. Eigen 3.4.0 is provided as a pinned git submodule and requires no separate system installation.<br><strong>CI validation:</strong> the workflow builds on <code>ubuntu-22.04</code>, <code>windows-2022</code>, and <code>macos-13</code>. These are validation environments, not a complete list of supported systems or a limit to those operating-system releases.</div>
+    </div></section>
+
+    <section class="section section-tint" id="installation" aria-labelledby="install-title"><div class="container">
+        <div class="section-heading"><div class="kicker">Windows installation components</div><h2 id="install-title">Choose the parts you need.</h2><p class="section-intro">The 64-bit Windows NSIS installer offers Chinese or English for its own interface. The Main Program is required; the other components can be selected independently.</p></div>
+        <div class="doc-grid">
+            <article class="doc-card"><span class="doc-number">REQUIRED</span><h3>Main Program</h3><p>The Qt Widgets desktop application for CLD and Stock–Flow modeling, simulation, analysis, and result inspection.</p><a class="text-link" href="./modeling.html">Explore modeling capabilities</a></article>
+            <article class="doc-card"><span class="doc-number">OPTIONAL</span><h3>Examples</h3><p>Fifteen formal QDS examples and companion data for learning, experimentation, and development debugging.</p><a class="text-link" href="./examples.html">Browse the examples</a></article>
+            <article class="doc-card"><span class="doc-number">OPTIONAL</span><h3>Offline Help Documentation</h3><p>The complete Chinese and English User Guide and Modeling Language Reference, available locally through the Help menu.</p><a class="text-link" href="./docs/en/index.html">Read the documentation online</a></article>
+            <article class="doc-card"><span class="doc-number">OPTIONAL</span><h3>AI Application</h3><p>The headless <code>zhichangsim-ai</code> MCP stdio executable and modeling skill for compatible MCP hosts.</p><a class="text-link" href="./ai.html">Understand AI and workspace boundaries</a></article>
+        </div>
+    </div></section>
+
+    <section class="section" aria-labelledby="formats-title"><div class="container">
+        <div class="section-heading"><div class="kicker">Documents and results</div><h2 id="formats-title">Know where your work lives.</h2><p class="section-intro">The editable model, persistent results, and interchange formats have distinct roles. Keep companion external-data files with models that use them.</p></div>
+        <div class="format-grid">
+            <div class="format-item"><strong>QDS</strong><span>Native ZIP document containing <code>document.xml</code> with model, equations, Views, Layers, Charts, controls, Workspace, and settings.</span></div>
+            <div class="format-item"><strong>.qdsrun</strong><span>A separately stored named Run. Runs are not embedded in QDS and are explicitly loaded through Manage Runs.</span></div>
+            <div class="format-item"><strong>XMILE</strong><span>Uncompressed XML import and export for supported quantitative structures; not a lossless replacement for QDS.</span></div>
+            <div class="format-item"><strong>MDL</strong><span>Compatible Vensim model import, including equations, sketches, and supported GAME inputs.</span></div>
+            <div class="format-item"><strong>CSV</strong><span>External model data where supported, plus exported Run series, experiment Cases, and statistical output.</span></div>
+            <div class="format-item"><strong>PNG / JPEG</strong><span>Static model-View export for documentation and communication, separate from simulation result charts.</span></div>
+        </div>
+    </div></section>
+
+    <section class="section section-tint" aria-labelledby="contribute-title"><div class="container editorial-grid">
+        <div class="editorial-copy"><div class="kicker">Source, build, and discussion</div><h2 id="contribute-title">Build from source, inspect the code, or join the discussion.</h2><p>The repository includes the core model and simulation libraries, document and I/O layers, desktop application, optional AI application, tests, examples, and documentation sources. Its build guide records the requirements and commands.</p><div class="example-actions"><a class="text-link" href="https://github.com/royqh1979/ZhiChangSim" target="_blank" rel="noopener noreferrer">Open the repository and build guide</a><a class="text-link" href="https://github.com/royqh1979/ZhiChangSim/issues" target="_blank" rel="noopener noreferrer">Report or discuss an Issue</a></div></div>
+        <div class="editorial-copy"><div class="kicker">License</div><h2>GNU General Public License v3.</h2><p>Review the license before redistributing the application or combining its code with another project. Third-party resources and reference-model provenance are documented in the repository.</p><a class="text-link" href="https://github.com/royqh1979/ZhiChangSim/blob/master/LICENSE" target="_blank" rel="noopener noreferrer">Read the GPL v3 license</a></div>
+    </div></section>
+
+    <section class="closing"><div class="container closing-inner"><h2>Want to understand the product before building it?</h2><a class="button button-primary" href="./docs/en/index.html">Read the complete User Guide</a></div></section>
+</main>
+<footer class="site-footer"><div class="container"><div class="footer-top"><div><a class="brand" href="./index.html"><img src="./assets/brand.svg" width="45" height="45" alt=""><span><span class="brand-name">ZhiChangSim</span><span class="brand-subtitle">知常仿真</span></span></a><p class="footer-tagline">A system dynamics workspace for making structure visible and behavior examinable.</p></div><div class="footer-groups"><div class="footer-group"><strong>Resources</strong><a href="./docs/en/index.html">Documentation</a></div><div class="footer-group"><strong>Open project</strong><a href="https://github.com/royqh1979/ZhiChangSim" target="_blank" rel="noopener noreferrer">GitHub</a><a href="./project.html">Project &amp; platforms</a></div><div class="footer-group"><strong>Friendly links</strong><a class="friendly-link" href="https://royqh.net/redpandacpp" target="_blank" rel="noopener noreferrer">RedPanda-C++</a></div></div></div><div class="footer-bottom"><span>© <span data-year>2026</span> ZhiChangSim contributors</span><span>STRUCTURE → BEHAVIOR → UNDERSTANDING</span></div></div></footer>
+</body>
+</html>

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#f7f2e8">
+    <meta name="description" content="Use the optional zhichangsim-ai MCP stdio application to create, inspect, run, and explicitly save QDS models inside an authorized workspace.">
+    <title>AI &amp; Automation — ZhiChangSim</title>
+    <link rel="icon" href="./assets/brand.svg" type="image/svg+xml"><link rel="alternate" hreflang="en" href="./ai.html"><link rel="alternate" hreflang="zh-CN" href="./zh-CN/ai.html"><link rel="stylesheet" href="./styles.css"><script src="./script.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header"><nav class="nav container" aria-label="Primary navigation">
+    <a class="brand" href="./index.html" aria-label="ZhiChangSim home"><img src="./assets/brand.svg" width="45" height="45" alt=""><span><span class="brand-name">ZhiChangSim</span><span class="brand-subtitle">SYSTEM DYNAMICS</span></span></a>
+    <button class="nav-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="nav-links"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
+    <div class="nav-links" id="nav-links"><a href="./index.html">Home</a><a href="./modeling.html">Modeling</a><a href="./examples.html">Examples</a><a href="./docs/en/index.html">Documentation</a><a href="./ai.html" aria-current="page">AI &amp; Automation</a><a href="./project.html">Project</a><a class="nav-github" href="https://github.com/royqh1979/ZhiChangSim" target="_blank" rel="noopener noreferrer">GitHub</a><a class="language-link" data-language-switch href="./zh-CN/ai.html" lang="zh-CN" hreflang="zh-CN">中文</a></div>
+</nav></header>
+<main id="main">
+    <section class="hero page-hero"><div class="container hero-grid">
+        <div class="hero-copy"><div class="eyebrow">Optional AI application</div><h1>Let an MCP client work on a model you authorize.</h1><p class="hero-lead"><code>zhichangsim-ai</code> is a separate, headless MCP stdio application. It gives a compatible client structured tools for QDS modeling and analysis while the workspace boundary and save decision remain explicit.</p><div class="hero-actions"><a class="button button-primary" href="./project.html#installation">View installation components</a><a class="button button-secondary" href="https://github.com/royqh1979/ZhiChangSim" target="_blank" rel="noopener noreferrer">Inspect the project on GitHub</a></div></div>
+        <aside class="page-aside"><strong>No traditional window</strong><p>A compatible MCP host starts the process and communicates over stdio. Ordinary interactive modeling does not require this component.</p></aside>
+    </div></section>
+
+    <section class="section section-ink" aria-labelledby="flow-title"><div class="container">
+        <div class="section-heading"><div class="kicker">A visible chain of custody</div><h2 id="flow-title">Authorization and persistence stay in your hands.</h2><p class="section-intro">The AI application works through the same document and analysis capabilities as the desktop product. Its protocol does not create a cloud workspace or a background save policy.</p></div>
+        <ol class="steps">
+            <li class="step"><h3>Authorize a workspace</h3><p>The host starts <code>zhichangsim-ai</code> with an explicit workspace root. File access is scoped to that chosen location.</p></li>
+            <li class="step"><h3>Call structured tools</h3><p>The MCP client creates, opens, inspects, edits, validates, or analyzes QDS through defined requests.</p></li>
+            <li class="step"><h3>Review the outcome</h3><p>Inspect diagnostics, model explanations, Run results, experiments, or exported static model-View images.</p></li>
+            <li class="step"><h3>Save deliberately</h3><p>Editing does not implicitly save. A separate save action is required to persist the model.</p></li>
+        </ol>
+    </div></section>
+
+    <section class="section" aria-labelledby="start-ai-title"><div class="container editorial-grid">
+        <div class="editorial-copy"><div class="kicker">Start from a compatible MCP host</div><h2 id="start-ai-title">One executable, one explicit workspace.</h2><p>Select the <strong>AI Application</strong> component during installation to include <code>zhichangsim-ai.exe</code> and the modeling skill. Configure the host to launch the executable with the authorized directory:</p><div class="code-block">zhichangsim-ai.exe --workspace-root &lt;authorized directory&gt;</div><p>The application provides versioned Help and complete tool Schemas. The modeling skill can be installed into a compatible AI host to explain modeling conventions and tool usage.</p></div>
+        <div class="editorial-copy"><div class="kicker">What the tools can do</div><ol class="feature-list">
+            <li class="feature-item"><span class="item-number">01</span><h3>Build and inspect QDS</h3><p>Create, open, edit, validate, explain, and explicitly save native model documents.</p></li>
+            <li class="feature-item"><span class="item-number">02</span><h3>Run analyses</h3><p>Execute ordinary Runs, Monte Carlo, Sensitivity, and structural model analyses through shared coordination.</p></li>
+            <li class="feature-item"><span class="item-number">03</span><h3>Export model Views</h3><p>Render static PNG/JPEG images of model Views. These are model diagrams, not generated result charts.</p></li>
+        </ol></div>
+    </div></section>
+
+    <section class="section section-tint" aria-labelledby="ai-boundaries"><div class="narrow">
+        <div class="kicker">Practical boundaries</div><h2 id="ai-boundaries">Use automation where it helps your modeling process.</h2>
+        <p class="section-intro">AI can prepare a model, check a definition, or run an experiment. You still need to judge whether the structure fits the business question and whether the result deserves to be saved. A quantitative Run follows the model’s equations; a pure CLD remains qualitative.</p>
+        <div class="fact-row"><div class="fact"><strong>Optional</strong><span>The desktop application works without the AI component.</span></div><div class="fact"><strong>Explicit</strong><span>Workspace authorization and saving are deliberate actions.</span></div><div class="fact"><strong>Local protocol</strong><span>MCP stdio connects the host and application; no hosted service is implied.</span></div></div>
+    </div></section>
+</main>
+<footer class="site-footer"><div class="container"><div class="footer-top"><div><a class="brand" href="./index.html"><img src="./assets/brand.svg" width="45" height="45" alt=""><span><span class="brand-name">ZhiChangSim</span><span class="brand-subtitle">知常仿真</span></span></a><p class="footer-tagline">A system dynamics workspace for making structure visible and behavior examinable.</p></div><div class="footer-groups"><div class="footer-group"><strong>Resources</strong><a href="./docs/en/index.html">Documentation</a></div><div class="footer-group"><strong>Open project</strong><a href="https://github.com/royqh1979/ZhiChangSim" target="_blank" rel="noopener noreferrer">GitHub</a><a href="./project.html">Project &amp; platforms</a></div><div class="footer-group"><strong>Friendly links</strong><a class="friendly-link" href="https://royqh.net/redpandacpp" target="_blank" rel="noopener noreferrer">RedPanda-C++</a></div></div></div><div class="footer-bottom"><span>© <span data-year>2026</span> ZhiChangSim contributors</span><span>STRUCTURE → BEHAVIOR → UNDERSTANDING</span></div></div></footer>
+</body>
+</html>

@@ -1,11 +1,14 @@
 const toggle = document.querySelector('.nav-toggle');
 const links = document.querySelector('.nav-links');
 
-function closeNavigation() {
+function closeNavigation(returnFocus = false) {
     if (!toggle || !links)
         return;
+    const wasOpen = links.classList.contains('is-open');
     links.classList.remove('is-open');
     toggle.setAttribute('aria-expanded', 'false');
+    if (returnFocus && wasOpen)
+        toggle.focus();
 }
 
 if (toggle && links) {
@@ -18,10 +21,12 @@ if (toggle && links) {
             closeNavigation();
     });
     document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape') {
+        if (event.key === 'Escape')
+            closeNavigation(true);
+    });
+    window.addEventListener('resize', () => {
+        if (window.innerWidth > 960)
             closeNavigation();
-            toggle.focus();
-        }
     });
 }
 
