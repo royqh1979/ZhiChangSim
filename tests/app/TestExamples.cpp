@@ -1,6 +1,7 @@
 #include "ChartItem.h"
 #include "DiagramScene.h"
 #include "DocumentController.h"
+#include "LoopAnalysisDialog.h"
 #include "MainWindow.h"
 #include "ModelParameterChoice.h"
 #include "ModelParameterSlider.h"
@@ -11,6 +12,7 @@
 #include "SliderGroupWidget.h"
 
 #include <QAction>
+#include <QComboBox>
 #include <QDir>
 #include <QPushButton>
 #include <QSignalSpy>
@@ -18,6 +20,7 @@
 #include <QTableWidget>
 #include <QTabWidget>
 #include <QTimer>
+#include <QTreeWidget>
 #include <QtTest>
 
 using namespace qds::core;
@@ -59,6 +62,7 @@ class TestExamples : public QObject
 
 private slots:
     void comprehensiveExamplesOpenInMainWindow();
+    void cldExampleOpensWithSketchLoops();
 };
 
 void TestExamples::comprehensiveExamplesOpenInMainWindow()
@@ -170,6 +174,71 @@ void TestExamples::comprehensiveExamplesOpenInMainWindow()
     external.show();
     QApplication::processEvents();
     verifyCanvasDefinitions(external, false);
+}
+
+void TestExamples::cldExampleOpensWithSketchLoops()
+{
+    MainWindow window;
+    QVERIFY(window.openFile(examplePath(QStringLiteral("cld-subscription-service.qds"))));
+    window.show();
+    QApplication::processEvents();
+    auto *controller = window.findChild<DocumentController *>();
+    auto *scene = window.findChild<DiagramScene *>();
+    auto *action = window.findChild<QAction *>(QStringLiteral("loopAnalysisAction"));
+    QVERIFY(controller && scene && action);
+
+    int variables = 0;
+    int connectors = 0;
+    int markers = 0;
+    for (const DocumentElement *element : controller->document().view(kDefaultViewId).projectedElements()) {
+        QVERIFY(scene->item(element->id()));
+        variables += element->kind() == ElementKind::Variable ? 1 : 0;
+        connectors += element->kind() == ElementKind::Connector ? 1 : 0;
+        markers += element->kind() == ElementKind::LoopIdentifier ? 1 : 0;
+    }
+    QCOMPARE(variables, 6);
+    QCOMPARE(connectors, 7);
+    QCOMPARE(markers, 2);
+
+    action->trigger();
+    auto *dialog = window.findChild<LoopAnalysisDialog *>();
+    QVERIFY(dialog);
+    auto *source = dialog->findChild<QComboBox *>(QStringLiteral("loopSource"));
+    auto *list = dialog->findChild<QTreeWidget *>(QStringLiteral("loopList"));
+    QVERIFY(source && list);
+    QCOMPARE(source->currentData().toInt(), static_cast<int>(LoopAnalysisSource::Sketch));
+    QCOMPARE(list->topLevelItemCount(), 2);
+    QTreeWidgetItem *balancing = nullptr;
+    bool reinforcingFound = false;
+    for (int index = 0; index < list->topLevelItemCount(); ++index) {
+        QTreeWidgetItem *item = list->topLevelItem(index);
+        if (item->text(0) == QStringLiteral("Balancing"))
+            balancing = item;
+        reinforcingFound = reinforcingFound || item->text(0) == QStringLiteral("Reinforcing");
+    }
+    QVERIFY(reinforcingFound);
+    QVERIFY(balancing);
+    emit list->itemDoubleClicked(balancing, 0);
+    QVERIFY(scene->linkHighlightCount() > 0);
+    const LoopAnalysisResult analysis = analyzeLoops(
+        controller->document(), 0, 50, LoopAnalysisSource::Sketch, kDefaultViewId);
+    bool selectedLoop = false;
+    for (const ModelLoop &loop : analysis.loops) {
+        if (loop.polarity != LoopPolarity::Negative)
+            continue;
+        QString message;
+        selectedLoop = scene->selectLoop(loop, &message);
+        QVERIFY2(selectedLoop, qPrintable(message));
+        break;
+    }
+    QVERIFY(selectedLoop);
+    const QVector<EntityId> selected = scene->selectedElementIds();
+    for (const QString &name : {QStringLiteral("Active Customers"), QStringLiteral("Customer Referrals"),
+             QStringLiteral("New Customers"), QStringLiteral("Service Load"), QStringLiteral("Response Time"),
+             QStringLiteral("Customer Satisfaction")}) {
+        QVERIFY2(selected.contains(controller->document().findByName(name)->id()),
+            qPrintable(QStringLiteral("%1; selected=%2").arg(name).arg(selected.size())));
+    }
 }
 
 } // namespace

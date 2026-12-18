@@ -118,6 +118,61 @@ void layoutModel(Document &document)
     }
 }
 
+EntityId addNamedVariable(Document &document, const QString &name, Vec2 position)
+{
+    const EntityId id = document.createVariable(kDefaultViewId, ElementKind::Variable, position);
+    if (!id || !document.rename(id, name))
+        return 0;
+    return id;
+}
+
+EntityId addCldConnector(Document &document, EntityId from, EntityId to,
+    ConnectorPolarity polarity, bool delay = false)
+{
+    const EntityId id = document.createConnector(kDefaultViewId, from, to, polarity);
+    if (!id || (delay && !document.setConnectorAnnotations(id, polarity, true)))
+        return 0;
+    return id;
+}
+
+bool generateCldSubscriptionService()
+{
+    Document document;
+    const EntityId active = addNamedVariable(document, QStringLiteral("Active Customers"), {360.0, 80.0});
+    const EntityId referrals = addNamedVariable(document, QStringLiteral("Customer Referrals"), {580.0, 250.0});
+    const EntityId newcomers = addNamedVariable(document, QStringLiteral("New Customers"), {360.0, 420.0});
+    const EntityId load = addNamedVariable(document, QStringLiteral("Service Load"), {80.0, 80.0});
+    const EntityId response = addNamedVariable(document, QStringLiteral("Response Time"), {40.0, 300.0});
+    const EntityId satisfaction = addNamedVariable(document, QStringLiteral("Customer Satisfaction"), {220.0, 540.0});
+    if (!active || !referrals || !newcomers || !load || !response || !satisfaction)
+        return false;
+
+    const QVector<EntityId> connectors = {
+        addCldConnector(document, active, referrals, ConnectorPolarity::Positive),
+        addCldConnector(document, referrals, newcomers, ConnectorPolarity::Positive),
+        addCldConnector(document, newcomers, active, ConnectorPolarity::Positive),
+        addCldConnector(document, active, load, ConnectorPolarity::Positive),
+        addCldConnector(document, load, response, ConnectorPolarity::Positive, true),
+        addCldConnector(document, response, satisfaction, ConnectorPolarity::Negative),
+        addCldConnector(document, satisfaction, referrals, ConnectorPolarity::Positive),
+    };
+    for (const EntityId id : connectors) {
+        if (!id)
+            return false;
+    }
+
+    const EntityId reinforcing = document.createLoopIdentifier(kDefaultViewId,
+        LoopKind::Reinforcing, LoopDirection::Clockwise, QStringLiteral("Referral Growth"), {420.0, 235.0});
+    const EntityId balancing = document.createLoopIdentifier(kDefaultViewId,
+        LoopKind::Balancing, LoopDirection::CounterClockwise, QStringLiteral("Service Pressure"), {210.0, 280.0});
+    const EntityId note = document.createComment(kDefaultViewId,
+        QStringLiteral("Qualitative CLD: use Model > Loop Analysis with Source = Sketch. No equations or simulation."),
+        {40.0, 650.0});
+    if (!reinforcing || !balancing || !note)
+        return false;
+    return save(document, QStringLiteral("cld-subscription-service.qds"));
+}
+
 bool generateTeacup()
 {
     Document document;
@@ -472,6 +527,7 @@ int main()
         && generateMacroReporting()
         && generateArrayOperations()
         && generateMatrixAnalysis()
-        && generateMarketEquilibrium();
+        && generateMarketEquilibrium()
+        && generateCldSubscriptionService();
     return ok ? 0 : 1;
 }

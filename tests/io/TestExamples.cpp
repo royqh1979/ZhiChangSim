@@ -1,3 +1,4 @@
+#include <core/LoopAnalysis.h>
 #include <core/simulation/Simulation.h>
 #include <io/DocumentFile.h>
 #include <io/ExternalData.h>
@@ -75,6 +76,111 @@ int elementCount(const Document &document, ElementKind kind)
     return count;
 }
 
+const Connector *findConnector(const Document &document, EntityId from, EntityId to)
+{
+    for (const DocumentElement &element : document.elements()) {
+        if (element.kind() != ElementKind::Connector)
+            continue;
+        const auto &connector = static_cast<const Connector &>(element);
+        if (connector.from() == from && connector.to() == to)
+            return &connector;
+    }
+    return nullptr;
+}
+
+bool sameCycle(const QVector<EntityId> &actual, const QVector<EntityId> &expected)
+{
+    if (actual.size() != expected.size() || actual.isEmpty())
+        return false;
+    for (int start = 0; start < actual.size(); ++start) {
+        bool matches = true;
+        for (int index = 0; index < actual.size(); ++index)
+            matches = matches && actual[(start + index) % actual.size()] == expected[index];
+        if (matches)
+            return true;
+    }
+    return false;
+}
+
+void verifyCldExample(const Document &document)
+{
+    QCOMPARE(elementCount(document, ElementKind::Variable), 6);
+    QCOMPARE(elementCount(document, ElementKind::Connector), 7);
+    QCOMPARE(elementCount(document, ElementKind::LoopIdentifier), 2);
+    QCOMPARE(elementCount(document, ElementKind::Stock), 0);
+    QCOMPARE(elementCount(document, ElementKind::Flow), 0);
+    for (const ModelElement &element : document.model().elements())
+        QVERIFY(element.equation().isEmpty());
+
+    const EntityId active = document.findByName(QStringLiteral("Active Customers"))->id();
+    const EntityId referrals = document.findByName(QStringLiteral("Customer Referrals"))->id();
+    const EntityId newcomers = document.findByName(QStringLiteral("New Customers"))->id();
+    const EntityId load = document.findByName(QStringLiteral("Service Load"))->id();
+    const EntityId response = document.findByName(QStringLiteral("Response Time"))->id();
+    const EntityId satisfaction = document.findByName(QStringLiteral("Customer Satisfaction"))->id();
+    struct ExpectedConnector {
+        EntityId from;
+        EntityId to;
+        ConnectorPolarity polarity;
+        bool delay;
+    };
+    const QVector<ExpectedConnector> expected = {
+        {active, referrals, ConnectorPolarity::Positive, false},
+        {referrals, newcomers, ConnectorPolarity::Positive, false},
+        {newcomers, active, ConnectorPolarity::Positive, false},
+        {active, load, ConnectorPolarity::Positive, false},
+        {load, response, ConnectorPolarity::Positive, true},
+        {response, satisfaction, ConnectorPolarity::Negative, false},
+        {satisfaction, referrals, ConnectorPolarity::Positive, false},
+    };
+    int delayCount = 0;
+    for (const ExpectedConnector &item : expected) {
+        const Connector *connector = findConnector(document, item.from, item.to);
+        QVERIFY(connector);
+        QCOMPARE(connector->polarity(), item.polarity);
+        QCOMPARE(connector->hasDelayMark(), item.delay);
+        delayCount += item.delay ? 1 : 0;
+    }
+    QCOMPARE(delayCount, 1);
+
+    bool reinforcing = false;
+    bool balancing = false;
+    for (const DocumentElement &element : document.elements()) {
+        if (element.kind() != ElementKind::LoopIdentifier)
+            continue;
+        const auto &marker = static_cast<const LoopIdentifier &>(element);
+        QCOMPARE(marker.serial(), 1);
+        if (marker.loopKind() == LoopKind::Reinforcing) {
+            reinforcing = true;
+            QCOMPARE(marker.name(), QStringLiteral("Referral Growth"));
+        } else if (marker.loopKind() == LoopKind::Balancing) {
+            balancing = true;
+            QCOMPARE(marker.name(), QStringLiteral("Service Pressure"));
+        }
+    }
+    QVERIFY(reinforcing && balancing);
+
+    const LoopAnalysisResult sketch = analyzeLoops(
+        document, 0, 50, LoopAnalysisSource::Sketch, kDefaultViewId);
+    QCOMPARE(sketch.loops.size(), 2);
+    QCOMPARE(sketch.enumeratedLoops, 2);
+    QVERIFY(!sketch.truncated);
+    bool foundReinforcing = false;
+    bool foundBalancing = false;
+    for (const ModelLoop &loop : sketch.loops) {
+        if (sameCycle(loop.path, {active, referrals, newcomers})) {
+            foundReinforcing = true;
+            QCOMPARE(loop.polarity, LoopPolarity::Positive);
+        }
+        if (sameCycle(loop.path, {active, load, response, satisfaction, referrals, newcomers})) {
+            foundBalancing = true;
+            QCOMPARE(loop.polarity, LoopPolarity::Negative);
+        }
+    }
+    QVERIFY(foundReinforcing && foundBalancing);
+    QVERIFY(analyzeLoops(document, 0, 50, LoopAnalysisSource::Equations, kDefaultViewId).loops.isEmpty());
+}
+
 void verifySeries(const QVector<double> &actual, const QVector<double> &expected)
 {
     QCOMPARE(actual.size(), expected.size());
@@ -93,14 +199,15 @@ class TestExamples : public QObject
     Q_OBJECT
 
 private slots:
-    void allExamplesOpenRunAndRoundTrip();
+    void allExamplesOpenAndRoundTrip();
+    void cldExampleStructureAndAnalysis();
     void parameterAndWorkspaceExamples();
     void lookupAndExternalDataExamples();
     void distributionExamples();
     void businessFunctionExamples();
 };
 
-void TestExamples::allExamplesOpenRunAndRoundTrip()
+void TestExamples::allExamplesOpenAndRoundTrip()
 {
     QStringList expected = qds::examples::fileNames();
     expected.sort(Qt::CaseSensitive);
@@ -110,13 +217,19 @@ void TestExamples::allExamplesOpenRunAndRoundTrip()
 
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    for (const QString &fileName : qds::examples::fileNames()) {
+    for (const qds::examples::ExampleInfo &entry : qds::examples::catalog()) {
+        const QString &fileName = entry.fileName;
         Document document;
         QVERIFY2(openExample(fileName, document), qPrintable(fileName));
         QVERIFY(document.simulationSettings().isValid());
-        const std::optional<SimulationRun> run = runExample(fileName, document);
-        QVERIFY2(run.has_value(), qPrintable(fileName));
-        QVERIFY(!run->times().isEmpty());
+        std::optional<SimulationRun> run;
+        if (entry.kind == qds::examples::ExampleKind::Quantitative) {
+            run = runExample(fileName, document);
+            QVERIFY2(run.has_value(), qPrintable(fileName));
+            QVERIFY(!run->times().isEmpty());
+        } else {
+            verifyCldExample(document);
+        }
 
         const QString copyPath = directory.filePath(fileName);
         QString error;
@@ -125,11 +238,33 @@ void TestExamples::allExamplesOpenRunAndRoundTrip()
         qds::io::Workspace restoredWorkspace;
         QVERIFY2(qds::io::DocumentFile::open(copyPath, restored, restoredWorkspace, &error),
             qPrintable(error));
-        const std::optional<SimulationRun> restoredRun = runExample(fileName, restored);
-        QVERIFY2(restoredRun.has_value(), qPrintable(fileName));
-        QCOMPARE(restoredRun->times(), run->times());
-        QVERIFY2(qFuzzyCompare(checksum(*restoredRun), checksum(*run)), qPrintable(fileName));
+        if (entry.kind == qds::examples::ExampleKind::Quantitative) {
+            const std::optional<SimulationRun> restoredRun = runExample(fileName, restored);
+            QVERIFY2(restoredRun.has_value(), qPrintable(fileName));
+            QCOMPARE(restoredRun->times(), run->times());
+            QVERIFY2(qFuzzyCompare(checksum(*restoredRun), checksum(*run)), qPrintable(fileName));
+        } else {
+            verifyCldExample(restored);
+        }
     }
+}
+
+void TestExamples::cldExampleStructureAndAnalysis()
+{
+    Document document;
+    QVERIFY(openExample(QStringLiteral("cld-subscription-service.qds"), document));
+    verifyCldExample(document);
+
+    const EntityId response = document.findByName(QStringLiteral("Response Time"))->id();
+    const EntityId satisfaction = document.findByName(QStringLiteral("Customer Satisfaction"))->id();
+    const Connector *connector = findConnector(document, response, satisfaction);
+    QVERIFY(connector);
+    QVERIFY(document.setConnectorAnnotations(connector->id(), ConnectorPolarity::Positive, false));
+    const LoopAnalysisResult changed = analyzeLoops(
+        document, 0, 50, LoopAnalysisSource::Sketch, kDefaultViewId);
+    QCOMPARE(changed.loops.size(), 2);
+    for (const ModelLoop &loop : changed.loops)
+        QCOMPARE(loop.polarity, LoopPolarity::Positive);
 }
 
 void TestExamples::parameterAndWorkspaceExamples()
