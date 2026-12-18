@@ -37,20 +37,23 @@ plugins:
           theme:
             language: zh
           nav_translations:
+            "Get started": 开始使用
             Home: 首页
-            User Guide: 用户指南
-            "Overview and features": 功能总览
-            "Modeling and diagrams": 建模与图形
-            "Parameters and interaction": 参数与交互
+            "Overview and modeling paths": 功能总览与建模路径
+            "Build your first models": 建立第一批模型
+            "Core tasks": 核心任务
+            "Understand structure and behavior": 理解结构与行为
             "Runs and results": 运行与结果
-            "Causal and model analysis": 因果与模型分析
-            "Distribution and sensitivity": 分布与敏感性
+            "Parameters and interaction": 参数与交互
+            "Uncertainty and sensitivity": 不确定性与敏感性
+            "Specialized topics": 专题
             "Lookup, Data, and arrays": 查表、数据与数组
             "Advanced modeling": 高级建模
             Troubleshooting: 故障排查
             "Modeling Language Reference": 建模语言参考
 
 markdown_extensions:
+  - attr_list
   - admonition
   - tables
   - fenced_code
@@ -64,14 +67,16 @@ extra_css:
   - assets/docs.css
 
 nav:
-  - Home: index.md
-  - User Guide:
-      - Overview and features: user-guide.md
-      - Modeling and diagrams: modeling.md
-      - Parameters and interaction: parameters.md
+  - Get started:
+      - Home: index.md
+      - Overview and modeling paths: user-guide.md
+      - Build your first models: modeling.md
+  - Core tasks:
+      - Understand structure and behavior: causal-analysis.md
       - Runs and results: runs.md
-      - Causal and model analysis: causal-analysis.md
-      - Distribution and sensitivity: experiments.md
+      - Parameters and interaction: parameters.md
+      - Uncertainty and sensitivity: experiments.md
+  - Specialized topics:
       - Lookup, Data, and arrays: data-arrays.md
       - Advanced modeling: advanced.md
       - Troubleshooting: troubleshooting.md

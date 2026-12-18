@@ -1,51 +1,91 @@
 # Parameters and interaction
 
-## Model Parameters
+Changing an input can express two different intentions. You might ask how the entire trajectory would differ if productivity had another value from the beginning. Or you might ask what happens if you intervene now, after the sales shock has occurred and inventory is already falling. Model Parameters and Live simulation address the first question; Interactive simulation addresses the second.
 
-Model Parameters identify the inputs intended for interactive adjustment and analysis. Three numeric forms qualify: a literal Variable, a numeric Stock initial value, and a constant Flow. An independent Lookup can instead be a categorical parameter whose named alternatives represent scenarios.
+Keeping those questions separate prevents run-before inputs from being confused with runtime current values.
 
-Set the parameter role and range in Simulation Settings or the Definition Editor. The range supplies Slider and sensitivity bounds; it is not a general output clamp. Removing the role can disable existing panel members and experiment rows, so recheck those configurations after a role change.
+## Model Parameters: declare the inputs used in experiments
 
-Only a parameter value or current Lookup choice can change without advancing the model definition revision. Changing structure, an equation, a non-parameter literal, or the parameter role is a definition change even if some compiled state can be reused.
+A Model Parameter is an input you intend to adjust, record, and analyze repeatedly. ZhiChangSim supports three numeric forms:
 
-## Parameter Panels
+- a Variable defined by a numeric Literal, such as `productivity = 1`;
+- a numeric Stock initial value, such as initial inventory;
+- a constant Flow, such as a fixed heating rate.
 
-Create one or more Parameter Panels from the drawing toolbar. In Panel Settings, select the numeric and Lookup parameters to display. A numeric row contains name/current value and a compact Slider; a Lookup row presents named alternatives. Panels have no scrolling layout—resize the panel to fit its members.
+An independent Lookup can instead be a categorical parameter whose named alternatives, such as Base and High, represent scenarios. An expression containing references or functions is not a Literal parameter even if its current result is constant. Arrays, Data, and other objects do not become parameters merely because you want to adjust them.
 
-Element-level controls and all panels observe the same values. A panel does not make an ordinary Variable a parameter; its members must reference eligible definitions.
+Declare parameters in **Simulation settings → Model Parameters** or the Definition Editor, then review minimum, maximum, and step. The range supplies Slider and Sensitivity bounds. It is not a general clamp on simulation output and does not constrain every other value an equation can produce.
+
+Removing a parameter role can invalidate existing Parameter Panel members and experiment rows. Recheck those configurations after changing a role rather than relying only on whether a Slider still appears.
+
+### Parameter changes versus definition changes
+
+Changing only a parameter value or current Lookup choice leaves the model definition unchanged. Existing Runs remain Current, and the execution Plan can be reused. Each Run stores its own inputs, so experiments under one definition can be compared directly.
+
+Changing structure, an equation, a non-parameter Literal, or a parameter role is a definition change and makes old Runs Outdated. This distinction provides a better basis for comparison than filenames or execution time.
+
+## Parameter Panels: keep frequently used inputs in a View
+
+Create a **Parameter Panel** from the drawing toolbar and select the numeric and Lookup parameters to display in Panel Settings. Numeric rows show name, current value, and a compact Slider; Lookup rows show a ComboBox of alternatives. Placing inputs beside relevant Charts makes an experiment easier to follow.
+
+Element controls and multiple panels observe the same values, so edits stay synchronized. A panel references eligible Model Parameters; it does not turn an ordinary Variable into one. Panels have no scrolling layout, so resize or split a panel when it has too many members.
 
 ![Live simulation with parameter controls](assets/live-en.png)
 
-## Live simulation
+## Live simulation: change an input and recalculate the whole trajectory
 
-Live answers: “How does the whole trajectory change when this input is different?”
+Live is useful for exploring the direction, magnitude, nonlinearity, and thresholds of parameter effects. Each recalculation starts from the initial time with the latest inputs; it does not append a new segment to the previous endpoint.
 
-1. Open [teacup.qds](../../examples/teacup.qds) and run once.
-2. Enable **Live simulation**. The model is locked against structural editing while the session is active.
-3. Change `Characteristic Time`, `Room Temperature`, the Stock initial temperature, or `Heating Rate`.
-4. Observe that the temporary Live curve is recalculated from the initial time, not continued from the current endpoint.
-5. Compare it with named Runs selected in the Chart legend.
-6. Choose **Take snapshot** before changing inputs if you want to preserve that result.
+### Explore adjustment mechanisms in Workforce–Inventory
 
-A Live session reuses the execution Plan when only input values change. External files are loaded when the session starts and are shared by its recalculations. Random functions use the session seed policy so noise does not obscure the parameter effect. Cancel ends the Live session and any in-flight recalculation.
+Open [workforce-inventory.qds](../../examples/workforce-inventory.qds) and retain a default Run for comparison.
 
-## Interactive simulation
+1. Choose **Simulation → Live simulation**. The model remains locked against structural and equation edits for the session.
+2. Change `time to adjust workforce` in the Parameter Panel and observe how response speed and oscillation change for `Inventory` and `Workforce`.
+3. Adjust `productivity` or `inventory coverage` to compare faster workforce adjustment with a different productivity assumption or inventory target.
+4. Overlay the temporary Live curve with the default named Run. Each new Live result replaces the previous temporary curve; named Runs remain unchanged.
+5. When a result is worth keeping, choose **Take snapshot** before changing inputs again. The Snapshot becomes a named Run containing that input and result history.
 
-Interactive answers: “What happens if I intervene at this point in the trajectory?”
+Live uses a latest-input-wins policy. Rapid adjustments need not produce a result for every intermediate value, but the final calculation uses the latest values. External files are loaded when the session starts and shared by its recalculations. Random functions use the session seed policy so changing noise does not obscure the parameter effect.
 
-1. Open [workforce-inventory.qds](../../examples/workforce-inventory.qds).
-2. Start **Interactive simulation**.
-3. Select a scalar Stock, Variable, or Flow and edit its current value.
-4. Use Forward, Forward to End, and Backward to inspect the resulting branch.
-5. Use **Hold** to keep the current value across subsequent steps; **Unhold** restores formula evaluation.
-6. Review **Edit history** in Run results and save a Snapshot at the endpoint.
+**Cancel** ends the Live session and any in-flight calculation. Snapshots remain available, while the temporary Live curve disappears when the session closes. For a smaller exercise covering all three numeric parameter forms, open [teacup.qds](../../examples/teacup.qds) and adjust characteristic time, room temperature, initial temperature, and heating rate.
+
+### Interpret Live results
+
+A Live curve represents complete behavior under one input assumption. The dragging gesture itself is not a period of simulated time. A fixed session seed helps isolate parameter effects in stochastic models, but one Snapshot is not a distribution; use Monte Carlo for probabilistic conclusions.
+
+## Interactive simulation: change current state at a chosen execution point
+
+Interactive simulation supports timed interventions and branching experiments. Starting a session initializes the model without advancing it. You control time through the step toolbar and can go back to try another branch.
+
+### Intervene during the Workforce–Inventory response
+
+1. Open [workforce-inventory.qds](../../examples/workforce-inventory.qds) and choose **Simulation → Interactive simulation**.
+2. The canvas displays current values for all dimensionless Stocks, Variables, and Flows. Use **Forward** to advance by actual integration steps or **Forward to End** to execute the remaining steps.
+3. At a point of interest, select one scalar and click its current value to enter a finite number. The **Results** tab in Run results provides the same editing channel in tabular form.
+4. By default, a manual Variable or Flow value lasts for the current actual step; formula evaluation resumes after the next Forward. A Stock continues integrating from its manually set state without rerunning its initial equation.
+5. Use the pin action **Hold** to keep a scalar at its current value across successive steps. **Unhold** restores normal formula rules on the next Forward. You can enter a new value while Held, and subsequent steps use that updated value.
+6. Use **Backward** to reconstruct an earlier computational state and try another intervention. This uses checkpoints and the edit log; it is neither document undo nor moving a cursor over an old curve.
+7. Review Set, Hold, and Unhold actions in **Edit history**. At the final time, choose **Take snapshot** to preserve the current branch and its log.
 
 ![Interactive trajectory intervention](assets/interactive-en.png)
 
-Backward navigation restores a prior computational state through checkpoints and the intervention log. It is not ordinary document undo. Future branches are handled according to the interactive execution rules; a Snapshot preserves the selected branch and its log. Interactive interventions do not rewrite Model Parameters or the QDS definition.
+### Branch and Snapshot boundaries
 
-## Choosing snapshots versus ordinary Runs
+Backward truncates output, intervention-log entries, and checkpoints after the target, creating a new branch on subsequent execution. There is no independent redo timeline for the discarded future. Preserve a branch with a final-time Snapshot before rewinding if you need it later.
 
-Take a Snapshot when the current interactive state itself is the experiment you want to retain. Start an ordinary Run when you want a clean execution from model initial conditions with explicit input overrides. Both produce immutable history; neither silently replaces an earlier Run.
+Interventions change only session state. They do not write Document definitions, Model Parameters, or QDS. An active session blocks structural/equation editing and cannot run concurrently with Live, an ordinary Run, Sensitivity, or Monte Carlo.
 
-Next: [Runs and results](runs.md).
+An Interactive Snapshot is an immutable result with an inspectable edit log, not a save file containing resumable internal checkpoints. It supports comparison and analysis, not continued stepping or guaranteed session replay.
+
+## Choose the right approach
+
+| Your question | Approach | How the result is retained |
+| --- | --- | --- |
+| Execute explicit inputs from the initial conditions | Ordinary Run | A named Run is created |
+| Adjust inputs and compare complete trajectories immediately | Live simulation | Take snapshots of interesting results |
+| Change a scalar temporarily at a chosen execution point | Interactive simulation | Take a Snapshot at the final time |
+| Compare the inputs used by several experiments | Compare Parameters | Uses existing Current Runs |
+| Restore an experiment's inputs as current inputs | Apply Model Parameters from Run | Changes current parameters; run explicitly afterward |
+
+For systematic experiments across many inputs or uncertain distributions, continue with [Uncertainty and sensitivity](experiments.md).
