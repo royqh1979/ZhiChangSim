@@ -47,7 +47,7 @@ QCoreApplication / MainWindow 标题 / 后续 About / AI MCP serverInfo
 
 - 不制定发布节奏。
 - 不实现 About 对话框；它作为下一项独立功能复用本设计。
-- 不增加更新检查、下载或命令行 `--version`；MSI 只复用上述版本元数据，不建立另一套安装包版本。
+- 不增加更新检查、下载或命令行 `--version`；NSIS 安装包只复用上述版本元数据，不建立另一套安装包版本。
 - 不引入 RedPanda 的 `version.json` 或提高 CMake 最低版本；当前 `PROJECT_VERSION` 已足够表达基础版本。
 
 ## 6. 验证

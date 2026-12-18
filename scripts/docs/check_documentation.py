@@ -35,7 +35,7 @@ def main():
         for language in ("zh-CN", "en")
         for name in ("user-guide", "modeling-reference", "causal-analysis")
     ]
-    required.append(root / "examples" / "README.md")
+    required.extend([root / "examples" / "README.md", root / "README.md"])
     for path in required:
         if not path.is_file() or path.stat().st_size == 0:
             raise SystemExit(f"Missing documentation payload: {path}")
@@ -89,12 +89,24 @@ def main():
             raise SystemExit(f"Missing feature introduction in {language}: {missing}")
     if not (root / "docs" / "assets" / "docs.css").is_file():
         raise SystemExit("Missing local documentation stylesheet")
+    readme = root / "README.md"
+    readme_links = 0
+    for target in re.findall(r"\[[^\]]+\]\(([^)]+)\)", readme.read_text(encoding="utf-8")):
+        parsed = urllib.parse.urlparse(target)
+        if parsed.scheme or target.startswith("#"):
+            continue
+        resolved = (readme.parent / urllib.parse.unquote(parsed.path)).resolve()
+        if root not in resolved.parents and resolved != root:
+            raise SystemExit(f"README link leaves package: {target}")
+        if not resolved.exists():
+            raise SystemExit(f"Broken README link: {target}")
+        readme_links += 1
     if not (root / "skills" / "zhichangsim-modeling" / "SKILL.md").is_file():
         raise SystemExit("Missing modeling skill")
     qds_count = len(list((root / "examples").glob("*.qds")))
     if qds_count < 14 or not (root / "examples" / "external-sales.csv").is_file():
         raise SystemExit("Incomplete examples payload")
-    print(f"html={len(documents)} links={link_count} qds={qds_count} skill=1")
+    print(f"html={len(documents)} links={link_count} readme_links={readme_links} qds={qds_count} skill=1")
 
 
 if __name__ == "__main__":

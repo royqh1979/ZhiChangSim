@@ -4,39 +4,29 @@
 
 ## 名称与目标
 
-“知常”取自《道德经》：“知常曰明，不知常，妄作凶。”其中，“常”可理解为事物相对稳定的规律；“知常”则强调先认识规律，再采取行动，避免在缺乏理解时贸然干预。
+“知常”取自《道德经》：“知常曰明，不知常，妄作凶。”其中，“常”可理解为事物相对稳定的规律；“知常”强调先认识规律，再采取行动，避免在缺乏理解时贸然干预。
 
-这一定位与系统动力学的目标一致：通过模型呈现系统结构、反馈关系和长期行为，检验假设并分析行动后果，而不是在不了解系统时妄作改动。知常仿真希望为这一认识过程提供工具。
+知常仿真是一款跨平台系统动力学建模与仿真应用，采用 C++17、Qt 5 Widgets 和 CMake，以 QDS 为原生模型格式，支持 XMILE 1.1 导入/导出及兼容 MDL 模型导入，许可证为 GPL v3。
 
-知常仿真是一款跨平台系统动力学建模与仿真软件。项目采用 C++17、Qt 5 Widgets 和 CMake，以 QDS 为原生模型格式，支持 XMILE 导入/导出，并兼容 `.mdl` 模型文件导入，许可证为 GPL v3。
+## 主要功能
 
-当前已实现 SFD 编辑闭环：创建存量、流量、通用 Variable、云团和注释，移动、框选、删除与连线，编辑名称和方程，以及打开和保存 QDS 文件。`.qds` 是 ZIP deflate 容器，内部只有一个 `document.xml`；XMILE 1.1 仅作为未压缩 XML 导入/导出。当前还支持标量及基本数组模型的 Euler/RK4 模拟、命名 Run、结果表格和多 Run 折线图。完整需求见 [requirement.md](requirement.md)。
+- 存量、流量、变量、云团、注释、因果连接和环标记绘图，支持撤销/重做、剪贴板、对齐、路径编辑、模型诊断、多视图与图层。
+- 模型参数、数值/查表混合参数面板、实时仿真、交互式干预、保持/取消保持和不可变快照。
+- 标量与数组模型、Euler/RK4、命名 `.qdsrun` 持久化、结果表格、多 Run 图表、原因图和当前 Run 参数比较。
+- 因果树/使用树及 PNG 导出、因果链、回路分析和单位检查。
+- 蒙特卡洛输出分布、数值与查表分类敏感性分析、可复现设计与运行种子。
+- 时间输入、随机分布、查表、数组、延迟、队列、财务和受限代数求解函数。
+- 原始、派生和外部数据，支持 CSV/TAB/TXT 与 DAT 输入及明确缺失值规则。
+- 宏、边界检查、条件断言、中英文界面和双语离线用户/建模语言文档。
+- 无窗口 `zhichangsim-ai` MCP 应用，可在授权工作区建模、校验、运行分析和输出静态模型图。
 
-## 基本操作
-
-- 工具按钮和菜单项使用内置极简 SVG 图标；顶层主菜单仅显示文字。
-- “流量（Rate）”工具从存量/云团或任意空白位置拖出完整流量实体，空白端自动创建云团；“箭头（Arrow）”创建因果/信息连接，不再提供独立物料流或注释连接类型。
-- 连线时左键按住源对象或空白位置，拖动橡皮线到目标后释放；右键取消当前连线，Flow/Arrow 保持工具状态以连续创建，点击 Select 退出。Arrow 释放到空白不会创建对象。
-- “选择”工具支持拖动、框选、对齐和等距分布；Shift 拖动限制为 X/Y 方向，Ctrl 拖动复制，Ctrl+Shift 复制且限轴；Delete 删除选中对象。
-- 滚轮缩放，中键或空格拖动平移；视图菜单提供适应全部/选中、网格和吸附。
-- 双击连接线添加拐点；选中后显示端点/拐点句柄，可拖动重连或调整路径，双击拐点删除。
-- Flow 管线绘制为双实线，仅使用直线/贝塞尔路径，默认直线，沙漏形阀门垂直于路径切线；Arrow 绘制为单实线，支持直线、直角线和贝塞尔曲线，以及路径锁定和自动避障。
-- 右键连接线可打开上下文菜单；“布线类型”子菜单以互斥勾选项显示当前类型，并提供重置、锁定和删除。
-- 连接线显示在实体上方；仅单独选中一条贝塞尔曲线时，以清晰的深色虚线显示端点到控制点的辅助线，多选和框选过程中隐藏辅助线及控制句柄。
-- Ctrl+Z 撤销、Ctrl+Y 重做，覆盖创建、删除、移动、连线、重命名、方程和路径编辑。
-- 公式编辑器对话框编辑名称、方程/初值、单位和模型注释；显示属性对话框编辑位置、字体及注释正文，均支持单次撤销/重做；模型检查面板可定位错误。
-- 双击 Stock/Variable 编辑名称，Flow 仅在名称区域双击重命名，Comment 双击编辑正文；Cloud 使用小尺寸云形，连接端点与命中区域同步缩小。
-- 支持复制、剪切、粘贴、Duplicate、最近文件、模型面板分类/名称排序/搜索定位和定时恢复副本。
-- Ctrl+O 打开，Ctrl+S 保存；打开和拖放均支持 `.qds`、未压缩 `.xmile/.xml` 与 `.mdl`。QDS/XMILE 按内容选择加载通道，MDL 按后缀导入。Save As 只生成 `.qds`，Export XMILE 生成未压缩 XML。
-- 打开缺少视图或路径的纯 XMILE 时自动补齐可见变量、Flow 和 Cloud；原生 QDS 通过 uid 保持相同内容 Comment 的各自连接关系。
-- MDL 导入保留基本方程、数组定义、表达式宏、仿真设置和主要 Sketch，带空格变量引用自动转换为带引号的 XMILE 形式。不能映射的结构明确报错；当前兼容边界和后续项目见 `requirement.md`。
-- Simulation 菜单设置起止时间、DT/SAVEPER 和 Euler/RK4，命名并运行模型；Run results 支持 Workbench Variable、Datasets 加载状态、时间表及多 Run 折线图。Causes Strip 按一级原因分组显示当前变量及其驱动变量，历史 Run 使用各自原因映射并同步时间轴缩放和平移；Runs Compare 对比前两个已加载 Run 的数值 Constant、单位及差值。
+完整需求见 [requirement.md](requirement.md)，当前架构与模块约定见 `docs/design/`。
 
 ## 环境要求
 
 - CMake 3.16 或更高版本
 - 支持 C++17 的编译器
-- Qt 5.12 或更高版本（Widgets、Svg、Charts、LinguistTools 模块）
+- Qt 5.12 或更高版本（Widgets、Svg、Charts、LinguistTools）
 - Eigen 3.4.0（以固定提交的 git submodule 随项目提供）
 
 ## 构建
@@ -49,45 +39,76 @@ cmake -S . -B build-zhichangsim-qt5-release \
 cmake --build build-zhichangsim-qt5-release --parallel
 ```
 
-如 CMake 无法自动找到 Qt，请在配置时通过 `CMAKE_PREFIX_PATH` 指定 Qt 安装目录。Eigen 由 `3rdparty/eigen` 子模块提供，无需安装系统软件包。SDXorg/test-models 作为普通项目文件完整包含在 `3rdparty/test-models`，不需要单独的子模块或上游下载。
+如 CMake 无法找到 Qt，请通过 `CMAKE_PREFIX_PATH` 指定 Qt 安装目录。Eigen 由 `3rdparty/eigen` 子模块提供。SDXorg/test-models 作为普通项目文件包含在 `3rdparty/test-models`，无需额外下载。
 
-### 静态 Windows MSI
+### 静态 Windows 安装包
 
-在 Windows Bash 环境中，使用 MinGW-w64、静态 Qt 5、WiX Toolset v3 和 Pandoc 可一次构建两个应用、生成中英文离线文档并创建 MSI：
+在 Windows Bash 环境中，使用 MinGW-w64、静态 Qt 5、NSIS 和 Python 构建两个应用、生成 MkDocs 双语离线站点并创建一个 Setup.exe。打包前安装固定文档依赖：
 
 ```bash
+python -m pip install -r docs/requirements.txt
 scripts/msys/build-static.sh \
   --qt-dir <STATIC_QT_PREFIX> \
   --mingw-dir <MINGW_PREFIX> \
-  --wix-dir <WIX_V3_PREFIX> \
-  --pandoc <PANDOC_EXECUTABLE> \
+  --makensis <MAKENSIS_EXECUTABLE> \
+  --python <PYTHON_EXECUTABLE> \
   --clean
 ```
 
-默认输出为 `dist/ZhiChangSim-<version>-win64.msi`，包含两个应用、中英文用户/建模语言指南、可运行示例及伴生数据、AI modeling skill。脚本检查真实 PE 导入，发现 Qt、GCC、libstdc++ 或 winpthread 运行时 DLL 依赖即失败。可通过 `--build-dir`、`--output-dir` 和 `--jobs` 覆盖其它默认值，不会自动下载或安装工具。
-
-构建会通过 `qt5_create_translation` 更新 `translations/qds_zh_CN.ts` 并生成 QM，随后内嵌为 `:/i18n/qds_zh_CN.qm`。系统语言为中文时自动加载简体中文界面，其它语言保留英文；无需额外安装 QM 文件。
+默认输出 `dist/ZhiChangSim-<version>-win64-setup.exe`。安装器可选择简体中文或 English，包含两个应用、面向用户的 README、双语文档、正式示例及伴生数据和 AI modeling skill。脚本检查真实 PE 导入，拒绝 Qt、GCC、libstdc++ 或 winpthread 动态运行时依赖；通过 `cmake --install` 生成唯一载荷暂存目录，但不会执行生成的安装器。`--build-dir`、`--output-dir` 和 `--jobs` 可覆盖其它默认值，工具不会自动下载或安装。
 
 ## 示例
 
-`examples/` 提供带业务背景、操作步骤和预期结果的可运行 QDS 模型。建议从 `teacup.qds` 的交互式参数控制或 `workforce-inventory.qds` 的完整建模分析流程开始。详见 [示例说明](examples/README.md)。
+`examples/` 提供带业务背景、操作步骤和预期结果的可运行 QDS 模型。建议从 `teacup.qds` 的交互参数控制或 `workforce-inventory.qds` 的完整建模分析流程开始。因果树、因果链、原因图和 PNG 导出操作也已写入示例说明。详见 [examples/README.md](examples/README.md)。
 
 ## 测试
 
-常规回归使用 `all-test-targets` 和 `ctest --output-on-failure`。MDL 专项测试为 `io-mdl`，Release 性能测量运行 `tests/profile/profile-mdl.exe 50`，用法见 `docs/profile/README.md`。`QDS_ENABLE_XMILE_CORPUS_TESTS` 默认 OFF；修改 XMILE 导入时，配置该选项为 ON 并运行 `io-xmile-corpus`，将验证 `samples/SIR/SIR.xmile` 和全部 67 个 SDXorg XMILE 文件。公式引用变量的孤立判断暂缓并在输出中列出，不支持结构和损坏 XML 必须明确拒绝。
+```bash
+cmake --build build-zhichangsim-qt5-release --target all-test-targets --parallel
+ctest --test-dir build-zhichangsim-qt5-release --output-on-failure
+```
+
+可使用领域测试程序加 `--suite` 和可选测试函数诊断单项。修改 XMILE 导入时，配置 `QDS_ENABLE_XMILE_CORPUS_TESTS=ON` 并运行完整 `io-xmile-corpus`。性能工具及命令见 [docs/profile/README.md](docs/profile/README.md)。
+
+文档与安装载荷专项检查：
+
+```bash
+scripts/docs/build-site.sh --python <PYTHON_EXECUTABLE> --output-dir <BUILD_DIR>/docs
+python scripts/docs/check_documentation.py <PACKAGE_ROOT>
+python scripts/docs/check_ai_schemas.py <SOURCE_ROOT>
+```
+
+## AI 建模应用
+
+构建 `zhichangsim-ai` 目标，启动无窗口 MCP stdio 服务：
+
+```bash
+zhichangsim-ai --workspace-root /path/to/authorized/workspace
+```
+
+服务支持 MCP 2025-11-25 和 2026-07-28，提供 QDS 新建、打开、检查、编辑、校验和显式保存，以及普通 Run、假设分析、蒙特卡洛、敏感性、因果/回路/单位分析和静态模型视图 PNG/JPEG。28 个工具具有完整 JSON Schema，并提供内嵌中英文领域 Help。服务不显示传统界面，也不隐式保存。通用 Agent Skill 位于 `skills/zhichangsim-modeling/SKILL.md`。
 
 ## 目录结构
 
 ```text
-src/
-├── app/                 Qt Widgets 应用、主窗口与 SFD 画布
-├── core/                独立于 UI 的核心库，可使用 QtCore
-└── io/                  基于 QtCore 的 XMILE/ZIP 读写
-docs/design/             架构与模块设计文档
-translations/            Qt Linguist TS 源文件，QM 在构建目录生成并内嵌
-3rdparty/test-models/    SDXorg 测试模型固定快照（普通项目文件）
-3rdparty/eigen/          Eigen 3.4.0 固定提交子模块
-.github/workflows/       跨平台 CI
+src/app/                 Qt Widgets 应用和图形编辑器
+src/core/                独立模型与仿真核心
+src/io/                  QtCore 文档与外部数据 I/O
+src/document/            共享 DocumentEditor、历史和文件生命周期
+src/analysis/            共享普通 Run 协调与取消
+src/render/              GUI/AI 共用静态模型图绘制
+src/ai/                  无窗口 MCP 应用、Help 与工具 Schema
+cmake/                   Windows install 暂存规则
+packaging/               发行 README 与 NSIS 安装器
+scripts/msys/            MinGW 静态 Release 与 NSIS 构建入口
+scripts/docs/            MkDocs 站点生成与离线链接检查
+examples/                正式 QDS、伴生数据与操作说明
+docs/guide/              双语文档源文件
+docs/design/             架构与模块设计
+docs/ai-help/            AI 内嵌精简主题
+translations/            Qt Linguist 源文件
+3rdparty/test-models/    固定 SDXorg 测试模型
+3rdparty/eigen/          固定 Eigen 3.4.0 子模块
 ```
 
 ## 许可证

@@ -1,6 +1,6 @@
 # AI 领域 Help、工具 Schema 与可发现性设计
 
-状态：阶段 A/B 均已实现，专项、真实 MCP Schema 校验及 Release/Debug 各 63/63 全量回归通过。目标是让未预读项目内部设计的 AI 也能通过 MCP 自发现元素、公式和分析语义，再经示例与校验闭环正确建模。当前 modeling skill 只描述工作流程；`McpServer::emptySchema()` 仍返回通用 object，不能承担工具契约。人类文档与 AI Help 不强求 prose 相同，人类站点见 [双语离线文档与 Help 入口](user-documentation.md)。
+状态：阶段 A/B 均已实现，专项、真实 MCP Schema 校验及 Release/Debug 各 63/63 全量回归通过。目标是让未预读项目内部设计的 AI 也能通过 MCP 自发现元素、公式和分析语义，再经示例与校验闭环正确建模。Modeling skill 负责工作流程；AiToolRegistry 现提供逐工具完整契约，不再以通用 object 冒充工具 Schema。人类文档与 AI Help 不强求 prose 相同，人类站点见 [双语离线文档与 Help 入口](user-documentation.md)。
 
 ## 1. 四层职责
 
@@ -45,7 +45,7 @@ docs/ai-help/
 
 新增独立 QtCore `AiHelpLibrary`：
 
-- 构建时把 `topics.json` 与 Markdown 嵌入 `qds-ai` Qt Resource，AI exe 单独复制仍可查 Help，不依赖 MSI docs 目录或开发源码路径。
+- 构建时把 `topics.json` 与 Markdown 嵌入 `qds-ai` Qt Resource，AI exe 单独复制仍可查 Help，不依赖安装包 docs 目录或开发源码路径。
 - 构造时一次性读取、校验并建立不可变主题索引；请求不重复解析全部 Markdown，不访问网络或任意文件路径。
 - 主题内容发布后不可变，按主题/语言保存共享 const 文档；Help 调用不需要 documentId，不修改 Document、dirty、revision、Run 或分析状态。
 - `protocolVersion` 为 `qds.ai-help/v1`，响应带 `helpVersion`（完整应用版本），避免把其它版本手册当成当前工具事实。
@@ -114,7 +114,7 @@ docs/ai-help/
 - 通用 ID、ChangeNotification、ElementSnapshot、SimulationSettings 等使用共享 `$defs`，不散落复制。
 - `edit_document` 按 change type 与 element kind 描述完整对象替换、required、enum、nullable 和示例；省略字段不能由 Schema 暗示“保留旧值”。
 - Schema 是对外契约，Core/Editor 仍是业务校验权威，不在 AI 层新增第二套公式或模型验证器。
-- 现有空 Schema 只作为迁移前现状，不为兼容而保留 `emptySchema()` 平行出口。迁移不改工具名称和已有合法调用。
+- 通用空 Schema 出口已删除，不为兼容保留 `emptySchema()` 平行出口；迁移未改工具名称和已有合法调用。
 
 ## 6. Skill 与使用流程
 

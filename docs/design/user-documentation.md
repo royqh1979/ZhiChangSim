@@ -1,6 +1,6 @@
 # 中英文人类文档站点与 Help 入口设计
 
-状态：MkDocs 双语站点、完整功能介绍、分章指南、效应图示例与离线验收已实现；旧 Pandoc 出口将在 NSIS 打包阶段移除。人类手册与 [AI Domain Help](ai-domain-help.md) 不再强求 prose 相同：前者重理解、任务与排错，后者重契约、约束与上下文效率。安装交付见 [MinGW 静态 Windows NSIS 安装包](mingw-static-build.md)。
+状态：MkDocs 双语站点、完整功能介绍、分章指南、效应图示例与离线验收已实现；旧 Pandoc 出口已移除。人类手册与 [AI Domain Help](ai-domain-help.md) 不再强求 prose 相同：前者重理解、任务与排错，后者重契约、约束与上下文效率。安装交付见 [MinGW 静态 Windows NSIS 安装包](mingw-static-build.md)。
 
 ## 1. 工具链与离线站点
 
@@ -75,7 +75,7 @@
 - QDS 与 Run 分开保存、AI 必须显式授权 workspace 且不会隐式保存；
 - 安装/卸载、GPL v3/LICENSE 和项目入口，不写源码编译、测试或打包命令。
 
-仓库根 `README.md` 与 `README_CN.md` 仍服务源码访问者，实施 NSIS/MkDocs 时同步更新功能概览、构建依赖、输出文件名、目录索引和示例入口。`README_CN.md` 当前仍含旧 Arrow/Rate 操作、Runs Compare 差值语义和 MSI/Pandoc 说明，应整体按现行功能重写相关段落，不能只替换安装器名称。发行说明与仓库说明共享正式文档和 examples 链接，但不互相复制构建说明或形成第二份功能权威。
+仓库根 `README.md` 与 `README_CN.md` 仍服务源码访问者，实施 NSIS/MkDocs 时同步更新功能概览、构建依赖、输出文件名、目录索引和示例入口。`README_CN.md` 已按现行功能重写旧 Arrow/Rate、Runs Compare 差值和 MSI/Pandoc 说明，而非只替换安装器名称。发行说明与仓库说明共享正式文档和 examples 链接，但不互相复制构建说明或形成第二份功能权威。
 
 ## 5. 安装布局与 Help
 

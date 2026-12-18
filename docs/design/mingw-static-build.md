@@ -1,6 +1,6 @@
 # MinGW 静态 Windows NSIS 安装包构建设计
 
-状态：已定稿，NSIS 迁移待实施；现有 WiX/MSI 构建已实现。参考 RedPanda-Cpp `packages/mingw/build-qt5.sh` 与 `platform/windows/installer-scripts/redpanda.nsi`：显式 MinGW/静态 Qt、Release `-static`、暂存目录、NSIS MUI、多语言和输出目录。新目标是单个中英文可选 Setup.exe，不同时维护 MSI 与 NSIS 两套安装器。
+状态：NSIS 迁移、发行 README、静态构建与 7z 解包验收已实现；真实系统安装/升级/卸载与三档 DPI 人工界面验收待明确授权环境。参考 RedPanda-Cpp `packages/mingw/build-qt5.sh` 与 `platform/windows/installer-scripts/redpanda.nsi`：显式 MinGW/静态 Qt、Release `-static`、暂存目录、NSIS MUI、多语言和输出目录。新目标是单个中英文可选 Setup.exe，不同时维护 MSI 与 NSIS 两套安装器。
 
 ## 1. 目标与边界
 
@@ -38,7 +38,8 @@ scripts/msys/build-static.sh \
 3. 用固定 Python 环境执行 MkDocs，生成完整离线站点到 `<build>/docs`。
 4. 执行 `cmake --install <build> --prefix <build>/package`。两个 exe、LICENSE、发行 `README.md`、docs/examples/skills 的文件清单只由 CMake install 规则定义。
 5. 对暂存 exe 再检查 PE 依赖，并验证发行 README、文档链接与示例伴生文件。
-6. 调用 makensis，传入完整版本、最终文件名和暂存目录。NSI 只通过 `File /r` 消费整个暂存目录，不逐项复制第二份文件清单。
+6. 从暂存文件实际路径自动生成逐文件 Delete 与非递归 RMDir 卸载 include，避免维护第二份手工载荷清单。
+7. 调用 makensis，传入完整版本、最终文件名、暂存目录和卸载 include。NSI 只通过 `File /r` 消费整个暂存目录，不逐项复制第二份安装清单。
 
 ## 4. NSIS 界面、语言与卸载
 
