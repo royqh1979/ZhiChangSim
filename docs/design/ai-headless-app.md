@@ -23,7 +23,7 @@ AI 新建或打开 QDS
 
 1. **协议说明**：`docs/design/ai-editing-protocol.md` 定义工具、JSON 对象、脏状态、错误、保存冲突和安全边界。领域协议与 MCP 生命周期分离。
 2. **headless app**：`src/ai/` 生成 `zhichangsim-ai`（Windows 为 `zhichangsim-ai.exe`），使用 `QCoreApplication`，依赖 QtCore 和 QDS::Document，不依赖 Widgets、Charts 或 MainWindow；Core/IO 由 DocumentEditor 层统一组合。
-3. **AI skill**：实现后新增 `.kimi-code/skills/zhichangsim-modeling/SKILL.md`，指导 AI 完成新建模型、修改既有模型和制作示例的工作流。skill 不复制完整 JSON Schema，以 `tools/list` 返回的 Schema 为调用权威。
+3. **AI skill**：仓库根目录的 `skills/zhichangsim-modeling/SKILL.md` 是随产品分发的通用 Agent Skill，供使用者安装到任意支持该格式的 AI/MCP 宿主，不属于本项目的 Kimi Code 私有配置。它指导 AI 完成新建模型、修改既有模型和制作示例的工作流，不复制完整 JSON Schema，以 `tools/list` 返回的 Schema 为调用权威。
 
 协议、app 与 skill 必须表达同一语义。协议变更先改文档，再同步工具描述、skill 和端到端测试，不允许只在 prompt 中补救 app 的歧义。
 
