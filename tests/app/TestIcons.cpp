@@ -32,6 +32,17 @@ private slots:
             QVERIFY2(!icon.pixmap(size, size).isNull(), qPrintable(QString::number(size)));
     }
 
+    void applicationIconUsesZhiCGeometry()
+    {
+        QFile file(QStringLiteral(":/icons/application.svg"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray svg = file.readAll();
+        QVERIFY(svg.contains("id=\"feedback-c\""));
+        QVERIFY(svg.contains("id=\"brush-zhi\""));
+        QVERIFY(!svg.contains("<text"));
+        QVERIFY(!svg.contains("font-"));
+    }
+
     void variableAndStockUseOnlyStrokes()
     {
         for (const QString &name : {QStringLiteral("variable"), QStringLiteral("stock")}) {

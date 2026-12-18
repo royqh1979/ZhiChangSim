@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 应用图标更新为“知 + C”反馈环：朱砂 C 形外环保留双向反馈箭头，偏左的大号毛笔“知”覆盖外环形成前后层次；采用宣纸米白、墨黑与朱砂配色，移除旧 Stock 方框和横向箭头，统一从自包含几何路径生成 SVG、PNG、ICO、ICNS，并验证 16/32px 可辨识性。
 - 新增 MinGW 静态 Windows MSI 构建脚本：使用显式 MinGW、静态 Qt 5、WiX v3 与 Pandoc 工具链构建 GUI/AI Release，检查真实 PE 运行时依赖，并通过统一 CMake install/CPack 配置生成含两个应用、LICENSE、开始菜单快捷方式、中英文离线指南、正式 examples/伴生数据和通用 modeling skill 的 MSI。
 - Help 新增 User Guide（F1）与 Modeling Language Reference：按当前已生效界面语言打开本地离线 HTML；指南直接使用随包 examples，参考手册覆盖模型元素、公式、参数、数组、Lookup/Data、单位、时间、状态/求解器、随机、宏、Assertions 和完整函数目录，缺失或打开失败提供明确诊断。
 - 现有 `zhichangsim-ai` 新增 `render_model_image`：将当前 Document 的指定 View/元素集合静态输出为工作区内 PNG/JPEG，保留 Layer、Route、极性、Loop、Chart 静态图框和 Parameter Panel；GUI/AI 共用 QtGui 绘制库，支持尺寸/像素限制、等比例 fit 和原子写入，不输出结果图、不修改 dirty/QDS。
