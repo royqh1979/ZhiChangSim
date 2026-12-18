@@ -1060,7 +1060,9 @@ void TestEditor::namesAllowSpaces()
     for (const char character : {'r', 'a', 't', 'e'})
         QTest::keyClick(window.windowHandle(), character);
     QTest::keyClick(window.windowHandle(), Qt::Key_Return);
-    QCOMPARE(controller->document().findByName("birth rate")->id(), stock);
+    const ModelElement *renamed = controller->document().findByName("birth rate");
+    QVERIFY(renamed);
+    QCOMPARE(renamed->id(), stock);
 
     ModelElementEditorDialog dialog(controller, stock);
     auto *name = dialog.findChild<QLineEdit *>("nameEdit");
