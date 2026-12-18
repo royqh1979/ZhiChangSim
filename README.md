@@ -72,7 +72,7 @@ Build the `zhichangsim-ai` target to create the headless MCP stdio server. Start
 zhichangsim-ai --workspace-root /path/to/workspace
 ```
 
-The server supports MCP `2025-11-25` and `2026-07-28`, and exposes tools to create, open, inspect, edit, validate, save, and close native QDS documents, run ordinary simulations and what-if inputs, query immutable scalar/array results, perform Monte Carlo, sensitivity, causal, loop, and unit analyses, and export static QDS View diagrams as PNG/JPEG. It never displays a traditional UI or saves implicitly. See `docs/design/ai-editing-protocol.md` and `.kimi-code/skills/zhichangsim-modeling/SKILL.md`.
+The server supports MCP `2025-11-25` and `2026-07-28`, and exposes tools to create, open, inspect, edit, validate, save, and close native QDS documents, run ordinary simulations and what-if inputs, query immutable scalar/array results, perform Monte Carlo, sensitivity, causal, loop, and unit analyses, and export static QDS View diagrams as PNG/JPEG. It never displays a traditional UI or saves implicitly. See `docs/design/ai-editing-protocol.md` and the distributable Agent Skill at `skills/zhichangsim-modeling/SKILL.md`, which can be installed in any compatible AI/MCP host.
 
 ## Source Layout
 
