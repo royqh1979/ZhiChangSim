@@ -1,8 +1,8 @@
 # ZhiChangSim 示例模型
 
-这些模型用于实际试验主要功能和辅助调试。通过 **File → Open** 打开对应 `.qds`，再使用 **Simulation → Run**。Run 默认自动保存到模型伴生目录；可用 **Simulation → Manage Runs...** 管理、卸载或重新载入。
+这些模型用于实际试验主要功能和辅助调试。通过 **File → Open** 打开对应 `.qds`。定量模型使用 **Simulation → Run**，纯 CLD 示例使用 **Model → Loop Analysis** 分析草图结构，不需要运行仿真。Run 默认自动保存到模型伴生目录；可用 **Simulation → Manage Runs...** 管理、卸载或重新载入。
 
-每个示例都可以直接运行。涉及交互的操作会先说明入口和预期现象；数组示例的逐元素结果查看仍受当前数组结果 UI 限制，但模型会真实编译和执行，自动化验收检查其完整数组结果。
+每个定量示例都可以直接运行。涉及交互的操作会先说明入口和预期现象；数组示例的逐元素结果查看仍受当前数组结果 UI 限制，但模型会真实编译和执行，自动化验收检查其完整数组结果。定性 CLD 示例则验收连接极性、延迟、环标记、QDS 往返和草图回路分析。
 
 ## 1. Teacup：冷却、加热与参数控制
 
@@ -235,6 +235,29 @@ Boston、Dayton、Fresno 三个地区具有不同需求和优先级。供给随 
 - Run 后 `Market Price=2`，`Sales Capacity=3`，`Capacity Residual=0`。
 - 修改 `Target Capacity`，Sales Capacity 应跟随到新的目标值。
 - 这两个求解器有明确的合法依赖和参数约束，不应把任意循环公式都当作可求解模型。
+
+## 15. Subscription Service CLD：推荐增长与服务压力
+
+文件：`cld-subscription-service.qds`
+
+### 业务背景
+
+订阅服务的现有客户会带来推荐，推荐形成新客户，构成自我强化的增长过程。同时，客户增多会提高服务负载；响应时间经过一段延迟后上升，客户满意度下降，推荐随之减少。这个纯定性模型用于讨论两种反馈如何共同限制增长，不包含公式、存量、流量或仿真结果。
+
+### 图形与反馈回路
+
+- `Active Customers → Customer Referrals → New Customers → Active Customers` 全为正连接，对应手工标记 **R1 Referral Growth**。
+- `Active Customers → Service Load → Response Time → Customer Satisfaction → Customer Referrals → New Customers → Active Customers` 只有 `Response Time → Customer Satisfaction` 为负连接，对应 **B1 Service Pressure**。
+- `Service Load → Response Time` 带有 Delay 双线记号。Delay 表示影响需要时间，不改变连接的正极性。
+- 两个回路共享 `Customer Referrals → New Customers → Active Customers`，用于观察增长机制和制约机制如何在同一结构中重叠。
+
+### 操作与预期
+
+1. 打开 QDS，辨认六个变量、七条连接上的 `+`/`−`、Delay 以及 R1/B1 环标记。此示例不需要点击 Run。
+2. 选择 **Model → Loop Analysis**。由于模型没有公式，**Source** 默认是 **Sketch**；结果应恰好列出一条 Reinforcing 和一条 Balancing 回路，路径与上面一致。
+3. 双击 Balancing 结果会高亮该回路的链接；在结果上右键选择 **Select Loop in Canvas**，画布应选中并定位该回路的六个变量及其实际连接。手工 R1/B1 图标只是解释标记，不会生成分析结果。
+4. 切换到 **Equations**，结果为空，因为模型没有公式依赖；这不否定 Sketch 中实际存在的两个回路。
+5. 在画布右键 `Response Time → Customer Satisfaction`，把极性从 `−` 改为 `+`，再回到 Sketch 分析。原 Balancing 回路现在应显示 Reinforcing，手工 B1 图标不会自动改写。撤销该修改即可恢复保存的示例语义。
 
 ## 来源说明
 

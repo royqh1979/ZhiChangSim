@@ -1,6 +1,6 @@
 # 主要功能示例设计
 
-状态：14 个正式示例、说明、生成器、专项测试和 Profile 已完成；派生 Data、Lookup 分类实验、三种表格型 MC 分布及六种表格随机公式形式均有实际可运行示例。Release、Debug 全量 CTest 均为 60/60，当前在独立分支等待审核，尚未提交、合并或推送。
+状态：15 个正式示例已完成，包括 14 个 Quantitative 和 1 个 Qualitative 纯 CLD；生成器、说明、专项测试和 Profile 已同步。Release 与 Debug 全量 CTest 均为 63/63，当前在独立分支等待审核，尚未提交、合并或推送。用户指南重写不在本轮范围。
 
 ## 1. 目的与范围
 
@@ -48,12 +48,53 @@
 | `array-operations.qds` | 多家公司收入排序、排名与重排 | 数组、VECTOR SORT ORDER/RANK/REORDER |
 | `matrix-analysis.qds` | 多批次转换矩阵的逆矩阵分析 | 多维数组、INVERT MATRIX、批量矩阵 |
 | `market-equilibrium.qds` | 市场出清价格与产能目标的代数求解 | SIMULTANEOUS、FIND ZERO、残差与收敛结果 |
+| `cld-subscription-service.qds` | 订阅服务的推荐增长与服务压力形成两个重叠反馈回路 | 无公式纯 CLD、正负 Connector、Delay、命名 R1/B1、Sketch 精确回路、结果高亮与画布选择；不执行 Run |
 
 ## 5. 制作与验收工具
 
 - `example-generator` 是显式运行的可重复生成工具，使用 Core/IO 正式 API 创建或导入模型并保存 QDS；测试和 profile 不调用它，不改写源码目录。
-- `test-io --suite=TestExamples` 逐个打开全部示例，检查专项语义并执行实际仿真；外部 Sales 使用 `compileSimulationWithExternalData` 和示例目录，验证相对资源及 Sales Scale 改变后的派生序列。Lookup Demand 验证保存的 Weighted Choices；Demand Distributions 验证三种 MC 分布及表格来源、两种随机公式形式的支撑值和独立 Stream ID 复现。另以临时目录执行 QDS 保存/重开验收。
-- `profile-examples` 对全部示例重复执行打开、编译和 Run，逐模型输出样本数、checksum、状态及分阶段耗时/计数，用于发现异常解析、编译和结果复制；不设置脱离示例验收需要的性能阈值。固定结果见 [示例 Profile](../profile/examples.md)。
+- `test-io --suite=TestExamples` 逐个打开全部示例并执行 QDS 保存/重开验收。Quantitative 示例检查专项语义并执行实际仿真；Qualitative 示例检查图面定义和 Sketch 回路，不执行仿真。外部 Sales 使用 `compileSimulationWithExternalData` 和示例目录，验证相对资源及 Sales Scale 改变后的派生序列。Lookup Demand 验证保存的 Weighted Choices；Demand Distributions 验证三种 MC 分布及表格来源、两种随机公式形式的支撑值和独立 Stream ID 复现。
+- `profile-examples` 对 Quantitative 示例重复执行打开、编译和 Run，对 Qualitative 示例重复执行打开和 Sketch 分析，逐模型输出模式、调用次数、样本或回路数、checksum 及分阶段耗时，用于发现异常解析、编译、分析和结果复制；不设置脱离示例验收需要的性能阈值。固定结果见 [示例 Profile](../profile/examples.md)。
 - 主综合示例还需在真实 MainWindow 中验收 Chart、Slider 面板、View/Layer 和 Model 面板可见语义，不能只凭 Core 编译推断 UI 可用。Workforce–Inventory 另按说明实际打开 Causes/Uses 图、调整深度、导出 PNG 并查看 Causes Strip，核对文档中的真实路径与预期图象；这些场景已由功能专项测试保护，文档验收复用其正式入口，不新增平行分析算法。Lookup Demand 与 Demand Distributions 还需打开真实 Monte Carlo 对话框，确认保存的样本数和参数配置已进入正式 UI；Lookup 分类 Sensitivity 通过现有正式执行路径验证情景结果。
 
 实施时不借补示例顺带修改生产功能；发现功能 bug 时先记录并报告根因，由用户决定是否另立修复工作。完成后执行适用的自动化验证和全量回归，停止等待审核，不自动提交、合并或推送。
+
+## 6. CLD 示例补充方案
+
+本轮只增加一个完整的纯定性示例 `cld-subscription-service.qds` 及其 `examples/README.md` 说明，不重写用户指南，不增加或修改生产 CLD 功能，也不把纯 CLD 包装成可 Run 的定量模型。
+
+### 6.1 业务问题与学习价值
+
+订阅服务的客户增长同时受到推荐增长和服务压力影响。现有客户带来更多推荐，推荐形成新客户，构成增长回路；客户增多也提高服务负载，响应时间延迟上升，满意度下降并削弱推荐，构成制约增长的回路。用户可以直接观察两个相互重叠的反馈回路，而不必先学习公式、积分或仿真设置。
+
+模型只包含六个无公式 Variable、七条带极性的普通 Connector 和 R1/B1 两个手工 Loop Identifier；不包含 Stock、Flow、Chart、Parameter Panel、外部资源或 Named Run。`Service Load → Response Time` 带 Delay 记号，说明延迟只改变时间特性、不翻转极性。手工环名分别为 `Referral Growth` 和 `Service Pressure`。
+
+| From | To | Polarity | Delay |
+| --- | --- | --- | --- |
+| Active Customers | Customer Referrals | + | 否 |
+| Customer Referrals | New Customers | + | 否 |
+| New Customers | Active Customers | + | 否 |
+| Active Customers | Service Load | + | 否 |
+| Service Load | Response Time | + | 是 |
+| Response Time | Customer Satisfaction | − | 否 |
+| Customer Satisfaction | Customer Referrals | + | 否 |
+
+草图回路分析必须得到且只得到：
+
+- Reinforcing：`Active Customers → Customer Referrals → New Customers → Active Customers`；
+- Balancing：`Active Customers → Service Load → Response Time → Customer Satisfaction → Customer Referrals → New Customers → Active Customers`。
+
+Equations 来源没有公式回路；Sketch 来源不根据手工 R1/B1 图标生成结果，两个来源不得混合。说明中引导用户打开模型、辨认连接极性与 Delay、打开**模型 → 回路分析**并选择 Sketch、双击结果高亮链接、右键 **Select Loop in Canvas** 选中并定位实际图元，再修改一条极性观察整环 R/B 变化。明确本示例不需要也不提供 Run 预期。
+
+### 6.2 生成与目录语义
+
+- `ExampleGenerator` 使用正式 Document/DocumentFile API 创建变量、Connector 极性/Delay、R/B Loop Identifier、位置和注释，保存到唯一正式示例目录；不手写 ZIP/XML。
+- `ExampleCatalog` 用统一条目描述文件名及 `Qualitative`/`Quantitative` 类型，`fileNames()` 继续返回全部示例。测试和 profile 根据条目类型选择验收路径，不用文件名前缀或异常跳过伪装纯 CLD 为定量模型。
+- QDS 重开必须保留六个变量、七条连接、全部极性、唯一 Delay、R1/B1 类型/连续序号/用户名称和布局。
+
+### 6.3 测试与 Profile
+
+- IO 测试先表达目录、QDS 往返和上述拓扑/极性/环标记不变量；Quantitative 条目继续实际 compile/Run/checksum，Qualitative 条目执行 Sketch Loop 分析并核对两个精确路径及极性，同时确认 Equations 结果为空。
+- App 测试用真实 MainWindow 打开 CLD，核对变量、Connector 和 R1/B1 图元可见；通过正式 Loop Analysis 入口确认无公式模型默认 Sketch、列出 R/B 两条回路并能定位选择实际元素。保存/重开仍由 IO 正式路径验证。
+- `profile-examples` 对每个 Quantitative 条目保持现有 open/compile/run 计数，对 Qualitative 条目记录 open/Sketch analysis 次数、回路数、checksum 和分阶段耗时；不得对 CLD 调用编译或 SimulationRunner。记录是否存在重复打开、重复分析或意外公式分析，无热点证据不改生产代码。
+- 同步更新示例说明、示例设计、Profile 和 NEWS。完成专项测试与 Release 后 Debug 全量回归后停止等待审核，不自动提交、合并或推送。

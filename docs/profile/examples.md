@@ -2,7 +2,7 @@
 
 ## 工具与目的
 
-`profile-examples` 逐个读取 `examples/ExampleCatalog.h` 中的正式 QDS，通过正式 QDS/外部数据路径打开、编译并运行。命令：
+`profile-examples` 逐个读取 `examples/ExampleCatalog.h` 中的正式 QDS。Quantitative 条目通过正式 QDS/外部数据路径打开、编译并运行；Qualitative 条目打开后执行 Sketch Loop 分析，不调用编译或 SimulationRunner。输出按 `mode` 区分分析、编译和运行次数。命令：
 
 ```bash
 cmake --build <RELEASE_BUILD_DIR> --target profile-examples --parallel
@@ -10,6 +10,19 @@ cmake --build <RELEASE_BUILD_DIR> --target profile-examples --parallel
 ```
 
 输出逐模型记录重复次数、实际 open/compile/run 次数、样本数、分阶段耗时和累计 checksum。它用于发现示例损坏、意外重复编译、异常结果复制和运行失败，不设置业务示例不需要的极限耗时门槛。测试不会调用 `example-generator` 改写源码。
+
+## 2026-12-18 纯 CLD 示例验收
+
+Release，前台运行 `profile-examples 20`。14 个 Quantitative 示例保持每轮 open/compile/run 各一次，结果 checksum 与既有固定记录一致；新增 Qualitative 示例结果如下：
+
+| 示例 | open | Sketch analysis | compile | Run | 回路数 | 打开 ms | 分析 ms | 20 次累计 checksum |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| cld-subscription-service | 20 | 20 | 0 | 0 | 2 | 3.4356 | 0.2382 | 240 |
+
+- 每次打开只执行一次 Sketch 分析，两个回路为一条 Reinforcing 和一条 Balancing；没有重复打开、重复分析、公式编译或伪造 Run。
+- Qualitative 的 checksum 只汇总回路路径长度与极性类别，用于重复运行一致性检查；精确变量路径、连接极性、Delay 和 R1/B1 持久化由 IO 正式断言验收。
+- 本轮没有从计数或分阶段结果中发现需要修改生产代码的冗余或热点。
+- 专项 IO/App 测试通过；Release 与 Debug 全量 CTest 均为 63/63。Release 初次并行执行时既有 `editor-commands` 偶发 SegFault，单独复跑及完整串行回归均通过，未修改无关生产代码。
 
 ## 2026-12-17 表格分布与派生 Data 示例验收
 
